@@ -91,3 +91,12 @@ void chime(void)			// a new message: two quick rising notes, twice
 	for (int i = 0; i < 6; i++) note(nt[i][0], nt[i][1], 80);
 	finish();
 }
+#ifdef WASM
+void boot_demo(int s)	// the web build: the start-up screen step by step (0 the logo, 1-3 the waves going out)
+{
+	if (s == 0) boot_logo();
+	if (s == 1) wave(34, C_GREEN);
+	if (s == 2) wave(52, C_BLUE);
+	if (s == 3) { wave(70, C_CYAN); wave(52, C_BLUE); wave(34, C_GREEN); }
+}
+#endif

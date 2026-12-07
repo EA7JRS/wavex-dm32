@@ -11,6 +11,7 @@
 #include "mini.h"
 #include "board.h"
 #include "settings.h"
+#include "chans.h"
 #include "c7000.h"
 #include "voice.h"
 #include "p25tx.h"
@@ -232,28 +233,36 @@ int radio_repeater_km10(int i) { return i < rnear_n ? rnear_km10[i] : 0; }
 #else
 #define NZMINE 0
 #endif
-int zone_count(void) { return 3 + cp_zones + NZMINE; }
+// zones: 0 WaveX, 1 Memories, 2 Repeaters, then your channel zones (chans.c), the codeplug's zones, a personal list
+#define ZC (3 + chans_zones())			// the first codeplug zone
+int zone_count(void) { return ZC + cp_zones + NZMINE; }
+int zone_is_mine(int z) { return z >= 3 && z < ZC; }	// one of your channel zones (editable on the radio)
+int zone_mine_index(int z) { return z - 3; }
 const char *zone_name(int z)
 {
 #ifdef WAVEX_MINE
-	if (z == 3 + cp_zones) return MINE_ZONE;
+	if (z == ZC + cp_zones) return MINE_ZONE;
 #endif
-	return z == 0 ? "WaveX" : z == 1 ? "Memories" : z == 2 ? "Repeaters" : cp_zone[z - 3].name;
+	if (z >= 3 && z < ZC) return chans_zone_name(z - 3);
+	return z == 0 ? "WaveX" : z == 1 ? "Memories" : z == 2 ? "Repeaters" : z - ZC < cp_zones ? cp_zone[z - ZC].name : "";
 }
 int zone_len(int z) {
 #ifdef WAVEX_MINE
-	if (z == 3 + cp_zones) return NMINE;
+	if (z == ZC + cp_zones) return NMINE;
 #endif
-	return z == 0 ? NBUILTIN : z == 1 ? mem_n : z == 2 ? rnear_n : cp_zone[z - 3].n; }
+	if (z >= 3 && z < ZC) return chans_zone_len(z - 3);
+	return z == 0 ? NBUILTIN : z == 1 ? mem_n : z == 2 ? rnear_n : z - ZC < cp_zones ? cp_zone[z - ZC].n : 0; }
 const chan_t *zone_chan(int z, int i)
 {
 	if (z == 0) return &builtin[i];
 	if (z == 1) return mem_n ? &mem_ch[i % mem_n] : &empty_mem;
 	if (z == 2) return rnear_n ? &rnear[i % rnear_n].c : &empty_mem;
+	if (z >= 3 && z < ZC) return chans_get(z - 3, i);
 #ifdef WAVEX_MINE
-	if (z == 3 + cp_zones) return &mine[i % NMINE];
+	if (z == ZC + cp_zones) return &mine[i % NMINE];
 #endif
-	return &cp_ch[cp_zone[z - 3].ch[i]];
+	if (z - ZC >= cp_zones || i >= cp_zone[z - ZC].n) return &empty_mem;
+	return &cp_ch[cp_zone[z - ZC].ch[i]];
 }
 
 // ---- what the radio is on ----
@@ -315,7 +324,7 @@ const char *radio_tx_why(void) { return why; }
 uint32_t radio_tx_seconds(void) { return tx_ms / 1000; }
 static void remember(void)	// what the radio is on, for the next power-on
 {
-	saved.vfo = (uint8_t)vfo; saved.zone = (uint8_t)zone; saved.idx = (uint8_t)idx; saved.vfo_hz = vfo_hz;
+	saved.vfo = (uint8_t)vfo; saved.zone = (uint8_t)zone; saved.idx = (uint8_t)idx; saved.x[122] = (uint8_t)(idx >> 8); saved.vfo_hz = vfo_hz;
 	settings_dirty();
 }
 int radio_monitoring(void) { return mon; }
@@ -953,6 +962,7 @@ void radio_scan_lockout(void)		// this one out until power-off, and on to the ne
 	radio_scan_skip(scan_dir);
 }
 void radio_scan_unlock_all(void) { nlock = 0; }
+static void scan_step_channel(void);
 static void scan_next(void)
 {
 	for (int tries = 0; tries < 2000; tries++) {	// past locked-out ones (a whole zone locked out: stops trying)
@@ -965,7 +975,7 @@ static void scan_next(void)
 		else { lo = 480000000; hi = rf_rx_max(); }
 		vfo_hz = scan_dir > 0 ? vfo_hz + step_hz : vfo_hz - step_hz;
 		if (vfo_hz >= hi) vfo_hz = lo; else if (vfo_hz < lo) vfo_hz = hi - step_hz;
-	} else idx = scan_dir > 0 ? (idx + 1) % zone_len(zone) : (idx + zone_len(zone) - 1) % zone_len(zone);
+	} else scan_step_channel();
 	if (!locked_out(rx_now())) break;
 	}
 	scan_peek();
@@ -1001,6 +1011,88 @@ static void text_send_now(void)		// the queued text packet(s) on the physical la
 	phy_data_burst();	// text bursts go where FM may (GMRS allows short data), not just the ham bands
 	if (phy_tx_begin(hz, power, wxtext_dev(), 0x5F, wxtext_chunk, 0)) { text_tx = 1; txing = 1; rv.tx = 1; changed = 1; }
 	else { wxtext_refused(); why = tx_policy() == 1 ? "Listen-only install" : "Can't transmit here"; changed = 1; }
+}
+
+// ---- 1.1: scan all your zones, a priority channel, the battery saver, the weather alert watch ----
+static int scan_all, prio_on, saver_on, wxa_on, wxa_alert, wxa_hz;
+static int prio_z = -1, prio_i, prio_look, wxa_look;
+static uint32_t prio_ms, idle_ms, nap_ms, wxa_ms, wxa_pick_ms = 0xFFFFFFFF, wxa_prev_hz; static int wxa_prev_vfo;
+void radio_set_scan_all(int on) { scan_all = on; }
+void radio_set_prio_watch(int on) { prio_on = on; prio_ms = 0; }
+void radio_set_prio(int z, int i)
+{
+	prio_z = z; prio_i = i;
+	saved.x[123] = (uint8_t)(z + 1); saved.x[124] = (uint8_t)i; saved.x[125] = (uint8_t)(i >> 8); settings_dirty();
+}
+int radio_prio(int *z, int *i) { if (prio_z < 0 || prio_z >= zone_count() || prio_i >= zone_len(prio_z)) return 0; if (z) *z = prio_z; if (i) *i = prio_i; return 1; }
+void radio_set_saver(int on) { saver_on = on; if (!on && rf_napping()) { rf_sleep(0); tune(); } }
+void radio_set_wxalert(int on) { wxa_on = on; wxa_ms = 0; }
+int radio_wx_alert(void) { return wxa_alert; }
+#ifdef WASM
+void radio_demo_wx_alert(int hz) { wxa_hz = hz; wxa_alert = 1; wxa_prev_vfo = vfo; wxa_prev_hz = vfo_hz; vfo = 1; vfo_hz = (uint32_t)hz; vfo_dmr = 0; tune(); view(); changed = 1; }
+#endif
+uint32_t radio_wx_alert_hz(void) { return (uint32_t)wxa_hz; }
+void radio_wx_alert_dismiss(void) { if (!wxa_alert) return; wxa_alert = 0; mon = 0; an_1050_ms = 0; dec_mask = (dec_mask & ~DEC_SIG) | (sig_dec ? DEC_SIG : 0); vfo = wxa_prev_vfo; vfo_hz = wxa_prev_hz; wxa_ms = 0; tune(); view(); changed = 1; }
+void radio_wake(void)			// a key: awake now, and the idle timer starts again
+{
+	idle_ms = 0;
+	if (rf_napping()) { rf_sleep(0); tune(); }
+}
+static const uint32_t noaa_hz[7] = { 162400000, 162425000, 162450000, 162475000, 162500000, 162525000, 162550000 };
+// the next channel for a scan of every one of your zones (and the codeplug's): past the end of one, the next zone
+static void scan_step_channel(void)
+{
+	int n = zone_len(zone);
+	if (!(scan_all && zone >= 3)) { idx = scan_dir > 0 ? (idx + 1) % n : (idx + n - 1) % n; return; }
+	idx += scan_dir;
+	if (idx >= 0 && idx < n) return;
+	int zc = zone_count(), z = zone;
+	for (int k = 0; k < zc; k++) {
+		z = scan_dir > 0 ? (z + 1 < zc ? z + 1 : 3) : (z - 1 >= 3 ? z - 1 : zc - 1);
+		if (z >= 3 && zone_len(z)) break;
+	}
+	zone = z; idx = scan_dir > 0 ? 0 : zone_len(z) - 1;
+}
+// what an idle tick does first (1: this tick is spent): naps, weather looks, priority looks
+static int idle_extra(uint32_t dt)
+{
+	if (rf_napping()) {			// battery saver: asleep 300 ms, then a look
+		nap_ms += dt;
+		if (nap_ms < 300) return 1;
+		rf_sleep(0); tune(); nap_ms = 0;
+		return 1;			// (the first reading after waking is left out)
+	}
+	if (wxa_look) {				// a weather look: 400 ms on the strongest NOAA channel, the tone detector listening
+		wxa_ms += dt;
+		if (an_1050_ms >= 200) { wxa_look = 0; wxa_alert = 1; mon = 1; wxa_prev_vfo = vfo; wxa_prev_hz = vfo_hz; vfo = 1; vfo_hz = (uint32_t)wxa_hz; vfo_dmr = 0; tune(); view(); changed = 1; return 1; }
+		if (wxa_ms >= 400) { wxa_look = 0; wxa_ms = 0; dec_mask = (dec_mask & ~DEC_SIG) | (sig_dec ? DEC_SIG : 0); tune(); }
+		return 1;
+	}
+	if (prio_look) {			// a priority look: the channel tuned last tick, heard or not
+		prio_look = 0;
+		rf_poll(rv.sq);
+		if (rf.open) { radio_select(prio_z, prio_i); why = "Priority channel"; changed = 1; }
+		else tune();
+		return 1;
+	}
+	int quiet = !rf.open && !mon && !dual && !txing && !digital_now() && !wxa_alert;
+	if (!quiet) { idle_ms = 0; return 0; }
+	idle_ms += dt;
+	if (prio_on && !vfo && radio_prio(0, 0) && !(zone == prio_z && idx == prio_i) && (prio_ms += dt) >= 2000) {
+		prio_ms = 0; prio_look = 1; rf_quick_tune(zone_chan(prio_z, prio_i)->rx); return 1;
+	}
+	if (wxa_on && (wxa_ms += dt) >= 5000) {
+		wxa_ms = 0;
+		if (wxa_pick_ms >= 1800000) {	// the strongest NOAA station, chosen now and every half hour
+			int best = -200; wxa_pick_ms = 0;
+			for (int i = 0; i < 7; i++) { rf_quick_tune(noaa_hz[i]); delay_ms(30); int d = rf_level(); if (d > best) { best = d; wxa_hz = (int)noaa_hz[i]; } }
+			tune();
+		}
+		if (wxa_hz) { an_1050_ms = 0; rf_tune((uint32_t)wxa_hz, 1, 0); dec_mask |= DEC_SIG; wxa_look = 1; return 1; }
+	}
+	if (wxa_pick_ms < 0xFFFFFF00u) wxa_pick_ms += dt;
+	if (saver_on && idle_ms >= 10000 && !scanning) { rf_sleep(1); nap_ms = 0; return 1; }
+	return 0;
 }
 static void pump(uint32_t ms)
 {
@@ -1280,6 +1372,7 @@ void radio_tick(uint32_t ms)
 	acc += ms;
 	if (acc < 20) return;
 	uint32_t dt = acc; acc = 0;
+	if (!scanning && idle_extra(dt)) return;
 	rf_poll(mon ? 0 : rv.sq);
 	uint8_t rx = rf.open, lv = level_of(rf.dbm);
 	heard(rx, rf.dbm);
@@ -1298,6 +1391,11 @@ void radio_tick(uint32_t ms)
 			return;
 		}
 		scan_ms += dt;
+		if (prio_on && !vfo && !scan_heard && radio_prio(0, 0) && (prio_ms += dt) >= 2000) {	// a look at the priority channel
+			prio_ms = 0; rf_quick_tune(zone_chan(prio_z, prio_i)->rx); delay_ms(25); rf_poll(rv.sq);
+			if (rf.open) { zone = prio_z; idx = prio_i; scan_peek(); scan_heard = 1; scan_on_ms = 0; scan_dbm = rf.dbm - 12; tune(); why = "Priority channel"; changed = 1; return; }
+			scan_peek();
+		}
 		if (scan_ms >= (scan_heard ? 3000u : 80u)) { scan_ms = 0; scan_heard = 0; scan_next(); }
 		return;
 	}
@@ -1327,9 +1425,19 @@ void radio_init(void)
 	mem_build();
 	if (saved.last_lat != 0x7FFFFFFF) radio_sort_repeaters(saved.last_lat, saved.last_lon);	// the last GPS position
 	else radio_sort_repeaters(0, 0);	// no position yet: the list's own order (by area)
-	vfo = saved.vfo; zone = saved.zone; idx = saved.idx;
+	chans_load();
+	if (saved.x[123]) { prio_z = saved.x[123] - 1; prio_i = saved.x[124] | saved.x[125] << 8; }
+	vfo = saved.vfo; zone = saved.zone; idx = saved.idx | saved.x[122] << 8;
 	if (saved.vfo_hz >= 16000000 && saved.vfo_hz <= 1300000000) vfo_hz = saved.vfo_hz;
 	if (zone >= zone_count() || !zone_len(zone)) { zone = 0; idx = 0; }
 	if (idx >= zone_len(zone)) idx = 0;
 	tune();
+}
+
+void radio_channels_reload(void)		// the website wrote new channels: the zone list again, back to a safe channel
+{
+	int was_mine = zone_is_mine(zone);
+	chans_load();
+	if (was_mine || zone >= zone_count() || idx >= zone_len(zone)) { if (!vfo) { zone = 0; idx = 0; } }
+	tune(); changed = 1;
 }

@@ -15,7 +15,7 @@ uint32_t iddb_count(void)
 		known = 0; n = 0;
 		if (flash_read(FLASH_IDDB, h, sizeof h) && !memcmp(h, "WXID", 4) && h[8] == REC) {
 			n = (uint32_t)(h[4] | h[5] << 8 | h[6] << 16 | (uint32_t)h[7] << 24);
-			if (n > (FLASH_IDDB_END - FLASH_IDDB - 4096u) / REC) n = 0;
+			if (n > (FLASH_IDDB_END - FLASH_IDDB - 4096u) / REC) n = (FLASH_IDDB_END - FLASH_IDDB - 4096u) / REC;	// a list written before 1.1 runs into the channel area: keep the part that fits (sorted, so still searchable)
 			known = 1;
 		}
 	}

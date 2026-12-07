@@ -71,14 +71,46 @@ void irq_on(void) { __asm__ volatile ("psrset ee, ie" ::: "memory"); }
 
 // Traps: every exception lands here; the red LED says something went wrong
 static uint32_t vectors[256] __attribute__((aligned(1024)));
+// 1.1: the crash log and the watchdog. A trap writes what happened (the exception and where) to RAM that a reset
+// keeps, then restarts the radio; the next start shows it (Tools > Radio check). Three crashes within a few seconds
+// of starting: the radio stops with the red LED on, as before, instead of restarting over and over.
+crash_t crash_log __attribute__((section(".noinit")));
+static void wd_go(uint32_t ticks)
+{
+	REG(WDT + 0x00) = WDT_KEY; REG(WDT + 0x10) = 0;
+	REG(WDT + 0x04) = (uint32_t)(((1ull << 35) - ticks) >> 32) & 7u;
+	REG(WDT + 0x08) = (uint32_t)((1ull << 35) - ticks);
+	REG(WDT + 0x0C) = 0x03F80000u;
+	REG(WDT + 0x14) = 0x55AADD22u;
+	REG(WDT + 0x10) = 1;
+	REG(WDT + 0x00) = 0;
+}
+static int wd_on;
+void wd_start(void)		// about 4 s with no wd_feed: a restart
+{
+	if (crash_log.magic != CRASH_MAGIC) { crash_log.magic = CRASH_MAGIC; crash_log.vec = 0; crash_log.pc = 0; crash_log.quick = 0; crash_log.wd_quick = 0; }
+	if (crash_log.wd_quick >= 2) return;	// restarted twice right after starting: the watchdog stays off this time
+	crash_log.wd_quick++;
+	wd_go(336000000u);
+	wd_on = 1;
+}
+void wd_stop(void) { REG(WDT + 0x00) = WDT_KEY; REG(WDT + 0x10) = 0; REG(WDT + 0x00) = 0; wd_on = 0; }
+void wd_feed(void) { if (wd_on) { REG(WDT + 0x00) = WDT_KEY; REG(WDT + 0x14) = 0x55AADD22u; REG(WDT + 0x00) = 0; } }
+void wd_up_10s(void) { crash_log.quick = 0; crash_log.wd_quick = 0; }	// 10 s up: not a crash loop
 static void trap(void)
 {
+	uint32_t psr, epc;
 	__asm__ volatile ("psrclr ie");
+	__asm__ volatile ("mfcr %0, psr" : "=r"(psr));
+	__asm__ volatile ("mfcr %0, epc" : "=r"(epc));
 	REG(0x140F000Cu) = 0;		// PA drive (DAC B) off
 	pin_out(PIN_UHF_PA, 0);
 	pin_out(PIN_VHF_PA, 0);
 	pin_out(PIN_LED_RED, 1);
 	dbg_puts("\nWaveX: trap\n");
+	if (crash_log.magic != CRASH_MAGIC) { crash_log.magic = CRASH_MAGIC; crash_log.quick = 0; crash_log.wd_quick = 0; crash_log.count = 0; }
+	crash_log.vec = (uint8_t)(psr >> 16); crash_log.pc = epc; crash_log.count++; crash_log.fresh = 1;
+	if (++crash_log.quick < 3) wd_go(24000u);	// restart now
 	for (;;) {}
 }
 

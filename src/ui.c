@@ -2,6 +2,8 @@
 // WaveX DM-32 screens. Coordinates are inside the visible area (220 x 310): the case's bezel hides the panel's edges.
 #include "mini.h"
 #include "ui.h"
+#include "track.h"
+#include "chans.h"
 #include "gfx.h"
 #include "gps.h"
 #include "fmath.h"
@@ -44,7 +46,8 @@ radio_view_t rv;
 
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN };
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
-       A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET, A_NONE };
+       A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_NONE };
 static int set_grp = -1, set_grp_i;
 static int screen, app_i, set_i, set_top, app_id = A_NONE, tool_i, page_last = -1;
 static uint32_t toast_ms, sw_ms, sw_run, idle_key_ms;
@@ -127,6 +130,12 @@ static const char *const v_trim[] = { "0", "+1 ppm", "+2 ppm", "+3 ppm", "+4 ppm
 static const char *const v_bright[] = { "100%", "75%", "50%", "25%" };
 static const char *const v_dimmode[] = { "Dim", "Dim + signal", "Dark" };
 static const char *const v_callch[] = { "441.000", "446.075", "446.500", "433.450" };
+static const char *const v_scanall[] = { "This zone", "All zones" };
+static const char *const v_sleep[] = { "Off", "15 min", "30 min", "1 hour", "2 hours" };
+static const char *const v_track[] = { "Off", "Every 10 s", "Every 30 s", "Every 1 min", "Every 5 min" };
+static const char *const v_satalarm[] = { "Off", "5 min before", "10 min before" };
+static const char *const v_keyact[] = { "Default", "FM radio", "Flashlight", "Monitor", "Scan", "Call app", "S-meter", "VFO / channel", "Next zone",
+	"TX power", "Key lock", "Dual watch", "Text app", "GPS", "Weather", "Find channel" };
 static const uint32_t callch_hz[] = { 441000000, 446075000, 446500000, 433450000 };
 static const char *const v_apo[] = { "Off", "30 min", "1 h", "2 h", "4 h" };
 // Time zones by name, with daylight saving worked out from the date (US and European rules)
@@ -154,8 +163,12 @@ static void dcs_names(void)
 		v_dcs[i + 1] = t;
 	}
 }
-static const char *const v_offs[] = { "Off", "+600k", "-600k", "+5M", "-5M" };
-static const int32_t offs_hz[] = { 0, 600000, -600000, 5000000, -5000000 };
+static const char *const v_offs[] = { "Off", "+600k", "-600k", "+5M", "-5M", "+7.6M", "-7.6M", "+1.6M", "-1.6M", "+3M", "-3M", "+12M", "-12M", "Custom" };
+static const int32_t offs_hz[] = { 0, 600000, -600000, 5000000, -5000000, 7600000, -7600000, 1600000, -1600000, 3000000, -3000000, 12000000, -12000000, 0 };
+#define OFFS_CUSTOM 13
+static int32_t custom_offs(void) { int32_t v; memcpy(&v, &saved.x[126], 4); return v == -1 ? 0 : v; }	// 1.1: a typed offset (x[126..129])
+static uint32_t custom_tg(void) { uint32_t v; memcpy(&v, &saved.x[130], 4); return v == 0xFFFFFFFFu ? 0 : v; }	// 1.1: a typed talk group (x[130..133])
+static int nument_want;		// 1.1: open the number entry (1 offset, 2 talk group) on the next tick
 static const char *const v_tot[] = { "Off", "30 s", "1 min", "2 min", "3 min", "5 min" };
 static const uint16_t tot_s[] = { 0, 30, 60, 120, 180, 300 };
 static const char *const v_mic[] = { "0", "1", "2", "3", "4", "5", "6", "7" };	// stock's mic levels
@@ -166,21 +179,24 @@ static const char *const v_mdc[] = { "Off", "Start", "End", "Both" };
 static const char *const v_mode[] = { "FM", "DMR", "NXDN", "P25", "NXDN96", "dPMR", "YSF", "M17", "D-STAR", "SSB" };
 static const char *const v_cc[] = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15" };
 static const char *const v_ts[] = { "TS 1", "TS 2" };
-static const char *const v_tg[] = { "91", "93", "3100", "3153", "31539", "8", "9", "2", "310", "311", "9990", "9998" };
-static const uint32_t tg_ids[] = { 91, 93, 3100, 3153, 31539, 8, 9, 2, 310, 311, 9990, 9998 };
+static const char *const v_tg[] = { "91", "93", "3100", "92", "95", "8", "9", "2", "310", "311", "9990", "9998", "Custom" };
+static const uint32_t tg_ids[] = { 91, 93, 3100, 92, 95, 8, 9, 2, 310, 311, 9990, 9998, 0 };
+#define TG_CUSTOM 12
+#define TG_OF(v) ((v) == TG_CUSTOM ? custom_tg() : tg_ids[(v)])
 enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, SET_TS, SET_TG, SET_POWER, SET_TOT, SET_ROGER, SET_BUSY, SET_MIC,
-       SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP, SET_ABOUT, NSET };
+       SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
+       SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG, SET_ABOUT, NSET };
 static setting_t settings[NSET] = {
 	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 10, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 2 },
 	[SET_STEP] = { "Step", IC_DUAL, C_GREEN, 5, v_step, 3 },
 	[SET_BW] = { "Width", IC_SCOPE, C_TEAL, 2, v_bw, 1 },
-	[SET_OFFS] = { "Offset", IC_REPEAT, C_ORANGE, 5, v_offs, 0 },
+	[SET_OFFS] = { "Offset", IC_REPEAT, C_ORANGE, 14, v_offs, 0 },
 	[SET_TONE] = { "CTCSS", IC_FM, C_PINK, 51, v_ctcss, 0 },
 	[SET_DCS] = { "DCS", IC_FM, C_PURPLE, 209, 0, 0 },
 	[SET_CC] = { "Color code", IC_P25, C_BLUE, 16, v_cc, 1 },
 	[SET_TS] = { "Timeslot", IC_DUAL, C_TEAL, 2, v_ts, 0 },
-	[SET_TG] = { "Talkgroup", IC_CONTACTS, C_GREEN, 12, v_tg, 0 },
+	[SET_TG] = { "Talkgroup", IC_CONTACTS, C_GREEN, 13, v_tg, 0 },
 	[SET_POWER] = { "TX power", IC_REPEAT, C_RED, 3, v_pow, 0 },
 	[SET_TOT] = { "TX limit", IC_RECENT, C_RED, 6, v_tot, 0 },
 	[SET_ROGER] = { "Roger", IC_CHAT, C_GREEN, 2, v_onoff, 0 },
@@ -205,6 +221,20 @@ static setting_t settings[NSET] = {
 	[SET_BRIGHT] = { "Brightness", IC_WEATHER, C_ORANGE, 4, v_bright, 0 },
 	[SET_DIM] = { "When idle", IC_WEATHER, C_GRAY, 3, v_dimmode, 0 },
 	[SET_SK2] = { "SK2 key", IC_RADIO, C_BLUE, 6, v_sk2, 0 },
+	[SET_SCANALL] = { "Scan", IC_SCAN, C_RED, 2, v_scanall, 0 },
+	[SET_PRIOW] = { "Priority ch.", IC_SCAN, C_ORANGE, 2, v_onoff, 0 },
+	[SET_SAVER] = { "Battery saver", IC_TOOLS, C_GREEN, 2, v_onoff, 0 },
+	[SET_SLEEP] = { "Sleep timer", IC_RECENT, C_PURPLE, 5, v_sleep, 0 },
+	[SET_WDOG] = { "Watchdog", IC_TOOLS, C_RED, 2, v_onoff, 0 },
+	[SET_WXALERT] = { "Weather alert", IC_WEATHER, C_ORANGE, 2, v_onoff, 0 },
+	[SET_TRACK] = { "GPS track", IC_GPS, C_BLUE, 5, v_track, 0 },
+	[SET_SATALARM] = { "Pass alarm", IC_SAT, C_ORANGE, 3, v_satalarm, 0 },
+	[SET_TALIAS] = { "Send alias", IC_CONTACTS, C_GREEN, 2, v_onoff, 0 },
+	[SET_SK1K] = { "SK1 key", IC_RADIO, C_BLUE, 16, v_keyact, 0 },
+	[SET_SK1L] = { "SK1 hold", IC_RADIO, C_TEAL, 16, v_keyact, 0 },
+	[SET_SK2L] = { "SK2 hold", IC_RADIO, C_TEAL, 16, v_keyact, 0 },
+	[SET_P1L] = { "P1 hold", IC_RADIO, C_PURPLE, 16, v_keyact, 0 },
+	[SET_P2L] = { "P2 hold", IC_RADIO, C_PURPLE, 16, v_keyact, 0 },
 	[SET_TRIM] = { "Freq trim", IC_SCOPE, C_TEAL, 11, v_trim, 0 },
 	[SET_SHAREPOS] = { "Share GPS", IC_GPS, C_GREEN, 2, v_onoff, 0 },
 	[SET_WIDERX] = { "Wide receive", IC_SCOPE, C_PURPLE, 2, v_onoff, 0 },
@@ -227,6 +257,7 @@ static void analog_apply(void)
 	radio_set_analog(settings[SET_DECODE].v, settings[SET_MDC].v, (uint16_t)(saved.x[0] << 8 | saved.x[1]),
 			 settings[SET_VOX].v, settings[SET_PERMIT].v);
 }
+static void sleep11_set(int v);
 static void settings_apply(int i)	// a row's value to the radio, and kept for the next power-on
 {
 	uint8_t v = settings[i].v;
@@ -234,8 +265,16 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_SQ: rv.sq = v; break;
 	case SET_STEP: radio_set_step(step_hz[v]); break;
 	case SET_BW: radio_set_wide(v); break;
-	case SET_OFFS: radio_set_offset(offs_hz[v]); break;
+	case SET_OFFS: radio_set_offset(v == OFFS_CUSTOM ? custom_offs() : offs_hz[v]); if (v == OFFS_CUSTOM && !restoring) nument_want = 1; break;
 	case SET_SCANRES: radio_scan_mode(v); break;
+	case SET_SCANALL: radio_set_scan_all(v); break;
+	case SET_PRIOW: radio_set_prio_watch(v); break;
+	case SET_SAVER: radio_set_saver(v); break;
+	case SET_WXALERT: radio_set_wxalert(v); break;
+	case SET_TRACK: { static const uint16_t ev[] = { 0, 10, 30, 60, 300 }; track_set(ev[v % 5]); break; }
+	case SET_TALIAS: dmr_set_alias(v ? saved.call : ""); break;
+	case SET_SLEEP: sleep11_set(v); break;
+	case SET_WDOG: if (!restoring) { if (v) wd_start(); else wd_stop(); } break;
 	case SET_BRIGHT: case SET_DIM: { static const uint8_t lv[] = { 100, 75, 50, 25 }; backlight_set(lv[settings[SET_BRIGHT].v % 4], 6, settings[SET_DIM].v == 2); backlight(1); break; }
 	case SET_TRIM: { static const int8_t pp[] = { 0, 1, 2, 3, 4, 5, -5, -4, -3, -2, -1 }; rf_trim_ppm(pp[v % 11]); break; }
 	case SET_WIDERX: rf_wide_rx(v); if (!restoring && v) toast("Up to 1300 MHz, receive only"); break;
@@ -245,8 +284,9 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 		else if (!settings[SET_TONE].v) radio_set_tone(0);
 		break;
 	case SET_MODE: case SET_CC: case SET_TS: case SET_TG:
+		if (i == SET_TG && v == TG_CUSTOM && !restoring) nument_want = 2;
 		if (!restoring || i == SET_TG)
-			radio_set_dmr(settings[SET_MODE].v, settings[SET_CC].v, settings[SET_TS].v + 1, tg_ids[settings[SET_TG].v]);
+			radio_set_dmr(settings[SET_MODE].v, settings[SET_CC].v, settings[SET_TS].v + 1, TG_OF(settings[SET_TG].v));
 		// Mode is the VFO's: on a memory channel (which has its own mode) it moves to the VFO on that frequency
 		if (!restoring && i == SET_MODE && !radio_is_vfo() && rf.hz) {
 			radio_vfo(rf.hz);
@@ -283,12 +323,14 @@ static void settings_restore(void)	// at power-on: the saved values (if any) to 
 	settings[SET_DCS].values = v_dcs;
 	if (saved.v[0] != 0xFF)
 		for (int i = 0; i < NSET; i++) if (settings[i].n && *slot(i) < settings[i].n) settings[i].v = *slot(i);
+	settings[SET_SLEEP].v = 0;			// the sleep timer starts off at every power-on
 	restoring = 1;
 	for (int i = 0; i < NSET; i++) if (i != SET_GPS) settings_apply(i);
 	restoring = 0;
 }
 int ui_wake_on_signal(void) { return settings[SET_DIM].v == 1; }
 uint32_t ui_backlight_ms(void) { static const uint32_t ms[] = { 10000, 30000, 60000, 300000, 0 }; return ms[settings[SET_LIGHT].v]; }
+int ui_watchdog_on(void) { return settings[SET_WDOG].v; }
 uint32_t ui_apo_ms(void) { static const uint32_t a[] = { 0, 1800000, 3600000, 7200000, 14400000 }; return a[settings[SET_APO].v % 5]; }
 int ui_batt_trim_mv(void) { static const int16_t t[] = { 0, 100, 200, 300, -300, -200, -100 }; return t[settings[SET_BTRIM].v % 7]; }
 int ui_boot_sound(void) { return settings[SET_BOOTSND].v == 0; }
@@ -345,6 +387,7 @@ static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode b
 	toast_ms = 1500;
 }
 static void toast(const char *s) { toast_c(s, C_GROUP); }
+void ui_toast(const char *s) { toast(s); }
 
 // ---- pills ----
 static int pill_r(int x, int y, const char *s, color_t c, color_t bg, int right)	// a smaller font if it won't fit before right
@@ -453,7 +496,7 @@ static void home_info(void)
 
 // Well-known talkgroups (Brandmeister and common local numbers)
 static const struct { uint32_t id; const char *name; } tgs[] = {
-	{ 91, "Worldwide" }, { 93, "N. America" }, { 3100, "USA" }, { 3153, "Washington" }, { 31539, "PNW" },
+	{ 91, "Worldwide" }, { 93, "N. America" }, { 3100, "USA" }, { 92, "Europe" }, { 95, "Asia-Pacific" },
 	{ 8, "Regional" }, { 9, "Local" }, { 2, "Cluster" }, { 310, "TAC 310" }, { 311, "TAC 311" },
 	{ 3181, "New England" }, { 9990, "Parrot" }, { 9998, "Echo" }, { 31000, "USA bridge" },
 };
@@ -686,9 +729,17 @@ static void settings_draw(void);
 static void call_open(void);
 
 // The web demo's "try this" buttons: open an app by its place in the list (dock: NAPPS + 0..3), -1 home
+#ifdef WASM
+void ui_demo_setting(int i, int v)	// the website's Studio preview: a Settings row, applied as on the radio
+{
+	if (i < 0 || i >= NSET) return;
+	settings[i].v = (uint8_t)v; settings_apply(i); theme_redraw = 0; ui_redraw();
+}
+#endif
 void ui_demo_tz(int v) { settings[SET_TZ].v = (uint8_t)v; *slot(SET_TZ) = (uint8_t)v; }	// the web demo: New York time
 void ui_demo_open(int i)
 {
+	if (i >= 200 && i < 200 + A_NONE) { open_app(i - 200); return; }	// any app by its number (tests)
 	if (i >= 100) {			// a tool: 100 graph, 101 tone scan, 102 Morse, 103 S-meter, 104 waypoints, 105 DTMF, 106 WIRES-X, 107 network, 108 reference, 109 radio check
 		static const uint8_t t[] = { A_RSSI, A_TONE, A_MORSE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET, A_REF, A_RADIOCHK };
 		if (i - 100 < (int)sizeof t) open_app(t[i - 100]);
@@ -1304,9 +1355,9 @@ static void channels_draw(void)
 		gfx_fill(16 + gfx_text_w(&f_med, ch_name) + 1, 130, 2, 20, C_BLUE);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 180, "Letters on 2-9, 0 space", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 196, "OK: save   Back: delete / leave", C_DIM, C_BG); return; }
 	list_draw(ch_title, ch_zone == ZONE_MEM ? (lst_n ? (dmr_offer[0] ? "8: save the shared channel" : "OK  *: del  #: name  0: share") : "Tools > Save VFO adds channels")
-		: "OK: listen  P1 P2: zone  0: share");
+		: zone_is_mine(ch_zone) ? (lst_n ? "#: edit  5: add  *: del  2 8: move" : "5: add a channel here") : "OK: listen  P1 P2: zone  1: find");
 }
-static void zones_draw(void) { list_draw("Zones", codeplug_found() ? "WaveX list, then your codeplug" : "Built-in zones (no codeplug yet)"); }
+static void zones_draw(void) { list_draw("Zones", "OK: open   #: new zone"); }
 
 // ---- scan ----
 static void scan_draw_part(int full)
@@ -1509,7 +1560,7 @@ static void mode_button(void)
 	if (rv.scan) radio_scan(0);
 	if (!radio_is_vfo()) {				// a channel: the VFO in FM on its frequency
 		settings[SET_MODE].v = 0;
-		radio_set_dmr(0, settings[SET_CC].v, settings[SET_TS].v + 1, tg_ids[settings[SET_TG].v]);	// (on a channel: no retune)
+		radio_set_dmr(0, settings[SET_CC].v, settings[SET_TS].v + 1, TG_OF(settings[SET_TG].v));	// (on a channel: no retune)
 		saved.v[SET_MODE] = 0; settings_dirty();
 		radio_toggle_vfo();
 	} else {
@@ -1891,12 +1942,18 @@ static void radiochk_draw(int full)
 	  text_fit(&f_tiny, 16, y + 2, ct, codec_ready() ? C_GREEN : C_ORANGE, C_CARD, 206); }
 	uint32_t ns; int st = settings_state(&ns);
 	p = put_s(t, "Settings: ");
-	if (st < 0) put_s(p, "loaded, none saved yet");
+	if (crash_log.magic == CRASH_MAGIC && crash_log.count) {	// 1.1: the last crash, for a report
+		static const char hx[] = "0123456789ABCDEF";
+		p = put_s(t, "Crash "); p = put_u(p, crash_log.count, 1, ' '); p = put_s(p, "x  v"); p = put_u(p, crash_log.vec, 1, ' '); p = put_s(p, " at ");
+		for (int i = 28; i >= 0; i -= 4) *p++ = hx[(crash_log.pc >> i) & 15];
+		*p = 0; st = 0;
+	} else if (st < 0) put_s(p, "loaded, none saved yet");
 	else { p = put_s(p, st ? "saved OK (" : "SAVE FAILED ("); p = put_u(p, ns, 1, ' '); put_s(p, ")"); }
 	gfx_fill(16, y + 22, 200, 16, C_CARD);
 	gfx_text(&f_tiny, 16, y + 22, t, st == 0 ? C_RED : C_DIM, C_CARD);
 }
 
+#include "wx11.inc"
 static void app_draw(void)
 {
 	switch (app_id) {
@@ -1936,6 +1993,13 @@ static void app_draw(void)
 	case A_PAGER: pager_draw(); return;
 	case A_SAT: sats_draw(); return;
 	case A_CONTACTS: contacts_draw(); return;
+	case A_CHEDIT: ched_draw(); return;
+	case A_FIND: find_draw(); return;
+	case A_VOR: vor_draw(1); return;
+	case A_FCOUNT: fcount_draw(1); return;
+	case A_TRACKAPP: trackapp_draw(); return;
+	case A_WXALERT: wxalert_draw(); return;
+	case A_NUMENT: nument_draw(); return;
 	}
 }
 
@@ -1960,6 +2024,9 @@ static void open_app(int id)
 	if (id == A_CONTACTS) { id_edit = 0; list_set(NTGS + C_IDS, 0, contact_row); }
 	if (id == A_SAT) { sat_view = -1; sat_tuned = 0; list_set(NSATS, 0, sat_row); lst_small = 1; }
 	if (id == A_RECENT) { list_set(recent_n, 0, recent_row); lst_small = 1; }
+	if (id == A_FIND) find_open();
+	if (id == A_VOR) { an_clear(); radio_decoders(DEC_SIG); }
+	if (id == A_FCOUNT) { fc_last = 0; fc_same = 0; rf_counter(1); }
 	app_draw();
 }
 
@@ -1997,6 +2064,11 @@ static void app_key(int k)
 		return;
 	}
 	if (app_id == A_CALL) { call_key(k); return; }
+	if (app_id == A_WXALERT) { radio_wx_alert_dismiss(); screen = S_HOME; home_draw(); return; }
+	if (app_id == A_CHEDIT) { ched_key(k); return; }
+	if (app_id == A_NUMENT) { nument_key(k); return; }
+	if (k == K_BACK && app_id == A_FIND && find_back()) return;
+	if (k == K_BACK && (app_id == A_FIND || app_id == A_VOR || app_id == A_FCOUNT || app_id == A_TRACKAPP)) { if (app_id == A_VOR) radio_decoders(0); if (app_id == A_FCOUNT) rf_counter(0); open_app(A_TOOLS); return; }
 	if (k == K_SK2 && !(app_id == A_GAME && gm_cur != GM_MENU)) { sk2_action(); return; }	// not in the middle of a game
 	if (k == K_BACK && app_id == A_GAME && games_back()) return;
 	if (k == K_BACK && app_id == A_FM && fm_n) { fm_n = 0; fm_draw_part(0); return; }
@@ -2052,6 +2124,10 @@ static void app_key(int k)
 		case T_DTMF: open_app(A_DTMF); return;
 		case T_WIRESX: open_app(A_WIRESX); return;
 		case T_NET: open_app(A_NET); return;
+		case T_TRACK: open_app(A_TRACKAPP); return;
+		case T_FCOUNT: open_app(A_FCOUNT); return;
+		case T_VOR: open_app(A_VOR); return;
+		case T_FIND: open_app(A_FIND); return;
 		case T_ABOUT: screen = S_ABOUT; ui_redraw(); return;
 		case T_REV: case T_TALK: {
 			int m = tool_i == T_REV ? 1 : 2;
@@ -2080,11 +2156,17 @@ static void app_key(int k)
 	case A_MORSE: morse_key(k); return;
 	case A_REF: ref_key(k); return;
 	case A_CLONE: clone_key(k); return;
-	case A_SMETER: if (k == K_OK) { sm_peak = -999; smeter_draw(0); } return;
+	case A_SMETER: if (k == K_OK) { sm_peak = -999; smeter_draw(0); }
+		if (k == K_HASH) { if (sm_ref > -999) { sm_ref = -999; toast("Antenna check off"); } else { sm_ref = rf.dbm; toast("Antenna A saved: swap"); } smeter_draw(0); }
+		return;
 	case A_WAYPT: waypt_key(k); return;
 	case A_DTMF: dtmf_key(k); return;
 	case A_WIRESX: wiresx_key(k); return;
 	case A_NET: net_key(k); return;
+	case A_FIND: find_key(k); return;
+	case A_TRACKAPP: trackapp_key(k); return;
+	case A_FCOUNT: if (k == K_OK && fc_last) { rf_counter(0); radio_vfo(fc_last * 10u); screen = S_HOME; home_draw(); } return;
+	case A_VOR: return;
 	case A_CB:
 		if (list_key(k)) { cb_i = lst_i; cb_draw(); break; }
 		cb_i = lst_i;
@@ -2102,6 +2184,7 @@ static void app_key(int k)
 			} else if (k == K_OK) { if (n) radio_rename(lst_i, ch_name); ch_edit = 0; channels_open(ZONE_MEM); toast("Renamed"); }
 			channels_draw(); return;
 		}
+		if (channels_key11(k)) return;
 		if (k == K_8 && ch_zone == ZONE_MEM && dmr_offer[0]) {	// save the channel someone shared
 			char nm[17] = ""; uint32_t v[5] = { 0 }; int f = 0, n = 0; const char *s = dmr_offer;
 			while (*s && *s != '|' && n < 12) nm[n++] = *s++;
@@ -2135,6 +2218,7 @@ static void app_key(int k)
 		if (list_key(k)) channels_draw();
 		break;
 	case A_ZONES:
+		if (zones_key11(k)) return;
 		if (k == K_OK && lst_n) { channels_open(lst_i); app_id = A_CHANNELS; channels_draw(); return; }
 		if (list_key(k)) zones_draw();
 		break;
@@ -2328,6 +2412,7 @@ static void app_key(int k)
 		if (k == K_OK && lst_i < C_IDS) { id_edit = lst_i + 1; id_val = 0; contacts_draw(); return; }	// typed fresh
 		if (k == K_OK) {
 			uint32_t id = tgs[lst_i - C_IDS].id;
+			settings[SET_TG].v = TG_CUSTOM; memcpy(&saved.x[130], &id, 4);	// a talk group not in the short list: kept as Custom
 			for (int t = 0; t < 12; t++) if (tg_ids[t] == id) settings[SET_TG].v = (uint8_t)t;
 			settings[SET_MODE].v = 1;
 			saved.v[SET_TG] = settings[SET_TG].v; saved.v[SET_MODE] = 1; settings_dirty();
@@ -2367,16 +2452,17 @@ static void app_key(int k)
 #define GRP_Y 52
 
 // Settings come in groups: the first page lists them (Channel, FM, DMR ...), OK opens one
-static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Display & sound", "Lock & power", "Scan & more", "About" };
-static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO };
-static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_GRAY };
-static const int8_t grp_rows[][11] = {
+static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Display & sound", "Lock & power", "Scan & more", "Keys", "About" };
+static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_RADIO };
+static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_GRAY };
+static const int8_t grp_rows[][14] = {
 	{ SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_TOT, SET_BUSY, -1 },
 	{ SET_TONE, SET_DCS, SET_ROGER, SET_MIC, SET_VOX, SET_MDC, -1 },
-	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_PERMIT, SET_DLEVEL, SET_DECODE, SET_CALLCH, SET_SHAREPOS, -1 },
+	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_PERMIT, SET_DLEVEL, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, -1 },
 	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, -1 },
-	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_LATCH, SET_BTRIM, -1 },
-	{ SET_SCANRES, SET_SCANBOOT, SET_WIDERX, SET_SK2, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, -1 },
+	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
+	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, -1 },
+	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, -1 },
 	{ -1 },
 };
 #define NGRP ((int)(sizeof grp_name / sizeof grp_name[0]))
@@ -2513,6 +2599,7 @@ static void home_live(void);
 static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v; }
 void ui_ptt(int down)
 {
+	if (down) radio_wake();
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
 	if (latch_on()) { if (!down) return; down = !rv.tx; }
 	if (down) {
@@ -2655,6 +2742,7 @@ static void pin_key(int k)
 void ui_key(int k)
 {
 	idle_key_ms = 0;
+	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }
 	ui_key2(k);
 	if (theme_redraw) { theme_redraw = 0; ui_redraw(); }
@@ -2670,6 +2758,7 @@ static void ui_key2(int k)
 		return;
 	}
 	if (key_lock) { if (k != K_BACK) toast("Hold Back to unlock"); return; }
+	if (keys11_key(k)) return;
 	switch (screen) {
 	case S_HOME: home_key(k); break;
 	case S_APPS: apps_key(k); break;
@@ -2759,6 +2848,12 @@ void ui_tick(uint32_t ms)
 	static uint32_t sec_acc, redraw_acc;
 	static uint8_t last_minute = 255, last_fix = 255, last_batt = 255;
 	tx_tap_ms += ms;
+	if (nument_want && screen == S_SETTINGS) { int w = nument_want; nument_want = 0; nument_open(w); }
+	keys11_tick(ms); mt_ms += ms; del_ms += ms; tr_clear_ms += ms;
+	wxalert_tick(ms); sleep11_tick(ms); pass_alarm_tick(ms);
+	{ static uint32_t fc_t, vr_t; if (screen == S_APP && app_id == A_FCOUNT && (fc_t += ms) >= 250) { fc_t = 0; fcount_draw(0); }
+	  if (screen == S_APP && app_id == A_VOR && (vr_t += ms) >= 300) { vr_t = 0; vor_draw(0); }
+	  { static uint32_t tk_t, tk_n; if (screen == S_APP && app_id == A_TRACKAPP && !toast_ms && (tk_t += ms) >= 1000) { tk_t = 0; if (track_points() != tk_n) { tk_n = track_points(); trackapp_draw(); } } } }
 	if (raw_key == K_BACK && screen == S_HOME && !lock_fired && (raw_ms += ms) >= 1500) {
 		lock_fired = 1; key_lock = !key_lock;
 		status_bar(); toast(key_lock ? "Keys locked" : "Keys unlocked");

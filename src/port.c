@@ -9,6 +9,7 @@
 #include "board.h"
 #include "settings.h"
 #include "flash.h"
+#include "track.h"
 #include "iddb.h"
 #include "gfx.h"
 #include "ui.h"
@@ -134,13 +135,14 @@ static void cat_byte(int c)
 }
 static saved_t stage;
 static int staged;
-static uint8_t sect[4096];
+uint8_t port_sect[4096];	// also chans.c's write buffer
+#define sect port_sect
 static uint8_t fr[1100]; static int fr_n, fr_len;
 static int reboot_ms = -1;
 static void reply(uint8_t cmd, const uint8_t *p, int n)
 {
-	static uint8_t o[600];
-	if (n > 590) n = 590;
+	static uint8_t o[1040];		// 1.1: room for a 1024-byte part ('L', 'Z')
+	if (n > 1030) n = 1030;
 	o[0] = 0xAB; o[1] = 0xCD; o[2] = cmd | 0x80; o[3] = (uint8_t)n; o[4] = (uint8_t)(n >> 8);
 	uint8_t s = o[2] + o[3] + o[4];
 	for (int i = 0; i < n; i++) { o[5 + i] = p[i]; s += p[i]; }
@@ -237,6 +239,38 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		reply(cmd, a, 1);
 		return;
 	}
+	case 'H': {					// your channels (1.1): sector (2), part 0-3, 1024 bytes; sector 0 (the header) last
+		if (n != 3 + 1024) break;
+		uint32_t sc = (uint32_t)(p[0] | p[1] << 8); int part = p[2];
+		if (sc >= (FLASH_CH_END - FLASH_CH) / 4096u || part > 3) break;
+		memcpy(sect + 1024 * part, p + 3, 1024);
+		a[0] = 1;
+		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_CH + 4096u * sc, sect, 4096); if (sc == 0) radio_channels_reload(); }
+		reply(cmd, a, 1);
+		return;
+	}
+	case 'L': {					// read your channels back: sector (2), part 0-3 -> 1024 bytes
+		if (n != 3) break;
+		uint32_t sc = (uint32_t)(p[0] | p[1] << 8); int part = p[2];
+		if (sc >= (FLASH_CH_END - FLASH_CH) / 4096u || part > 3) break;
+		if (!flash_read(FLASH_CH + 4096u * sc + 1024u * (uint32_t)part, sect, 1024)) break;
+		reply(cmd, sect, 1024);
+		return;
+	}
+ 	case 'Z': {					// the GPS track (1.1): sector 0-7, part 0-3 -> 1024 bytes (whatever is in memory goes first)
+		if (n != 2 || p[0] >= (FLASH_TRACK_END - FLASH_TRACK) / 4096u || p[1] > 3) break;
+		if (p[0] == 0 && p[1] == 0) track_flush();
+		if (!flash_read(FLASH_TRACK + 4096u * p[0] + 1024u * p[1], sect, 1024)) break;
+		reply(cmd, sect, 1024);
+		return;
+	}
+	case 'A': track_clear(); a[0] = 1; reply(cmd, a, 1); return;	// the GPS track cleared
+	case 'Y': {					// no channels of your own (the header only; the rest is rewritten on the next send)
+		memset(sect, 0xFF, sizeof sect);
+		a[0] = (uint8_t)flash_save(FLASH_CH, sect, 4096); radio_channels_reload();
+		reply(cmd, a, 1);
+		return;
+	}
 	case 'J': {					// back to WaveX's own repeater list
 		memset(sect, 0xFF, sizeof sect);
 		a[0] = (uint8_t)flash_save(FLASH_RPT, sect, 4096); radio_repeaters_reload();
@@ -261,6 +295,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		static uint8_t o[16]; memset(o, 0, sizeof o);
 		uint32_t ids = iddb_count(); int rp = radio_repeaters_web();
 		memcpy(o, &ids, 4); memcpy(o + 4, &rp, 4); o[8] = (uint8_t)nsats; o[9] = (uint8_t)sats_from_web(); { uint8_t h[4]; o[10] = flash_read(BOOT_IMG_ADDR, h, 4) && !memcmp(h, "WXBI", 4); }
+		{ extern int chans_zones(void); o[11] = (uint8_t)chans_zones(); o[12] = 1; }	// your channel zones; o[12]: knows 'H'/'L'/'Y' (1.1)
 		reply(cmd, o, 16);
 		return;
 	}

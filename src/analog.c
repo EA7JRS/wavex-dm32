@@ -18,7 +18,7 @@ void an_clear(void) { memset(&an_heard, 0, sizeof an_heard); }
 static int16_t coef(uint16_t f)
 {
 	static const struct { uint16_t f; int16_t c; } t[] = {
-		{ 697, 27980 }, { 770, 26956 }, { 852, 25701 }, { 941, 24219 }, { 1209, 19073 }, { 1336, 16325 }, { 1477, 13085 }, { 1633, 9315 }, { 1200, 19261 }, { 1800, 5126 }, { 500, 30274 }, { 600, 29197 }, { 700, 27939 }, { 800, 26510 }, { 900, 24917 }, { 1000, 23170 },
+		{ 697, 27980 }, { 770, 26956 }, { 852, 25701 }, { 941, 24219 }, { 1209, 19073 }, { 1336, 16325 }, { 1477, 13085 }, { 1633, 9315 }, { 1200, 19261 }, { 1800, 5126 }, { 500, 30274 }, { 600, 29197 }, { 700, 27939 }, { 800, 26510 }, { 900, 24917 }, { 1000, 23170 }, { 1050, 22243 },
 	};
 	for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++) if (t[i].f == f) return t[i].c;
 	return 0;
@@ -256,12 +256,21 @@ static void cw_block(void)	// every 80 samples (10 ms)
 	}
 }
 
+// ---- the 1050 Hz weather alert tone (1.1): how long it has been there without a break (ms) ----
+static gz_t wa_g; static int wa_n; static int64_t wa_e; volatile uint32_t an_1050_ms;
+static void wa_block(void)
+{
+	int64_t p = gz_pow(&wa_g);
+	if (wa_e > 160LL * 200 * 200 && p * 4 > wa_e * 160) an_1050_ms += 20; else an_1050_ms = 0;	// a strong tone, mostly 1050 Hz
+	wa_e = 0;
+}
 void an_samples(const int16_t *x, int n)
 {
 	if (!dt_ready) {
 		for (int i = 0; i < 8; i++) dt[i].c = coef(dt_f[i]);
-		static const uint16_t cf[6] = { 500, 600, 700, 800, 900, 1000 };
+		static const uint16_t cf[6] = { 500, 600, 700, 800, 900, 1020 };
 		for (int i = 0; i < 6; i++) cw_g[i].c = coef(cf[i]);
+		wa_g.c = coef(1050);
 		dt_ready = 1;
 	}
 	for (int i = 0; i < n; i++) {
@@ -272,6 +281,8 @@ void an_samples(const int16_t *x, int n)
 		mdc_sample(v);
 		for (int k = 0; k < 6; k++) gz_step(&cw_g[k], v);
 		if (++cw_n == 80) { cw_block(); cw_n = 0; }
+		gz_step(&wa_g, v); wa_e += (int64_t)v * v;
+		if (++wa_n == 160) { wa_block(); wa_n = 0; }
 	}
 }
 

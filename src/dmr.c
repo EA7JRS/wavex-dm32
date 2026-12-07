@@ -335,12 +335,35 @@ static uint8_t bt[40], bd[40][12];		// a data transmission's bursts: SEND_TYPE a
 static int nb, bi, data_mode;
 static int want_ts_tx = 1, tx_failed;
 
-static void lc_to_txram(int checksum)
+// Talker alias send (1.1): every other superframe's embedded LC is the next talker alias LC (header FLCO 4, then
+// blocks FLCO 5-7), 8-bit ISO characters; the rest carry the voice LC as before
+static uint8_t tas_lc[4][9]; static int tas_n;
+static char tas_text[28];
+void dmr_set_alias(const char *t) { int n = 0; while (t && t[n] && n < 27) { tas_text[n] = t[n]; n++; } tas_text[n] = 0; }
+static void tas_build(void)
 {
-	for (int i = 0; i < 9; i++) TXRAM[i] = tx_lc[i];
-	if (checksum) { unsigned s = 0; for (int i = 0; i < 9; i++) s += tx_lc[i]; TXRAM[9] = (uint8_t)(s % 31); }
+	int len = 0; while (tas_text[len]) len++;
+	tas_n = 0;
+	if (!len) return;
+	uint8_t bits[217]; int nb = len * 8;
+	for (int i = 0; i < 217; i++) bits[i] = i < nb ? (uint8_t)((tas_text[i / 8] >> (7 - i % 8)) & 1) : 0;
+	for (int k = 0; k < 4; k++) for (int i = 0; i < 9; i++) tas_lc[k][i] = 0;
+	tas_lc[0][0] = 0x04; tas_lc[0][2] = (uint8_t)(1 << 6 | (len & 31) << 1 | bits[0]);	// format 1 (8-bit ISO), length
+	for (int i = 0; i < 48; i++) tas_lc[0][3 + i / 8] |= (uint8_t)(bits[1 + i] << (7 - i % 8));
+	tas_n = 1;
+	for (int k = 1; k < 4 && 49 + 56 * (k - 1) < nb; k++) {
+		tas_lc[k][0] = (uint8_t)(0x04 + k);
+		for (int i = 0; i < 56; i++) tas_lc[k][2 + i / 8] |= (uint8_t)(bits[49 + 56 * (k - 1) + i] << (7 - i % 8));
+		tas_n = k + 1;
+	}
+}
+static void lc_to_txram_from(const uint8_t *lc, int checksum)
+{
+	for (int i = 0; i < 9; i++) TXRAM[i] = lc[i];
+	if (checksum) { unsigned s = 0; for (int i = 0; i < 9; i++) s += lc[i]; TXRAM[9] = (uint8_t)(s % 31); }
 	else { TXRAM[9] = 0; TXRAM[10] = 0; TXRAM[11] = 0; }
 }
+static void lc_to_txram(int checksum) { lc_to_txram_from(tx_lc, checksum); }
 static int wake_try, wait_ticks;
 static void tx_tick(void)
 {
@@ -386,7 +409,9 @@ static void tx_tick(void)
 		return;
 	case T_VOICE:
 		if (tx_want_end && tx_n == 0) { tx_state = T_TERM; break; }	// end on a superframe edge
-		if (tx_n == 0) lc_to_txram(1);		// burst A carries the LC for the embedded copy
+		if (tx_n == 0) {			// burst A carries the LC for the embedded copy (odd superframes: the talker alias)
+			if (tas_n && !tx_pi && (tx_sf & 1)) lc_to_txram_from(tas_lc[(tx_sf >> 1) % tas_n], 1); else lc_to_txram(1);
+		}
 		{
 			uint8_t v27[27];
 			for (int f = 0; f < 3; f++) {		// the 49 bits (privacy onto them), then the FEC
@@ -555,6 +580,7 @@ int dmr_tx(int on, uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t 
 		tx_lc[0] = group ? 0x00 : 0x03; tx_lc[1] = 0; tx_lc[2] = dmr_emergency ? 0x80 : 0;
 		if (crypt_tx_on()) { tx_lc[1] = 0x10; tx_lc[2] |= 0x40; }	// the privacy service option (Motorola FID)
 		tx_pi = crypt_tx_on() && crypt_tx_begin(board_ticks() ^ src << 8, tx_pihdr, dst); tx_sf = 0;
+		tas_build();
 		ambe_decode(silence, silence_bits);
 		tx_lc[3] = (uint8_t)(dst >> 16); tx_lc[4] = (uint8_t)(dst >> 8); tx_lc[5] = (uint8_t)dst;
 		tx_lc[6] = (uint8_t)(src >> 16); tx_lc[7] = (uint8_t)(src >> 8); tx_lc[8] = (uint8_t)src;

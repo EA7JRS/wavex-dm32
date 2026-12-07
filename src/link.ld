@@ -30,5 +30,9 @@ SECTIONS {
 		. = ALIGN(4);
 		__bss_end = .;
 	} > RAM
+	.noinit (NOLOAD) : {		/* kept over a reset: the crash log (not zeroed at start-up) */
+		*(.noinit .noinit.*)
+		. = ALIGN(4);
+	} > RAM
 	/DISCARD/ : { *(.comment) *(.note*) }
 }

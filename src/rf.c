@@ -427,6 +427,16 @@ static int txing;
 static uint16_t tx_drive, r24;
 static uint32_t tx_hz;
 int rf_transmitting(void) { return txing; }
+// Battery saver (1.1): the receiver chip naps (register 0x30 off, 0x37 into its sleep setting, as the stock firmware
+// does it) and wakes with its own 0x37 value back; the caller retunes after waking
+static uint16_t r37_awake; static int napping;
+void rf_sleep(int on)
+{
+	if (section == '-' || txing || on == napping) return;
+	if (on) { r37_awake = fd_rd(0x37); speaker(0); open_now = 0; rf.open = 0; fd_wr(0x30, 0x0000); fd_wr(0x37, 0x1D00); napping = 1; }
+	else { fd_wr(0x37, r37_awake ? r37_awake : 0x1D0F); delay_ms(8); napping = 0; }
+}
+int rf_napping(void) { return napping; }
 
 static void ramp(uint16_t from, uint16_t to, int steps, int us)
 {
@@ -438,13 +448,21 @@ static void ramp(uint16_t from, uint16_t to, int steps, int us)
 // The installer finds "WXTXPOL" and sets the byte after it; volatile so the compiler reads it at run time.
 static const volatile struct { char magic[8]; uint8_t mode; } txpol = { "WXTXPOL", 0 };
 int tx_policy(void) { return txpol.mode <= 2 ? txpol.mode : 1; }	// anything unknown: listen only
+// 1.25 m (222-225 MHz), experimental: the DM-32's power amplifier and its factory calibration are made for VHF and
+// UHF (no 220 MHz table), so power there is the VHF path's, untested. Only in a build made with -DWAVEX_TX220.
+#ifdef WAVEX_TX220
+#define IN_220(hz) ((hz) >= 222000000u && (hz) <= 225000000u)
+#else
+#define IN_220(hz) 0
+#endif
+int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 480000000u) || IN_220(hz); }
 int tx_policy_ok(uint32_t hz, int digital)
 {
-	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 480000000u))) return 0;	// the hardware
+	if (!tx_hw_ok(hz)) return 0;	// the hardware
 	int m = tx_policy();
 	if (m == 2) return 1;
 	if (m == 1) return 0;
-	if ((hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u)) return 1;		// 2 m, 70 cm
+	if ((hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u) || IN_220(hz)) return 1;		// 2 m, 70 cm (and 1.25 m)
 	if (digital) return 0;
 	return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u);		// GMRS, FM only
 }
@@ -453,9 +471,10 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 {
 	if (section == '-' || txing) return 0;
 	if (!tx_policy_ok(hz, 0)) return 0;
-	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 480000000u))) return 0;
+	if (!tx_hw_ok(hz)) return 0;
 	if (open_now) { speaker(0); open_now = 0; rf.open = 0; }
 	tx_hz = hz;
+	if (IN_220(hz) && power > 1) power = 1;	// 1.25 m: at most mid power until it has been measured
 	tx_drive = cal_drive(hz, power);
 	int uhf = hz >= UHF_FROM;
 	c7_mod_bias(cal_tx_center(), cal_modcal(hz));
@@ -551,7 +570,7 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 	rf.section = section;
 }
 
-void rf_dmr_tx_setup(uint32_t tx_hz, int power) { dmr_tx_hz = tx_hz; dmr_drive = cal_drive(tx_hz, power); }
+void rf_dmr_tx_setup(uint32_t tx_hz, int power) { if (IN_220(tx_hz) && power > 1) power = 1; dmr_tx_hz = tx_hz; dmr_drive = cal_drive(tx_hz, power); }
 
 // From the modem's RF TX interrupt (a burst starts ~2.6 ms later) and back after it. Interrupt context
 int rf_dmr_key(int on)
@@ -580,4 +599,22 @@ int rf_dmr_key(int on)
 		pin_set(dmr_rx_hz >= UHF_FROM ? PIN_UHF_LNA : PIN_VHF_LNA, 1);
 	}
 	return 0;
+}
+
+// ---- Freq counter (1.1, experimental): the chip's frequency-scan counter, as the BK4819 family does it ----
+static uint16_t fc_saved32; static int fc_on;
+void rf_counter(int on)
+{
+	if (on && !fc_on) { fc_saved32 = fd_rd(0x32); fd_wr(0x32, 0x0245); fc_on = 1; }
+	else if (!on && fc_on) { fd_wr(0x32, fc_saved32); fc_on = 0; }
+}
+int rf_counter_read(uint32_t *r0d, uint32_t *r0e)	// >0: the frequency in 10 Hz units; 0: still counting
+{
+	if (!fc_on) return 0;
+	uint16_t hi = fd_rd(0x0D), lo = fd_rd(0x0E);
+	*r0d = hi; *r0e = lo;
+	if (hi & 0x8000) return 0;
+	uint32_t v = ((uint32_t)(hi & 0x7FF) << 16) | lo;
+	fd_wr(0x32, 0x0244); fd_wr(0x32, 0x0245);	// start the next count
+	return v >= 1600000 && v <= 130000000 ? (int)v : 0;
 }

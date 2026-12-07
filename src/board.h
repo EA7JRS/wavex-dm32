@@ -3,6 +3,13 @@
 #include <stdint.h>
 
 void board_init(void);
+typedef struct { uint32_t magic, pc; uint8_t vec, quick, wd_quick, fresh; uint16_t count; } crash_t;
+#define CRASH_MAGIC 0xC4A5410Bu
+extern crash_t crash_log;		// 1.1: the last crash (kept over the restart)
+void wd_start(void);			// 1.1: the watchdog (about 4 s)
+void wd_feed(void);
+void wd_stop(void);
+void wd_up_10s(void);
 void backlight(int on);			// on: the set brightness; off: dimmed, or dark (Settings)
 void backlight_set(int level, int dim, int dark);
 void backlight_full(void);

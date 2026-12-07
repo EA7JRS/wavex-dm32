@@ -15,6 +15,7 @@
 #include "settings.h"
 #include "codec.h"
 #include "ui.h"
+#include "track.h"
 #include "boot.h"
 
 extern uint32_t __data_start, __data_end, __data_load, __bss_start, __bss_end;
@@ -60,6 +61,10 @@ int main(void)
 	gps_power(ui_gps_on());
 	ui_redraw();
 	backlight(1);
+	// 1.1: a restart after a crash says so; the watchdog (Settings > Watchdog) unless SK2 is held at power-on
+	if (crash_log.magic == CRASH_MAGIC && crash_log.fresh) { crash_log.fresh = 0; ui_toast("Restarted after a crash: Tools > Radio check"); }
+	if (ui_watchdog_on() && keys_scan() != K_SK2) wd_start();
+	uint32_t up_ms = 0;
 
 	int held = K_NONE, count = 0, lit = 1, off_scans = 0;
 	uint32_t last = millis(), held_ms = 0, idle_ms = 0, batt_ms = 0;
@@ -81,12 +86,14 @@ int main(void)
 		uint32_t now = millis(), dt = now - last;
 		if (dt < 10) continue;
 		last = now;
+		wd_feed();
+		if (up_ms < 10000 && (up_ms += dt) >= 10000) wd_up_10s();
 		radio_tick(dt);
 		ui_tick(dt);
 		batt_ms += dt;
 		if (batt_ms >= 5000) { batt_ms = 0; read_battery(); }
 		off_scans = pin_get(PIN_PWR_SENSE) ? off_scans + 1 : 0;
-		if (off_scans > 30) { if (rf_transmitting()) radio_ptt(0); settings_flush(); power_off(); }	// knob off 0.3 s
+		if (off_scans > 30) { if (rf_transmitting()) radio_ptt(0); track_flush(); settings_flush(); power_off(); }	// knob off 0.3 s
 		settings_tick(dt);
 		int k = keys_scan();
 		ui_key_raw(k);
@@ -103,7 +110,9 @@ int main(void)
 		if (k == K_NONE && !ptt_now) { idle_ms += dt; if (lit && limit && idle_ms > limit) { lit = 0; backlight(0); } }
 		else idle_ms = 0;
 		if (k != K_NONE || ptt_now || rv.rx) apo_ms = 0;
-		else if (ui_apo_ms() && (apo_ms += dt) > ui_apo_ms()) { settings_flush(); power_off(); }
+		else if (ui_apo_ms() && (apo_ms += dt) > ui_apo_ms()) { track_flush(); settings_flush(); power_off(); }
+		if (ui_sleep_due() && !rf_transmitting()) { track_flush(); settings_flush(); power_off(); }	// 1.1: the sleep timer
+		track_tick(dt);
 		if (k == held) {
 			if (k != K_NONE && ++count == 2) {
 				if (!lit) { lit = 1; backlight(1); }

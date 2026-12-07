@@ -29,7 +29,10 @@ int zone_len(int z);
 const chan_t *zone_chan(int z, int i);
 int radio_zone(void);
 int radio_index(void);
-int codeplug_found(void);		// channels read from the codeplug (0 = none found)
+int codeplug_found(void);
+int zone_is_mine(int z);			// one of your own channel zones (1.1; editable on the radio)
+int zone_mine_index(int z);
+void radio_channels_reload(void);		// after the website wrote channels		// channels read from the codeplug (0 = none found)
 #define ZONE_MEM 1			// zone 1 is your own Memories
 #define ZONE_RPT 2			// zone 2 the repeaters; the codeplug's zones follow
 void radio_sort_repeaters(int32_t lat_e5, int32_t lon_e5);
@@ -148,3 +151,14 @@ int radio_call_signal(uint32_t dst, char kind);	// R ring, A answer, D decline, 
 int radio_aprs_raw(const uint8_t *f, int n);	// KISS: an AX.25 frame from the PC out on 144.390
 void radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel)
 int radio_power(void);
+// 1.1
+void radio_set_scan_all(int on);		// the scan goes through every one of your zones (and the codeplug's)
+void radio_set_prio_watch(int on);		// a look at the priority channel every 2 s (scanning or not)
+void radio_set_prio(int z, int i);
+int radio_prio(int *z, int *i);			// 1 if one is set
+void radio_set_saver(int on);			// battery saver: the receiver naps after 10 quiet seconds
+void radio_set_wxalert(int on);			// listen for the NOAA 1050 Hz alert tone every 5 s
+int radio_wx_alert(void);			// 1 while an alert plays
+uint32_t radio_wx_alert_hz(void);
+void radio_wx_alert_dismiss(void);
+void radio_wake(void);				// a key was pressed: no nap now

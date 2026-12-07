@@ -40,3 +40,4 @@ int dmr_raw_space(void);
 int dmr_raw_push(int type, const uint8_t *d, int len);
 int dmr_raw_begin(uint32_t tx_hz, int power);
 void dmr_raw_end(int now);
+void dmr_set_alias(const char *t);		// talker alias to send (1.1): "" none

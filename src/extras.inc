@@ -2,9 +2,9 @@
 // ---- Tools and the extra tools: a scrolling Tools list; Signal graph, Tone scan, Morse; the repeater helpers
 // (reverse, talkaround) as Tools rows. Included by ui.c after the lists.
 
-enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_WIRESX, T_NET, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, NTOOL };
+enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_WIRESX, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, NTOOL };
 static const char *const tool_name[NTOOL] = { "Signal graph", "Tone scan", "Reverse", "Talkaround", "Morse",
-	"S-meter", "Waypoints", "DTMF dialer", "WIRES-X", "Network", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
+	"S-meter", "Waypoints", "DTMF dialer", "WIRES-X", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
 	"About WaveX" };
 static void tool_row(int i, char *a, char *b)
 {
@@ -112,7 +112,7 @@ static void line(int x0, int y0, int x1, int y1, int w, color_t c)
 #define SM_CX (SAFE_W / 2)
 #define SM_CY 210
 #define SM_R 92
-static int sm_ang, sm_peak = -999; static uint32_t sm_peak_ms;
+static int sm_ang, sm_peak = -999, sm_ref = -999; static uint32_t sm_peak_ms;	// sm_ref: antenna check, antenna A's level
 static int sm_angle(int dbm) { int a = (dbm + 141) * 1000 / 100; return a < 0 ? 0 : a > 1000 ? 1000 : a; }	// -141..-41 dBm over the arc (0-1000)
 static void sm_xy(int a, int r, int *x, int *y) { double t = M_PI_D * (0.9 - 0.8 * a / 1000.0); *x = SM_CX + (int)(r * m_cos(t)); *y = SM_CY - (int)(r * m_sin(t)); }
 static void smeter_scale(void)
@@ -132,7 +132,7 @@ static void smeter_draw(int full)
 {
 	char t[32], *p;
 	int d = rf.dbm;
-	if (full) { app_title("S-meter"); smeter_scale(); sm_ang = -1; sm_peak = -999; gfx_text_c(&f_tiny, SAFE_W / 2, 278, "OK: reset the peak", C_DIM, C_BG); }
+	if (full) { app_title("S-meter"); smeter_scale(); sm_ang = -1; sm_peak = -999; gfx_text_c(&f_tiny, SAFE_W / 2, 278, "OK: peak    #: antenna check", C_DIM, C_BG); }
 	int a = sm_angle(d);
 	if (d > sm_peak) { sm_peak = d; sm_peak_ms = 0; }
 	if (a != sm_ang) {
@@ -147,6 +147,12 @@ static void smeter_draw(int full)
 	p = put_s(t, d < 0 ? "-" : ""); p = put_u(p, (uint32_t)(d < 0 ? -d : d), 1, ' '); p = put_s(p, " dBm   peak ");
 	p = put_s(p, sm_peak < 0 ? "-" : ""); put_u(p, (uint32_t)(sm_peak < 0 ? -sm_peak : sm_peak), 1, ' ');
 	gfx_text_c(&f_small, SAFE_W / 2, 222, t, C_TEXT, C_CARD);
+	gfx_fill(0, 252, SAFE_W, 20, C_BG);
+	if (sm_ref > -999) {			// antenna check: this antenna against antenna A (the same signal, swap antennas)
+		int df = d - sm_ref;
+		p = put_s(t, "vs antenna A: "); *p++ = df < 0 ? '-' : '+'; p = put_u(p, (uint32_t)(df < 0 ? -df : df), 1, ' '); put_s(p, " dB");
+		gfx_text_c(&f_small, SAFE_W / 2, 252, t, df >= 0 ? C_GREEN : C_ORANGE, C_BG);
+	}
 }
 
 // ---- Waypoints: three places saved from the GPS (saved.x[230..253]); how far and which way, and your course ----

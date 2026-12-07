@@ -53,3 +53,7 @@ void rf_trim_ppm(int ppm);		// the reference trim, -5..+5 ppm (receive and FM tr
 int rf_is_am(uint32_t hz);		// AM here: the air band and CB (26.965-27.405)
 int bcast_rds(const char **ps, const char **rt);	// the station's RDS name and text (1: new)
 int bcast_status(uint32_t *khz, int *rssi, int *stereo, int *done);
+void rf_sleep(int on);			// battery saver: the receiver naps (1), wakes (0; then retune)
+int rf_napping(void);
+void rf_counter(int on);		// Freq counter (experimental)
+int rf_counter_read(uint32_t *r0d, uint32_t *r0e);

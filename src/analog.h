@@ -16,6 +16,7 @@ typedef struct {
 } an_heard_t;
 extern an_heard_t an_heard;
 void an_clear(void);
+extern volatile uint32_t an_1050_ms;	// the weather alert tone: heard this long without a break (ms)
 
 // MDC-1200: a PTT ID burst (op 0x01, arg 0x80 at the start or 0x00 at the end), as 208 tone bits: 1 = 1200 Hz
 // (the bit repeats), 0 = 1800 Hz (it changes). 1200 baud
