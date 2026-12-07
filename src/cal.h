@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// WaveX DM-32: the radio's factory calibration (read only, from the data flash page with block ID 2)
+#pragma once
+#include <stdint.h>
+int cal_load(void);			// 1 if the factory page was found
+int cal_valid(void);
+uint8_t cal_tx_center(void);		// TX I/Q center (128 without calibration)
+uint16_t cal_modcal(uint32_t hz);	// modulation balance word for RF_MOD_BIAS
+uint16_t cal_drive(uint32_t hz, int level);	// PA drive (DAC B): level 0 low (about 1 W), 1 mid (about 5 W), 2 high
+uint8_t cal_reg40(uint32_t hz);		// FD6818 0x40 byte on FM transmit (TX deviation)
+uint32_t cal_page(void);			// where the factory page was found (0 = none)

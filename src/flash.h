@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <stdint.h>
+int flash_read(uint32_t addr, void *buf, uint32_t len);	// the data flash, read only
+uint32_t flash_id(void);
+#define FLASH_SETTINGS  0x71E000u	// WaveX settings: two 4 KB sectors used in turn, the only ones WaveX writes
+#define FLASH_SETTINGS2 0x71F000u	// (above the stock codeplug, contacts and calibration; RadioFoundry's spare gap)
+#define FLASH_SETTINGS_OLD 0xFFF000u	// before 0.6.5 (the stock firmware's "unallocated block" sentinel: left alone now)
+#define FLASH_IDDB     0x800000u	// the DMR ID database (header sector, then 24-byte records sorted by ID)
+#define FLASH_IDDB_END 0xFB0000u
+#define FLASH_TLE      0xFB0000u	// satellites from the website: "WXTL", count, then 176-byte records (one sector)
+#define FLASH_RPT      0xFC0000u	// repeaters from the website: "WXRP" header sector, then 32-byte records
+#define FLASH_RPT_END  0xFF0000u
+int flash_save(uint32_t addr, const void *buf, uint32_t len);	// erase that sector, write it					// JEDEC ID, 0 if it doesn't answer

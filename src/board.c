@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// WaveX DM-32 board start-up: power latch, watchdog, IO mux and pins, a timer for delays, the debug serial port.
+#include "hw.h"
+#include "board.h"
+#include "port.h"
+
+// Timer 1 (DesignWare): free running down from 0xFFFFFFFF at APB 84 MHz
+#define T1_LOAD		REG(0x14000000u + 0x00)
+#define T1_VALUE	REG(0x14000000u + 0x04)
+#define T1_CTRL		REG(0x14000000u + 0x08)
+#define TICKS_US	84u
+
+static uint32_t now_ticks(void) { return 0xFFFFFFFFu - T1_VALUE; }
+
+void delay_us(uint32_t us)
+{
+	uint32_t t0 = now_ticks(), n = us * TICKS_US;
+	while (now_ticks() - t0 < n) {}
+}
+
+void delay_ms(uint32_t ms) { while (ms--) delay_us(1000); }
+
+uint32_t millis(void)
+{
+	static uint32_t last, ms, frac;
+	uint32_t t = now_ticks(), d = t - last;
+	last = t;
+	frac += d;
+	ms += frac / (TICKS_US * 1000u);
+	frac %= TICKS_US * 1000u;
+	return ms;
+}
+
+// Debug text on the programming cable (UART0, 115200 8N1)
+void dbg_init(void)
+{
+	U_LCR(UART0) = 0x83;
+	U_DLL(UART0) = 45;		// 84 MHz / 16 / 115200
+	U_DLH(UART0) = 0;
+	U_LCR(UART0) = 0x03;
+	U_FCR(UART0) = 0x07;
+}
+
+void dbg_putc(char c)
+{
+	for (int i = 0; i < 100000 && !(U_USR(UART0) & 2u); i++) {}
+	U_THR(UART0) = (uint8_t)c;
+}
+
+void dbg_puts(const char *s) { while (*s) { if (*s == '\n') dbg_putc('\r'); dbg_putc(*s++); } }
+
+// ---- interrupts ----
+void irq_entry(void);
+irq_fn irq_table[64];
+void irq_set(int source, irq_fn fn)
+{
+	irq_enable(source, 0);
+	irq_table[source] = fn;
+}
+void irq_enable(int source, int on)
+{
+	uint32_t psr = irq_off();
+	volatile uint32_t *mask = (volatile uint32_t *)(source < 32 ? 0x17000008u : 0x17000068u);
+	uint32_t bit = 1u << (source & 31);
+	*mask = on ? (*mask & ~bit) : (*mask | bit);
+	irq_restore(psr);
+}
+uint32_t irq_off(void) { uint32_t p; __asm__ volatile ("mfcr %0, psr\n\tpsrclr ie" : "=r"(p) :: "memory"); return p; }
+void irq_restore(uint32_t p) { __asm__ volatile ("mtcr %0, psr" :: "r"(p) : "memory"); }
+void irq_on(void) { __asm__ volatile ("psrset ee, ie" ::: "memory"); }
+
+// Traps: every exception lands here; the red LED says something went wrong
+static uint32_t vectors[256] __attribute__((aligned(1024)));
+static void trap(void)
+{
+	__asm__ volatile ("psrclr ie");
+	REG(0x140F000Cu) = 0;		// PA drive (DAC B) off
+	pin_out(PIN_UHF_PA, 0);
+	pin_out(PIN_VHF_PA, 0);
+	pin_out(PIN_LED_RED, 1);
+	dbg_puts("\nWaveX: trap\n");
+	for (;;) {}
+}
+
+void board_init(void)
+{
+	// Stay on: the knob only wakes the radio, the latch keeps it powered
+	pin_out(PIN_PWR_LATCH, 1);
+	// Transmitter safe before anything else
+	pin_out(PIN_UHF_PA, 0);
+	pin_out(PIN_VHF_PA, 0);
+
+	// Watchdog off (the loader may leave it running)
+	WDT_LOCK = WDT_KEY;
+	WDT_EN = 0;
+	WDT_LOCK = 0;
+
+	// Exceptions to the trap handler, interrupts (vectors 32-95) to irq_entry; the PIC masked and cleared
+	REG(0x17000008u) = 0xFFFFFFFFu; REG(0x17000068u) = 0xFFFFFFFFu;	// masks: all off
+	REG(0x17000000u) = 0; REG(0x17000060u) = 0;			// mode
+	REG(0x17000004u) = 0xFFFFFFFFu; REG(0x17000064u) = 0xFFFFFFFFu;	// polarity
+	REG(0x17000044u) = 0xFFFFFFFFu; REG(0x17000048u) = 0xFFFFFFFFu;	// pending: cleared
+	for (int i = 0; i < 256; i++) vectors[i] = i >= 32 && i < 96 ? (uint32_t)irq_entry : (uint32_t)trap;
+	__asm__ volatile ("mtcr %0, vbr" :: "r"((uint32_t)vectors));
+
+	// Every peripheral clock on
+	CLK_GATES = 0xFFFFFFFFu;
+
+	// IO mux and pins as the radio needs them at start
+	IO_DIPLEX0 = 0xFFFDFD80u;
+	IO_DIPLEX1 = 0xFFFFFE07u | 0x38000000u;
+	IO_DIPLEX2 = 0x0FC80100u;
+	GPIO_DDR(GPIO_A) = 0x070604E0u;
+	GPIO_DDR(GPIO_B) = 0x00A0D01Fu;
+	GPIO_DDR(GPIO_C) = 0x00007FC4u;
+	GPIO_DR(GPIO_A) |= 0x0060u;
+	GPIO_DR(GPIO_B) = 0x0000C005u;
+	GPIO_DR(GPIO_C) |= 0x7044u;
+	pin_out(PIN_PWR_LATCH, 1);
+	pin_out(PIN_FLASH_CS, 1);
+	pin_input(PIN_PWR_SENSE);
+	pin_input(PIN_PTT);
+	pin_input(PIN_ENC_A); pin_input(PIN_ENC_B);
+	for (int c = 0; c < 4; c++) pin_input(PIN_COL1 + c);
+	for (int r = 0; r < 5; r++) pin_out(PIN_ROW0 + r, 1);
+	pin_out(PIN_VHF_LNA, 0);
+	pin_out(PIN_UHF_LNA, 0);
+	pin_out(PIN_UHF_PA, 0);
+	pin_out(PIN_VHF_PA, 0);
+	pin_out(PIN_AMP, 0);
+	pin_out(PIN_LED_GREEN, 0);
+	pin_out(PIN_LED_RED, 0);
+
+	// Timer 1 for delays: user mode off (free running), interrupt masked
+	T1_CTRL = 0;
+	T1_LOAD = 0xFFFFFFFFu;
+	T1_CTRL = 0x5u;
+
+	dbg_init();
+}
+
+// The LCD backlight: full on / off as a plain output, or a level by PWM0 (0x140C0000) on the same pin
+// (IO_DIPLEX0 bit 17 cleared; CFG 0x328, period 200, compare = the duty in 0.5 %, then CFG 0x32C, 0x32D)
+#define PWM0(o) (*(volatile uint32_t *)(0x140C0000u + (o)))
+static int bl_level = 100, bl_dim = 8, bl_dark;	// Settings: brightness %, the dimmed level, "Dark" (off when idle)
+void backlight_set(int level, int dim, int dark) { bl_level = level; bl_dim = dim; bl_dark = dark; }
+static void bl_out(int pct)
+{
+	if (pct >= 100 || pct <= 0) { IO_DIPLEX0 |= 1u << 17; pin_out(PIN_BACKLIGHT, pct > 0); return; }
+	pin_out(PIN_BACKLIGHT, 0);
+	IO_DIPLEX0 &= ~(1u << 17);
+	PWM0(0x00) = 0x328; PWM0(0x08) = 200; PWM0(0x0C) = (uint32_t)(pct * 2); PWM0(0x00) = 0x32C; PWM0(0x00) = 0x32D;
+}
+void backlight(int on)		// on: the Settings brightness; off: dimmed (or dark)
+{
+	bl_out(on ? bl_level : bl_dark ? 0 : bl_dim);
+	pin_out(PIN_KEY_LIGHT, on);
+}
+void backlight_full(void) { bl_out(100); pin_out(PIN_KEY_LIGHT, 1); }	// the flashlight
+void backlight_hard_off(void) { bl_out(0); pin_out(PIN_KEY_LIGHT, 0); }
+
+void power_off(void)
+{
+	backlight_hard_off();
+	pin_set(PIN_PWR_LATCH, 0);
+	for (;;) {}
+}
+
+// ---- GPS: UART1 at 9600 baud, receive only; power on pin 0x2C (low = on) ----
+#include "gps.h"
+#define UART1 0x14040000u
+void gps_power(int on)
+{
+	pin_out(PIN_GPS_PWR, on ? 0 : 1);
+	if (on) {
+		U_LCR(UART1) = 0x83;
+		U_DLL(UART1) = 546 & 0xFF;	// 84 MHz / 16 / 9600
+		U_DLH(UART1) = 546 >> 8;
+		U_LCR(UART1) = 0x03;
+		U_FCR(UART1) = 0x07;
+	}
+}
+void gps_poll(void)
+{
+	for (int n = 0; n < 64 && (U_LSR(UART1) & 1u); n++) { char c = (char)U_THR(UART1); gps_byte(c); port_nmea(c); }
+}
+
+// ---- Battery: ADC channel C, single scan; volts x 10 = raw / 8.32 ----
+#define ADC		0x140D0000u
+#define ADC_CTRL	REG(ADC + 0x00)
+#define ADC_INTR	REG(ADC + 0x08)
+#define ADC_INTR_STA	REG(ADC + 0x0C)
+#define ADC_START	REG(ADC + 0x14)
+#define ADC_CH_VLD	REG(ADC + 0x24)
+#define ADC_SEOC	REG(ADC + 0x28)
+#define ADC_DATA_CD	REG(ADC + 0x34)
+int battery_raw = -1;		// last ADC reading (-1 none yet)
+int battery_flag;		// 1 when the ADC said the reading was done, 0 when we timed out
+int battery_mv(void)
+{
+	static int ready;
+	if (!ready) { ADC_CTRL = 0; ready = 1; }	// single scan, no filter, not low power
+	ADC_CH_VLD = 0x04;
+	ADC_INTR = 0x10004;
+	ADC_SEOC = 0xA20;
+	ADC_INTR_STA = 4u;
+	ADC_START = 1;
+	battery_flag = 0;
+	for (uint32_t i = 0; i < 400000u; i++)		// the conversion can take a few ms
+		if (ADC_INTR_STA & 4u) { battery_flag = 1; break; }
+	uint32_t raw = ADC_DATA_CD & 0x3FFu;
+	ADC_INTR_STA = 4u;
+	battery_raw = (int)raw;
+	return (int)(raw * 10000u / 832u);	// raw / 8.32 = volts x 10 -> millivolts
+}
+uint32_t board_ticks(void) { return now_ticks(); }	// 84 MHz, counting up
