@@ -2,6 +2,16 @@
 
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
+
+## 1.1
+- [b] Your own zones stored on the radio: up to 128 zones and 4,000 channels (FM, DMR, NXDN, P25, YSF, M17, D-STAR); edit, add, delete and move on the radio; a new zone with # in Zones; the website's editor (CHIRP/CSV import) at wavexradio.com/dm32/zones
+- [b] Find any channel by name across every zone (Tools, or 1 in a channel list); priority channel (7); scan all zones
+- [b] Settings > Keys: SK1 short, and SK1 / SK2 / P1 / P2 held, set to an app or action
+- [b] Any repeater offset: +-600k, 1.6M, 3M, 5M, 7.6M, 12M, or a custom one you type; any DMR talk group (Settings > Talkgroup = Custom, or type it in the Call app and press Group)
+- [b] GPS track logger with GPX export on the website; NOAA 1050 Hz weather alert watch; satellite pass alarm; sleep timer
+- [b] Talker alias send (your call sign); battery saver; watchdog (off by default) and crash log in Radio check
+- [b] Freq counter (experimental), VOR ident (Morse ID; the bearing needs audio this radio can't sample), antenna check in the S-meter
+
 ## Radio
 - [x] Boots, screen, keys (incl. SK1, SK2, PTT), GPS, battery, clock, time zones with daylight saving
 - [b] FM receive on both RF sections (A classic, B newer); squelch, signal meter, air band AM
