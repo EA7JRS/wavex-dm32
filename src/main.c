@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// WaveX for the Baofeng DM-32: the board, the screen, the keys, GPS and battery, and the WaveX screens.
+#include <stdint.h>
+#include "mini.h"
+#include "hw.h"
+#include "board.h"
+#include "gfx.h"
+#include "gps.h"
+#include "rf.h"
+#include "radio.h"
+#include "port.h"
+#include "version.h"
+#include "cal.h"
+#include "c7000.h"
+#include "settings.h"
+#include "codec.h"
+#include "ui.h"
+#include "boot.h"
+
+extern uint32_t __data_start, __data_end, __data_load, __bss_start, __bss_end;
+int main(void);
+
+void reset_c(void)
+{
+	uint32_t *s = &__data_load, *d = &__data_start;
+	while (d < &__data_end) *d++ = *s++;
+	for (d = &__bss_start; d < &__bss_end; ) *d++ = 0;
+	main();
+	for (;;) {}
+}
+
+static void read_battery(void)
+{
+	int mv = battery_mv();
+	{ extern int ui_batt_trim_mv(void); if (mv > 1000) mv += ui_batt_trim_mv(); }	// Settings > Lock & power > Battery trim
+	rv.battery_raw = (int16_t)battery_raw; rv.battery_ok = (uint8_t)battery_flag;
+	if (mv < 4000 || mv > 10000) return;		// not a plausible 2-cell pack: keep the last value
+	rv.battery_mv = (uint16_t)mv;
+	int pct = (mv - 6600) * 100 / (8300 - 6600);	// 6.6 V empty .. 8.3 V full
+	rv.battery = (uint8_t)(pct < 0 ? 0 : pct > 100 ? 100 : pct);
+}
+
+int main(void)
+{
+	board_init();
+	dbg_puts("\nWaveX DM-32 " WAVEX_VERSION "\n");
+	disp_init();
+	int own_pic = boot_screen();	// your own picture, if the PC page put one in
+	if (!own_pic) boot_logo();	// else the WaveX one
+	settings_load();	// the saved settings (data flash): before ui_init, which applies them
+	ui_init();
+	cal_load();		// the factory calibration: TX center, PA drive, deviation
+	c7_init(cal_tx_center());
+	codec_start();		// the voice codec from the slot to RAM (if the installer put one there)
+	rf_init();		// the receiver: which RF section, then idle
+	boot_jingle(ui_boot_sound(), !own_pic);	// the WaveX notes (Settings > Start-up sound), the waves over our picture
+	radio_init();		// the codeplug's channels, the receiver on the first channel
+	port_init();		// the cable: PC link, hotspot or KISS
+	read_battery();
+	gps_power(ui_gps_on());
+	ui_redraw();
+	backlight(1);
+
+	int held = K_NONE, count = 0, lit = 1, off_scans = 0;
+	uint32_t last = millis(), held_ms = 0, idle_ms = 0, batt_ms = 0;
+	for (;;) {
+		gps_poll();
+		port_poll();
+		// the channel knob, read on every pass (not by interrupt): one step for each change of B, the way by A
+		{
+			static int enc_b = -1;
+			int eb = pin_get(PIN_ENC_B) ? 1 : 0, ea = pin_get(PIN_ENC_A) ? 1 : 0;
+			if (enc_b < 0) enc_b = eb;
+			else if (eb != enc_b) {
+				enc_b = eb;
+				if (!lit) { lit = 1; backlight(1); }
+				else ui_knob(ea == eb ? -1 : 1);
+				idle_ms = 0;
+			}
+		}
+		uint32_t now = millis(), dt = now - last;
+		if (dt < 10) continue;
+		last = now;
+		radio_tick(dt);
+		ui_tick(dt);
+		batt_ms += dt;
+		if (batt_ms >= 5000) { batt_ms = 0; read_battery(); }
+		off_scans = pin_get(PIN_PWR_SENSE) ? off_scans + 1 : 0;
+		if (off_scans > 30) { if (rf_transmitting()) radio_ptt(0); settings_flush(); power_off(); }	// knob off 0.3 s
+		settings_tick(dt);
+		int k = keys_scan();
+		ui_key_raw(k);
+		// PTT: its own pin, read every scan, two scans to change (it shares the cable's RX line)
+		static int ptt_now, ptt_n;
+		int p = !pin_get(PIN_PTT) && !port_ptt_masked();	// the PC talking on the line is not PTT
+		if (p != ptt_now) { if (++ptt_n >= 2) { ptt_now = p; ptt_n = 0; if (!lit && p) { lit = 1; backlight(1); } ui_ptt(p); } }
+		else ptt_n = 0;
+		if (k == K_PTT) k = K_NONE;
+		// backlight: off after the Settings time with no key; the first key only wakes it
+		uint32_t limit = ui_backlight_ms();
+		static uint32_t apo_ms;			// Auto power off: no key, no PTT, nothing heard for this long
+		{ extern int ui_wake_on_signal(void); if (!lit && rv.rx && ui_wake_on_signal()) { lit = 1; backlight(1); idle_ms = 0; } }	// Dim, wake on signal
+		if (k == K_NONE && !ptt_now) { idle_ms += dt; if (lit && limit && idle_ms > limit) { lit = 0; backlight(0); } }
+		else idle_ms = 0;
+		if (k != K_NONE || ptt_now || rv.rx) apo_ms = 0;
+		else if (ui_apo_ms() && (apo_ms += dt) > ui_apo_ms()) { settings_flush(); power_off(); }
+		if (k == held) {
+			if (k != K_NONE && ++count == 2) {
+				if (!lit) { lit = 1; backlight(1); }
+				else ui_key(k);
+				held_ms = 0;
+			} else if (k == K_UP || k == K_DOWN || k == K_P1 || k == K_P2) {
+				held_ms += dt;
+				if (held_ms > 500 && count % 8 == 0 && lit) ui_key(k);
+			}
+		} else {
+			held = k;
+			count = 0;
+		}
+	}
+}

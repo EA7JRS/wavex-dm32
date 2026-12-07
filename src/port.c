@@ -1,0 +1,442 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// WaveX DM-32: the cable's serial port (port.h). Receive by interrupt into a ring; send by polling, after the line has
+// been quiet (RadioFoundry gotchas.md 16.5: on the DM-32 the RX line is the PTT line, and both ends driving it at once
+// latched the pad).
+#include <string.h>
+#include "port.h"
+#include "version.h"
+#include "hw.h"
+#include "board.h"
+#include "settings.h"
+#include "flash.h"
+#include "iddb.h"
+#include "gfx.h"
+#include "ui.h"
+#include "radio.h"
+#include "hotspot.h"
+#include "rf.h"
+#include "gps.h"
+#include "dmr.h"
+#include "wxtext.h"
+#include "net.h"
+#include "sats.h"
+void net_out(const uint8_t *p, int n) { if (port_mode() == PORT_NET) port_write(p, n); }
+
+#define IRQ_UART0 12
+#define U_IER(b)  REG((b) + 0x04)
+#define U_IIR(b)  REG((b) + 0x08)
+const char *const port_names[PORT_N] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network" };
+
+#define RXN 2048
+static uint8_t rx[RXN];
+static volatile uint32_t rx_h, rx_t, rx_n, rx_last;
+static void uart_isr(void)
+{
+	(void)U_IIR(UART0);
+	for (int g = 0; g < 32 && (U_LSR(UART0) & 1u); g++) {
+		uint8_t c = (uint8_t)U_THR(UART0);
+		if (rx_h - rx_t < RXN) rx[rx_h++ & (RXN - 1)] = c;
+		rx_n++;
+		rx_last = board_ticks();
+	}
+}
+int port_getc(void) { if (rx_t == rx_h) return -1; return rx[rx_t++ & (RXN - 1)]; }
+uint32_t port_rx_count(void) { return rx_n; }
+int port_ptt_masked(void) { return rx_n && board_ticks() - rx_last < 200u * TICK_MS; }
+int port_mode(void) { return saved.x[101] < PORT_N ? saved.x[101] : 0; }
+void port_set_mode(int m) { if (m != port_mode()) net_reset(); saved.x[101] = (uint8_t)m; settings_dirty(); hotspot_enable(m == PORT_HOTSPOT); }
+
+void port_init(void)
+{
+	U_FCR(UART0) = 0x87;		// FIFOs on, RX trigger at 8
+	irq_set(IRQ_UART0, uart_isr);
+	U_IER(UART0) = 0x05;		// received data, line status
+	irq_enable(IRQ_UART0, 1);
+	hotspot_enable(port_mode() == PORT_HOTSPOT);
+}
+
+void port_write(const uint8_t *p, int n)
+{
+	for (uint32_t t0 = board_ticks(); board_ticks() - rx_last < 3u * TICK_MS && board_ticks() - t0 < 50u * TICK_MS;) {}
+	for (int i = 0; i < n; i++) {
+		for (int s = 0; s < 20000 && !(U_USR(UART0) & 2u); s++) {}
+		U_THR(UART0) = p[i];
+	}
+}
+
+// ---- KISS: frames heard queue here (the decoder may run at interrupt time), the main loop sends them ----
+static uint8_t kq[1024];
+static volatile uint32_t kq_h, kq_t;
+void port_kiss_ax25(const uint8_t *f, int n)
+{
+	if (port_mode() != PORT_KISS || n > 330) return;
+	uint32_t need = (uint32_t)n * 2 + 4;
+	if (sizeof kq - (kq_h - kq_t) < need) return;
+	kq[kq_h++ % sizeof kq] = 0xC0; kq[kq_h++ % sizeof kq] = 0x00;
+	for (int i = 0; i < n; i++) {
+		if (f[i] == 0xC0) { kq[kq_h++ % sizeof kq] = 0xDB; kq[kq_h++ % sizeof kq] = 0xDC; }
+		else if (f[i] == 0xDB) { kq[kq_h++ % sizeof kq] = 0xDB; kq[kq_h++ % sizeof kq] = 0xDD; }
+		else kq[kq_h++ % sizeof kq] = f[i];
+	}
+	kq[kq_h++ % sizeof kq] = 0xC0;
+}
+static uint8_t kin[340]; static int kin_n, kin_esc, kin_on;
+static void kiss_byte(int c)
+{
+	if (c == 0xC0) {
+		if (kin_on && kin_n > 1 && (kin[0] & 0x0F) == 0) radio_aprs_raw(kin + 1, kin_n - 1);	// a data frame: send it
+		kin_n = 0; kin_esc = 0; kin_on = 1;
+		return;
+	}
+	if (!kin_on) return;
+	if (c == 0xDB) { kin_esc = 1; return; }
+	if (kin_esc) { c = c == 0xDC ? 0xC0 : c == 0xDD ? 0xDB : c; kin_esc = 0; }
+	if (kin_n < (int)sizeof kin) kin[kin_n++] = (uint8_t)c; else kin_on = 0;
+}
+
+// ---- PC link: AB CD cmd len(2, LE) payload sum8(cmd .. payload); the answer has cmd | 0x80 ----
+// ---- CAT: a Kenwood TS-2000 subset, so hamlib (rigctl / rigctld, model 2014), flrig and logging programs can read
+// and set the frequency, read the mode and S-meter and key the radio. Commands end in ';', answers too
+static char cat[40]; static int cat_n;
+static void cat_out(const char *s) { port_write((const uint8_t *)s, (int)strlen(s)); }
+static char *cat_u(char *p, uint32_t v, int w) { for (int i = w - 1; i >= 0; i--) { p[i] = (char)('0' + v % 10); v /= 10; } return p + w; }
+static int cat_mode(void) { return rv.am ? 5 : rv.mode == 9 ? 2 : rv.mode ? 9 : 4; }	// FM 4, AM 5, USB 2, digital as FSK 9
+static void cat_cmd(void)
+{
+	char o[48], *q = o;
+	uint32_t hz = rv.tx ? rv.tx_hz : rv.hz;
+	if (cat[0] == 'F' && (cat[1] == 'A' || cat[1] == 'B')) {
+		if (cat_n > 3) { uint32_t v = 0; for (int i = 2; i < cat_n && cat[i] >= '0' && cat[i] <= '9'; i++) v = v * 10 + (uint32_t)(cat[i] - '0'); if (v >= 16000000 && v <= rf_rx_max()) { radio_vfo(v); ui_refresh(); } return; }
+		*q++ = 'F'; *q++ = cat[1]; q = cat_u(q, hz, 11);
+	} else if (cat[0] == 'I' && cat[1] == 'F') {	// the status: frequency, step, RIT, TX, mode, ...
+		*q++ = 'I'; *q++ = 'F'; q = cat_u(q, hz, 11); memcpy(q, "0000+0000000000", 15); q += 15; *q++ = rv.tx ? '1' : '0';
+		*q++ = (char)('0' + cat_mode()); memcpy(q, "0000000", 7); q += 7;
+	} else if (cat[0] == 'M' && cat[1] == 'D') { if (cat_n > 2) return; *q++ = 'M'; *q++ = 'D'; *q++ = (char)('0' + cat_mode()); }
+	else if (cat[0] == 'S' && cat[1] == 'M') { memcpy(q, "SM0", 3); q += 3; q = cat_u(q, (uint32_t)rv.level * 30 / 12, 4); }
+	else if (cat[0] == 'T' && cat[1] == 'X') { if (!radio_ptt(1)) { cat_out("?;"); return; } ui_refresh(); return; }
+	else if (cat[0] == 'R' && cat[1] == 'X') { radio_ptt(0); ui_refresh(); return; }
+	else if (cat[0] == 'I' && cat[1] == 'D') { memcpy(q, "ID019", 5); q += 5; }
+	else if (cat[0] == 'P' && cat[1] == 'S') { memcpy(q, "PS1", 3); q += 3; }
+	else if (cat[0] == 'A' && cat[1] == 'I') { memcpy(q, "AI0", 3); q += 3; }
+	else if ((cat[0] == 'F' && (cat[1] == 'R' || cat[1] == 'T')) || (cat[0] == 'S' && cat[1] == 'P')) { if (cat_n > 2) return; *q++ = cat[0]; *q++ = cat[1]; *q++ = '0'; }
+	else if (cat[0] == 'S' && cat[1] == 'Q') { memcpy(q, "SQ0", 3); q += 3; q = cat_u(q, (uint32_t)rv.sq * 255 / 9, 3); }
+	else if (cat[0] == 'R' && cat[1] == 'M') { memcpy(q, "RM10000", 7); q += 7; }
+	else { cat_out("?;"); return; }
+	*q++ = ';'; *q = 0;
+	cat_out(o);
+}
+static void cat_byte(int c)
+{
+	if (c == ';') { if (cat_n >= 2) cat_cmd(); cat_n = 0; return; }
+	if (c == '\r' || c == '\n' || c == ' ') return;
+	if (c >= 'a' && c <= 'z') c -= 32;
+	if (cat_n < (int)sizeof cat - 1) cat[cat_n++] = (char)c; else cat_n = 0;
+}
+static saved_t stage;
+static int staged;
+static uint8_t sect[4096];
+static uint8_t fr[1100]; static int fr_n, fr_len;
+static int reboot_ms = -1;
+static void reply(uint8_t cmd, const uint8_t *p, int n)
+{
+	static uint8_t o[600];
+	if (n > 590) n = 590;
+	o[0] = 0xAB; o[1] = 0xCD; o[2] = cmd | 0x80; o[3] = (uint8_t)n; o[4] = (uint8_t)(n >> 8);
+	uint8_t s = o[2] + o[3] + o[4];
+	for (int i = 0; i < n; i++) { o[5 + i] = p[i]; s += p[i]; }
+	o[5 + n] = s;
+	port_write(o, n + 6);
+}
+static void reboot(void)
+{
+	settings_flush();
+	REG(WDT + 0x00) = WDT_KEY; REG(WDT + 0x10) = 0;
+	REG(WDT + 0x04) = (uint32_t)((((1ull << 35) - 24000u)) >> 32) & 7u;
+	REG(WDT + 0x08) = (uint32_t)((1ull << 35) - 24000u);
+	REG(WDT + 0x0C) = 0x03F80000u;
+	REG(WDT + 0x14) = 0x55AADD22u;
+	REG(WDT + 0x10) = 1;
+	REG(WDT + 0x00) = 0;
+	for (;;) {}
+}
+static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
+{
+	uint8_t a[64];
+	switch (cmd) {
+	case 'I': {					// who we are
+		memset(a, 0, sizeof a);
+		memcpy(a, "WAVEX DM-32 " WAVEX_VERSION, sizeof("WAVEX DM-32 " WAVEX_VERSION) - 1);
+		a[24] = (uint8_t)sizeof(saved_t); a[25] = (uint8_t)(sizeof(saved_t) >> 8); a[26] = 5;
+		uint32_t id = flash_id(); memcpy(a + 28, &id, 4);
+		a[32] = (uint8_t)port_mode();
+		reply(cmd, a, 40);
+		return;
+	}
+	case 'O': stage = saved; staged = 1; a[0] = 1; reply(cmd, a, 1); return;	// open: edits go to a copy
+	case 'R': {					// read the settings block: offset, length
+		if (n < 4) break;
+		uint32_t off = (uint32_t)(p[0] | p[1] << 8), len = (uint32_t)(p[2] | p[3] << 8);
+		const uint8_t *s = (const uint8_t *)(staged ? &stage : &saved);
+		if (len > 512 || off + len > sizeof(saved_t)) break;
+		reply(cmd, s + off, (int)len);
+		return;
+	}
+	case 'W': {					// write into the copy: offset, bytes
+		if (n < 2) break;
+		uint32_t off = (uint32_t)(p[0] | p[1] << 8), len = (uint32_t)(n - 2);
+		if (!staged) { stage = saved; staged = 1; }
+		if (off < 4 || off + len > sizeof(saved_t) - 4) break;	// never the magic or the check word
+		memcpy((uint8_t *)&stage + off, p + 2, len);
+		a[0] = 1; reply(cmd, a, 1);
+		return;
+	}
+	case 'C': {					// commit: the copy becomes the settings, saved now; restart if asked
+		if (!staged) break;
+		stage.magic = saved.magic;
+		saved = stage; staged = 0;
+		settings_dirty(); settings_flush();
+		ui_reapply();
+		uint32_t cnt; a[0] = (uint8_t)(settings_state(&cnt) == 1);
+		reply(cmd, a, 1);
+		if (n && p[0]) reboot_ms = 300;
+		return;
+	}
+	case 'B': {					// the boot screen: sector (2), part 0-3, 1024 bytes
+		if (n != 3 + 1024) break;
+		uint32_t s = (uint32_t)(p[0] | p[1] << 8); int part = p[2];
+		if (s >= 40 || part > 3) break;
+		memcpy(sect + 1024 * part, p + 3, 1024);
+		a[0] = 1;
+		if (part == 3) a[0] = (uint8_t)flash_save(BOOT_IMG_ADDR + 4096u * s, sect, 4096);
+		reply(cmd, a, 1);
+		return;
+	}
+	case 'D': {					// the DMR ID database: sector (2), part 0-3, 1024 bytes; sector 0 (the header) last
+		if (n != 3 + 1024) break;
+		uint32_t sc = (uint32_t)(p[0] | p[1] << 8); int part = p[2];
+		if (sc >= (FLASH_IDDB_END - FLASH_IDDB) / 4096u || part > 3) break;
+		memcpy(sect + 1024 * part, p + 3, 1024);
+		a[0] = 1;
+		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_IDDB + 4096u * sc, sect, 4096); if (sc == 0) iddb_reset(); }
+		reply(cmd, a, 1);
+		return;
+	}
+	case 'K': {					// no ID database
+		memset(sect, 0xFF, sizeof sect);
+		a[0] = (uint8_t)flash_save(FLASH_IDDB, sect, 4096); iddb_reset();
+		reply(cmd, a, 1);
+		return;
+	}
+	case 'Q': {					// repeaters from the website: sector (2), part 0-3, 1024 bytes; sector 0 (the header) last
+		if (n != 3 + 1024) break;
+		uint32_t sc = (uint32_t)(p[0] | p[1] << 8); int part = p[2];
+		if (sc >= (FLASH_RPT_END - FLASH_RPT) / 4096u || part > 3) break;
+		memcpy(sect + 1024 * part, p + 3, 1024);
+		a[0] = 1;
+		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_RPT + 4096u * sc, sect, 4096); if (sc == 0) radio_repeaters_reload(); }
+		reply(cmd, a, 1);
+		return;
+	}
+	case 'J': {					// back to WaveX's own repeater list
+		memset(sect, 0xFF, sizeof sect);
+		a[0] = (uint8_t)flash_save(FLASH_RPT, sect, 4096); radio_repeaters_reload();
+		reply(cmd, a, 1);
+		return;
+	}
+	case 'U': {					// satellites from the website: part 0-3 of the one sector (1024 bytes each)
+		if (n != 1 + 1024 || p[0] > 3) break;
+		memcpy(sect + 1024 * p[0], p + 1, 1024);
+		a[0] = 1;
+		if (p[0] == 3) { a[0] = (uint8_t)flash_save(FLASH_TLE, sect, 4096); sats_init(); }
+		reply(cmd, a, 1);
+		return;
+	}
+	case 'V': {					// back to the built-in satellites
+		memset(sect, 0xFF, sizeof sect);
+		a[0] = (uint8_t)flash_save(FLASH_TLE, sect, 4096); sats_init();
+		reply(cmd, a, 1);
+		return;
+	}
+	case 'N': {					// what the radio holds: ID records, repeaters (0: built-in), satellites, from the web
+		static uint8_t o[16]; memset(o, 0, sizeof o);
+		uint32_t ids = iddb_count(); int rp = radio_repeaters_web();
+		memcpy(o, &ids, 4); memcpy(o + 4, &rp, 4); o[8] = (uint8_t)nsats; o[9] = (uint8_t)sats_from_web(); { uint8_t h[4]; o[10] = flash_read(BOOT_IMG_ADDR, h, 4) && !memcmp(h, "WXBI", 4); }
+		reply(cmd, o, 16);
+		return;
+	}
+	case 'E': {					// no boot screen
+		memset(sect, 0xFF, sizeof sect);
+		a[0] = (uint8_t)flash_save(BOOT_IMG_ADDR, sect, 4096);
+		reply(cmd, a, 1);
+		return;
+	}
+	// ---- the PC page's Remote: what the radio shows, its keys, a frequency, a text ----
+	case 'S': {					// status (64 bytes)
+		static uint8_t s[64];
+		memset(s, 0, sizeof s);
+		uint32_t hz = rv.tx ? rv.tx_hz : rv.hz;
+		memcpy(s, &hz, 4); s[4] = rv.mode; s[5] = (uint8_t)(rv.rx | rv.tx << 1 | rv.scan << 2 | rv.am << 3 | radio_monitoring() << 4);
+		s[6] = rv.level; int16_t d = (int16_t)rf.dbm; memcpy(s + 7, &d, 2);
+		memcpy(s + 9, &rv.src, 4); memcpy(s + 13, &rv.tg, 4);
+		memcpy(s + 17, rv.name, 16);
+		char call[8], name[16]; if (rv.src && iddb_find(rv.src, call, name)) memcpy(s + 33, call, 7);
+		memcpy(s + 40, &rv.battery_mv, 2); s[42] = rv.battery;
+		s[43] = gps.fix; s[44] = gps.used; memcpy(s + 45, &gps.lat_e5, 4); memcpy(s + 49, &gps.lon_e5, 4);
+		s[53] = rv.sq; s[54] = rv.wide; memcpy(s + 55, &rv.tx_hz, 4);
+		s[59] = (uint8_t)(wxt.seq + dmr_msg_seq);	// a new text came: the page asks for them ('G')
+		reply(cmd, s, 64);
+		return;
+	}
+	case 'P': if (n && p[0] > 0 && p[0] < 22) ui_key(p[0]); a[0] = 1; reply(cmd, a, 1); return;	// a key, as if pressed
+	case 'F': {					// the VFO to this frequency (Hz)
+		if (n < 4) break;
+		uint32_t hz; memcpy(&hz, p, 4);
+		if (hz < 16000000 || hz > rf_rx_max()) break;
+		radio_vfo(hz); ui_refresh();
+		a[0] = 1; reply(cmd, a, 1);
+		return;
+	}
+	case 'T': {					// send a text (DMR to the talk group, or a WaveX text with the Text app open)
+		char t[52]; int k = n < 50 ? n : 50; memcpy(t, p, (size_t)k); t[k] = 0;
+		a[0] = (uint8_t)(radio_text_send(t) != 0); reply(cmd, a, 1);
+		return;
+	}
+	case 'G': {					// the texts: index (0 = newest); 1 mine, 1 dmr, the text
+		if (n < 1) break;
+		int i = p[0], nw = wxt.n, nd = dmr_nmsg;
+		static uint8_t o[72]; memset(o, 0, sizeof o);
+		if (i < nw) { const wx_msg_t *m = &wxt.log[nw - 1 - i]; o[0] = m->st != WX_GOT; o[1] = 0; memcpy(o + 4, &(uint32_t){ m->from }, 4); strncpy((char *)o + 8, m->t, 60); }
+		else if (i - nw < nd) { const dmr_msg_t *m = &dmr_msgs[nd - 1 - (i - nw)]; o[0] = m->mine; o[1] = 1; memcpy(o + 4, &m->src, 4); strncpy((char *)o + 8, m->text, 60); }
+		else { reply(cmd, o, 0); return; }
+		reply(cmd, o, 72);
+		return;
+	}
+	case 'M': if (n && p[0] < PORT_N) port_set_mode(p[0]); a[0] = (uint8_t)port_mode(); reply(cmd, a, 1); return;
+	case 'X': a[0] = 1; reply(cmd, a, 1); reboot_ms = 100; return;
+	}
+	a[0] = 0; reply(cmd, a, 1);			// refused
+}
+static void pc_byte(int c)
+{
+	if (fr_n == 0 && c != 0xAB) return;
+	if (fr_n == 1 && c != 0xCD) { fr_n = c == 0xAB; return; }
+	fr[fr_n++] = (uint8_t)c;
+	if (fr_n == 5) { fr_len = fr[3] | fr[4] << 8; if (fr_len > 1090) { fr_n = 0; return; } }
+	if (fr_n >= 5 && fr_n == 6 + fr_len) {
+		uint8_t s = 0;
+		for (int i = 2; i < 5 + fr_len; i++) s += fr[i];
+		if (s == fr[5 + fr_len]) pc_frame(fr[2], fr + 5, fr_len);
+		fr_n = 0;
+	}
+}
+
+void port_poll(void)
+{
+	static uint32_t last;
+	uint32_t now = board_ticks();
+	if (reboot_ms >= 0) { uint32_t d = (now - last) / TICK_MS; if (d) { last = now; reboot_ms -= (int)d; if (reboot_ms <= 0) reboot(); } return; }
+	last = now;
+	int m = port_mode();
+	if (m == PORT_HOTSPOT) { hotspot_poll(); return; }
+	if (m == PORT_NET) {
+		for (int c, g = 0; g < 512 && (c = port_getc()) >= 0; g++) net_byte(c);
+		static uint32_t nl; uint32_t d = (now - nl) / TICK_MS; if (d) { nl += d * TICK_MS; net_poll(d); }
+		return;
+	}
+	if (fr_n && now - rx_last > 500u * TICK_MS) fr_n = 0;	// a frame cut short
+	for (int c, g = 0; g < 256 && (c = port_getc()) >= 0; g++) {
+		if (m == PORT_CAT && !(fr_n || c == 0xAB)) cat_byte(c);
+		else if (m == PORT_KISS && !(fr_n || c == 0xAB)) kiss_byte(c);
+		else pc_byte(c);			// the PC page works in KISS mode too
+	}
+	if (m == PORT_KISS && kq_h != kq_t) {
+		static uint8_t o[256]; int n = 0;
+		while (kq_t != kq_h && n < (int)sizeof o) o[n++] = kq[kq_t++ % sizeof kq];
+		port_write(o, n);
+	}
+}
+
+void port_nmea(char c)
+{
+	static uint8_t line[100]; static int n;
+	if (port_mode() != PORT_NMEA) { n = 0; return; }
+	if (n < (int)sizeof line) line[n++] = (uint8_t)c;
+	if (c == '\n') { if (line[0] == '$') port_write(line, n); n = 0; }
+}
+// ---- clone: this radio's settings and channels to another WaveX DM-32 over a radio-to-radio cable. This radio
+// plays the PC page's part (I, O, W, C); the other one just needs Cable = PC link. Its own identity stays: callsign,
+// SSID, DMR and NXDN IDs, privacy keys and PIN are not sent
+static int clone_cmd(uint8_t cmd, const uint8_t *p, int n, uint8_t *ans, int ms)
+{
+	static uint8_t f[300];
+	f[0] = 0xAB; f[1] = 0xCD; f[2] = cmd; f[3] = (uint8_t)n; f[4] = (uint8_t)(n >> 8);
+	uint8_t s = (uint8_t)(f[2] + f[3] + f[4]);
+	for (int i = 0; i < n; i++) { f[5 + i] = p[i]; s += p[i]; }
+	f[5 + n] = s;
+	while (port_getc() >= 0) {}
+	port_write(f, n + 6);
+	static uint8_t r[80]; int rn = 0, len = -1;
+	for (uint32_t t0 = board_ticks(); board_ticks() - t0 < (uint32_t)ms * TICK_MS;) {
+		int c = port_getc();
+		if (c < 0) continue;
+		if (rn == 0 && c != 0xAB) continue;
+		if (rn == 1 && c != 0xCD) { rn = c == 0xAB; continue; }
+		if (rn < (int)sizeof r) r[rn] = (uint8_t)c;
+		rn++;
+		if (rn == 5) { len = r[3] | r[4] << 8; if (len > 70) { rn = 0; continue; } }
+		if (rn >= 5 && rn == 6 + len) {
+			uint8_t k = 0; for (int i = 2; i < 5 + len; i++) k += r[i];
+			if (k != r[5 + len] || r[2] != (cmd | 0x80)) { rn = 0; continue; }	// (our own frame echoed, or noise)
+			if (ans) memcpy(ans, r + 5, (size_t)len);
+			return len;
+		}
+	}
+	return -1;
+}
+const char *port_clone(void)
+{
+	uint8_t a[72];
+	if (port_mode() != PORT_PC) return "Set Cable to PC link";
+	int n = clone_cmd('I', 0, 0, a, 800);
+	if (n < 26) return "No radio on the cable";
+	if ((a[24] | a[25] << 8) != sizeof(saved_t)) return "Other radio: other version";
+	if (clone_cmd('O', 0, 0, a, 800) < 1) return "Other radio didn't answer";
+	static uint8_t keep[sizeof(saved_t)];		// 1: the other radio keeps its own byte
+	memset(keep, 0, sizeof keep);
+	const uint8_t *base = (const uint8_t *)&saved;
+	memset(keep + ((const uint8_t *)saved.call - base), 1, sizeof saved.call);
+	memset(keep + ((uint8_t *)&saved.ssid - base), 1, 1);
+	memset(keep + ((uint8_t *)&saved.dmr_id - base), 1, sizeof saved.dmr_id);
+	memset(keep + ((uint8_t *)&saved.nxdn_id - base), 1, sizeof saved.nxdn_id);
+	memset(keep + ((uint8_t *)&saved.x[64] - base), 1, 40);		// privacy keys and plans' key bytes (x[64..103])
+	memset(keep + ((uint8_t *)&saved.x[200] - base), 1, 5);		// the power-on PIN
+	uint8_t buf[2 + 200];
+	for (uint32_t off = 4; off < sizeof(saved_t) - 4;) {
+		if (keep[off]) { off++; continue; }
+		uint32_t end = off; while (end < sizeof(saved_t) - 4 && !keep[end] && end - off < 200) end++;
+		buf[0] = (uint8_t)off; buf[1] = (uint8_t)(off >> 8); memcpy(buf + 2, base + off, end - off);
+		if (clone_cmd('W', buf, (int)(2 + end - off), a, 800) < 1 || !a[0]) return "A write was refused";
+		off = end;
+	}
+	uint8_t go = 1;
+	if (clone_cmd('C', &go, 1, a, 4000) < 1 || !a[0]) return "Other radio couldn't save";
+	return "";					// done: the other radio restarts with the copy
+}
+
+// ---- the boot screen ----
+int boot_screen(void)
+{
+	uint8_t h[16];
+	if (!flash_read(BOOT_IMG_ADDR, h, sizeof h) || memcmp(h, "WXBI", 4)) return 0;
+	int w = h[4] | h[5] << 8, ht = h[6] | h[7] << 8;
+	if (w != LCD_W || ht != LCD_H) return 0;
+	static color_t row[LCD_W];
+	disp_window(0, 0, LCD_W, LCD_H);
+	for (int y = 0; y < LCD_H; y++) {
+		flash_read(BOOT_IMG_ADDR + 16u + (uint32_t)y * LCD_W * 2u, row, sizeof row);
+		disp_window(0, y, LCD_W, 1);
+		disp_push(row, LCD_W);
+	}
+	backlight(1);
+	return 1;			// (the jingle's time keeps it up)
+}
