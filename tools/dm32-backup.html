@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WaveX DM-32 Backup</title>
+<style>
+  :root { --bg:#000; --card:#1c1c1e; --group:#2c2c2e; --sep:#3a3a3c; --text:#fff; --dim:#8e8e93;
+          --blue:#0a84ff; --green:#30d158; --orange:#ff9f0a; --red:#ff453a; --cyan:#2eb7ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:28px 18px 60px; }
+  header { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+  .logo { width:40px; height:40px; border-radius:11px; background:linear-gradient(135deg,var(--cyan),var(--blue));
+          display:grid; place-items:center; font-weight:800; }
+  h1 { font-size:26px; margin:0; letter-spacing:-.01em; }
+  .lede { color:var(--dim); margin:0 0 20px; }
+  .card { background:var(--card); border-radius:16px; padding:18px 18px; margin:0 0 14px; }
+  h2 { font-size:17px; margin:0 0 8px; }
+  ol { margin:0 0 12px; padding-left:22px; } li { margin:3px 0; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button { font:inherit; font-weight:600; border:0; border-radius:12px; padding:11px 18px; cursor:pointer;
+           background:var(--blue); color:#fff; }
+  button.alt { background:var(--group); color:var(--text); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  button:focus-visible, select:focus-visible { outline:3px solid var(--cyan); outline-offset:2px; }
+  select { font:inherit; background:var(--group); color:var(--text); border:0; border-radius:10px; padding:10px 12px; }
+  .pill { display:inline-block; border-radius:999px; padding:2px 10px; font-size:13px; font-weight:600; }
+  .p-ok { background:var(--green); color:#000; } .p-bad { background:var(--red); } .p-wait { background:var(--orange); color:#000; }
+  .status { margin:12px 0 0; min-height:1.5em; font-weight:600; }
+  .status.ok { color:var(--green); } .status.bad { color:var(--red); }
+  .status.ask { background:var(--group); border-left:4px solid var(--orange); border-radius:10px; padding:10px 12px; }
+  .bar { height:10px; background:var(--group); border-radius:999px; overflow:hidden; margin-top:12px; }
+  .bar > div { height:100%; width:0; background:linear-gradient(90deg,var(--green),var(--cyan)); transition:width .2s; }
+  .meta { color:var(--dim); font-size:14px; margin-top:6px; }
+  .facts { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:15px; }
+  .facts > span:nth-child(odd) { color:var(--dim); }
+  pre { background:#0b0b0c; border-radius:12px; padding:12px; font:12px/1.45 ui-monospace, Consolas, monospace;
+        max-height:280px; overflow:auto; white-space:pre-wrap; word-break:break-all; margin:10px 0 0; color:#c7c7cc; }
+  .warn { background:#2b1d10; border-radius:12px; padding:12px 14px; margin:0 0 12px; }
+  .warn b { color:var(--orange); }
+  #unsupported { display:none; color:var(--red); font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <header><div class="logo">W</div><h1>WaveX DM-32 Backup</h1></header>
+  <p class="lede">Saves your Baofeng DM-32's memory chip to a file on this PC: its factory calibration, your channels and contacts, and everything else on it. Nothing is written to the radio. Keep this file safe before you ever install WaveX.</p>
+
+  <div class="card" id="unsupported">This browser can't use serial ports. Open this file in Google Chrome or Microsoft Edge on a desktop PC.</div>
+
+  <div class="card">
+    <h2>Before you start</h2>
+    <ol>
+      <li>The radio runs its <b>normal Baofeng firmware</b> (not update mode). Turn it on as usual.</li>
+      <li>Plug the programming cable into the radio's speaker/mic jack and the PC. Close CHIRP and Baofeng's CPS.</li>
+      <li>Use a charged battery. Don't touch the radio's keys while it reads.</li>
+    </ol>
+    <div class="row">
+      <label>What to save
+        <select id="scope">
+          <option value="quick">Calibration and channels (first 1.25 MB, about 2 minutes)</option>
+          <option value="full" selected>Whole memory chip (16 MB, about 40 minutes)</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Back up</h2>
+    <div class="row">
+      <button id="btnStart">Connect and back up</button>
+      <button id="btnStop" class="alt" disabled>Stop</button>
+      <button id="btnSim" class="alt">Practice without a radio</button>
+    </div>
+    <div class="bar"><div id="fill"></div></div>
+    <div class="meta" id="meta">Not started.</div>
+    <p class="status" id="st" role="status"></p>
+  </div>
+
+  <div class="card">
+    <h2>Your radio</h2>
+    <div class="facts" id="facts"><span>Model</span><span>—</span><span>Password</span><span>—</span><span>Calibration</span><span>—</span><span>Read size</span><span>—</span></div>
+  </div>
+
+  <div class="card">
+    <h2>If something goes wrong</h2>
+    <p class="meta">You can save the log of what happened. Stopping or unplugging mid-way is safe: the radio is only read.</p>
+    <div class="row"><button id="btnLog" class="alt">Save log</button></div>
+    <pre id="log" aria-label="Log"></pre>
+  </div>
+</main>
+
+<script>
+"use strict";
+// WaveX DM-32 Backup. Reads the radio's 16 MB data flash through the programming mode of the Baofeng firmware
+// (UART0 on the K1 jack, 115200 8N1): PSEARCH, PASSSTA, SYSINFO, then FF FF FF FF 0C "PROGRAM" (06), 02 (8 x FF),
+// 06 (06); then reads "52 a0 a1 a2 l0 l1" (address and length little endian), answered "57 a0 a1 a2 l0 l1" + data.
+// Read only: no write command is ever sent.
+// Several replies are not documented, so every exchange is logged and the read size adapts.
+
+const BAUD = 115200;
+const SIZES = [1024, 256, 64];     // 1 KB reads with a pause between: gentler on CH340 cable drivers     // read sizes tried, largest first
+const QUICK_END = 0x140000;              // codeplug and calibration end at 0xC9000; a margin past it
+const FULL_END = 0x1000000;
+
+const $ = id => document.getElementById(id);
+const logLines = [];
+function log(s) {
+  const line = new Date().toISOString().slice(11, 23) + "  " + s;
+  logLines.push(line);
+  const el = $("log"); el.textContent += line + "\n"; el.scrollTop = el.scrollHeight;
+}
+const hex = (b, n = 32) => Array.from(b.slice(0, n), x => x.toString(16).padStart(2, "0")).join(" ") + (b.length > n ? " …" : "");
+const ascii = s => Uint8Array.from(s, c => c.charCodeAt(0));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function status(t, cls) { $("st").textContent = t; $("st").className = "status " + (cls || ""); }
+function fact(name, val, cls) {
+  const f = $("facts"), spans = f.children;
+  for (let i = 0; i < spans.length; i += 2) if (spans[i].textContent === name) {
+    spans[i + 1].innerHTML = cls ? `<span class="pill ${cls}">${val}</span>` : val;
+  }
+}
+
+// ---- serial link: a byte queue with timed reads ----
+class Link {
+  constructor(port) { this.port = port; this.q = []; this.wait = null; this.err = null; }
+  async open() {
+    await this.port.open({ baudRate: BAUD, dataBits: 8, stopBits: 1, parity: "none", flowControl: "none", bufferSize: 65536 });
+    this.reader = this.port.readable.getReader(); this.writer = this.port.writable.getWriter();
+    this.pump = (async () => {
+      try { for (;;) { const { value, done } = await this.reader.read(); if (done) break;
+        if (value) { for (const b of value) this.q.push(b); if (this.wait) this.wait(); } } }
+      catch (e) { this.err = e; if (this.wait) this.wait(); }
+    })();
+  }
+  async write(b) { await this.writer.write(b); }
+  drop() { this.q.length = 0; }
+  // up to n bytes, waiting at most ms for them (and idle ms of silence once bytes flow)
+  async read(n, ms, idle = 60) {
+    const t0 = performance.now(); let last = t0;
+    while (this.q.length < n) {
+      if (this.err) throw this.err;
+      const now = performance.now();
+      if (now - t0 > ms || (this.q.length && now - last > idle)) break;
+      const had = this.q.length;
+      await new Promise(r => { this.wait = r; setTimeout(r, 15); }); this.wait = null;
+      if (this.q.length !== had) last = performance.now();
+    }
+    return Uint8Array.from(this.q.splice(0, Math.min(n, this.q.length)));
+  }
+  async close() {
+    try { await this.reader.cancel(); } catch (e) {} try { await this.pump; } catch (e) {}
+    try { this.reader.releaseLock(); this.writer.releaseLock(); } catch (e) {}
+    try { await this.port.close(); } catch (e) {}
+  }
+}
+
+// ---- a simulated radio, for the practice run ----
+class SimLink {
+  constructor() { this.out = []; this.mem = new Uint8Array(FULL_END).fill(0xFF); this.mode = 0;
+    for (let p = 0; p < 200; p++) this.mem[0x1000 + p * 0x1000 + 0xFFF] = p === 7 ? 2 : (p < 30 ? p + 10 : 0xFF); }
+  async open() {} async close() {} drop() { this.out.length = 0; }
+  async write(b) {
+    const s = String.fromCharCode(...b);
+    if (s === "PSEARCH") this.out.push(6, ...ascii("DP570UV"));
+    else if (s === "PASSSTA") this.out.push(0x50, 0, 0);
+    else if (s === "SYSINFO") this.out.push(6);
+    else if (b[0] === 0x56 && b.length === 5) this.out.push(0x56, 0, 0, 0, 0x10, 0, 0, 0xFF, 0x8F, 0x0C, 0);
+    else if (s.endsWith("PROGRAM")) { this.mode = 1; this.out.push(6); }
+    else if (b.length === 1 && b[0] === 2) this.out.push(255, 255, 255, 255, 255, 255, 255, 255);
+    else if (b.length === 1 && b[0] === 6) this.out.push(6);
+    else if (b[0] === 0x52 && b.length === 6) {
+      const a = b[1] | (b[2] << 8) | (b[3] << 16), n = b[4] | (b[5] << 8);
+      this.out.push(0x57, b[1], b[2], b[3], b[4], b[5]);
+      for (let i = 0; i < n; i++) this.out.push(this.mem[a + i]);
+    }
+  }
+  async read(n, ms) { await sleep(Math.min(ms, 2 + n / 120)); return Uint8Array.from(this.out.splice(0, n)); }
+}
+
+// ---- progress kept in the browser, so a crash (PC or cable driver) doesn't lose what was read ----
+const DB = { db: null };
+function dbOpen() {
+  return new Promise((res) => {
+    try { const r = indexedDB.open("wavex-dm32-backup", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("chunks");
+      r.onsuccess = () => { DB.db = r.result; res(true); }; r.onerror = () => res(false);
+    } catch (e) { res(false); }
+  });
+}
+function dbPut(k, v) { return new Promise(res => { try { const t = DB.db.transaction("chunks", "readwrite"); t.objectStore("chunks").put(v, k); t.oncomplete = () => res(true); t.onerror = () => res(false); } catch (e) { res(false); } }); }
+function dbGet(k) { return new Promise(res => { try { const q = DB.db.transaction("chunks").objectStore("chunks").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); } catch (e) { res(undefined); } }); }
+function dbClear() { return new Promise(res => { try { const t = DB.db.transaction("chunks", "readwrite"); t.objectStore("chunks").clear(); t.oncomplete = () => res(); } catch (e) { res(); } }); }
+const CHUNK = 0x40000;	// saved every 256 KB
+
+// ---- the backup ----
+let stopFlag = false, busy = false;
+
+async function word(link, w, expect, ms = 800) {
+  link.drop();
+  await link.write(ascii(w));
+  const r = await link.read(expect, ms);
+  log(w + " -> " + (r.length ? hex(r) : "(no answer)"));
+  return r;
+}
+
+async function enterProgram(link) {
+  await sleep(400); link.drop(); await sleep(200);	// the radio may send something when the port opens
+  const r1 = await word(link, "PSEARCH", 8, 1000);
+  if (r1.length < 1 || r1[0] !== 0x06) throw new Error("NO_RADIO");
+  const model = String.fromCharCode(...r1.slice(1)).replace(/[^\x20-\x7e]/g, "");
+  fact("Model", model === "DP570UV" ? "DM-32UV (DP570UV)" : (model || "unknown"), model === "DP570UV" ? "p-ok" : "p-wait");
+  await sleep(50);
+  const r2 = await word(link, "PASSSTA", 3);
+  if (r2.length === 3 && r2[0] === 0x50) {
+    const none = r2[1] === 0 && r2[2] === 0;
+    fact("Password", none ? "none" : "set", none ? "p-ok" : "p-wait");
+    if (!none) throw new Error("PASSWORD");
+  } else fact("Password", "no answer", "p-wait");
+  await sleep(50);
+  const r3 = await word(link, "SYSINFO", 1);
+  if (r3[0] !== 0x06) throw new Error("NO_SYSINFO");
+  await sleep(50);
+  link.drop();
+  await link.write(Uint8Array.of(0x56, 0, 0, 0, 0x0A));		// where the codeplug sits (logged)
+  log("V 0A -> " + hex(await link.read(11, 800)));
+  await sleep(50);
+  link.drop();
+  await link.write(Uint8Array.from([0xFF, 0xFF, 0xFF, 0xFF, 0x0C, ...ascii("PROGRAM")]));
+  const p1 = await link.read(1, 1500); log("PROGRAM -> " + hex(p1));
+  if (p1[0] !== 0x06) throw new Error("NO_PROGRAM");
+  await sleep(50); link.drop();
+  await link.write(Uint8Array.of(0x02));
+  log("02 -> " + hex(await link.read(8, 1500)));
+  await sleep(50); link.drop();
+  await link.write(Uint8Array.of(0x06));
+  const p3 = await link.read(1, 1500); log("06 -> " + hex(p3));
+  if (p3[0] !== 0x06) throw new Error("NO_PROGRAM");
+}
+
+function readCmd(addr, n) { return Uint8Array.of(0x52, addr & 255, (addr >> 8) & 255, addr >> 16, n & 255, n >> 8); }
+
+async function readBlock(link, addr, n) {
+  const cmd = readCmd(addr, n);
+  for (let t = 1; t <= 3; t++) {
+    link.drop();
+    await link.write(cmd);
+    const r = await link.read(n + 6, 3000 + n * 3, 400);	// "57" + the request's address and length + data
+    if (r.length === n + 6 && r[0] === 0x57 && r[1] === cmd[1] && r[2] === cmd[2] && r[3] === cmd[3]) return r.subarray(6);
+    log("read 0x" + addr.toString(16) + " len " + n + " try " + t + ": got " + r.length + " bytes " + hex(r, 12));
+    await sleep(300);
+  }
+  return null;
+}
+
+// The largest read size the radio answers whole
+async function pickSize(link) {
+  for (const n of SIZES) {
+    const r = await readBlock(link, 0x1000, n);
+    if (r) { log("read size " + n + " works"); return n; }
+  }
+  throw new Error("NO_READ");
+}
+
+function findCalibration(img, end) {
+  for (let p = 0x1000; p + 0x1000 <= Math.min(end, 0xC9000); p += 0x1000)
+    if (img[p + 0xFFF] === 2) return p;
+  return -1;
+}
+
+async function backup(link, end) {
+  const img = new Uint8Array(end).fill(0xFF);
+  let start = 0;
+  if (DB.db) {	// continue a backup that was cut off
+    const prog = await dbGet("progress");
+    if (prog && prog.end === end && prog.done > 0) {
+      for (let a = 0; a < prog.done; a += CHUNK) { const c = await dbGet("c" + a); if (!c) { start = a; break; } img.set(new Uint8Array(c), a); start = a + CHUNK; }
+      start = Math.min(start, prog.done);
+      if (start) log("continuing from 0x" + start.toString(16) + " (" + (start / 1048576).toFixed(2) + " MB already saved)");
+    }
+  }
+  status("Talking to the radio…");
+  await enterProgram(link);
+  const size = await pickSize(link);
+  fact("Read size", size + " bytes");
+  status("Reading the memory chip. Don't touch the radio.", "ask");
+  const t0 = performance.now();
+  for (let a = start; a < end; a += size) {
+    if (stopFlag) throw new Error("STOPPED");
+    const n = Math.min(size, end - a);
+    const r = await readBlock(link, a, n);
+    if (!r) throw Object.assign(new Error("LOST"), { at: a });
+    img.set(r, a);
+    if (DB.db && (a + n) % CHUNK === 0) {
+      const c0 = a + n - CHUNK;
+      await dbPut("c" + c0, img.slice(c0, c0 + CHUNK).buffer);
+      await dbPut("progress", { end, done: a + n });
+    }
+    await sleep(20);
+    const done = a + n, pct = done / end, secs = (performance.now() - t0) / 1000, rate = (done - start) / Math.max(secs, 0.1);
+    $("fill").style.width = (pct * 100).toFixed(1) + "%";
+    if ((a / size) % 16 === 0 || done === end)
+      $("meta").textContent = (done / 1048576).toFixed(2) + " of " + (end / 1048576).toFixed(2) + " MB · " +
+        Math.round(rate / 1024) + " KB/s · about " + Math.max(0, Math.round((end - done) / rate / 60)) + " min left";
+  }
+  const cal = findCalibration(img, end);
+  fact("Calibration", cal >= 0 ? "found at 0x" + cal.toString(16) : "not found", cal >= 0 ? "p-ok" : "p-bad");
+  log("calibration page " + (cal >= 0 ? "0x" + cal.toString(16) : "not found"));
+  return { img, cal };
+}
+
+async function sha256(b) {
+  const d = await crypto.subtle.digest("SHA-256", b);
+  return Array.from(new Uint8Array(d), x => x.toString(16).padStart(2, "0")).join("");
+}
+
+function save(name, data, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+const MESSAGES = {
+  NO_RADIO: "The radio didn't answer. Check it is on with the normal Baofeng firmware (not update mode), the cable is pushed in all the way, and CPS/CHIRP are closed.",
+  PASSWORD: "This radio has a programming password set. Remove it in Baofeng's CPS first, then try again.",
+  NO_READ: "The radio answered but won't send memory. Save the log (it says what happened).",
+  NO_SYSINFO: "The radio didn't accept the information request. Turn it off and on (normally, no buttons) and try again.",
+  NO_PROGRAM: "The radio didn't enter programming mode. Turn it off and on (normally, no buttons) and try again; if it repeats, save the log.",
+  LOST: "The radio stopped answering partway. Check the cable and battery, then start again.",
+  STOPPED: "Stopped. Nothing on the radio was changed.",
+};
+
+async function run(simulate) {
+  if (busy) return;
+  busy = true; stopFlag = false;
+  $("btnStart").disabled = $("btnSim").disabled = true; $("btnStop").disabled = false;
+  $("fill").style.width = "0"; $("meta").textContent = "Starting…";
+  const end = $("scope").value === "quick" ? QUICK_END : FULL_END;
+  let link = null;
+  try {
+    if (simulate) link = new SimLink();
+    else link = new Link(await navigator.serial.requestPort());
+    await link.open();
+    log((simulate ? "practice radio" : "port open at " + BAUD) + ", reading 0x0 – 0x" + end.toString(16));
+    const { img } = await backup(link, end);
+    const sum = await sha256(img);
+    const stamp = new Date().toISOString().slice(0, 10);
+    const name = "dm32-backup-" + stamp + (end === FULL_END ? "-full" : "-quick") + (simulate ? "-PRACTICE" : "") + ".bin";
+    if (!simulate) { save(name, img, "application/octet-stream"); await dbClear(); }
+    log("saved " + name + " sha256 " + sum);
+    if (!simulate) try { localStorage.setItem("wx-dm32-backup", new Date().toISOString()); } catch (e) {}	// the installer page sees it
+    status(simulate ? "Practice run finished. With your radio, this saves " + name + "." :
+      "Done. Saved " + name + " to your Downloads folder. Keep it safe.", "ok");
+  } catch (e) {
+    const m = String(e && e.message || e);
+    log("error: " + m + (e && e.at !== undefined ? " at 0x" + e.at.toString(16) : ""));
+    status(MESSAGES[m] || (e && e.name === "NotFoundError" ? "No port picked. Click again and choose the cable's port." :
+      "Something went wrong: " + m + ". Save the log (it says what happened)."), "bad");
+  } finally {
+    if (link) await link.close();
+    busy = false; $("btnStart").disabled = $("btnSim").disabled = false; $("btnStop").disabled = true;
+  }
+}
+
+dbOpen().then(async ok => {
+  if (!ok) return;
+  const p = await dbGet("progress");
+  if (p && p.done) status("A backup was cut off at " + (p.done / 1048576).toFixed(2) + " MB. Start again (same choice) and it continues from there.", "ask");
+});
+if (!("serial" in navigator)) { $("unsupported").style.display = "block"; $("btnStart").disabled = true; }
+$("btnStart").onclick = () => run(false);
+$("btnSim").onclick = () => run(true);
+$("btnStop").onclick = () => { stopFlag = true; };
+$("btnLog").onclick = () => save("dm32-backup-log.txt", logLines.join("\n"), "text/plain");
+</script>
+</body>
+</html>
