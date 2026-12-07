@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "../src/track.h"
 // WaveX DM-32 in the browser: the firmware's UI and radio logic (the same C as the radio), a 240 x 320 screen.
 #include <string.h>
 #include "../src/gfx.h"
@@ -18,7 +19,8 @@ void disp_push(const color_t *px, uint32_t n) { while (n--) put(*px++); }
 __attribute__((export_name("fb"))) void *web_fb(void) { return fb; }
 __attribute__((export_name("start"))) void web_start(void) { disp_init(); settings_load(); ui_init(); { void ui_demo_tz(int); ui_demo_tz(6); } radio_init(); ui_redraw(); }
 __attribute__((export_name("key"))) void web_key(int k) { if (k > 0 && k < K_COUNT && k != K_PTT) ui_key(k); }
-__attribute__((export_name("tick"))) void web_tick(int ms) { for (; ms > 0; ms -= 10) { radio_tick(10); ui_tick(10); } }
+__attribute__((export_name("keyraw"))) void web_keyraw(int k) { ui_key_raw(k); }
+__attribute__((export_name("tick"))) void web_tick(int ms) { for (; ms > 0; ms -= 10) { radio_tick(10); ui_tick(10); track_tick(10); } }
 __attribute__((export_name("signal"))) void web_signal(int level) { rv.rx = level > 0; rv.level = (uint8_t)level; ui_redraw(); }
 // a GPS fix in New York (the demo's place, as on the UV-32 emulator) at the browser's UTC time: the clock, GPS and satellites work
 static char *two(char *p, int v) { *p++ = (char)('0' + v / 10 % 10); *p++ = (char)('0' + v % 10); return p; }
@@ -44,3 +46,29 @@ __attribute__((export_name("gps"))) void web_gps(void) { web_gps_at(2026, 12, 6,
 int abs(int v) { return v < 0 ? -v : v; }
 void ui_demo_open(int i);
 __attribute__((export_name("open"))) void web_open(int i) { ui_demo_open(i); }
+// the try page's buttons and status chips: PTT (the emulated radio "transmits": no RF here), frequency, receive, mode
+void ui_ptt(int down);
+__attribute__((export_name("ptt"))) void web_ptt(int down) { ui_ptt(down); }
+__attribute__((export_name("hz"))) unsigned web_hz(void) { return rv.tx ? (rv.tx_hz ? rv.tx_hz : rv.hz) : rv.hz; }
+__attribute__((export_name("rx"))) int web_rx(void) { return rv.rx ? (rv.level ? rv.level : 1) : 0; }
+__attribute__((export_name("tx"))) int web_tx(void) { return rv.tx; }
+__attribute__((export_name("mode"))) int web_mode(void) { return rv.mode; }
+void sim_stations(int n); void sim_station(int i, uint32_t hz, int dbm);
+__attribute__((export_name("stations"))) void web_stations(int n) { sim_stations(n); }
+__attribute__((export_name("station"))) void web_station(int i, unsigned hz, int dbm) { sim_station(i, hz, dbm); }
+void ui_demo_setting(int i, int v);
+__attribute__((export_name("setting"))) void web_setting(int i, int v) { ui_demo_setting(i, v); }
+void boot_demo(int s);
+__attribute__((export_name("boot"))) void web_boot(int s) { boot_demo(s); }
+// satellites in view for the GPS sky picture (demo)
+__attribute__((export_name("demo_gsv"))) void web_demo_gsv(void)
+{
+	nmea("GPGSV,3,1,10,02,65,045,42,05,40,120,38,07,22,200,31,09,12,300,18");
+	nmea("GPGSV,3,2,10,13,70,250,44,15,30,330,25,18,55,160,40,20,08,080,12");
+	nmea("GPGSV,3,3,10,24,35,010,33,29,15,270,0");
+	ui_redraw();
+}
+
+__attribute__((export_name("chmem"))) unsigned char *web_chmem(void) { extern unsigned char *sim_ch_mem(void); extern int sim_ch_hit(unsigned, unsigned); sim_ch_hit(0xF80000u, 1); return sim_ch_mem(); }
+__attribute__((export_name("chreload"))) void web_chreload(void) { radio_channels_reload(); ui_redraw(); }
+__attribute__((export_name("demo_wxa"))) void web_demo_wxa(int hz) { void radio_demo_wx_alert(int); radio_demo_wx_alert(hz); }
