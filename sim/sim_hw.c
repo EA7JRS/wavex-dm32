@@ -1,3 +1,4 @@
+#include "../src/board.h"
 #include <stdlib.h>
 // WaveX DM-32 simulator: stand-ins for the radio chips and the data flash, with a few fake signals.
 #include <stdint.h>
@@ -8,13 +9,16 @@
 
 rf_status_t rf = { 'A', 0, 0, 0, 55, 0, -128, 0 };
 static uint32_t at;
-static int fake(uint32_t hz)	// signals: 146.52 strong, 162.55 (NOAA 1) medium, 162.40 weak, 462.5625
+static struct { uint32_t f; int d; } st[12] = { {146520000,-70},{162550000,-85},{162400000,-104},{462562500,-95},{146640000,-100} };
+static unsigned nst = 5;
+void sim_stations(int n) { nst = n < 0 ? 0 : n > 12 ? 12 : (unsigned)n; }		// the web emulator's "Signals on the air"
+void sim_station(int i, uint32_t hz, int dbm) { if (i >= 0 && i < 12) { st[i].f = hz; st[i].d = dbm; } }
+static int fake(uint32_t hz)	// signals: by default 146.52 strong, 162.55 (NOAA 1) medium, 162.40 weak, 462.5625
 {
-	struct { uint32_t f; int d; } s[] = { {146520000,-70},{162550000,-85},{162400000,-104},{462562500,-95},{146640000,-100} };
 	int best = -128;
-	for (unsigned i = 0; i < 5; i++) {
-		int32_t off = (int32_t)(hz - s[i].f); if (off < 0) off = -off;
-		int d = s[i].d - off / 1000;	// 1 dB per kHz off
+	for (unsigned i = 0; i < nst; i++) {
+		int32_t off = (int32_t)(hz - st[i].f); if (off < 0) off = -off;
+		int d = st[i].d - off / 1000;	// 1 dB per kHz off
 		if (d > best) best = d;
 	}
 	return best;
@@ -40,6 +44,10 @@ uint32_t flash_id(void) { return 0xEF4018; }
 int flash_read(uint32_t addr, void *buf, uint32_t len)
 {
 	static unsigned char *img; static long n = -1;
+#ifdef WASM
+	{ int demo_flash(uint32_t, void *, uint32_t); if (demo_flash(addr, buf, len)) return 1; }
+#endif
+	{ int sim_ch_hit(uint32_t, uint32_t); extern unsigned char *sim_ch_mem(void); if (sim_ch_hit(addr, len)) { memcpy(buf, sim_ch_mem() + (addr - 0xF80000u), len); return 1; } }
 	if (n < 0) { n = 0; extern void *sim_load(const char *, long *); img = sim_load(
 #ifndef WASM
 		getenv("SIM_FLASH") ? getenv("SIM_FLASH") :
@@ -79,24 +87,30 @@ void c7_fm_idle(void) {}
 int c7_dcs_tail(void) { return 0; }
 void c7_tone(uint32_t hz) {}
 void c7_tone_freq(uint32_t hz) {}
-int flash_save(uint32_t a, const void *b, uint32_t n) { return 1; }
+// the channel area (1.1) is kept in memory, so editing channels works in the simulators
+static unsigned char sim_ch[0x30000]; static int sim_ch_init;
+unsigned char *sim_ch_mem(void) { return sim_ch; }
+int sim_ch_hit(uint32_t a, uint32_t n) { if (!sim_ch_init) { memset(sim_ch, 0xFF, sizeof sim_ch); sim_ch_init = 1; } return a >= 0xF80000u && a + n <= 0xFB0000u; }
+int flash_save(uint32_t a, const void *b, uint32_t n) { if (sim_ch_hit(a, n)) memcpy(sim_ch + (a - 0xF80000u), b, n); return 1; }
 void rf_decode(int on) {}
 void c7_fm_rx(int w) {}
 void c7_play(int on) {}
 int c7_audio_half(int16_t *o) { return 0; }
 uint32_t board_ticks(void) { return 0; }
-int codec_ready(void) { return 0; }
+int sim_codec; int codec_ready(void) { return sim_codec; }
 const char *codec_status(void) { return "no codec (sim)"; }
 int codec_selftest(void) { return 0; }
 #include "../src/dmr.h"
 dmr_call_t dmr_call; dmr_stats_t dmr_stats;
 uint32_t fsk4_syncs, fsk4_lost;
 static int sim_dmr;
-void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; dmr_call.active = 1; dmr_call.src = 3106789; dmr_call.dst = 91; dmr_call.group = 1; dmr_call.seq++; }
+extern int sim_codec;
+void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; if (sim_codec) return; dmr_call.active = 1; dmr_call.src = 3106789; dmr_call.dst = 91; dmr_call.group = 1; dmr_call.seq++; }
 void dmr_stop(void) { sim_dmr = 0; }
 int dmr_active(void) { return sim_dmr; }
-int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { return on; }
-int dmr_transmitting(void) { return 0; }
+static int sim_dmrtx;
+int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { sim_dmrtx = on; return on; }
+int dmr_transmitting(void) { return sim_dmrtx; }
 void dmr_poll(void) {}
 uint32_t cal_page(void) { return 0xA7000; }
 uint16_t cal_drive(uint32_t hz, int level) { return (uint16_t)(1400 + 800 * level); }
@@ -173,3 +187,9 @@ void ui_refresh_sim(void) {}
 void port_nmea(char c) { (void)c; }
 void ysftx_wx(const ysftx_cfg_t *c, const uint8_t u[20]) { (void)c; (void)u; } int ysftx_wx_unit(int cmd, uint32_t r, uint8_t s, uint8_t o[20]) { (void)r; (void)s; (void)o; return cmd >= 1 && cmd <= 3; }
 int net_up(void) { return 0; } uint32_t net_hits(void) { return 0; }
+void dmr_set_alias(const char *t) { (void)t; }
+uint8_t port_sect[4096];
+crash_t crash_log; void wd_start(void) {} void wd_stop(void) {} void wd_feed(void) {} void wd_up_10s(void) {}
+void rf_counter(int on) { (void)on; } int rf_counter_read(uint32_t *a, uint32_t *b) { *a = 0x8000; *b = 0; return 0; }
+static int sim_nap; void rf_sleep(int on) { sim_nap = on; } int rf_napping(void) { return sim_nap; }
+int flash_erase(uint32_t a) { (void)a; return 1; } int flash_program(uint32_t a, const void *b, uint32_t n) { (void)a; (void)b; (void)n; return 1; }
