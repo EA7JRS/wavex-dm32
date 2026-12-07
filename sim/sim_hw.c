@@ -1,0 +1,175 @@
+#include <stdlib.h>
+// WaveX DM-32 simulator: stand-ins for the radio chips and the data flash, with a few fake signals.
+#include <stdint.h>
+#include <string.h>
+#include "../src/rf.h"
+#include "../src/flash.h"
+#include "../src/settings.h"
+
+rf_status_t rf = { 'A', 0, 0, 0, 55, 0, -128, 0 };
+static uint32_t at;
+static int fake(uint32_t hz)	// signals: 146.52 strong, 162.55 (NOAA 1) medium, 162.40 weak, 462.5625
+{
+	struct { uint32_t f; int d; } s[] = { {146520000,-70},{162550000,-85},{162400000,-104},{462562500,-95},{146640000,-100} };
+	int best = -128;
+	for (unsigned i = 0; i < 5; i++) {
+		int32_t off = (int32_t)(hz - s[i].f); if (off < 0) off = -off;
+		int d = s[i].d - off / 1000;	// 1 dB per kHz off
+		if (d > best) best = d;
+	}
+	return best;
+}
+void rf_init(void) {}
+void rf_tune(uint32_t hz, int wide, uint16_t t) { at = hz; rf.hz = hz; rf.am = hz >= 108000000 && hz < 136000000; }
+void rf_poll(int sq) { rf.dbm = (int16_t)fake(at); rf.noise = (uint8_t)(rf.dbm > -100 ? 10 : 55); rf.open = sq == 0 || rf.noise < 39 - 3 * (sq - 1); rf.rssi_raw = (uint16_t)((rf.dbm + 160) * 2); }
+void rf_mute(int m) {}
+int rf_level(void) { return fake(at); }
+void rf_quick_tune(uint32_t hz) { at = hz; }
+uint16_t rf_reg(uint8_t r) { return 0; }
+int bcast_probe(void) { return 0x5804; }
+int bcast_on(uint32_t khz) { return 1; }
+void bcast_off(void) {}
+void bcast_tune(uint32_t khz) {}
+void bcast_seek(int up) {}
+void bcast_volume(int v) {}
+const char *bcast_call(void) { return "KUOW"; }
+int bcast_rds(const char **ps, const char **rt) { *ps = "KUOW"; *rt = "NPR News - All Things Considered"; return 0; }
+int bcast_status(uint32_t *khz, int *rssi, int *stereo, int *done) { *rssi = 42; *stereo = 1; *done = 0; return 1; }
+uint32_t flash_id(void) { return 0xEF4018; }
+// the user's own backup stands in for the data flash (its codeplug)
+int flash_read(uint32_t addr, void *buf, uint32_t len)
+{
+	static unsigned char *img; static long n = -1;
+	if (n < 0) { n = 0; extern void *sim_load(const char *, long *); img = sim_load(
+#ifndef WASM
+		getenv("SIM_FLASH") ? getenv("SIM_FLASH") :
+#endif
+		"backups/dm32-backup-2026-12-06-quick.bin", &n); }
+	if (!img || addr + len > (uint32_t)n) { memset(buf, 0xFF, len); return 1; }
+	memcpy(buf, img + addr, len);
+	return 1;
+}
+void delay_ms(uint32_t ms) {}
+#ifdef WASM
+void *sim_load(const char *path, long *n) { (void)path; *n = 0; return 0; }	// the web emulator: no codeplug (WaveX's own channels only)
+#else
+#include <stdio.h>
+#include <stdlib.h>
+void *sim_load(const char *path, long *n)
+{
+	FILE *f = fopen(path, "rb"); if (!f) return 0;
+	fseek(f, 0, SEEK_END); *n = ftell(f); fseek(f, 0, SEEK_SET);
+	void *p = malloc((size_t)*n); if (fread(p, 1, (size_t)*n, f) != (size_t)*n) *n = 0; fclose(f); return p;
+}
+#endif
+void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, wide, t); }
+static int sim_tx;
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if ((hz >= 136000000 && hz <= 174000000) || (hz >= 400000000 && hz <= 480000000)) { sim_tx = 1; return 1; } return 0; }
+int tx_policy(void) { return 0; }
+int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
+void rf_tx_off(void) { sim_tx = 0; }
+int rf_transmitting(void) { return sim_tx; }
+uint16_t rf_tx_drive(void) { return 0; }
+void c7_init(uint8_t c) {}
+void c7_mic_gain(uint8_t db) {}
+void c7_mod_bias(uint8_t c, uint16_t m) {}
+void c7_tx_tone(int t, uint16_t v) {}
+void c7_fm_tx(int w) {}
+void c7_fm_idle(void) {}
+int c7_dcs_tail(void) { return 0; }
+void c7_tone(uint32_t hz) {}
+void c7_tone_freq(uint32_t hz) {}
+int flash_save(uint32_t a, const void *b, uint32_t n) { return 1; }
+void rf_decode(int on) {}
+void c7_fm_rx(int w) {}
+void c7_play(int on) {}
+int c7_audio_half(int16_t *o) { return 0; }
+uint32_t board_ticks(void) { return 0; }
+int codec_ready(void) { return 0; }
+const char *codec_status(void) { return "no codec (sim)"; }
+int codec_selftest(void) { return 0; }
+#include "../src/dmr.h"
+dmr_call_t dmr_call; dmr_stats_t dmr_stats;
+uint32_t fsk4_syncs, fsk4_lost;
+static int sim_dmr;
+void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; dmr_call.active = 1; dmr_call.src = 3106789; dmr_call.dst = 3153; dmr_call.group = 1; dmr_call.seq++; }
+void dmr_stop(void) { sim_dmr = 0; }
+int dmr_active(void) { return sim_dmr; }
+int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { return on; }
+int dmr_transmitting(void) { return 0; }
+void dmr_poll(void) {}
+uint32_t cal_page(void) { return 0xA7000; }
+uint16_t cal_drive(uint32_t hz, int level) { return (uint16_t)(1400 + 800 * level); }
+#include "../src/nxdn.h"
+nxdn_state_t nxdn;
+void nxdn_start(void) {} void nxdn_samples(const int16_t *x, int n) {} void nxdn_poll(void) {}
+void c7_tap(int on) {} void voice_init(void) {} void voice_stop(void) {}
+void rf_dmr(int on, uint32_t hz) {}
+#include "../src/p25.h"
+p25_state_t p25;
+void p25_start(void) {} void p25_samples(const int16_t *x, int n) {} void p25_poll(void) {}
+#include "../src/p25tx.h"
+#include "../src/phy.h"
+p25tx_stats_t p25tx_stats; phy_stats_t phy_stats;
+static int sim_tx;
+void p25tx_start(const p25tx_cfg_t *c) {} void p25tx_pcm(const int16_t *x, int n) {} void p25tx_poll(void) {}
+void p25tx_stop(void) { sim_tx = 0; } int p25tx_chunk(uint8_t o[36]) { return 0; } int p25tx_queued(void) { return 0; }
+void phy_data_burst(void) {}
+void rf_ssb(int on) { (void)on; }
+
+int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { sim_tx = 1; return 1; }
+void phy_poll(void) {} int phy_busy(void) { return sim_tx; } void phy_abort(void) { sim_tx = 0; }
+p25_trunk_t p25t;
+void p25_rx_reset(void) {}
+#include "../src/nxdntx.h"
+nxdntx_stats_t nxdntx_stats;
+void nxdntx_start(const nxdntx_cfg_t *c) {} void nxdntx_pcm(const int16_t *x, int n) {} void nxdntx_poll(void) {}
+void nxdntx_stop(void) { sim_tx = 0; } int nxdntx_chunk(uint8_t o[36]) { return 0; }
+void nxdn_start_rate(int r) {}
+void c7_dtmf(uint16_t l, uint16_t h) {} void c7_mic_pcm(int on) {}
+void voice_out(const int16_t *p) {}
+int voice_room(void) { return 1; }
+void voice_agc(int on) { (void)on; }
+void irq_set(int n, void (*f)(void)) {} void irq_enable(int n, int on) {}
+int dmr_emergency;
+void backlight(int on) {}
+#include "../src/dpmr.h"
+dpmr_state_t dpmr; void dpmr_start(void) {} void dpmr_samples(const int16_t *x, int n) {} void dpmr_poll(void) {}
+#include "../src/ysf.h"
+ysf_state_t ysf; void ysf_start(void) {} void ysf_samples(const int16_t *x, int n) {} void ysf_poll(void) {}
+#include "../src/ysftx.h"
+ysftx_stats_t ysftx_stats; void ysftx_start(const ysftx_cfg_t *c) {} void ysftx_pcm(const int16_t *x, int n) {} void ysftx_poll(void) {} void ysftx_stop(void) { sim_tx = 0; } int ysftx_chunk(uint8_t o[36]) { return 0; }
+void dmr_set_repeater(int on) {} int dmr_tx_failed(void) { return 0; } void dmr_tx_cleanup(void) {}
+dmr_msg_t dmr_msgs[DMR_NMSG]; int dmr_nmsg; uint32_t dmr_msg_seq;
+int dmr_send_text(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *t) { return 1; }
+dmr_sig_t dmr_sig;
+int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { return 1; }
+void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3153001; dmr_sig.src = 3187654; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = k; dmr_sig.seq++; }
+int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { return 1; }
+const char *const port_names[5] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out" };
+void port_set_mode(int m) { (void)m; }
+int port_mode(void) { return 0; }
+void port_kiss_ax25(const uint8_t *f, int n) { (void)f; (void)n; }
+int hotspot_on(void) { return 0; }
+#include "../src/m17.h"
+#include "../src/dstar.h"
+m17_state_t m17; dstar_state_t dstar; int dstar_tx_invert;
+void m17_start(void) {} void m17_samples(const int16_t *x, int n) { (void)x; (void)n; } void m17_poll(void) {}
+void m17tx_start(const char *a, const char *b, uint8_t c) { (void)a; (void)b; (void)c; } void m17tx_pcm(const int16_t *x, int n) { (void)x; (void)n; }
+void m17tx_poll(void) {} void m17tx_stop(void) {} int m17tx_chunk(uint8_t o[36]) { (void)o; return 0; }
+void dstar_start(void) {} void dstar_samples(const int16_t *x, int n) { (void)x; (void)n; } void dstar_poll(void) {}
+void dstartx_start(const char *a, const char *b, const char *c) { (void)a; (void)b; (void)c; } void dstartx_pcm(const int16_t *x, int n) { (void)x; (void)n; }
+void dstartx_poll(void) {} void dstartx_stop(void) {} int dstartx_chunk(uint8_t o[36]) { (void)o; return 0; }
+static int sim_wide; void rf_wide_rx(int on) { sim_wide = on; } uint32_t rf_rx_max(void) { return sim_wide ? 1300000000u : 740000000u; }
+int rf_is_am(uint32_t hz) { return (hz >= 108000000u && hz < 136000000u) || (hz >= 26960000u && hz <= 27410000u); }
+dmr_pos_t dmr_pos[DMR_NPOS]; uint32_t dmr_pos_seq;
+const dmr_pos_t *dmr_pos_of(uint32_t id) { static dmr_pos_t p = { 3187654, 4071280, -7400600 }; return id == p.id ? &p : 0; }
+int radio_share_position_sim;
+const char *port_clone(void) { return "No radio on the cable"; }
+void rf_trim_ppm(int p) { (void)p; }
+char dmr_offer[64]; uint32_t dmr_offer_from, dmr_offer_seq;
+void backlight_set(int a, int b, int c) {} void backlight_full(void) {} void backlight_hard_off(void) {}
+void ui_refresh_sim(void) {}
+void port_nmea(char c) { (void)c; }
+void ysftx_wx(const ysftx_cfg_t *c, const uint8_t u[20]) { (void)c; (void)u; } int ysftx_wx_unit(int cmd, uint32_t r, uint8_t s, uint8_t o[20]) { (void)r; (void)s; (void)o; return cmd >= 1 && cmd <= 3; }
+int net_up(void) { return 0; } uint32_t net_hits(void) { return 0; }
