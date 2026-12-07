@@ -32,8 +32,8 @@ void bcast_off(void) {}
 void bcast_tune(uint32_t khz) {}
 void bcast_seek(int up) {}
 void bcast_volume(int v) {}
-const char *bcast_call(void) { return "KUOW"; }
-int bcast_rds(const char **ps, const char **rt) { *ps = "KUOW"; *rt = "NPR News - All Things Considered"; return 0; }
+const char *bcast_call(void) { return "WXFM"; }
+int bcast_rds(const char **ps, const char **rt) { *ps = "WXFM"; *rt = "Demo station"; return 0; }
 int bcast_status(uint32_t *khz, int *rssi, int *stereo, int *done) { *rssi = 42; *stereo = 1; *done = 0; return 1; }
 uint32_t flash_id(void) { return 0xEF4018; }
 // the user's own backup stands in for the data flash (its codeplug)
@@ -92,7 +92,7 @@ int codec_selftest(void) { return 0; }
 dmr_call_t dmr_call; dmr_stats_t dmr_stats;
 uint32_t fsk4_syncs, fsk4_lost;
 static int sim_dmr;
-void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; dmr_call.active = 1; dmr_call.src = 3106789; dmr_call.dst = 3153; dmr_call.group = 1; dmr_call.seq++; }
+void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; dmr_call.active = 1; dmr_call.src = 3106789; dmr_call.dst = 91; dmr_call.group = 1; dmr_call.seq++; }
 void dmr_stop(void) { sim_dmr = 0; }
 int dmr_active(void) { return sim_dmr; }
 int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { return on; }
@@ -144,7 +144,7 @@ dmr_msg_t dmr_msgs[DMR_NMSG]; int dmr_nmsg; uint32_t dmr_msg_seq;
 int dmr_send_text(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *t) { return 1; }
 dmr_sig_t dmr_sig;
 int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { return 1; }
-void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3153001; dmr_sig.src = 3187654; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = k; dmr_sig.seq++; }
+void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3136001; dmr_sig.src = 3187654; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = k; dmr_sig.seq++; }
 int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { return 1; }
 const char *const port_names[5] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out" };
 void port_set_mode(int m) { (void)m; }
