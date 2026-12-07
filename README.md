@@ -1,0 +1,122 @@
+<div align="center">
+
+<img src="assets/wavex-logo.png" width="140" alt="WaveX logo">
+
+# WaveX — custom firmware for the Baofeng DM-32
+
+**A new operating system for the Baofeng DM-32 DMR handheld.** Phone-style apps, a Call app for private DMR calls, P25 with trunking, NXDN, YSF with WIRES-X, M17, D-STAR, APRS, satellites, a spectrum scope, the repeaters near your ZIP code, a network page on the cable, and Pac-Man.
+
+Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
+
+![Version](https://img.shields.io/badge/firmware-1.0-2EB7FF)
+![Size](https://img.shields.io/badge/size-420%20of%20880%20KB-orange)
+![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
+![License](https://img.shields.io/badge/license-GPL--3.0-green)
+![Views](https://komarev.com/ghpvc/?username=uv32-wavex-wavex-dm32&label=views&color=8a2be2)
+[![Discord](https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?logo=discord&logoColor=white)](https://wavexradio.com/discord)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-buy%20us%20a%20coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/wavexradio)
+
+**[🌐 wavexradio.com/dm32](https://wavexradio.com/dm32/)** · **[⚡ Install it now](https://wavexradio.com/dm32/install)** · **[🛠 Build your radio](https://wavexradio.com/dm32/build)** · **[🔌 My radio](https://wavexradio.com/dm32/radio)** · **[🎨 Studio](https://wavexradio.com/dm32/studio)** · **[📖 Features](docs/FEATURES.md)** · **[📺 YouTube](https://www.youtube.com/@WaveX-Radio)**
+
+**[🎮 Try it in your browser](https://wavexradio.com/dm32/try)** · **[📡 Repeaters by ZIP code](https://wavexradio.com/dm32/repeaters)** · **[🩺 Radio check](https://wavexradio.com/dm32/check)** · **[💬 Discord](https://wavexradio.com/discord)** · **[☕ Support](https://ko-fi.com/wavexradio)**
+
+<img src="screenshots/banner.png" alt="WaveX DM-32 screens: home, apps, Call, Text, P25, scope">
+
+</div>
+
+> [!IMPORTANT]
+> **Back up first.** Run the [backup page](https://wavexradio.com/dm32/backup) once while the radio is still on Baofeng's firmware: it saves your calibration and channels. Unlike the UV-32, the DM-32 **can always go back to stock**: WaveX never writes the radio's update mode, so Baofeng's own firmware installs again with the same installer, even after a failed install.
+>
+> **You use this at your own risk.** Transmitting needs the right licence (amateur and/or GMRS). Read [Legal and safety](#legal-and-safety) before you key up.
+
+---
+
+## Why
+
+The DM-32 has a colour screen, GPS, a DMR baseband and a fast processor, and the stock firmware uses a fraction of it. WaveX is written from scratch in C for the radio's C-SKY CK803S, with its own UI, its own radio logic and its own digital modes.
+
+## Highlights
+
+| | |
+|---|---|
+| 📱 **Phone-style apps** | The WaveX look from the UV-32: home card, app grid and a dock (Call, Text, Radio, Settings). 8 themes plus Auto, brightness, dimming, your own boot picture and sound. |
+| 📞 **Call app** | Private DMR calls like a phone: keypad, ringing, answer and decline, recents and redial. Call sign and name from the DMR ID database, with distance and direction. |
+| 📶 **DMR** | Tier II voice, talkgroups, contacts, talker alias, roaming, emergency, call alert, radio check, Tier III trunking receive, privacy with your own keys. |
+| 🚓 **P25 and trunking** | P25 Phase 1 receive and conventional transmit; P25 trunking receive follows the control channel and its alternates, with talkgroup hold and lockout. |
+| 🔀 **More digital modes** | NXDN 4800/9600 with trunking receive, Yaesu System Fusion with **WIRES-X room control**, M17 (Codec 2), D-STAR, dPMR receive. |
+| 📡 **Repeaters near you** | Type your ZIP code at [wavexradio.com/dm32/repeaters](https://wavexradio.com/dm32/repeaters): the repeaters around you go into the radio, and it shows the nearest by GPS with offset, tone, distance and direction. No reflash. |
+| 🛰 **Satellites** | Fresh orbits from the website; the radio works out the passes, points you and follows Doppler on the FM satellites. |
+| 🔌 **My radio** | Plug in the cable and open [wavexradio.com/dm32/radio](https://wavexradio.com/dm32/radio): channels (import from CHIRP), repeaters, satellites, the DMR ID database and Studio, all without reinstalling. |
+| 🌐 **Network on the cable** | The radio as a live web page at 10.73.0.1 over the programming cable, and rigctld on port 4532 for ham programs. Also MMDVM hotspot, KISS TNC and CAT. |
+| 📍 **GPS, APRS, waypoints** | Position, grid, compass, APRS with smart beaconing, waypoints with distance and direction, Share GPS over DMR. |
+| 📈 **Scope, signal graph, hunt** | Spectrum scope with waterfall, needle S-meter, signal graph, fox hunt with mode detection, tone scan. |
+| 📻 **Analog and extras** | FM with CTCSS/DCS, roger, 1750 Hz, VOX, air band and CB receive (AM), wide receive to 1300 MHz, broadcast FM with RDS, NOAA weather, POCSAG pager, Morse. |
+| 🎮 **Games** | Snake, Tetris, Flappy and Pac-Man. On a DMR radio. |
+
+Full list: **[docs/FEATURES.md](docs/FEATURES.md)**
+
+<div align="center">
+<img src="screenshots/call.png" width="200"> <img src="screenshots/p25.png" width="200"> <img src="screenshots/repeat.png" width="200"> <img src="screenshots/wiresx.png" width="200">
+</div>
+
+## Install it in 5 minutes
+
+You need: a DM-32 (DM-32UV), its USB programming cable (two-pin K-plug), and **Chrome or Edge on a computer** (they support Web Serial).
+
+1. **Back up first:** run the [backup page](https://wavexradio.com/dm32/backup) once, with the radio on Baofeng's firmware.
+2. Close Baofeng's CPS and CHIRP.
+3. **Update mode:** radio off, cable in, then hold **PTT** and **SK1** while turning it on, until the green light shows.
+4. Open **[the web installer](https://wavexradio.com/dm32/flash)** and click **Get the free codec from Baofeng** for digital voice (or pick your own Baofeng file).
+5. Click **Connect and install** and choose the cable's port. About 1 to 2 minutes; the radio restarts into WaveX.
+
+**Then make it yours:** turn the radio on normally with the cable in and open [My radio](https://wavexradio.com/dm32/radio) for channels, repeaters, satellites and [Studio](https://wavexradio.com/dm32/studio).
+
+Offline: `firmware/wavex-dm32-1.0-installer.html` is the same installer as one file.
+
+**The voice codec:** WaveX does not contain Baofeng's voice codec. The installer takes it from Baofeng's own free DM-32 firmware on your computer and writes it to its own slot on the radio.
+
+## Build from source
+
+```sh
+sh tools/build-csky-toolchain.sh     # C-SKY GCC, installs to ~/tc
+make                                 # -> build/wavex-dm32.bin
+python3 tools/make_flasher.py 1.0    # -> build/wavex-dm32-installer.html
+make sim                             # desktop simulator
+sh wasm/build.sh                     # the browser emulator on wavexradio.com
+```
+
+`src/` builds byte-for-byte into `firmware/wavex-dm32-1.0.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
+
+## Status
+
+| | |
+|---|---|
+| ✅ Confirmed on a real radio | Install with the WaveX installer, receive, transmit, screen, keys and apps, repeaters and satellites sent from the website, app hiding from the builder |
+| 🧪 Tested in an emulator or on the bench only (feedback welcome) | Going back to stock from WaveX, WIRES-X room control on air, the network page and rigctld with real ham programs, P25/NXDN trunking on a live system |
+
+If you try something from the second row, please [open an issue](../../issues/new) with what happened.
+
+## Legal and safety
+
+- **By default, transmit is locked in the firmware** to the US amateur bands (144–148 MHz, 420–450 MHz) and GMRS. Everything else is receive-only. A build can instead be **listen only**, or, after the user accepts a disclaimer, use the radio's factory range.
+- No trunked transmit, no encrypted transmit on P25/NXDN, no encryption on ham or GMRS, no 220 MHz or CB transmit.
+- You need an **amateur licence** for the ham bands and a **GMRS licence** for GMRS (US). Check your own country's rules.
+- No warranty. Not affiliated with or endorsed by Baofeng. Baofeng is a trademark of its owner.
+
+## Community and support
+
+- **[💬 Discord](https://wavexradio.com/discord)**: live help, setups, feature ideas and release news.
+- **[🗺 Roadmap](https://wavexradio.com/roadmap)**: see what's being built and vote on what comes next.
+- **[☕ Ko-fi](https://ko-fi.com/wavexradio)**: WaveX is free and stays free. Tips pay for test radios and hosting.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL).
+
+<div align="center">
+
+⭐ **If WaveX is useful to you, a star helps other DM-32 owners find it.**
+
+[💬 Join the Discord](https://wavexradio.com/discord) · [☕ Buy us a coffee](https://ko-fi.com/wavexradio)
+
+</div>
