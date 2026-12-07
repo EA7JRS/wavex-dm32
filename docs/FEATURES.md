@@ -1,0 +1,30 @@
+# WaveX DM-32 features (0.6.1)
+
+[x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
+
+## Radio
+- [x] Boots, screen, keys (incl. SK1, SK2, PTT), GPS, battery, clock, time zones with daylight saving
+- [b] FM receive on both RF sections (A classic, B newer); squelch, signal meter, air band AM
+- [b] FM transmit with your radio's factory calibration (page at 0xA7000): Low ~1 W, Mid ~5 W, High full; ramps; no PA unless the PLL locks
+- [b] CTCSS (51 tones) and DCS (104 codes, N/I) both ways; offsets; 1750 Hz burst (SK1 while transmitting); roger beep; DCS tail; TX limit; busy lock
+- [b] Broadcast FM (SK2), NOAA weather, scan, dual watch, band scope
+- [b] DMR Tier II receive and transmit: talkgroups, private calls, caller ID, color code, timeslot, codeplug TX contacts, your DMR ID (voice codec from your own Baofeng file, added by the installer)
+- [ ] DMR through a repeater: TX timing aligned to the repeater (receive works; TX uses its own slot timing)
+- [ ] NXDN 4800 receive (demodulator and frame decoder written, not yet in the menus), then transmit
+- [ ] P25 Phase 1 receive and transmit, then trunking (needs the IMBE voice codec, written from scratch)
+- [ ] DTMF, MDC-1200, VOX, DMR texts, hotspot, web channel editor
+- P25 Phase 2: not planned (the HR_C7000 can't, and local Phase 2 systems are on 700/800 MHz, outside the DM-32)
+
+## Channels
+- [b] Your codeplug's zones and channels; WaveX zone (calling, NOAA, GMRS, MURS, marine, air guard); Memories (Tools > Save VFO); repeaters for your area loaded from wavexradio.com, nearest first from GPS (or your last GPS position)
+- [b] Settings saved across power-off (one 4 KB sector at 0xFFF000; nothing else in the data flash is written)
+
+## Apps
+- [b] APRS (decode, distances, beacons, callsign), Pager (POCSAG), Satellites (own SGP4, passes, Doppler tuning), Recent, Contacts, Tools (key test, radio check, save VFO)
+
+## Compared with stock DM32_NRF_049 (FD6818)
+- Receive set-up on section A matches stock, including the 0x09 table
+- 0x07 "no tone" now 0x046F as stock
+- Stock's 53/4B/27/29 sets, its transmit gain set (0x300E6E4 with 1), the tone blocks at 0x300EA48 / 0x300EFD0 (3B/3C/3D/41, 70/72/58-5C) and the 0x43 values 205C/2028 are not called anywhere in that build (checked: direct calls at every halfword, calls from its RAM code, and their addresses as data). Stock only uses 0x43 = 4048 and 3028, as WaveX does. On this radio transmitted tones come from the HR_C7000, not the FD6818
+- Section B values can't come from the NRF file (it's the classic-section build); WaveX keeps the set-up known to work on B
+- HR_C7000 FM transmit and mic: comparison with stock still open (stock writes the modem through helper functions; being traced)
