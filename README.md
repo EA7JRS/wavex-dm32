@@ -8,7 +8,7 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.0-2EB7FF)
+![Version](https://img.shields.io/badge/firmware-1.1-2EB7FF)
 ![Size](https://img.shields.io/badge/size-420%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -30,6 +30,15 @@ Install it from your browser. No software to install. The radio's update mode is
 > **You use this at your own risk.** Transmitting needs the right licence (amateur and/or GMRS). Read [Legal and safety](#legal-and-safety) before you key up.
 
 ---
+
+## New in 1.1
+
+- 🗂 **4,000 channels in 128 zones** stored on the radio. Edit, add, delete and move channels on the radio, or import CHIRP/CSV at [wavexradio.com/dm32/zones](https://wavexradio.com/dm32/zones).
+- 🔎 **Find any channel** by name across every zone; **priority channel**; **scan all zones**.
+- 🔁 **Any repeater offset** (±600 kHz, 1.6, 3, 5, 7.6, 12 MHz or a custom one) and **any DMR talk group** (type it in the Call app and press Group).
+- ⌨️ **Programmable keys**: SK1 short press, and SK1 / SK2 / P1 / P2 held.
+- 📍 **GPS track logger** with GPX export, **NOAA weather alert** (1050 Hz), **satellite pass alarm**, **sleep timer**.
+- 🏷 Talker alias send, battery saver, watchdog and crash log, antenna check, VOR ident, frequency counter (experimental).
 
 ## Why
 
@@ -71,7 +80,7 @@ You need: a DM-32 (DM-32UV), its USB programming cable (two-pin K-plug), and **C
 
 **Then make it yours:** turn the radio on normally with the cable in and open [My radio](https://wavexradio.com/dm32/radio) for channels, repeaters, satellites and [Studio](https://wavexradio.com/dm32/studio).
 
-Offline: `firmware/wavex-dm32-1.0-installer.html` is the same installer as one file.
+Offline: `firmware/wavex-dm32-1.1-installer.html` is the same installer as one file.
 
 **The voice codec:** WaveX does not contain Baofeng's voice codec. The installer takes it from Baofeng's own free DM-32 firmware on your computer and writes it to its own slot on the radio.
 
@@ -80,12 +89,12 @@ Offline: `firmware/wavex-dm32-1.0-installer.html` is the same installer as one f
 ```sh
 sh tools/build-csky-toolchain.sh     # C-SKY GCC, installs to ~/tc
 make                                 # -> build/wavex-dm32.bin
-python3 tools/make_flasher.py 1.0    # -> build/wavex-dm32-installer.html
+python3 tools/make_flasher.py 1.1    # -> build/wavex-dm32-installer.html
 make sim                             # desktop simulator
 sh wasm/build.sh                     # the browser emulator on wavexradio.com
 ```
 
-`src/` builds byte-for-byte into `firmware/wavex-dm32-1.0.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
+`src/` builds byte-for-byte into `firmware/wavex-dm32-1.1.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
 
 ## Status
 
