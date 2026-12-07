@@ -1,0 +1,583 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// WaveX DM-32: the FD6818 receiver. Three-wire bus on GPIO, receive set-up, squelch, signal level, CTCSS, air band AM
+// and the speaker path. Receive only: the PA selects and the PA drive stay off here.
+//
+// Register values are the chip's working values on this radio (the FD6818 has no public datasheet; the tables match
+// what the stock firmware writes and what other open firmware found on the DM-32).
+#include "rf.h"
+#include "hw.h"
+#include "board.h"
+#include "c7000.h"
+#include "cal.h"
+
+#define PIN_FD_CLK	0x07
+#define PIN_FD_DATA	0x08
+#define PIN_FD_CS	0x18
+#define PIN_SPK_SRC	0x2F	// 1 = the FD6818's audio to the speaker
+#define UHF_FROM	280000000u	// LNA / PA split
+#define AIR_LO		108000000u
+#define AIR_HI		136000000u
+
+#define DAC		0x140F0000u
+#define DAC_PD		REG(DAC + 0x00)
+#define DAC_PD_MODE	REG(DAC + 0x04)
+#define DAC_A		REG(DAC + 0x08)
+#define DAC_B		REG(DAC + 0x0C)
+#define DAC_C		REG(DAC + 0x10)
+
+typedef struct { uint8_t r; uint16_t v; } rv_t;
+
+// ---- the bus: CS low, 8-bit address (bit 7 = read), 16 data bits MSB first, sampled on the rising clock ----
+static void clk(int v) { pin_set(PIN_FD_CLK, v); }
+static void bits_out(uint32_t v, int n)
+{
+	pin_out(PIN_FD_DATA, 0);
+	while (n--) {
+		clk(0);
+		pin_set(PIN_FD_DATA, (v >> n) & 1);
+		delay_us(1);
+		clk(1);
+		delay_us(1);
+	}
+}
+static void fd_wr(uint8_t r, uint16_t v)
+{
+	pin_set(PIN_FD_CS, 0);
+	bits_out(((uint32_t)(r & 0x7F) << 16) | v, 24);
+	clk(0);
+	pin_set(PIN_FD_CS, 1);
+}
+static uint16_t fd_rd(uint8_t r)
+{
+	pin_set(PIN_FD_CS, 0);
+	bits_out((r & 0x7Fu) | 0x80u, 8);
+	clk(0);
+	pin_input(PIN_FD_DATA);
+	delay_us(2);
+	uint16_t v = 0;
+	for (int i = 0; i < 16; i++) {
+		clk(0); delay_us(1);
+		clk(1);
+		v = (uint16_t)((v << 1) | (pin_get(PIN_FD_DATA) ? 1 : 0));
+		delay_us(1);
+	}
+	clk(0);
+	pin_set(PIN_FD_CS, 1);
+	return v;
+}
+static void fd_table(const rv_t *t, int n) { for (int i = 0; i < n; i++) fd_wr(t[i].r, t[i].v); }
+#define N(t) ((int)(sizeof t / sizeof t[0]))
+
+// ---- the two RF sections Baofeng has shipped: the classic one (A) and the newer one (B) ----
+static const rv_t a_init[] = {
+	{0x37,0x1D0F},{0x13,0x03BE},{0x12,0x037B},{0x11,0x027B},{0x10,0x007A},{0x14,0x0019},{0x49,0x2A38},
+	{0x7B,0x8420},{0x48,0x33EF},{0x1F,0x5454},{0x25,0xC1BA},{0x77,0x88EF},{0x3E,0xA037},{0x13,0x037E},
+	{0x7D,0xE35E},{0x33,0xFE00},{0x34,0x0009},{0x33,0xFC00},{0x34,0x0019},{0x10,0x007A},{0x11,0x027B},
+	{0x12,0x037B},{0x13,0x03BE},{0x14,0x0019},{0x1F,0x5454},{0x30,0xBFF1},{0x37,0x1D1F},{0x3E,0xA037},
+	{0x47,0x0100},{0x48,0xBBBF},{0x49,0x2A38},{0x4E,0x4708},{0x4F,0x302F},{0x52,0x028F},{0x7B,0x8420},
+};
+static const rv_t a_post[] = {
+	{0x47,0x0000},{0x13,0x037E},{0x47,0x6042},{0x7E,0x302E},{0x2B,0xC000},{0x43,0x3028},{0x78,0x6968},
+	{0x30,0x0000},{0x38,0xBA00},{0x39,0x00DB},{0x32,0x0244},{0x07,0x0470},{0x07,0x21CE},{0x51,0x0000},
+	{0x3F,0x0000},{0x37,0x1F0F},{0x30,0x0000},{0x30,0xBFF1},{0x47,0x6042},{0x48,0xBBBF},
+};
+static const rv_t a_fm[] = {
+	{0x31,0x0000},{0x42,0x6F5A},{0x2A,0x7400},	// as the stock FM set-up (OpenDM32 / OpenDMR have the same three)
+	{0x30,0x0000},{0x13,0x037E},{0x47,0x0140},{0x7E,0x302E},{0x2B,0xC000},{0x43,0x3028},{0x07,0x0470},
+	{0x07,0x21CE},{0x51,0x0000},{0x3F,0x0000},{0x37,0x1F0F},{0x30,0x0000},{0x30,0xBFF1},{0x47,0x0140},
+	{0x48,0xBBBF},
+};
+static const rv_t b_init[] = {
+	{0x37,0x9D1F},{0x13,0x03DF},{0x12,0x03DB},{0x11,0x033A},{0x10,0x0318},{0x14,0x0210},{0x19,0x1041},
+	{0x1C,0x0422},{0x1D,0x2AAB},{0x1E,0x4C58},{0x1F,0x165A},{0x25,0x6DBA},{0x28,0x0A40},{0x29,0xAA00},
+	{0x2A,0x6600},{0x2C,0x0022},{0x2F,0x9890},{0x3A,0x9A7C},{0x3E,0x94C6},{0x3F,0x07FE},{0x40,0x34F0},
+	{0x46,0x6050},{0x48,0xB386},{0x49,0x2A32},{0x4A,0x5430},{0x4D,0xA015},{0x4F,0x2A28},{0x53,0x2028},
+	{0x73,0x6681},{0x77,0x88EF},{0x7B,0x73DC},{0x7E,0x303E},{0x4C,0xE520},{0x4E,0x1F10},{0x36,0x003F},
+};
+static const rv_t b_tail[] = { {0x21,0x06D8}, {0x24,0x8C7E} };
+static const rv_t b_fm[] = { {0x30,0x0000},{0x32,0x0244},{0x47,0x0140},{0x48,0xB386},{0x7E,0x302E},{0x2B,0xC000} };
+// the 16-entry gain table both sections load into 0x09
+static const uint16_t gain09[16] = { 0x006F,0x106B,0x2067,0x3062,0x4050,0x5047,0x603A,0x702C,
+	0x8041,0x9037,0xA025,0xB017,0xC0E4,0xD0CB,0xE0B5,0xF09F };
+
+// Band words (0x1A, 0x40) for section A, by frequency in 10 Hz units
+static const struct { uint32_t from; uint16_t a, b; } bands[] = {
+	{73999999u,0x1F80,0x3AF0},{36999999u,0x2F50,0x39F0},{26000000u,0x9F30,0x385C},{18499999u,0x3F48,0x38F0},
+	{12399999u,0xAF28,0x375C},{9299999u,0x4F44,0x37F0},{6199999u,0xBF24,0x365C},{4699999u,0x5F42,0x36F0},
+	{3099999u,0xCF22,0x355C},{2399999u,0x6F41,0x35F0},{1599999u,0xDF21,0x345C},
+};
+
+// AM gain steps for 0x13, weakest first, with their attenuation in dB
+static const struct { uint16_t w; int8_t db; } am_gain[] = {
+	{0x000,-93},{0x008,-91},{0x010,-88},{0x001,-87},{0x009,-85},{0x011,-82},{0x002,-81},{0x00A,-79},{0x012,-76},
+	{0x003,-75},{0x00B,-73},{0x013,-70},{0x004,-69},{0x00C,-67},{0x00D,-64},{0x01C,-61},{0x01D,-58},{0x01E,-55},
+	{0x01F,-52},{0x03E,-50},{0x03F,-47},{0x05E,-45},{0x05F,-42},{0x07E,-40},{0x07F,-37},{0x09F,-34},{0x0BF,-32},
+	{0x0DF,-30},{0x0FF,-28},{0x1DF,-26},{0x1FF,-24},{0x2BF,-23},{0x2DF,-21},{0x2FF,-19},{0x35E,-17},{0x35F,-14},
+	{0x37E,-12},{0x37F,-9},{0x38F,-6},{0x3BF,-4},{0x3DF,-2},{0x3FF,0},
+};
+#define AM_TOP ((int)(sizeof am_gain / sizeof am_gain[0]) - 1)
+
+static char section = '-';	// 'A', 'B' or '-' (no lock)
+static uint32_t cur_hz;
+static int cur_am, cur_wide, open_now, forced_mute;
+static uint16_t cur_tone;
+static uint8_t sq_over;	// polls the noise has been over the threshold while open (the squelch tail)
+static int settle;		// readings to skip after a tune: the noise reading needs ~40 ms
+static int am_i = AM_TOP, am_hold;
+static uint16_t am_prev, saved_4a = 0xFFFF;
+rf_status_t rf;
+
+static void state_rx(void)
+{
+	if (section == 'B') { fd_wr(0x37, 0x9D1F); fd_wr(0x30, 0x0200); }
+	fd_wr(0x30, 0xBFF1);
+}
+
+static int trim_ppm;
+void rf_trim_ppm(int p) { trim_ppm = p; }
+static void set_freq(uint32_t hz)
+{
+	hz = (uint32_t)((int64_t)hz + (int64_t)hz * trim_ppm / 1000000);	// Settings > Freq trim (a crystal a little off)
+	uint32_t f = (hz + 5) / 10;
+	fd_wr(0x30, 0x0000);
+	if (section == 'B') fd_wr(0x40, 0x34F0);
+	else for (unsigned i = 0; i < sizeof bands / sizeof bands[0]; i++)
+		if (f >= bands[i].from) { fd_wr(0x1A, bands[i].a); fd_wr(0x40, bands[i].b); break; }
+	fd_wr(0x38, (uint16_t)(f & 0xFFFF));
+	fd_wr(0x39, (uint16_t)(f >> 16));
+}
+
+static void load(char s)
+{
+	fd_wr(0x00, 0x8000);		// soft reset
+	delay_ms(10);
+	fd_wr(0x00, 0x0000);
+	if (s == 'A') fd_table(a_init, N(a_init)); else fd_table(b_init, N(b_init));
+	for (int i = 0; i < 16; i++) fd_wr(0x09, gain09[i]);
+	if (s == 'A') { fd_table(a_post, N(a_post)); fd_table(a_fm, N(a_fm)); }
+	else { fd_table(b_tail, N(b_tail)); fd_table(b_fm, N(b_fm)); }
+}
+
+static int locked(int ms)		// 0x0C bit 9: the synthesizer locked, three reads in a row
+{
+	int run = 0;
+	for (int t = 0; t <= ms; t++) {
+		if (fd_rd(0x0C) & 0x0200) { if (++run >= 3) return 1; } else run = 0;
+		delay_ms(1);
+	}
+	return 0;
+}
+static int try_section(char s, int ms)
+{
+	section = s;
+	load(s);
+	set_freq(145000000);
+	state_rx();
+	return locked(ms);
+}
+
+static void pa_safe(void)
+{
+	pin_out(PIN_UHF_PA, 0);
+	pin_out(PIN_VHF_PA, 0);
+	DAC_B = 0;
+}
+
+// Decoders (APRS, pager) need the FD6818's audio on the HR_C7000's input all the time: then the speaker plays it
+// through the HR_C7000 (its FM playback) instead of straight from the FD6818
+static int decode_route;
+static void speaker(int on)	// the receiver's audio to the speaker, amplifier on
+{
+	if (!on) pin_out(PIN_AMP, 0);	// amplifier first, so the switch doesn't click
+	if (decode_route) {
+		pin_out(PIN_SPK_SRC, 0);
+		pin_out(PIN_AUDIO_SEL, 1);
+		c7_play(on);
+		if (section == 'B') fd_wr(0x28, 0x0B40);
+	} else {
+		pin_out(PIN_SPK_SRC, on);
+		pin_out(PIN_AUDIO_SEL, !on);
+		if (section == 'B') fd_wr(0x28, on ? 0x0B40 : 0x0A40);	// section B's receive gate
+	}
+	if (on) pin_out(PIN_AMP, 1);
+}
+void rf_decode(int on)
+{
+	if (on == decode_route) return;
+	int was = open_now;
+	if (was) speaker(0);
+	decode_route = on;
+	if (on) c7_fm_rx(cur_wide); else c7_play(0);
+	if (was) speaker(1); else speaker(0);
+}
+
+void rf_init(void)
+{
+	pa_safe();
+	pin_out(PIN_VHF_LNA, 0);
+	pin_out(PIN_UHF_LNA, 0);
+	pin_out(PIN_AMP, 0);
+	// DACs: A off, B (PA drive) at 0 and powered down for receive, C to its working value
+	IO_DIPLEX2 &= ~(1u << 28);
+	DAC_PD = 0x03;
+	DAC_PD_MODE = 0x01;
+	DAC_A = 0; DAC_B = 0; DAC_C = 0x06E2;
+	pin_out(PIN_FD_CS, 1);
+	pin_out(PIN_FD_CLK, 0);
+	pin_out(PIN_VHF_LNA, 1);
+	// Which chip: its ID after a reset (0x4819 the FD6818 of the classic section A, 0x4829 the FD6818B of the newer
+	// section B), as the UV-32 build tells its chips apart; the lock test below only when the ID is neither or the
+	// chip it names doesn't lock
+	fd_wr(0x00, 0x8000); delay_ms(10); fd_wr(0x00, 0x0000);
+	uint16_t id = fd_rd(0x00);
+	rf.chip_id = id;
+	char want = id == 0x4819 ? 'A' : id == 0x4829 ? 'B' : 0;
+	if (want && try_section(want, 40)) section = want;
+	// otherwise: A first; if only B locks, A is tried once more with a longer wait (B can lock either)
+	else if (try_section('A', 20)) section = 'A';
+	else if (try_section('B', 20)) { section = try_section('A', 60) ? 'A' : (try_section('B', 20) ? 'B' : '-'); }
+	else { section = '-'; load('A'); }
+	if (section == 'B') {
+		fd_wr(0x7D, 0xE92C);
+		fd_wr(0x33, (uint16_t)(fd_rd(0x33) & ~0x0202));
+		fd_wr(0x34, (uint16_t)((fd_rd(0x34) & ~0x00F0) | 0x0010));
+	}
+	fd_wr(0x30, 0x0000);
+	speaker(0);
+	rf.section = section;
+}
+
+// SSB (receive only, as the UV-K5 firmwares and OpenDMR do it on this chip family): the AF output on the baseband
+// demodulator (0x47 bits 11:8 = 5), the IF at zero (0x3D = 0), the narrowest filter, the AM gain steps for the level
+static int cur_ssb, want_ssb;
+static uint16_t saved_3d = 0xFFFF;
+void rf_ssb(int on) { want_ssb = on; }
+static void ssb_set(int on)
+{
+	if (on) {
+		if (!cur_ssb) saved_3d = fd_rd(0x3D);
+		fd_wr(0x3D, 0x0000);
+		fd_wr(0x47, 0x6540);		// AF type 5: baseband
+		fd_wr(0x43, 0x0048);
+		am_i = AM_TOP; am_hold = 0; am_prev = 0;
+	} else if (cur_ssb) {
+		if (saved_3d != 0xFFFF) fd_wr(0x3D, saved_3d);
+		fd_wr(0x13, section == 'B' ? 0x03DF : 0x037E);
+		fd_wr(0x47, 0x0140);
+	}
+	cur_ssb = on;
+}
+
+static void am_set(int on)
+{
+	if (on) {
+		if (!cur_am) saved_4a = fd_rd(0x4A);
+		fd_wr(0x47, 0x6740);	// the AF output on the AM demodulator
+		fd_wr(0x13, 0x03FF);
+		fd_wr(0x4A, 0x5450);
+		am_i = AM_TOP; am_hold = 0; am_prev = 0;
+	} else if (cur_am) {
+		fd_wr(0x13, section == 'B' ? 0x03DF : 0x037E);
+		fd_wr(0x47, 0x0140);
+		fd_wr(0x4A, saved_4a);
+	}
+	cur_am = on;
+}
+
+static uint32_t dcs_word(uint16_t code)	// Golay (23,12): 9-bit code, marker 100, 11 parity bits
+{
+	uint32_t data = 0x800u | (code & 0x1FF), rem = data << 11;
+	for (int b = 22; b >= 11; b--) if (rem & (1u << b)) rem ^= 0xC75u << (b - 11);
+	return rem << 12 | data;
+}
+static uint16_t cur_dcs;	// receive DCS code (octal digits as a number, bit 15 = inverted), 0 none
+static void set_dcs(uint16_t d)
+{
+	uint32_t w = dcs_word(d & 0x1FF);
+	fd_wr(0x07, 0x0AD7);		// the DCS bit rate first
+	fd_wr(0x08, (uint16_t)(w & 0xFFF));
+	fd_wr(0x08, (uint16_t)(0x8000 | ((w >> 12) & 0xFFF)));
+	fd_wr(0x51, (uint16_t)(0x8000 | (d & 0x8000 ? 0x2000 : 0) | 0x45));
+	if (section == 'B') { fd_wr(0x2E, 0x9608); fd_wr(0x2F, 0x9890); }
+}
+static void set_tone(uint16_t hz10)
+{
+	if (section == 'B') { fd_wr(0x2E, 0x8608); fd_wr(0x2F, 0x1890); }
+	if (hz10) {
+		fd_wr(0x07, (uint16_t)(((uint32_t)hz10 * 2064888u + 500000u) / 1000000u));
+		fd_wr(0x07, 0x21CE);
+		fd_wr(0x52, 0x028F);
+		fd_wr(0x51, 0x9045);
+	} else {
+		fd_wr(0x07, 0x046F);		// stock NRF 049's word for no tone
+		fd_wr(0x51, 0x0000);
+	}
+	cur_tone = hz10;
+}
+
+static int wide_rx;
+void rf_wide_rx(int on) { wide_rx = on; }
+uint32_t rf_rx_max(void) { return wide_rx ? 1300000000u : 740000000u; }
+int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (hz >= 26960000u && hz <= 27410000u); }
+void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10) { rf_tune_tone(hz, wide, ctcss_x10, 0); }
+
+void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs)
+{
+	int am = rf_is_am(hz);
+	if (open_now) { speaker(0); open_now = 0; }
+	pa_safe();
+	pin_out(PIN_UHF_LNA, hz >= UHF_FROM);
+	pin_out(PIN_VHF_LNA, hz < UHF_FROM);
+	set_freq(hz);
+	fd_wr(0x43, am ? 0x0048 : wide ? 0x3028 : (section == 'B' ? 0x3048 : 0x4008));
+	state_rx();
+	am_set(am && !want_ssb);
+	ssb_set(want_ssb);
+	if (want_ssb) am = 1;		// tones off, and the squelch / level code takes it as AM below
+	if (am) { if (cur_tone || cur_dcs) set_tone(0); cur_dcs = 0; }
+	else if (dcs) { set_dcs(dcs); cur_dcs = dcs; cur_tone = 0; }
+	else { if (ctcss_x10 != cur_tone || cur_dcs) set_tone(ctcss_x10); cur_dcs = 0; }
+	cur_hz = hz; cur_wide = wide; settle = 2; sq_over = 12;	// a new frequency: no tail carried over
+	if (decode_route) c7_fm_rx(wide);
+	rf.hz = hz; rf.am = (uint8_t)am; rf.open = 0;
+}
+
+void rf_mute(int m)
+{
+	forced_mute = m;
+	if (m && open_now) { speaker(0); open_now = 0; rf.open = 0; }
+}
+
+static void am_step(uint16_t r67)	// keep a station's level near 0x67 = 142: overdriven AM distorts
+{
+	uint16_t raw = r67 & 0x1FF, avg = am_prev ? (uint16_t)((raw + am_prev) / 2) : raw;
+	am_prev = raw;
+	int db = ((int)avg - 142) / 2, old = am_i;
+	if (db >= 10) {
+		int want = am_gain[am_i].db - (db - 8);
+		while (am_i > 0 && am_gain[am_i].db > want) am_i--;
+		am_hold = 30;
+	} else if (db >= 1) { if (am_i > 0) am_i--; am_hold = 30; }
+	else if (db >= -6) am_hold = 30;
+	else if (am_hold) am_hold--;
+	else if (am_i < AM_TOP) am_i++;
+	if (am_i != old) fd_wr(0x13, am_gain[am_i].w);
+}
+
+// Squelch levels: 0 always open; 1..9 open as the chip's noise reading falls under a threshold, 3 dB apart.
+// Without a signal the reading is 43-63; a strong carrier reads about 8
+void rf_poll(int sq)
+{
+	if (section == '-') return;
+	if (settle) { settle--; return; }
+	uint16_t r67 = fd_rd(0x67), r65 = fd_rd(0x65);
+	int noise = r65 & 0xFF;
+	int dbm = (int)((r67 & 0x1FF) >> 1) - 160;
+	if (cur_am || cur_ssb) { dbm -= am_gain[am_i].db; am_step(r67); }
+	rf.rssi_raw = r67 & 0x1FF;
+	rf.noise = (uint8_t)noise;
+	rf.dbm = (int16_t)dbm;
+	int tone_ok = 1;
+	if (!cur_am && (cur_tone || cur_dcs)) {
+		uint16_t c = fd_rd(0x0C);
+		tone_ok = cur_tone ? (c & 0x0400) != 0 : (c & (cur_dcs & 0x8000 ? 0x8000 : 0x4000)) != 0;
+	}
+	// 0.9.3: 4 units more open at every step (SQ 7 was so tight that tilting the radio closed it). OpenDMR's default
+	// opens under 43; level 1 here is 43, level 9 is 19
+	int thr = sq ? (cur_am ? 50 : 43) - 3 * (sq - 1) : 255;
+	// opens at once; closes only after the noise has stayed over the threshold for a while (a fading or weak
+	// station, NOAA weather at the edge, mustn't chop in and out), with a little more room once open
+	int want = open_now ? noise < thr + 6 : noise < thr;
+	// a strong signal keeps it open whatever the noise reading says: tilting the radio near a strong station (NOAA)
+	// made multipath that read as noise and closed it for a second at a time, where the UV-32 kept playing.
+	// The level goes up with the squelch setting: SQ 1 -106 dBm ... SQ 9 -90 dBm, all over the quiet-channel reading
+	// of about -112 dBm (FM only; AM goes by its noise)
+	if (sq && !cur_am && dbm >= -108 + 2 * sq) want = 1;
+	if (cur_ssb) {			// SSB has no carrier: by the signal level, held 0.5 s through the pauses in speech
+		want = !sq || dbm >= -118 + 3 * sq;
+		if (want || !open_now) sq_over = 0; else if (++sq_over < 25) want = 1;
+	}
+	else if (want || !open_now) sq_over = 0;
+	else if (++sq_over < 12) want = 1;			// 12 polls of 20 ms: about a quarter of a second of tail
+	int open = want && tone_ok && !forced_mute;
+	if (open != open_now) { open_now = open; speaker(open); }
+	rf.open = (uint8_t)open;
+}
+
+int rf_level(void)		// one quick signal reading at the current frequency (scope, scan): dBm
+{
+	if (section == '-') return -160;
+	return (int)((fd_rd(0x67) & 0x1FF) >> 1) - 160 - (cur_am ? am_gain[am_i].db : 0);
+}
+
+void rf_quick_tune(uint32_t hz)	// retune without touching the audio or the tone (scope sweeps)
+{
+	if (section == '-') return;
+	pin_out(PIN_UHF_LNA, hz >= UHF_FROM);
+	pin_out(PIN_VHF_LNA, hz < UHF_FROM);
+	set_freq(hz);
+	state_rx();
+	cur_hz = hz;
+}
+
+uint16_t rf_reg(uint8_t r) { return fd_rd(r); }
+
+// ---- transmit (FM) ----
+static int txing;
+static uint16_t tx_drive, r24;
+static uint32_t tx_hz;
+int rf_transmitting(void) { return txing; }
+
+static void ramp(uint16_t from, uint16_t to, int steps, int us)
+{
+	for (int i = 1; i <= steps; i++) { DAC_B = (uint32_t)(from + ((int32_t)to - from) * i / steps); delay_us((uint32_t)us); }
+}
+
+// Key up on hz: tone 0 none, 1 CTCSS (value 0.1 Hz), 2 DCS, 3 DCS inverted (value octal code); power 0..2.
+// Refuses (0) when the RF section didn't lock at start-up or hz is outside the PA's bands (136-174, 400-480 MHz)
+// The installer finds "WXTXPOL" and sets the byte after it; volatile so the compiler reads it at run time.
+static const volatile struct { char magic[8]; uint8_t mode; } txpol = { "WXTXPOL", 0 };
+int tx_policy(void) { return txpol.mode <= 2 ? txpol.mode : 1; }	// anything unknown: listen only
+int tx_policy_ok(uint32_t hz, int digital)
+{
+	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 480000000u))) return 0;	// the hardware
+	int m = tx_policy();
+	if (m == 2) return 1;
+	if (m == 1) return 0;
+	if ((hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u)) return 1;		// 2 m, 70 cm
+	if (digital) return 0;
+	return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u);		// GMRS, FM only
+}
+
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
+{
+	if (section == '-' || txing) return 0;
+	if (!tx_policy_ok(hz, 0)) return 0;
+	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 480000000u))) return 0;
+	if (open_now) { speaker(0); open_now = 0; rf.open = 0; }
+	tx_hz = hz;
+	tx_drive = cal_drive(hz, power);
+	int uhf = hz >= UHF_FROM;
+	c7_mod_bias(cal_tx_center(), cal_modcal(hz));
+	pin_out(PIN_VHF_LNA, 0);
+	pin_out(PIN_UHF_LNA, 0);
+	set_freq(hz);
+	fd_wr(0x51, 0x0000);			// the FD6818's own sub-audio off (it would add its tone)
+	if (section == 'B') fd_wr(0x28, 0x0A40);
+	if (section == 'A') {			// analog TX preparation (section B's set-up has none)
+		fd_wr(0x3F, 0x0000);
+		fd_wr(0x40, 0x34EA);
+		fd_wr(0x37, 0x1D0F);
+	}
+	r24 = fd_rd(0x24);			// the tone decoder's input: cleared for TX, back at RX
+	fd_wr(0x24, 0x0000);
+	if (cal_valid()) fd_wr(0x40, (uint16_t)((section == 'B' ? 0x3480 : 0x3400) + cal_reg40(hz)));
+	c7_tx_tone(tone, value);
+	c7_fm_tx(wide);
+	pin_out(PIN_AUDIO_SEL, 1);		// the mic to the analog FM path
+	fd_wr(0x43, wide ? 0x3028 : (section == 'B' ? 0x3048 : 0x4008));
+	if (section == 'B') { fd_wr(0x37, 0x9D1F); fd_wr(0x52, 0x028F); fd_wr(0x30, 0x0200); }
+	fd_wr(0x30, 0xC1FE);			// TX on
+	fd_wr(0x50, 0x3B18);			// TX audio on
+	delay_ms(1);
+	if (!locked(10)) {			// the synthesizer must lock on the TX frequency, or the PA stays off
+		fd_wr(0x50, 0xBB18); c7_fm_idle(); fd_wr(0x30, 0x0000);
+		fd_wr(0x24, r24);
+		rf.pll_fail++;
+		uint16_t t = cur_tone, d = cur_dcs; cur_tone = 0xFFFF;
+		rf_tune_tone(cur_hz, cur_wide, t, d);
+		return 0;
+	}
+	DAC_PD &= ~0x02u;			// DAC B powered
+	pin_out(uhf ? PIN_UHF_PA : PIN_VHF_PA, 1);
+	ramp(0, tx_drive, 25, 200);		// 5 ms up: no key-up splatter
+	txing = 1;
+	return 1;
+}
+
+void rf_tx_off(void)
+{
+	if (!txing) return;
+	ramp(tx_drive, 0, 50, 200);		// 10 ms down
+	delay_us(300);
+	pa_safe();
+	DAC_PD |= 0x02u;
+	fd_wr(0x50, 0xBB18);			// TX audio muted
+	c7_fm_idle();
+	fd_wr(0x30, 0x0000);
+	if (section == 'B') fd_wr(0x37, 0x9D1F); else fd_wr(0x37, 0x1F0F);
+	fd_wr(0x24, r24);
+	txing = 0;
+	uint16_t t = cur_tone, d = cur_dcs;
+	cur_tone = 0xFFFF;			// force the receive tone set-up again
+	rf_tune_tone(cur_hz, cur_wide, t, d);
+}
+
+uint16_t rf_tx_drive(void) { return tx_drive; }
+
+// ---- DMR: the FD6818's DMR set-up, and per-burst keying from the modem's interrupts ----
+static const rv_t a_dmr[] = {
+	{0x47,0x0000},{0x30,0x0000},{0x30,0x0000},{0x13,0x037E},{0x47,0x0140},{0x48,0xBBBF},{0x7E,0xB03F},{0x2B,0x0700},
+	{0x43,0x4048},{0x78,0x6968},{0x30,0x0000},{0x32,0x0244},{0x37,0x1F1F},{0x30,0x0000},{0x30,0xBFF1},{0x47,0x0140},
+	{0x3F,0x0000},{0x47,0x0140},
+};
+static const rv_t b_dmr[] = { {0x47,0x6943},{0x48,0xB2FD},{0x7E,0xB03F},{0x2B,0x0700},{0x28,0x0A40},{0x3F,0x0000} };
+static int dmr_mode;
+static uint32_t dmr_rx_hz, dmr_tx_hz;
+static uint16_t dmr_drive;
+
+void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM (the caller retunes)
+{
+	if (open_now) { speaker(0); open_now = 0; rf.open = 0; }
+	pa_safe();
+	if (on) {
+		fd_wr(0x51, 0x0000);		// no FM receive tone: it would ride on the 4FSK
+		if (section == 'B') { fd_table(b_dmr, N(b_dmr)); fd_wr(0x2E, 0x8608); fd_wr(0x2F, 0x1890); }
+		else fd_table(a_dmr, N(a_dmr));
+		pin_out(PIN_UHF_LNA, rx_hz >= UHF_FROM);
+		pin_out(PIN_VHF_LNA, rx_hz < UHF_FROM);
+		set_freq(rx_hz);
+		fd_wr(0x43, section == 'B' ? 0x3048 : 0x4048);
+		state_rx();
+		pin_out(PIN_SPK_SRC, 0);	// the FD6818's audio into the HR_C7000 (DMR receive needs it)
+		pin_out(PIN_AUDIO_SEL, 0);	// the mic to the DMR codec
+		dmr_rx_hz = rx_hz;
+		cur_tone = 0xFFFF; cur_dcs = 0;
+	} else if (dmr_mode) {
+		if (section == 'B') fd_table(b_fm, N(b_fm)); else fd_table(a_fm, N(a_fm));
+		cur_tone = 0xFFFF;
+	}
+	dmr_mode = on;
+	rf.section = section;
+}
+
+void rf_dmr_tx_setup(uint32_t tx_hz, int power) { dmr_tx_hz = tx_hz; dmr_drive = cal_drive(tx_hz, power); }
+
+// From the modem's RF TX interrupt (a burst starts ~2.6 ms later) and back after it. Interrupt context
+int rf_dmr_key(int on)
+{
+	int uhf = dmr_tx_hz >= UHF_FROM;
+	if (on) {
+		pin_out(PIN_VHF_LNA, 0); pin_out(PIN_UHF_LNA, 0);
+		if (dmr_tx_hz != dmr_rx_hz) set_freq(dmr_tx_hz); else fd_wr(0x30, 0x0000);
+		if (section == 'B') { fd_wr(0x52, 0x028F); fd_wr(0x30, 0xC1FE); } else fd_wr(0x30, 0xC1FE);
+		fd_wr(0x50, 0x3B18);
+		// the synthesizer needs a moment after switching to TX (reading it at once failed now and then, and in the
+		// continuous modes one failed read left the whole transmission without the PA): up to 3 ms for the lock
+		int ok = 0;
+		for (int t = 0; t < 60 && !ok; t++) { if (fd_rd(0x0C) & 0x0200) ok = 1; else delay_us(50); }
+		if (!ok) { rf.pll_fail++; return 0; }	// not locked: no PA (the caller may try again)
+		DAC_PD &= ~0x02u;
+		pin_set(uhf ? PIN_UHF_PA : PIN_VHF_PA, 1);
+		DAC_B = dmr_drive;
+		return 1;
+	} else {
+		DAC_B = 0;
+		pin_set(PIN_UHF_PA, 0); pin_set(PIN_VHF_PA, 0);
+		fd_wr(0x50, 0xBB18);
+		if (dmr_tx_hz != dmr_rx_hz) set_freq(dmr_rx_hz); else fd_wr(0x30, 0x0000);
+		fd_wr(0x30, 0xBFF1);
+		pin_set(dmr_rx_hz >= UHF_FROM ? PIN_UHF_LNA : PIN_VHF_LNA, 1);
+	}
+	return 0;
+}

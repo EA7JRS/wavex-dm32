@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// WaveX DM-32: the FD6818 receiver (rf.c) and the RDA5807 broadcast FM receiver (bcast.c)
+#pragma once
+#include <stdint.h>
+
+typedef struct {
+	char section;		// 'A' classic RF section, 'B' newer, '-' no lock
+	uint16_t chip_id;	// register 0 after a reset: 0x4819 FD6818, 0x4829 FD6818B
+	uint32_t hz;
+	uint8_t am;		// the air band: AM
+	uint8_t open;		// squelch open, the speaker playing
+	uint8_t noise;		// the chip's noise reading (larger = more noise)
+	uint16_t rssi_raw;
+	int16_t dbm;
+	uint32_t pll_fail;	// key-ups refused: the synthesizer didn't lock
+} rf_status_t;
+extern rf_status_t rf;
+
+void rf_init(void);
+void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10);	// receive; 108-136 MHz is AM
+void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs);	// dcs: octal code, bit 15 inverted
+void rf_poll(int sq);			// the signal, the squelch, the speaker (every 20 ms)
+void rf_mute(int m);
+void rf_decode(int on);			// audio to the HR_C7000 for the APRS / pager decoders			// hold the speaker off (broadcast FM, scope)
+int rf_level(void);			// one signal reading in dBm
+void rf_quick_tune(uint32_t hz);	// retune for a scope sample
+uint16_t rf_reg(uint8_t r);
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value);	// FM transmit; 0 if refused
+// Transmit range, as the installer set it (WXTXPOL in the image): 0 ham + GMRS (default), 1 listen only, 2 the radio's
+// full factory range. Digital modes are ham-only in mode 0 (they aren't allowed on GMRS).
+int tx_policy(void);
+int tx_policy_ok(uint32_t hz, int digital);
+void rf_tx_off(void);
+int rf_transmitting(void);
+uint16_t rf_tx_drive(void);
+void rf_dmr(int on, uint32_t rx_hz);		// the FD6818 in its DMR set-up on rx_hz, or back to FM
+void rf_dmr_tx_setup(uint32_t tx_hz, int power);
+int rf_dmr_key(int on);
+void rf_ssb(int on);			// the next tune receives SSB (VFO Mode SSB)	// 1: keyed (the PLL locked, PA on)			// per burst, from the modem interrupts
+
+// Broadcast FM
+int bcast_probe(void);			// the chip's ID (0x58xx) or 0 if it doesn't answer
+int bcast_on(uint32_t khz);		// power on and tune; 0 if the chip didn't answer
+void bcast_off(void);
+void bcast_tune(uint32_t khz);
+void bcast_seek(int up);
+void bcast_volume(int v);		// 0..15
+// status: the frequency it's on (after a seek), the signal 0..127, stereo, seek done
+const char *bcast_call(void);		// the station's call letters from its RDS PI code (US), or ""
+uint32_t rf_rx_max(void);		// the top of receive: 740 MHz, or 1300 MHz with Wide receive on (experimental)
+void rf_wide_rx(int on);
+void rf_trim_ppm(int ppm);		// the reference trim, -5..+5 ppm (receive and FM transmit tuning)
+int rf_is_am(uint32_t hz);		// AM here: the air band and CB (26.965-27.405)
+int bcast_rds(const char **ps, const char **rt);	// the station's RDS name and text (1: new)
+int bcast_status(uint32_t *khz, int *rssi, int *stereo, int *done);
