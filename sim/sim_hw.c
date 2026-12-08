@@ -195,3 +195,7 @@ static int sim_nap; void rf_sleep(int on) { sim_nap = on; } int rf_napping(void)
 int flash_erase(uint32_t a) { (void)a; return 1; } int flash_program(uint32_t a, const void *b, uint32_t n) { (void)a; (void)b; (void)n; return 1; }
 uint32_t board_sys_mhz = 168, board_uart_div = 45;
 uint32_t port_rx_count(void) { return 0; }
+uint8_t cal_tx_center(void) { return 0x80; }
+uint16_t cal_rx_adjust(void) { return 0x80 + 384; }
+uint32_t port_frames_ok(void) { return 12; }
+uint32_t port_errors(void) { return 0; }
