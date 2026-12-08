@@ -1928,9 +1928,12 @@ static void radiochk_draw(int full)
 	p = put_s(t, "PA L/M/H "); p = put_u(p, cal_drive(rf.hz, 0), 1, ' '); *p++ = '/'; p = put_u(p, cal_drive(rf.hz, 1), 1, ' '); *p++ = '/';
 	put_u(p, cal_drive(rf.hz, 2), 1, ' ');
 	gfx_text(&f_tiny, 16, y + 2, t, C_TEXT, C_CARD); y += 20;
-	p = put_s(t, "FM chip ");
-	if (fm_chip < 0) put_s(p, "not tried"); else put_s(p, fm_chip ? "answers" : "no answer");
-	gfx_text(&f_small, 16, y, t, fm_chip == 0 ? C_RED : C_TEXT, C_CARD); y += 24;
+	p = put_s(t, "FM ");
+	p = put_s(p, fm_chip < 0 ? "-" : fm_chip ? "ok" : "none");
+	p = put_s(p, "  Cable "); p = put_u(p, port_rx_count(), 1, ' ');	// 1.1.1: bytes heard on the cable, the clock / divisor
+	p = put_s(p, "  "); p = put_u(p, board_sys_mhz, 1, ' '); p = put_s(p, "/"); put_u(p, board_uart_div, 1, ' ');
+	gfx_fill(16, y, 206, 22, C_CARD);
+	text_fit(&f_small, 16, y, t, fm_chip == 0 ? C_RED : board_uart_div != 45 ? C_ORANGE : C_TEXT, C_CARD, 206); y += 24;
 	p = put_s(t, "Battery ADC "); p = put_u(p, (uint32_t)(rv.battery_raw < 0 ? 0 : rv.battery_raw), 1, ' ');
 	p = put_s(p, "  DSP "); p = put_u(p, dsp_load, 1, ' '); put_s(p, "%  ");
 	gfx_text(&f_small, 16, y, t, C_TEXT, C_CARD); y += 24;

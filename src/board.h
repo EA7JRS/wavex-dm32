@@ -19,6 +19,7 @@ uint32_t millis(void);
 void delay_us(uint32_t us);
 void delay_ms(uint32_t ms);
 uint32_t board_ticks(void);	// 84 MHz free-running count (84 per microsecond)
+extern uint32_t board_sys_mhz, board_uart_div;	// 1.1.1: the clock found at start-up and the cable's divisor
 #define TICK_MS 84000u		// board_ticks per millisecond
 void dbg_puts(const char *s);
 int keys_scan(void);		// the key held now (K_*), K_NONE if none

@@ -32,12 +32,29 @@ uint32_t millis(void)
 }
 
 // Debug text on the programming cable (UART0, 115200 8N1)
+// 1.1.1: the divisor from the clock the loader really left (PLL word at SYS+0x10: 24 MHz / refdiv * fbdiv / postdiv1 /
+// postdiv2, APB half of it), 45 when it reads as anything unexpected; and the divisor latch written only while the UART
+// is idle (it ignores LCR while busy, and the cable's RX line is also the PTT line: a busy line at start-up left the
+// loader's speed in place and the website could not hear the radio)
+uint32_t board_sys_mhz, board_uart_div = 45;
 void dbg_init(void)
 {
+	uint32_t pll = REG(SYS + 0x010), ref = (pll >> 18) & 0x3F, fb = (pll >> 6) & 0xFFF, p1 = (pll >> 3) & 7, p2 = pll & 7;
+	uint32_t div = 45;
+	if (ref && p1 && p2) {
+		uint32_t hz = 24000000u / ref * fb / p1 / p2;
+		board_sys_mhz = hz / 1000000u;
+		if ((REG(SYS + 0x024) & 0x0F) == 2 && hz >= 48000000u && hz <= 240000000u)
+			div = hz / 2u / 16u / 115200u;	// truncated, as the 45 for 84 MHz always was
+	}
+	board_uart_div = div;
+	for (int i = 0; i < 200000 && (U_USR(UART0) & 1u); i++) (void)U_THR(UART0);	// idle first (reading drains)
 	U_LCR(UART0) = 0x83;
-	U_DLL(UART0) = 45;		// 84 MHz / 16 / 115200
-	U_DLH(UART0) = 0;
+	U_DLL(UART0) = div & 0xFF;
+	U_DLH(UART0) = (div >> 8) & 0xFF;
 	U_LCR(UART0) = 0x03;
+	if (U_LCR(UART0) != 0x03) { for (int i = 0; i < 200000 && (U_USR(UART0) & 1u); i++) (void)U_THR(UART0);
+		U_LCR(UART0) = 0x83; U_DLL(UART0) = div & 0xFF; U_DLH(UART0) = (div >> 8) & 0xFF; U_LCR(UART0) = 0x03; }
 	U_FCR(UART0) = 0x07;
 }
 

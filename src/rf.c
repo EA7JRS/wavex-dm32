@@ -364,6 +364,9 @@ static void am_step(uint16_t r67)	// keep a station's level near 0x67 = 142: ove
 	if (am_i != old) fd_wr(0x13, am_gain[am_i].w);
 }
 
+// 1.1.1: the FD6818B's 0x67 reads about 36 dB higher than the FD6818's for the same signal (an empty 146.52 read
+// raw 168 = -76 dBm on a 01.050 radio, where section A reads about -112): taken off so the meter and squelch agree
+#define RSSI_B_DB 36
 // Squelch levels: 0 always open; 1..9 open as the chip's noise reading falls under a threshold, 3 dB apart.
 // Without a signal the reading is 43-63; a strong carrier reads about 8
 void rf_poll(int sq)
@@ -372,7 +375,7 @@ void rf_poll(int sq)
 	if (settle) { settle--; return; }
 	uint16_t r67 = fd_rd(0x67), r65 = fd_rd(0x65);
 	int noise = r65 & 0xFF;
-	int dbm = (int)((r67 & 0x1FF) >> 1) - 160;
+	int dbm = (int)((r67 & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0);
 	if (cur_am || cur_ssb) { dbm -= am_gain[am_i].db; am_step(r67); }
 	rf.rssi_raw = r67 & 0x1FF;
 	rf.noise = (uint8_t)noise;
@@ -392,7 +395,9 @@ void rf_poll(int sq)
 	// made multipath that read as noise and closed it for a second at a time, where the UV-32 kept playing.
 	// The level goes up with the squelch setting: SQ 1 -106 dBm ... SQ 9 -90 dBm, all over the quiet-channel reading
 	// of about -112 dBm (FM only; AM goes by its noise)
-	if (sq && !cur_am && dbm >= -108 + 2 * sq) want = 1;
+	// 1.1.1: only while the noise reading also says something is there (under the quiet-channel 43-63): on the
+	// FD6818B (01.050 radios) the level read 36 dB high and held the squelch open on an empty channel
+	if (sq && !cur_am && dbm >= -108 + 2 * sq && noise < 50) want = 1;
 	if (cur_ssb) {			// SSB has no carrier: by the signal level, held 0.5 s through the pauses in speech
 		want = !sq || dbm >= -118 + 3 * sq;
 		if (want || !open_now) sq_over = 0; else if (++sq_over < 25) want = 1;
@@ -407,7 +412,7 @@ void rf_poll(int sq)
 int rf_level(void)		// one quick signal reading at the current frequency (scope, scan): dBm
 {
 	if (section == '-') return -160;
-	return (int)((fd_rd(0x67) & 0x1FF) >> 1) - 160 - (cur_am ? am_gain[am_i].db : 0);
+	return (int)((fd_rd(0x67) & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0) - (cur_am ? am_gain[am_i].db : 0);
 }
 
 void rf_quick_tune(uint32_t hz)	// retune without touching the audio or the tone (scope sweeps)
