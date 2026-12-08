@@ -3,6 +3,10 @@
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
 
+## 1.1.1
+- [x] DM-32s with firmware 01.050 (FD6818B radio chip, section B): detected at start-up; squelch closes on an empty channel and the signal meter reads right (checked on a 01.050 radio)
+- [b] Cable port: set up only while the line is quiet, divisor from the real clock; Radio check shows bytes heard on the cable and clock / divisor
+
 ## 1.1
 - [b] Your own zones stored on the radio: up to 128 zones and 4,000 channels (FM, DMR, NXDN, P25, YSF, M17, D-STAR); edit, add, delete and move on the radio; a new zone with # in Zones; the website's editor (CHIRP/CSV import) at wavexradio.com/dm32/zones
 - [b] Find any channel by name across every zone (Tools, or 1 in a channel list); priority channel (7); scan all zones
