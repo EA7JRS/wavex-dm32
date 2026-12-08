@@ -19,6 +19,8 @@ int port_getc(void);			// -1 none (for the hotspot)
 void port_write(const uint8_t *p, int n);	// waits for a quiet line, then sends
 void port_kiss_ax25(const uint8_t *frame, int n);	// a heard APRS frame (address field on), KISS mode only
 uint32_t port_rx_count(void);
+uint32_t port_frames_ok(void);		// 1.1.2: PC frames taken
+uint32_t port_errors(void);		// 1.1.2: frames with a bad checksum, and line errors (overrun, framing, break)
 // the boot screen in the data flash: "WXBI", width, height, then RGB565 rows (low byte first)
 #define BOOT_IMG_ADDR 0x720000u
 int boot_screen(void);

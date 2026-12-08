@@ -167,6 +167,9 @@ static int silent_or_zero(const uint8_t *b)	// Anytone leaves silence (and zeroe
 static int rx_priv, rx_pi, rx_ok, rx_sf, ks_sf = -1;
 static uint32_t rx_mi, ms_a; static int have_a;
 void crypt_rx_call(int lc_private) { rx_priv = lc_private; }
+// 1.1.2: a voice LC header starts a new call clear (its PI header, if any, follows it): one encrypted call used to
+// leave every later clear call muted as "ENCRYPTED (no key)"
+void crypt_rx_new(int lc_private) { rx_priv = lc_private; rx_pi = 0; rx_ok = 0; rx_sf = -1; ks_sf = -1; have_a = 0; }
 void crypt_rx_pi(const volatile uint8_t *pi)
 {
 	uint32_t mi = (uint32_t)pi[3] << 24 | (uint32_t)pi[4] << 16 | (uint32_t)pi[5] << 8 | pi[6];

@@ -20,3 +20,4 @@ int fsk4_locked(void);
 void fsk4_resync(void);
 extern uint32_t fsk4_syncs, fsk4_lost;
 extern int fsk4_next_ok;
+extern int fsk4_pol;

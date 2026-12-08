@@ -15,6 +15,7 @@
 #include "settings.h"
 #include "p25.h"
 #include "board.h"
+#include "p25tx.h"
 #include "nxdn.h"
 #include "ysf.h"
 #include "analog.h"
@@ -439,12 +440,14 @@ static void home_freq(void)
 	if (x + 5 + gfx_text_w(&f_small, "MHz") <= 214) gfx_text(&f_small, x + 5, FREQ_Y + 19, "MHz", C_DIM, C_CARD);	// (typing: the dashes are wide)
 }
 
+static int side_b_now(void) { return saved.x[150] == 1; }	// 1.1.2: side B in use (A/B, see ab_swap)
 static void home_pills(void)
 {
 	char t[12], *p;
 	gfx_fill(10, CHIP_Y, 204, 28, C_CARD);
+	const char *sd = saved.x[140] == 0xB1 ? (side_b_now() ? "B " : "A ") : "";	// 1.1.2: the side in use, as "A 001"
 	if (rv.scan) put_s(t, "SCAN");
-	else if (rv.ch) { p = put_s(t, "CH "); put_u(p, rv.ch, 3, '0'); } else put_s(t, "VFO");
+	else if (rv.ch) { p = put_s(t, *sd ? sd : "CH "); put_u(p, rv.ch, 3, '0'); } else { p = put_s(t, sd); put_s(p, "VFO"); }
 	int x = pill(12, CHIP_Y, t, rv.scan ? C_RED : C_BLUE, C_CARD);
 	if (radio_monitoring()) put_s(t, "MON"); else { p = put_s(t, "SQ "); put_u(p, rv.sq, 1, '0'); }
 	x = pill(x, CHIP_Y, t, C_ORANGE, C_CARD);
@@ -631,7 +634,9 @@ static void home_side_b(void)
 		else { p = put_s(t, "My ID "); if (radio_dmr_id()) put_u(p, radio_dmr_id(), 1, ' '); else put_s(p, "not set"); }
 		text_fit(&f_small, 14, B_Y + 46, t, rv.rx && dmr_call.emergency ? C_RED : rv.rx ? C_TEXT : C_DIM, C_CARD, 206);
 	} else {
-		text_fit(&f_small, 14, B_Y + 6, rv.dual ? "SIDE B  (dual watch on)" : "SIDE B", rv.dual ? C_TEAL : C_DIM, C_CARD, 206);
+		{ const char *sd = side_b_now() ? "SIDE A" : "SIDE B";
+		  char lb[32], *q = put_s(lb, sd); if (rv.dual) put_s(q, "  (dual watch on)"); else put_s(q, "  (* swaps)");
+		  text_fit(&f_small, 14, B_Y + 6, lb, rv.dual ? C_TEAL : C_DIM, C_CARD, 206); }
 		p = put_freq(t, rv.b_hz, 3); p = put_s(p, "  "); put_s(p, rv.b_name);
 		text_fit(&f_med, 14, B_Y + 24, t, C_TEXT, C_CARD, 206);
 		text_fit(&f_small, 14, B_Y + 46, mode_name(rv.b_mode), C_DIM, C_CARD, 206);
@@ -826,7 +831,7 @@ static void p25_save_tx(void)
 }
 static void p25_draw(int full)
 {
-	char t[40], *p;
+	char t[96], *p;	// 1.1.2: room for the diagnostic line (40 overflowed while sending and crashed the radio)
 	static const char hx[] = "0123456789ABCDEF";
 	int on = rv.mode == 2;
 	if (full) {
@@ -1551,12 +1556,25 @@ static void fm_button(void)
 	}
 }
 
-// The mode button (SK1, the first below PTT): Channel -> VFO FM -> VFO P25 -> VFO DMR -> VFO NXDN -> Channel.
+// The mode button (SK1, the first below PTT): Channel -> VFO FM -> VFO DMR -> VFO P25 -> VFO NXDN -> Channel.
+// 1.1.2: the short cycle (it went through all ten modes, so the channels seemed missing). NXDN96, YSF, M17, D-STAR,
+// dPMR and SSB are in Settings > Mode; from any of them SK1 goes back to the channels.
 // Each step keeps the frequency; the VFO's mode is Settings > Mode, so it is saved like any setting.
+static int chan_zone(void)	// a zone with channels: the radio's own, else the first that has any; -1 none
+{
+	if (zone_len(radio_zone())) return radio_zone();
+	for (int z = 0; z < zone_count(); z++) if (zone_len(z)) return z;
+	return -1;
+}
+static void to_channels(void)
+{
+	int z = chan_zone();
+	settings[SET_MODE].v = 0; settings_apply(SET_MODE);	// the VFO keeps FM for next time
+	if (z < 0) { toast("No channels loaded"); return; }
+	if (z == radio_zone()) radio_toggle_vfo(); else radio_select(z, 0);
+}
 static void mode_button(void)
 {
-	static const uint8_t next[10] = { 9, 2, 4, 1, 6, 0, 7, 8, 5, 3 };	// FM SSB P25 DMR NXDN NXDN96 YSF M17 D-STAR dPMR (channel)
-	static const char *const name[9] = { "VFO  FM", "VFO  DMR", "VFO  NXDN", "VFO  P25", "VFO  NXDN96", "VFO  dPMR", "VFO  YSF", "VFO  M17", "VFO  D-STAR" };
 	if (rv.scan) radio_scan(0);
 	if (!radio_is_vfo()) {				// a channel: the VFO in FM on its frequency
 		settings[SET_MODE].v = 0;
@@ -1565,18 +1583,64 @@ static void mode_button(void)
 		radio_toggle_vfo();
 	} else {
 		int m = settings[SET_MODE].v;
-		if (m > 9) m = 0;
-		if (m == 5 && zone_len(radio_zone())) {	// after dPMR: back to the channel (the VFO keeps FM)
-			settings[SET_MODE].v = 0; settings_apply(SET_MODE);
-			radio_toggle_vfo();
-			home_draw();		// the pills show the change: no pop-up
-			return;
-		}
-		settings[SET_MODE].v = next[m];
+		int nx = m == 0 ? 1 : m == 1 ? 3 : m == 3 ? 2 : -1;	// FM -> DMR -> P25 -> NXDN -> channels
+		if (nx < 0) { to_channels(); home_draw(); return; }
+		settings[SET_MODE].v = nx;
 		settings_apply(SET_MODE);
 	}
 	home_draw();			// the mode pill shows the new mode: no pop-up over the card
-	(void)name;
+}
+
+// ---- 1.1.2: sides A and B, as on the UV-32. * swaps them; each side keeps its own channel or VFO (frequency and
+// mode). The side not in use shows in the small card on the home screen and is the one dual watch looks at.
+// Kept in saved.x[140..150]: [140] 0xB1 when set, [141] 1 = VFO, [142] zone, [143..144] channel, [145..148] VFO Hz,
+// [149] VFO mode, [150] 1 while B is in use
+static void side_show_other(void)	// the other side's frequency and name to the home card and dual watch
+{
+	if (saved.x[140] != 0xB1) return;
+	uint32_t hz; memcpy(&hz, &saved.x[145], 4);
+	int z = saved.x[142], i = saved.x[143] | saved.x[144] << 8;
+	if (!saved.x[141] && z < zone_count() && i < zone_len(z)) { const chan_t *c = zone_chan(z, i); radio_set_b(c->rx, c->name[0] ? c->name : "CHANNEL"); }
+	else if (hz) radio_set_b(hz, "VFO");
+}
+static void ab_swap(void)
+{
+	if (rv.scan) radio_scan(0);
+	// what this side is on now
+	uint8_t was_vfo = (uint8_t)radio_is_vfo(), was_z = (uint8_t)radio_zone(), was_mode = (uint8_t)settings[SET_MODE].v;
+	int was_i = radio_index(); uint32_t was_hz = rv.hz;
+	// the other side (first time: the dual watch channel, so B starts somewhere useful)
+	int vfo, z, i, mode; uint32_t hz;
+	if (saved.x[140] == 0xB1) { vfo = saved.x[141]; z = saved.x[142]; i = saved.x[143] | saved.x[144] << 8; memcpy(&hz, &saved.x[145], 4); mode = saved.x[149]; }
+	else { vfo = 0; z = 0; i = saved.b_idx < 40 ? saved.b_idx : 11; hz = 0; mode = 0; }
+	if (vfo || z >= zone_count() || i >= zone_len(z)) {
+		if (!hz) hz = rv.hz;
+		settings[SET_MODE].v = mode <= 9 ? mode : 0; settings_apply(SET_MODE);
+		radio_vfo(hz);
+	} else {
+		radio_select(z, i);
+	}
+	saved.x[140] = 0xB1; saved.x[141] = was_vfo; saved.x[142] = was_z;
+	saved.x[143] = (uint8_t)was_i; saved.x[144] = (uint8_t)(was_i >> 8); memcpy(&saved.x[145], &was_hz, 4); saved.x[149] = was_mode;
+	saved.x[150] = side_b_now() ? 0 : 1;
+	settings_dirty();
+	side_show_other();
+	home_draw();
+	toast(side_b_now() ? "Side B" : "Side A");
+}
+// * on the home screen: a press swaps A and B (on release), a hold (0.8 s) is the monitor, as before
+static int star_wait, star_fired;
+static void star_tick(uint32_t ms)
+{
+	static uint32_t t;
+	if (!star_wait) { t = 0; return; }
+	if (screen != S_HOME) { star_wait = 0; return; }
+	if (raw_key == K_STAR) {
+		if (!star_fired && (t += ms) >= 800) { star_fired = 1; radio_monitor(!radio_monitoring()); home_pills(); }
+		return;
+	}
+	star_wait = 0;
+	if (!star_fired) ab_swap();
 }
 
 // ---- dual watch ----
@@ -1921,26 +1985,28 @@ static void radiochk_draw(int full)
 	p = put_s(p, "  IDs "); p = put_u(p, iddb_count(), 1, ' ');	// the DMR ID database
 	*p = 0;
 	gfx_text(&f_small, 16, y, t, id ? C_TEXT : C_RED, C_CARD); y += 24;
-	p = put_s(t, "Zones "); p = put_u(p, (uint32_t)codeplug_found(), 1, ' ');
-	if (cal_page()) { static const char hx[] = "0123456789ABCDEF"; p = put_s(p, "  Cal 0x"); for (int i = 16; i >= 0; i -= 4) *p++ = hx[(cal_page() >> i) & 15]; *p = 0; }
+	p = put_s(t, "Z"); p = put_u(p, (uint32_t)codeplug_found(), 1, ' ');
+	if (cal_page()) { static const char hx[] = "0123456789ABCDEF"; p = put_s(p, " Cal "); for (int i = 16; i >= 0; i -= 4) *p++ = hx[(cal_page() >> i) & 15]; p = put_s(p, " rx"); p = put_u(p, cal_rx_adjust(), 1, ' '); *p++ = '/'; put_u(p, cal_tx_center() + 384u, 1, ' '); }	// 1.1.2: stored / old guess
 	else put_s(p, "  Cal: none");
-	gfx_text(&f_small, 16, y, t, cal_page() ? C_TEXT : C_RED, C_CARD); y += 24;
+	text_fit(&f_small, 16, y, t, cal_page() ? C_TEXT : C_RED, C_CARD, 206); y += 24;
 	p = put_s(t, "PA L/M/H "); p = put_u(p, cal_drive(rf.hz, 0), 1, ' '); *p++ = '/'; p = put_u(p, cal_drive(rf.hz, 1), 1, ' '); *p++ = '/';
 	put_u(p, cal_drive(rf.hz, 2), 1, ' ');
 	gfx_text(&f_tiny, 16, y + 2, t, C_TEXT, C_CARD); y += 20;
 	p = put_s(t, "FM ");
 	p = put_s(p, fm_chip < 0 ? "-" : fm_chip ? "ok" : "none");
-	p = put_s(p, "  Cable "); p = put_u(p, port_rx_count(), 1, ' ');	// 1.1.1: bytes heard on the cable, the clock / divisor
-	p = put_s(p, "  "); p = put_u(p, board_sys_mhz, 1, ' '); p = put_s(p, "/"); put_u(p, board_uart_div, 1, ' ');
+	p = put_s(p, "  Cable "); p = put_u(p, port_rx_count(), 1, ' ');	// 1.1.1: bytes heard on the cable
+	p = put_s(p, " ok"); p = put_u(p, port_frames_ok(), 1, ' ');	// 1.1.2: PC frames taken, and errors (bad checksums,
+	if (port_errors()) { p = put_s(p, " err"); p = put_u(p, port_errors(), 1, ' '); }	// overruns, framing, breaks)
+	if (board_uart_div != 45) { p = put_s(p, " "); p = put_u(p, board_sys_mhz, 1, ' '); p = put_s(p, "/"); p = put_u(p, board_uart_div, 1, ' '); }	// the clock / divisor, when odd
+	*p = 0;
 	gfx_fill(16, y, 206, 22, C_CARD);
-	text_fit(&f_small, 16, y, t, fm_chip == 0 ? C_RED : board_uart_div != 45 ? C_ORANGE : C_TEXT, C_CARD, 206); y += 24;
+	text_fit(&f_small, 16, y, t, fm_chip == 0 ? C_RED : board_uart_div != 45 || port_errors() ? C_ORANGE : C_TEXT, C_CARD, 206); y += 24;
 	p = put_s(t, "Battery ADC "); p = put_u(p, (uint32_t)(rv.battery_raw < 0 ? 0 : rv.battery_raw), 1, ' ');
 	p = put_s(p, "  DSP "); p = put_u(p, dsp_load, 1, ' '); put_s(p, "%  ");
 	gfx_text(&f_small, 16, y, t, C_TEXT, C_CARD); y += 24;
 	p = put_s(t, "Freq "); p = put_freq(p, rf.hz, 4); p = put_s(p, "  no-lock "); put_u(p, rf.pll_fail, 1, ' ');
 	gfx_text(&f_small, 16, y, t, C_TEXT, C_CARD); y += 24;
 	gfx_fill(10, y, 200, 20, C_CARD);
-	if (dmr_active()) { p = put_s(t, "DMR b"); p = put_u(p, dmr_stats.bursts, 1, ' '); p = put_s(p, " bad"); p = put_u(p, dmr_stats.bad_frames, 1, ' '); p = put_s(p, " rs"); put_u(p, dmr_stats.restarts, 1, ' '); gfx_text(&f_tiny, 120, y - 22, t, C_DIM, C_CARD); }
 	{ char ct[64]; p = put_s(ct, "Codec: "); strncpy(p, codec_status(), 50); p[50] = 0;
 	  text_fit(&f_tiny, 16, y + 2, ct, codec_ready() ? C_GREEN : C_ORANGE, C_CARD, 206); }
 	uint32_t ns; int st = settings_state(&ns);
@@ -2442,7 +2508,9 @@ static void app_key(int k)
 		else if (k == K_UP || k == K_DOWN) {
 			dual_b = (dual_b + (k == K_UP ? 1 : zone_len(0) - 1)) % zone_len(0);
 			radio_set_b(zone_chan(0, dual_b)->rx, zone_chan(0, dual_b)->name);
-			saved.b_idx = (uint8_t)dual_b; settings_dirty();
+			saved.b_idx = (uint8_t)dual_b;
+			saved.x[140] = 0xB1; saved.x[141] = 0; saved.x[142] = 0; saved.x[143] = (uint8_t)dual_b; saved.x[144] = 0;	// 1.1.2: also side B
+			settings_dirty();
 		}
 		dual_draw();
 		break;
@@ -2576,6 +2644,7 @@ void ui_init(void)
 		radio_set_p25((uint16_t)(saved.v[20] << 8 | saved.v[21]), (uint16_t)(saved.v[22] << 8 | saved.v[23]));
 	dual_b = saved.b_idx < 40 ? saved.b_idx : 11;
 	radio_set_b(zone_chan(0, dual_b)->rx, zone_chan(0, dual_b)->name);
+	side_show_other();	// 1.1.2: the other side (A/B) on the home card
 	rv.battery = 0; rv.battery_raw = -1; rv.hour = 12; rv.minute = 0;
 	screen = S_HOME;
 	app_i = 0;
@@ -2685,7 +2754,7 @@ static void home_key(int k)
 	case K_HASH: radio_scan(!radio_scanning()); home_live(); return;	// # scans (the SCAN pill shows it), as on the UV-32
 	case K_STAR:
 		if (rv.scan) { radio_scan_lockout(); home_live(); { char t[32], *p = put_s(t, "Skipped until off ("); p = put_u(p, (uint32_t)radio_scan_lockouts(), 1, ' '); put_s(p, ")"); toast(t); } return; }
-		radio_monitor(!radio_monitoring()); home_pills(); return;	// * monitor (squelch open)
+		star_wait = 1; star_fired = 0; return;		// * : A/B on release, monitor when held (star_tick)
 	case K_SK1: mode_button(); return;
 	case K_SK2:			// DMR, after a group call: talk back to that talk group (else the FM radio)
 		if (rv.mode == 1 && dmr_call.dst && dmr_call.group && radio_is_vfo()) {
@@ -2852,12 +2921,13 @@ void ui_tick(uint32_t ms)
 	static uint8_t last_minute = 255, last_fix = 255, last_batt = 255;
 	tx_tap_ms += ms;
 	if (nument_want && screen == S_SETTINGS) { int w = nument_want; nument_want = 0; nument_open(w); }
-	keys11_tick(ms); mt_ms += ms; del_ms += ms; tr_clear_ms += ms;
+	keys11_tick(ms); star_tick(ms); mt_ms += ms; del_ms += ms; tr_clear_ms += ms;
 	wxalert_tick(ms); sleep11_tick(ms); pass_alarm_tick(ms);
 	{ static uint32_t fc_t, vr_t; if (screen == S_APP && app_id == A_FCOUNT && (fc_t += ms) >= 250) { fc_t = 0; fcount_draw(0); }
 	  if (screen == S_APP && app_id == A_VOR && (vr_t += ms) >= 300) { vr_t = 0; vor_draw(0); }
 	  { static uint32_t tk_t, tk_n; if (screen == S_APP && app_id == A_TRACKAPP && !toast_ms && (tk_t += ms) >= 1000) { tk_t = 0; if (track_points() != tk_n) { tk_n = track_points(); trackapp_draw(); } } } }
-	if (raw_key == K_BACK && screen == S_HOME && !lock_fired && (raw_ms += ms) >= 1500) {
+	// 1.1.2: unlocking works on every screen (auto-lock can lock in a menu, where only Home took the hold: issue #54)
+	if (raw_key == K_BACK && (screen == S_HOME || key_lock) && !lock_fired && (raw_ms += ms) >= 1500) {
 		lock_fired = 1; key_lock = !key_lock;
 		status_bar(); toast(key_lock ? "Keys locked" : "Keys unlocked");
 	}

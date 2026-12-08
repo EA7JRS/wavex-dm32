@@ -6,6 +6,7 @@ typedef struct { uint32_t src, dst; uint8_t group, active, ts, cc, emergency; ui
 typedef struct { uint32_t bursts, lost, bad_frames, lcs, terms, restarts, tx_bursts, bad_data; } dmr_stats_t;
 extern dmr_call_t dmr_call;		// the call heard now (or last)
 extern dmr_stats_t dmr_stats;
+extern uint32_t dmr_rftx_n;
 extern int dmr_emergency;		// send emergency calls
 void dmr_start(uint32_t rx_hz, int cc, int ts);	// DMR receive on rx_hz; ts 1/2 (0 = either)
 void dmr_stop(void);			// back to FM (the caller retunes)

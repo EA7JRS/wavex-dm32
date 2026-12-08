@@ -30,26 +30,52 @@ const char *const port_names[PORT_N] = { "PC link", "Hotspot", "KISS TNC", "CAT"
 
 #define RXN 2048
 static uint8_t rx[RXN];
-static volatile uint32_t rx_h, rx_t, rx_n, rx_last;
+static volatile uint32_t rx_h, rx_t, rx_n, rx_err;
 static void uart_isr(void)
 {
 	(void)U_IIR(UART0);
-	for (int g = 0; g < 32 && (U_LSR(UART0) & 1u); g++) {
+	(void)U_USR(UART0);		// 1.1.2: a busy-detect interrupt (LCR written while busy) clears only this way
+	for (int g = 0; g < 64; g++) {
+		uint32_t l = U_LSR(UART0);
+		if (l & 0x1Eu) rx_err++;	// 1.1.2: overrun, parity, framing or break: counted for Radio check
+		if (!(l & 1u)) break;
 		uint8_t c = (uint8_t)U_THR(UART0);
 		if (rx_h - rx_t < RXN) rx[rx_h++ & (RXN - 1)] = c;
 		rx_n++;
-		rx_last = board_ticks();
 	}
+}
+// 1.1.2: when the cable last brought a byte, as the main loop saw it. Until now the interrupt stamped the time itself
+// (rx_last) and the main loop compared it with a time it had read a little earlier. An interrupt landing between the
+// two put the stamp after that time, the difference went negative, and as an unsigned number that is huge: "no byte
+// for 500 ms, the frame was cut short" came out true in the middle of a frame, and the frame was dropped without an
+// answer. The idle loop spends about a sixth of its time between those two reads, so every interrupt of a frame after
+// its first had that chance: a 10-byte read request (two interrupts) got through five times in six, a 264-byte
+// settings write (33) almost never, a 1 KB part (130) never. That was "reading works, sending doesn't: 0 bytes came
+// back", on every cable, since 0.8. Now the interrupt only counts, and both times are read here, in this order
+static uint32_t seen_n, seen_t;
+static int traffic;			// a byte in the last 200 ms
+static void rx_watch(void)
+{
+	uint32_t n = rx_n, now = board_ticks();
+	if (n != seen_n) { seen_n = n; seen_t = now; traffic = 1; }
+	else if (traffic && now - seen_t >= 200u * TICK_MS) traffic = 0;	// (latched: the 51 s wrap of the tick can't bring it back)
 }
 int port_getc(void) { if (rx_t == rx_h) return -1; return rx[rx_t++ & (RXN - 1)]; }
 uint32_t port_rx_count(void) { return rx_n; }
-int port_ptt_masked(void) { return rx_n && board_ticks() - rx_last < 200u * TICK_MS; }
+static uint32_t pc_ok, pc_bad;		// 1.1.2: PC frames taken, and refused for their checksum
+uint32_t port_frames_ok(void) { return pc_ok; }
+uint32_t port_errors(void) { return pc_bad + rx_err; }
+// 1.1.2: from rx_watch. The old test against the interrupt's stamp came true again for 200 ms every 51.1 s after the
+// last byte (the 32-bit tick wraps), and a press makes a byte of its own (a break): PTT held for longer than that let
+// go for a moment
+int port_ptt_masked(void) { rx_watch(); return traffic; }
 int port_mode(void) { return saved.x[101] < PORT_N ? saved.x[101] : 0; }
 void port_set_mode(int m) { if (m != port_mode()) net_reset(); saved.x[101] = (uint8_t)m; settings_dirty(); hotspot_enable(m == PORT_HOTSPOT); }
 
 void port_init(void)
 {
-	U_FCR(UART0) = 0x87;		// FIFOs on, RX trigger at 8
+	U_FCR(UART0) = 0x47;		// FIFOs on, RX trigger at 4 (1.1.2; it was 8: 12 characters, 1 ms, to answer in)
+	(void)U_LSR(UART0); (void)U_USR(UART0); (void)U_IIR(UART0);	// nothing left over from start-up
 	irq_set(IRQ_UART0, uart_isr);
 	U_IER(UART0) = 0x05;		// received data, line status
 	irq_enable(IRQ_UART0, 1);
@@ -58,7 +84,11 @@ void port_init(void)
 
 void port_write(const uint8_t *p, int n)
 {
-	for (uint32_t t0 = board_ticks(); board_ticks() - rx_last < 3u * TICK_MS && board_ticks() - t0 < 50u * TICK_MS;) {}
+	for (uint32_t t0 = board_ticks();;) {		// the line quiet for 3 ms first (50 ms at most)
+		rx_watch();
+		uint32_t now = board_ticks();
+		if (!traffic || now - seen_t >= 3u * TICK_MS || now - t0 >= 50u * TICK_MS) break;
+	}
 	for (int i = 0; i < n; i++) {
 		for (int s = 0; s < 20000 && !(U_USR(UART0) & 2u); s++) {}
 		U_THR(UART0) = p[i];
@@ -139,6 +169,19 @@ uint8_t port_sect[4096];	// also chans.c's write buffer
 #define sect port_sect
 static uint8_t fr[1100]; static int fr_n, fr_len;
 static int reboot_ms = -1;
+// 1.1.2: after a PC-link answer whatever came in while it went out is dropped: our own answer heard back on
+// cables that join the two lines (it was taken as a command, and the refusal heard back again, without end) or noise.
+// The PC never sends before the whole answer is in
+static void drop_echo(void)
+{
+	for (uint32_t t0 = board_ticks(); !(U_LSR(UART0) & 0x40u) && board_ticks() - t0 < 200u * TICK_MS;) {}	// all out
+	for (uint32_t t0 = board_ticks(); board_ticks() - t0 < 300u * (TICK_MS / 1000u);) {}	// and 300 us more
+	uint32_t ps = irq_off();
+	for (int g = 0; g < 64 && (U_LSR(UART0) & 1u); g++) (void)U_THR(UART0);
+	rx_t = rx_h;
+	irq_restore(ps);
+	fr_n = 0;
+}
 static void reply(uint8_t cmd, const uint8_t *p, int n)
 {
 	static uint8_t o[1040];		// 1.1: room for a 1024-byte part ('L', 'Z')
@@ -148,6 +191,7 @@ static void reply(uint8_t cmd, const uint8_t *p, int n)
 	for (int i = 0; i < n; i++) { o[5 + i] = p[i]; s += p[i]; }
 	o[5 + n] = s;
 	port_write(o, n + 6);
+	drop_echo();
 }
 static void reboot(void)
 {
@@ -355,19 +399,21 @@ static void pc_byte(int c)
 {
 	if (fr_n == 0 && c != 0xAB) return;
 	if (fr_n == 1 && c != 0xCD) { fr_n = c == 0xAB; return; }
+	if (fr_n == 2 && (c < 'A' || c > 'Z')) { fr_n = c == 0xAB; return; }	// 1.1.2: commands are letters, answers not
 	fr[fr_n++] = (uint8_t)c;
 	if (fr_n == 5) { fr_len = fr[3] | fr[4] << 8; if (fr_len > 1090) { fr_n = 0; return; } }
 	if (fr_n >= 5 && fr_n == 6 + fr_len) {
 		uint8_t s = 0;
 		for (int i = 2; i < 5 + fr_len; i++) s += fr[i];
-		if (s == fr[5 + fr_len]) pc_frame(fr[2], fr + 5, fr_len);
 		fr_n = 0;
+		if (s == fr[5 + fr_len]) { pc_ok++; pc_frame(fr[2], fr + 5, fr_len); } else pc_bad++;
 	}
 }
 
 void port_poll(void)
 {
 	static uint32_t last;
+	rx_watch();				// on every pass, in every cable mode: the PTT gate reads it too
 	uint32_t now = board_ticks();
 	if (reboot_ms >= 0) { uint32_t d = (now - last) / TICK_MS; if (d) { last = now; reboot_ms -= (int)d; if (reboot_ms <= 0) reboot(); } return; }
 	last = now;
@@ -378,7 +424,9 @@ void port_poll(void)
 		static uint32_t nl; uint32_t d = (now - nl) / TICK_MS; if (d) { nl += d * TICK_MS; net_poll(d); }
 		return;
 	}
-	if (fr_n && now - rx_last > 500u * TICK_MS) fr_n = 0;	// a frame cut short
+	// a frame cut short: nothing more of it for 500 ms. 1.1.2: by the main loop's own two times (rx_watch: seen_t was
+	// read before now), with nothing waiting in the ring
+	if (fr_n && rx_t == rx_h && now - seen_t > 500u * TICK_MS) fr_n = 0;
 	for (int c, g = 0; g < 256 && (c = port_getc()) >= 0; g++) {
 		if (m == PORT_CAT && !(fr_n || c == 0xAB)) cat_byte(c);
 		else if (m == PORT_KISS && !(fr_n || c == 0xAB)) kiss_byte(c);

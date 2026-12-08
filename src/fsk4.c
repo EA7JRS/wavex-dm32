@@ -13,6 +13,7 @@
 static int16_t up[RING];
 static uint32_t wr;			// samples written, free running
 static const fsk4_cfg_t *c;
+int fsk4_pol;			// 1.1.2 diag: the last sync's polarity (+1 / -1)
 static int16_t hist[8];			// the last 8 input samples (8 kHz) for the interpolator
 static int state;			// 0 hunting, 1 in a frame
 static uint32_t sync_at; static int32_t sync_fr;	// the sync's last symbol centre: sample and 1/256 fraction
@@ -120,7 +121,7 @@ static void slice(uint32_t nx, int32_t nf)	// the frame between this sync and th
 	int32_t bf = sync_fr;
 	int32_t dc, g; int pol;
 	static int32_t k_dc, k_g; static int k_pol;
-	if (start_ok || !k_g) { level(base, bf, &dc, &g, &pol); k_dc = dc; k_g = g; k_pol = pol; }
+	if (start_ok || !k_g) { level(base, bf, &dc, &g, &pol); k_dc = dc; k_g = g; k_pol = pol; fsk4_pol = pol; }
 	else { dc = k_dc; g = k_g; pol = k_pol; }	// no sync where this frame starts: the levels of the last one that had it
 	for (int j = 0; j < fsyms && j < (int)sizeof syms; j++) {
 		int64_t off = (int64_t)span * j / fsyms + bf;

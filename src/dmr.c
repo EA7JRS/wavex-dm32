@@ -26,6 +26,12 @@
 #define FIFO	((volatile uint8_t *)0x16000980u)
 #define MIC	((volatile int16_t *)0x18000000u)
 #define T2(o)	REG(0x14000014u + (o))
+#define T5(o)	REG(0x14000050u + (o))	// 1.1.2: timer 5, a one-shot for the burst's TX off
+#define IRQ_T5	5
+// 1.1.2: a burst's last symbol ends 2.6 ms (the RF TX interrupt's lead) + 0.85 ms + 27.5 ms after the RF TX interrupt,
+// and the carrier falls 0.3 ms after that (RadioFoundry's DM-32 timing, dmr_rfburst_timing.h). WaveX cut at the first
+// slot tick 20 ms on, which mostly came at 20 ms: the last third of every burst never went out
+#define BURST_OFF_US	(2600u + 850u + 27500u + 300u)
 
 dmr_call_t dmr_call;
 int dmr_emergency;		// the service options' emergency bit on what we send
@@ -262,6 +268,10 @@ static void deframe(void)
 	track_tc(info);
 	int burst = (info >> 12) & 7, dtype = (info >> 8) & 15, bs = ((info >> 2) & 3) == 1;
 	int crc_ok = (info & 0x7F000000u) == 0, slot = (info >> 19) & 1;
+	// 1.1.2: a data burst only with a data sync (RX_TYPE_INFO b1:0 = 2) and a defined type, as RadioFoundry decodes it
+	// (hrc7000_dmr_decode): a burst without one read as data type 0 (a PI header), and every call after it was muted as
+	// "ENCRYPTED (no key)"
+	if (!burst && ((info & 3) != 2 || dtype > 7)) crc_ok = 0;
 	int ts = bs ? (int)((info >> 22) & 1) + 1 : 0;	// through a repeater: the CACH says which timeslot
 	dmr_call.cc = (uint8_t)((info >> 4) & 15);
 	last_burst_t = board_ticks();
@@ -285,7 +295,7 @@ static void deframe(void)
 	} else if (dtype == 1 && crc_ok) {
 		if (want_ts && ts && ts != want_ts) return;
 		got_lc(RXRAM, 1);
-		crypt_rx_call((RXRAM[2] & 0x40) != 0);	// a voice LC header: a new call (its PI header follows)
+		crypt_rx_new((RXRAM[2] & 0x40) != 0);	// a voice LC header: a new call (its PI header follows)
 		voice_slot = slot;
 	} else if (dtype == 0 && crc_ok) {		// a PI header: the call is encrypted (algorithm, key ID, MI)
 		if (want_ts && ts && ts != want_ts) return;
@@ -299,6 +309,7 @@ static void deframe(void)
 	} else if (dtype == 2 && crc_ok) {
 		if (want_ts && ts && ts != want_ts) return;
 		dmr_call.active = 0; voice_slot = -1;
+		crypt_rx_new(0);			// 1.1.2: the call's privacy state ends with it
 		dmr_stats.terms++;
 	}
 }
@@ -311,7 +322,10 @@ static void sys_isr(void)
 		if (l & 8) deframe();
 		if (l & 4) {				// an embedded LC: late entry's caller, or a talker alias block
 			int flco = RXRAM[0] & 0x3F;
-			if (!dmr_call.active || (flco >= 4 && flco <= 8)) { if (!dmr_call.active && (flco == 0 || flco == 3)) crypt_rx_call((RXRAM[2] & 0x40) != 0); got_lc(RXRAM, 1); }
+			// 1.1.2: only with the chip's checksum flag clear (RX_TYPE_INFO b27, as RadioFoundry takes the late entry LC):
+			// a damaged block set the privacy flag, and every later call stayed muted as "ENCRYPTED (no key)"
+			int emb_ok = (C7(0x390) & (1u << 27)) == 0;
+			if (emb_ok && (!dmr_call.active || (flco >= 4 && flco <= 8))) { if (!dmr_call.active && (flco == 0 || flco == 3)) crypt_rx_call((RXRAM[2] & 0x40) != 0); got_lc(RXRAM, 1); }
 		}
 	}
 }
@@ -324,6 +338,8 @@ static volatile uint32_t tq_head, tq_tail;
 static uint8_t tx_lc[9];
 static int tx_state, tx_n, parity, keyed;
 static uint32_t key_t;
+uint32_t dmr_rftx_n;		// 1.1.2 diag: RF TX interrupts while sending (each a burst keyed)
+static void key_off(void) { rf_dmr_key(0); }
 enum { T_HDR1, T_HDR2, T_HDR3, T_VOICE, T_TERM, T_DONE, T_WAKE1, T_WAKE2, T_WAKEWAIT, T_DATA, T_PI, T_RAW };
 // the hotspot's bursts: whatever the host sends, as the chip takes it (dmr.h)
 #define RQ 32
@@ -367,7 +383,7 @@ static void lc_to_txram(int checksum) { lc_to_txram_from(tx_lc, checksum); }
 static int wake_try, wait_ticks;
 static void tx_tick(void)
 {
-	if (keyed && board_ticks() - key_t >= 20u * TICK_MS) { rf_dmr_key(0); keyed = 0; }
+	if (keyed && board_ticks() - key_t >= 40u * TICK_MS) { key_off(); keyed = 0; }	// the timer missed
 	if (tx_state == T_WAKE1 || tx_state == T_WAKE2) {	// BS_Dwn_Act CSBK in two slots running, own timing
 		static const uint8_t csbk_hdr[7] = { 0xB8, 0, 0, 0, 0, 0, 0 };
 		for (int i = 0; i < 7; i++) TXRAM[i] = csbk_hdr[i];
@@ -482,11 +498,23 @@ static void tx_tick(void)
 		tx_state = T_DONE;
 	}
 }
+static void t5_isr(void)
+{
+	(void)T5(0x0C); T5(0x08) = 0x04;	// acknowledged, stopped
+	if (keyed) { key_off(); keyed = 0; }
+}
 static void rftx_isr(void)
 {
 	C7(0x3B0) = 4;
 	if (!txing) return;
-	rf_dmr_key(1); keyed = 1; key_t = board_ticks();
+	uint32_t t0 = board_ticks();
+	dmr_rftx_n++;
+	rf_dmr_key(1); keyed = 1; key_t = t0;
+	uint32_t e = (board_ticks() - t0) / 84u;	// the key-up's own time (the synthesizer check)
+	T5(0x08) = 0x04;
+	T5(0x00) = (BURST_OFF_US > e + 50u ? BURST_OFF_US - e : 50u) * 84u;
+	(void)T5(0x0C);
+	T5(0x08) = 0x01;			// on, free-running, interrupt unmasked: t5_isr stops it at the first expiry
 }
 
 static void ts_isr(void)
@@ -494,7 +522,7 @@ static void ts_isr(void)
 	C7(0x3B0) = 3;
 	if (!new_slot()) return;
 	if (txing) { tx_tick(); return; }
-	if (keyed) { rf_dmr_key(0); keyed = 0; }
+	if (keyed && board_ticks() - key_t >= 40u * TICK_MS) { key_off(); keyed = 0; }	// 1.1.2: timer 5 ends bursts
 	// receive: the voice flag for the next slot while a call runs, so the chip refreshes the voice RAM
 	int recent = board_ticks() - last_voice_t < 390u * TICK_MS || dmr_call.active;
 	C7(0x408) = recent ? 0x8040 : 0x40;
@@ -526,6 +554,18 @@ static void rx_restart(void)
 	dmr_stats.restarts++;
 }
 
+// 1.1.2: after a direct-mode transmission, back to receive with the slot timing kept, as RadioFoundry's rx_hold: passive
+// LAYER2, receive the next slot, no slot sync release. rx_restart released both syncs after every over, and the next
+// over then got no slot ticks (nothing sent) until another station's bursts gave the chip a timing again
+static void rx_after_tx(void)
+{
+	if (repeater) { rx_restart(); return; }
+	C7(0x388) = 0x02;
+	C7(0x400) = 0xC0;
+	C7(0x408) = 0x40;
+	following = 0; voice_slot = -1;
+}
+
 static int irq_ready;
 void dmr_start(uint32_t rx_hz, int cc, int ts)
 {
@@ -537,6 +577,7 @@ void dmr_start(uint32_t rx_hz, int cc, int ts)
 		irq_set(IRQ_MODEM_TSRX, ts_isr);
 		irq_set(IRQ_MODEM_RFTX, rftx_isr);
 		irq_set(IRQ_PCM_WR, pcm_wr_isr);
+		irq_set(IRQ_T5, t5_isr);
 		irq_ready = 1;
 	}
 	want_ts = ts;
@@ -550,6 +591,7 @@ void dmr_start(uint32_t rx_hz, int cc, int ts)
 	irq_restore(p);
 	irq_enable(IRQ_MODEM_SYS, 1); irq_enable(IRQ_MODEM_TSTX, 1); irq_enable(IRQ_MODEM_TSRX, 1);
 	irq_enable(IRQ_MODEM_RFTX, 1); irq_enable(IRQ_PCM_WR, 1);
+	T5(0x08) = 0x04; irq_enable(IRQ_T5, 1);
 	voice_init();
 	irq_on();
 }
@@ -557,9 +599,10 @@ void dmr_start(uint32_t rx_hz, int cc, int ts)
 void dmr_stop(void)
 {
 	if (!active) return;
-	if (txing) { txing = 0; if (keyed) { rf_dmr_key(0); keyed = 0; } }
+	if (txing) { txing = 0; if (keyed) { key_off(); keyed = 0; } }
 	irq_enable(IRQ_MODEM_SYS, 0); irq_enable(IRQ_MODEM_TSTX, 0); irq_enable(IRQ_MODEM_TSRX, 0);
 	irq_enable(IRQ_MODEM_RFTX, 0); irq_enable(IRQ_PCM_WR, 0);
+	T5(0x08) = 0x04; irq_enable(IRQ_T5, 0);
 	spk_on(0);
 	c7_dmr_leave();
 	rf_dmr(0, 0);
@@ -601,9 +644,10 @@ int dmr_tx(int on, uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t 
 	tx_want_end = 1;
 	for (uint32_t t0 = board_ticks(); txing && board_ticks() - t0 < 600u * TICK_MS;) dmr_poll();	// to the terminator
 	txing = 0;
-	if (keyed) { rf_dmr_key(0); keyed = 0; }
+	if (keyed) { key_off(); keyed = 0; }
 	C7(0x080) &= ~(1u << 4);
-	rx_restart();
+	rf_dmr_b_reset();			// 1.1.2: section B's receive set again
+	rx_after_tx();
 	return 0;
 }
 int dmr_transmitting(void) { return txing; }
@@ -751,8 +795,9 @@ int dmr_tx_failed(void) { return tx_failed; }
 void dmr_tx_cleanup(void)			// a transmission that ended by itself (no repeater): back to receive
 {
 	C7(0x080) &= ~(1u << 4);
-	if (keyed) { rf_dmr_key(0); keyed = 0; }
-	uint32_t p = irq_off(); rx_restart(); irq_restore(p);
+	if (keyed) { key_off(); keyed = 0; }
+	rf_dmr_b_reset();
+	uint32_t p = irq_off(); rx_after_tx(); irq_restore(p);
 }
 
 // ---- the main loop's share: codec work and the receiver's housekeeping ----
@@ -787,9 +832,12 @@ void dmr_poll(void)
 		vq_tail++;
 		playing = 1;
 	}
-	uint32_t now = board_ticks();
 	voice_idle_check();
-	if (dmr_call.active && now - last_voice_t > 1000u * TICK_MS && now - last_burst_t > 1000u * TICK_MS) dmr_call.active = 0;
+	// 1.1.2: the interrupt's two stamps first, the time after them. With the time read first, a burst's interrupt
+	// landing before the stamps were read put them after it: the differences went negative (huge, unsigned) and a call
+	// in full flow was ended and the receiver restarted (the cable's frames were lost the same way, port.c)
+	uint32_t lv = last_voice_t, lb = last_burst_t, now = board_ticks();
+	if (dmr_call.active && now - lv > 1000u * TICK_MS && now - lb > 1000u * TICK_MS) { dmr_call.active = 0; crypt_rx_new(0); voice_slot = -1; }	// 1.1.2: and the slot lock: the next caller's slot may be the other one
 	// nothing usable for 390 ms after following a sender: release its timing and listen again
-	if (following && now - last_burst_t > 390u * TICK_MS) { uint32_t p = irq_off(); rx_restart(); irq_restore(p); }
+	if (following && now - lb > 390u * TICK_MS) { uint32_t p = irq_off(); if (lb == last_burst_t) rx_restart(); irq_restore(p); }
 }

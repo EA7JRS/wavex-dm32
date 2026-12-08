@@ -4,6 +4,7 @@
 // four Golay (23,12) words (the last three scrambled from the first's data), three Hamming (15,11) words (scrambled),
 // seven plain bits; the 88 data bits go to the IMBE decoder.
 #include "p25.h"
+#include "board.h"
 #include "p25_bits.h"
 #include "fsk4.h"
 #include "rf.h"
@@ -16,7 +17,9 @@ p25_state_t p25;
 static const int8_t fs[24] = { 3,3,3,3,3,-3,3,3,-3,-3,3,3,-3,-3,-3,-3,3,-3,3,-3,-3,-3,-3,-3 };	// 5575F5FF77FF
 
 #define NVF 27			// three LDUs
-static int16_t vf[NVF][8];		// IMBE parameter vectors waiting for the decoder
+static int16_t vf[NVF][8];
+static uint8_t vf_bad[NVF];	// 1.1.2: the frame had a Golay word beyond correction
+uint32_t p25_vf_drop, p25_dec_us;	// 1.1.2 diag: frames dropped (decoder behind), slowest decode in us		// IMBE parameter vectors waiting for the decoder
 static volatile uint32_t vf_head, vf_tail;
 
 static uint32_t par23(uint32_t d)
@@ -94,8 +97,9 @@ static void codeword(const uint8_t *cw)
 	int16_t t[8];
 	cw_decode(cw, t, &bad);
 	if (bad) p25.bad++;
-	if (vf_head - vf_tail >= NVF) return;
+	if (vf_head - vf_tail >= NVF) { p25_vf_drop++; return; }	// diag: the decoder fell behind
 	memcpy(vf[vf_head % NVF], t, sizeof t);
+	vf_bad[vf_head % NVF] = (uint8_t)(bad != 0);
 	vf_head++;
 	p25.voice++;
 }
@@ -322,7 +326,17 @@ void p25_poll(void)
 {
 	for (int k = 0; k < 2 && vf_head != vf_tail && voice_room(); k++) {	// at most two 20 ms frames a call
 		static int16_t pcm[160];
-		imbe_decode(vf[vf_tail % NVF], pcm);
+		uint32_t t0 = board_ticks();
+		// 1.1.2: a damaged frame is not decoded (it clicks): the last good one is repeated, up to 3 in a row, then
+		// the voice mutes until a good frame comes (frame repeat, as the standard's decoders do)
+		static int16_t last[8]; static uint8_t have_last, reps;
+		int16_t *f = vf[vf_tail % NVF];
+		int mute = 0;
+		if (vf_bad[vf_tail % NVF]) {
+			if (have_last && reps < 3) { f = last; reps++; } else mute = 1;
+		} else { memcpy(last, f, sizeof last); have_last = 1; reps = 0; }
+		if (mute) memset(pcm, 0, sizeof pcm); else imbe_decode(f, pcm);
+		{ uint32_t us = (board_ticks() - t0) / 84u; if (us > p25_dec_us) p25_dec_us = us; }
 		voice_out(pcm);
 		vf_tail++;
 	}

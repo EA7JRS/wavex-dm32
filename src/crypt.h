@@ -11,6 +11,7 @@ int crypt_type(void);
 int crypt_tx_on(void);				// our transmissions are encrypted
 // receive
 void crypt_rx_call(int lc_private);		// a voice LC (header or late entry): a new call
+void crypt_rx_new(int lc_private);		// 1.1.2: a voice LC header: a new call, clear until its PI header
 void crypt_rx_pi(const volatile uint8_t *pi);	// a PI header
 void crypt_rx_burst_a(uint32_t ms);		// burst A heard at this time (the superframe count)
 int crypt_rx_frame(uint8_t bits[49], int burst, int f);	// 1 played (decrypted or clear), 0 can't: play silence

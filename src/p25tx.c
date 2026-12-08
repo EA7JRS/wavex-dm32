@@ -7,13 +7,38 @@
 //   words: LC (RS 24,12,13) or encryption sync (RS 24,16,9), and the low speed data.
 //   Terminator (72): sync, NID, zeros.
 #include "p25tx.h"
+#include "board.h"
 #include "p25fec.h"
 #include "p25_bits.h"
 #include "imbe/imbe_state.h"
+// 1.1.2: the voice encoder is RadioFoundry's full-rate encoder (MIT, src/mbe/imbe_enc.c on its MBE core): about 11x less
+// work than the reference encoder, which took up to 40 ms of a 20 ms frame on this CPU, so half the frames went out as
+// silence (robotic). Its mic chain too: +12 dB with a peak limiter (RadioFoundry's DM-32 MIC_PCM_DB, miclimit.h)
+#include "mbe/imbe.h"
+#include "mbe/mbe_est.h"
+#include "mbe/miclimit.h"
+static imbe_state_t enc_q; static mbe_est_state_t enc_est; static mbe_params_t enc_p; static int32_t enc_buf[MBE_BUF_WORDS];
+static const imbe_enc_mem_t enc_mem = { &enc_q, &enc_est, &enc_p, enc_buf };
+static miclimit_t mic_lim;
+#define MIC_GAIN_Q8 1019u	/* +12 dB */
+static void bytes_to_fv(const uint8_t *b, int16_t *fv)	// the 88 bits (u0..u3 12, u4..u6 11, u7 7) to the frame vector
+{
+	static const uint8_t w[8] = { 12, 12, 12, 12, 11, 11, 11, 7 };
+	int bit = 0;
+	for (int k = 0; k < 8; k++) { int v = 0; for (int j = 0; j < w[k]; j++, bit++) v = v << 1 | ((b[bit >> 3] >> (7 - (bit & 7))) & 1); fv[k] = (int16_t)v; }
+}
+static void encode20(int16_t *fv, int16_t *x)
+{
+	uint8_t b[IMBE_BYTES];
+	miclimit_block(&mic_lim, MIC_GAIN_Q8, x, x, 160);
+	imbe_enc_frame(&enc_mem, x, b);
+	bytes_to_fv(b, fv);
+}
 #include "mini.h"
 
 #define SS_EVERY 35
 p25tx_stats_t p25tx_stats;
+uint32_t p25tx_enc_us, p25tx_mic_n, p25tx_t0;	// 1.1.2 diag: slowest encode (us), mic samples, start time
 
 // ---- the symbol queue: one dibit per byte, written by the main loop, read by the slot interrupt ----
 #define QN 4096
@@ -133,6 +158,7 @@ static int16_t pend[512];
 static volatile uint32_t p_head, p_tail;
 void p25tx_pcm(const int16_t *x, int n)	// from the PCM interrupt
 {
+	p25tx_mic_n += (uint32_t)n;
 	for (int i = 0; i < n; i++) pend[(p_head + (uint32_t)i) & 511] = x[i];
 	p_head += (uint32_t)n;
 	if (p_head - p_tail > 512) p_tail = p_head - 512;
@@ -145,10 +171,10 @@ void p25tx_start(const p25tx_cfg_t *cfg)
 	q_head = q_tail = 0; q_last = 0;
 	f_head = f_tail = 0; p_head = p_tail = 0; npcm = 0;
 	next_ldu1 = 1; want_end = 0; ended = 0;
-	memset(&p25tx_stats, 0, sizeof p25tx_stats);
-	imbe_init();
+	memset(&p25tx_stats, 0, sizeof p25tx_stats); p25tx_enc_us = 0; p25tx_mic_n = 0; p25tx_t0 = board_ticks();
+	imbe_enc_init(&enc_mem); miclimit_reset(&mic_lim, MIC_GAIN_Q8);
 	memset(pcm, 0, sizeof pcm);
-	imbe_encode(silence, pcm);			// all zeros: the silence frame
+	bytes_to_fv(imbe_silence, silence);		// the standard silence frame
 	header();
 }
 
@@ -161,7 +187,8 @@ void p25tx_poll(void)
 		while (npcm < 160 && p_tail != p_head) { pcm[npcm++] = pend[p_tail & 511]; p_tail++; }
 		if (npcm == 160) {
 			npcm = 0;
-			if (f_head - f_tail < FQ) { imbe_encode(fq[f_head % FQ], pcm); f_head++; }
+			if (f_head - f_tail < FQ) { uint32_t t0 = board_ticks(); encode20(fq[f_head % FQ], pcm); f_head++;
+				uint32_t us = (board_ticks() - t0) / 84u; if (us > p25tx_enc_us) p25tx_enc_us = us; }
 		}
 	}
 	if (ended) return;

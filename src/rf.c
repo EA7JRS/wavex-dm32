@@ -40,15 +40,20 @@ static void bits_out(uint32_t v, int n)
 		delay_us(1);
 	}
 }
+// 1.1.2: every frame with interrupts off. The DMR burst keying (rf_dmr_key) talks to the chip from the modem's
+// interrupts; one landing inside a main-loop frame (the signal meter reads 0x67 every 20 ms) garbled both frames
 static void fd_wr(uint8_t r, uint16_t v)
 {
+	uint32_t psr = irq_off();
 	pin_set(PIN_FD_CS, 0);
 	bits_out(((uint32_t)(r & 0x7F) << 16) | v, 24);
 	clk(0);
 	pin_set(PIN_FD_CS, 1);
+	irq_restore(psr);
 }
 static uint16_t fd_rd(uint8_t r)
 {
+	uint32_t psr = irq_off();
 	pin_set(PIN_FD_CS, 0);
 	bits_out((r & 0x7Fu) | 0x80u, 8);
 	clk(0);
@@ -63,6 +68,7 @@ static uint16_t fd_rd(uint8_t r)
 	}
 	clk(0);
 	pin_set(PIN_FD_CS, 1);
+	irq_restore(psr);
 	return v;
 }
 static void fd_table(const rv_t *t, int n) { for (int i = 0; i < n; i++) fd_wr(t[i].r, t[i].v); }
@@ -397,7 +403,8 @@ void rf_poll(int sq)
 	// of about -112 dBm (FM only; AM goes by its noise)
 	// 1.1.1: only while the noise reading also says something is there (under the quiet-channel 43-63): on the
 	// FD6818B (01.050 radios) the level read 36 dB high and held the squelch open on an empty channel
-	if (sq && !cur_am && dbm >= -108 + 2 * sq && noise < 50) want = 1;
+	// 1.1.2: that noise check on section B only; on A (classic radios) it chopped weak FM with "pshh" bursts
+	if (sq && !cur_am && dbm >= -108 + 2 * sq && (section != 'B' || noise < 50)) want = 1;
 	if (cur_ssb) {			// SSB has no carrier: by the signal level, held 0.5 s through the pauses in speech
 		want = !sq || dbm >= -118 + 3 * sq;
 		if (want || !open_now) sq_over = 0; else if (++sq_over < 25) want = 1;
@@ -434,12 +441,18 @@ static uint32_t tx_hz;
 int rf_transmitting(void) { return txing; }
 // Battery saver (1.1): the receiver chip naps (register 0x30 off, 0x37 into its sleep setting, as the stock firmware
 // does it) and wakes with its own 0x37 value back; the caller retunes after waking
+static int dmr_mode;
 static uint16_t r37_awake; static int napping;
 void rf_sleep(int on)
 {
 	if (section == '-' || txing || on == napping) return;
-	if (on) { r37_awake = fd_rd(0x37); speaker(0); open_now = 0; rf.open = 0; fd_wr(0x30, 0x0000); fd_wr(0x37, 0x1D00); napping = 1; }
-	else { fd_wr(0x37, r37_awake ? r37_awake : 0x1D0F); delay_ms(8); napping = 0; }
+	// 1.1.2: section B naps with its own words (RadioFoundry, hardware-dm32.md 8.10): 0x9D00 in DMR, 0x9D17 in FM, and wakes
+	// with 0x9D1F. A's 0x1D00 cleared B's bit 15, which its synthesizer needs to lock
+	if (on) {
+		r37_awake = fd_rd(0x37); speaker(0); open_now = 0; rf.open = 0; fd_wr(0x30, 0x0000);
+		fd_wr(0x37, section == 'B' ? (dmr_mode ? 0x9D00 : 0x9D17) : 0x1D00); napping = 1;
+	}
+	else { fd_wr(0x37, section == 'B' ? 0x9D1F : (r37_awake ? r37_awake : 0x1D0F)); delay_ms(8); napping = 0; }
 }
 int rf_napping(void) { return napping; }
 
@@ -546,7 +559,6 @@ static const rv_t a_dmr[] = {
 	{0x3F,0x0000},{0x47,0x0140},
 };
 static const rv_t b_dmr[] = { {0x47,0x6943},{0x48,0xB2FD},{0x7E,0xB03F},{0x2B,0x0700},{0x28,0x0A40},{0x3F,0x0000} };
-static int dmr_mode;
 static uint32_t dmr_rx_hz, dmr_tx_hz;
 static uint16_t dmr_drive;
 
@@ -556,11 +568,16 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 	pa_safe();
 	if (on) {
 		fd_wr(0x51, 0x0000);		// no FM receive tone: it would ride on the 4FSK
+		// 1.1.2: section B as OpenDMR / RadioFoundry checked it on these radios: the no-tone words, the AFC off
+		// 1.1.2b: section B as RadioFoundry's DM-32 B variant, word for word (the 0x2E / 0x2F / AFC words are gone)
+		// 1.1.2c: and the no-tone sub-audio words, as RadioFoundry's set_mode(DMR) writes them (css_words(false)); test6
+		// left them out, so after a DCS channel B entered DMR with the DCS pair
 		if (section == 'B') { fd_table(b_dmr, N(b_dmr)); fd_wr(0x2E, 0x8608); fd_wr(0x2F, 0x1890); }
 		else fd_table(a_dmr, N(a_dmr));
 		pin_out(PIN_UHF_LNA, rx_hz >= UHF_FROM);
 		pin_out(PIN_VHF_LNA, rx_hz < UHF_FROM);
 		set_freq(rx_hz);
+		// the DMR filter word: 0x4048 on A, 0x3048 on B (B's 0x4048 left the receiver nearly deaf: S0 a foot away)
 		fd_wr(0x43, section == 'B' ? 0x3048 : 0x4048);
 		state_rx();
 		pin_out(PIN_SPK_SRC, 0);	// the FD6818's audio into the HR_C7000 (DMR receive needs it)
@@ -568,14 +585,24 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 		dmr_rx_hz = rx_hz;
 		cur_tone = 0xFFFF; cur_dcs = 0;
 	} else if (dmr_mode) {
-		if (section == 'B') fd_table(b_fm, N(b_fm)); else fd_table(a_fm, N(a_fm));
+		if (section == 'B') fd_table(b_fm, N(b_fm)); else fd_table(a_fm, N(a_fm));	// FM as before
 		cur_tone = 0xFFFF;
 	}
 	dmr_mode = on;
 	rf.section = section;
 }
 
-void rf_dmr_tx_setup(uint32_t tx_hz, int power) { if (IN_220(tx_hz) && power > 1) power = 1; dmr_tx_hz = tx_hz; dmr_drive = cal_drive(tx_hz, power); }
+// 1.1.2: section B's full receive sequence (0x37, idle, 0x0200, receive) at the start and end of each DMR transmission,
+// as RadioFoundry sets the state at every key-up; the bursts in between switch straight. Without it B went deaf to
+// DMR after transmitting, and after a long over stopped transmitting until restarted
+void rf_dmr_b_reset(void)
+{
+	if (section != 'B' || !dmr_mode) return;
+	if (dmr_tx_hz && dmr_tx_hz != dmr_rx_hz) set_freq(dmr_rx_hz);
+	fd_wr(0x30, 0x0000); state_rx();
+	pin_set(dmr_rx_hz >= UHF_FROM ? PIN_UHF_LNA : PIN_VHF_LNA, 1);
+}
+void rf_dmr_tx_setup(uint32_t tx_hz, int power) { if (IN_220(tx_hz) && power > 1) power = 1; dmr_tx_hz = tx_hz; dmr_drive = cal_drive(tx_hz, power); rf_dmr_b_reset(); }
 
 // From the modem's RF TX interrupt (a burst starts ~2.6 ms later) and back after it. Interrupt context
 int rf_dmr_key(int on)
@@ -583,24 +610,53 @@ int rf_dmr_key(int on)
 	int uhf = dmr_tx_hz >= UHF_FROM;
 	if (on) {
 		pin_out(PIN_VHF_LNA, 0); pin_out(PIN_UHF_LNA, 0);
-		if (dmr_tx_hz != dmr_rx_hz) set_freq(dmr_tx_hz); else fd_wr(0x30, 0x0000);
-		if (section == 'B') { fd_wr(0x52, 0x028F); fd_wr(0x30, 0xC1FE); } else fd_wr(0x30, 0xC1FE);
+		// 1.1.2 test20: section A's TX words as the stock 01.049 writes them at each switch to TX (0x37 = 0x1D0F, 0x52 =
+		// 0x028F, then idle and TX); WaveX left 0x37 at its DMR receive 0x1F1F and never wrote 0x52 on A
+		// 1.1.2 test27: section A in DMR as the stock 01.049 sends each burst (0x2b674, OpenDMR's dmr_burst_tx): the
+		// frequency written again (the synthesizer then locks in ~1.3 ms; after a bare idle step it hadn't locked
+		// within the 3 ms the old lock wait allowed), idle, the AF output off, 0x37 / 0x52, idle, TX
+		if (section == 'A' && dmr_mode) {
+			set_freq(dmr_tx_hz);
+			fd_wr(0x47, (uint16_t)(fd_rd(0x47) & ~0x0F00));
+			fd_wr(0x37, 0x1D0F); fd_wr(0x52, 0x028F);
+		}
+		if (dmr_tx_hz != dmr_rx_hz) { if (!(section == 'A' && dmr_mode)) set_freq(dmr_tx_hz); }
+		else if (section != 'B') fd_wr(0x30, 0x0000);
+		if (section == 'B') { fd_wr(0x52, 0x028F); fd_wr(0x30, 0xC1FE); } else fd_wr(0x30, 0xC1FE);	// B: no idle step
 		fd_wr(0x50, 0x3B18);
 		// the synthesizer needs a moment after switching to TX (reading it at once failed now and then, and in the
 		// continuous modes one failed read left the whole transmission without the PA): up to 3 ms for the lock
 		int ok = 0;
+		// 1.1.2 test18: not on section B, which never shows the bit here: its 3 ms wait put the PA on 0.45 ms before
+		// the burst's first symbol, less than the PA's rise (0.9 ms on UHF, RadioFoundry's key-up), so every burst
+		// started dark. B is keyed at once, 3.45 ms ahead, as RadioFoundry keys it on timing alone
+		// 1.1.2 test20: and not on section A either: A's idle step makes it lock again at every burst, the wait put
+		// the PA on late or (past 3 ms) not at all, so A's DMR never went out. RadioFoundry keys both sections on the
+		// burst's timing alone (burst_on), the lock proven at start-up
+		ok = 1;
 		for (int t = 0; t < 60 && !ok; t++) { if (fd_rd(0x0C) & 0x0200) ok = 1; else delay_us(50); }
-		if (!ok) { rf.pll_fail++; return 0; }	// not locked: no PA (the caller may try again)
+		// 1.1.2b: section B (01.050 radios) doesn't show the lock bit within a burst's lead time, so every burst was
+		// refused and only the synthesizer's leak got out (heard a foot away, no PA buzz). RadioFoundry keys B's PA
+		// on its timing alone, the lock having been proven at start-up; the miss is still counted for Radio check
+		if (!ok) { rf.pll_fail++; if (section != 'B') return 0; }	// A: not locked, no PA (the caller may try again)
 		DAC_PD &= ~0x02u;
 		pin_set(uhf ? PIN_UHF_PA : PIN_VHF_PA, 1);
 		DAC_B = dmr_drive;
+		rf.pa_keys++;
 		return 1;
 	} else {
 		DAC_B = 0;
 		pin_set(PIN_UHF_PA, 0); pin_set(PIN_VHF_PA, 0);
 		fd_wr(0x50, 0xBB18);
-		if (dmr_tx_hz != dmr_rx_hz) set_freq(dmr_rx_hz); else fd_wr(0x30, 0x0000);
-		fd_wr(0x30, 0xBFF1);
+		if (section == 'A' && dmr_mode) {	// A: stock 01.049's burst end (0x2b6a0, OpenDMR's dmr_burst_rx)
+			set_freq(dmr_rx_hz);
+			fd_wr(0x32, 0x0244); fd_wr(0x37, 0x1F1F);
+			fd_wr(0x30, 0x0000); fd_wr(0x30, 0xBFF1);
+			fd_wr(0x47, 0x0140); fd_wr(0x3F, 0x0000);	// the AF output back to the HR_C7000
+		}
+		else if (dmr_tx_hz != dmr_rx_hz) { set_freq(dmr_rx_hz); state_rx(); }
+		else if (section == 'B') fd_wr(0x30, 0xBFF1);		// B: straight back to receive
+		else { fd_wr(0x30, 0x0000); fd_wr(0x30, 0xBFF1); }
 		pin_set(dmr_rx_hz >= UHF_FROM ? PIN_UHF_LNA : PIN_VHF_LNA, 1);
 	}
 	return 0;

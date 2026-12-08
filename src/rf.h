@@ -13,6 +13,7 @@ typedef struct {
 	uint16_t rssi_raw;
 	int16_t dbm;
 	uint32_t pll_fail;	// key-ups refused: the synthesizer didn't lock
+	uint32_t pa_keys;	// 1.1.2 diag: DMR / digital bursts the PA was keyed for
 } rf_status_t;
 extern rf_status_t rf;
 
@@ -35,6 +36,7 @@ int rf_transmitting(void);
 uint16_t rf_tx_drive(void);
 void rf_dmr(int on, uint32_t rx_hz);		// the FD6818 in its DMR set-up on rx_hz, or back to FM
 void rf_dmr_tx_setup(uint32_t tx_hz, int power);
+void rf_dmr_b_reset(void);
 int rf_dmr_key(int on);
 void rf_ssb(int on);			// the next tune receives SSB (VFO Mode SSB)	// 1: keyed (the PLL locked, PA on)			// per burst, from the modem interrupts
 

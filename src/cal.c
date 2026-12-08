@@ -21,7 +21,7 @@ int cal_load(void)
 		if (!flash_read(a + 0xFFF, &id, 1)) return 0;
 		if (id != 2) continue;
 		if (!flash_read(a, im, 0x108) || !flash_read(a + 0x200, im + 0x108, 0x15) || !flash_read(a + 0x300, im + 0x11D, 0x50)) return 0;
-		if (im[0] != 0x00 || im[1] != 0x40 || im[2] != 0x00 || im[3] != 0x47) return 0;
+		// 1.1.2: no header check, as RadioFoundry (bf_cal_load): the page marker (last byte 2) is the stock firmware's own test
 		for (int t = 0; t < 4; t++) for (int i = 0; i < 5; i++) tbl[t][i] = bcd8(rd32(im + 0x11D + 20 * t + 4 * i));
 		k_vhf = k_uhf = 0;
 		for (int i = 0; i < 5; i++) { k_vhf += tbl[2][i] / 100000 * im[0xA6 + i]; k_uhf += tbl[0][i] / 100000 * im[0x17 + i]; }
@@ -33,6 +33,17 @@ int cal_load(void)
 }
 int cal_valid(void) { return ok; }
 uint8_t cal_tx_center(void) { return ok ? im[0x16] : 0x80; }
+// 1.1.2: the receive frequency adjust (RF_MOD_BIAS high half) as the radio stores it at +0x27, as OpenDMR reads it;
+// until 1.1.1 always tx_center + 384, which is what the older radios store, but not every radio: DMR receive on a
+// 01.050 radio caught a burst and lost it again. Unset (0 / FFFF) or far from that: tx_center + 384
+uint16_t cal_rx_adjust(void)
+{
+	uint16_t def = (uint16_t)(cal_tx_center() + 384u);
+	if (!ok) return def;
+	uint16_t v = (uint16_t)(im[0x27] | im[0x28] << 8);
+	if (v == 0 || v == 0xFFFF || v + 256u < def || v > def + 256u) return def;
+	return v;
+}
 
 uint16_t cal_modcal(uint32_t hz)
 {

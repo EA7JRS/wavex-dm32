@@ -4,6 +4,16 @@
 #include "c7000.h"
 #include "hw.h"
 #include "board.h"
+#include "rf.h"
+#include "cal.h"
+// 1.1.2: RF_MODE bit 15 is the receive inversion: set for the FD6818 (section A), clear for the FD6818B (section B,
+// 01.050 radios), whose discriminator comes out the other way up (as OpenDMR sets it by the chip). With it set, B radios
+// transmitted DMR fine but never synced on any received burst
+#define RFM(v) ((v) & (rf.section == 'B' ? ~0x00008000u : ~0u))
+// 1.1.2: the modulator's high half from the factory calibration on section B only; section A (classic radios) keeps
+// tx_center + 384 as in 1.1-beta1 (the change was meant for B's DMR and made A's FM sound worse)
+// 1.1.2c: tx_center + 384 on both sections, as RadioFoundry's hrc7000_mod_bias (the cal-page value from test4 is gone)
+static uint16_t mod_hi(uint8_t tc) { return (uint16_t)(tc + 384u); }
 
 #define C7(o)		REG(0x11000000u + (o))
 #define CODEC(r)	(*(volatile uint8_t *)(0x16000000u + 0x9C0u + (r)))
@@ -75,8 +85,8 @@ void c7_init(uint8_t tx_center)
 	codec(0x25, (uint8_t)(0x80 | mic_db));		// mic gain
 	C7(LINEOUT_CTRL) = 0x01;
 	C7(SIG_CENTER) = (uint32_t)tx_center << 24 | (uint32_t)tx_center << 16;
-	C7(RF_MOD_BIAS) = ((uint32_t)tx_center + 384u) << 16 | 0x4D4D;
-	C7(RF_MODE) = 0x03269860u;			// two-point TX
+	C7(RF_MOD_BIAS) = ((uint32_t)mod_hi(tx_center)) << 16 | 0x4D4D;
+	C7(RF_MODE) = RFM(0x03269860u);			// two-point TX
 	C7(DEV_LIMITER) = 0x0000FF00u;
 	C7(SOFT_RSTN) = 0x190;
 	C7(DAC_CONTROL) = 0x8000001Bu;
@@ -93,7 +103,7 @@ void c7_init(uint8_t tx_center)
 
 void c7_mic_gain(uint8_t db) { mic_db = db > 42 ? 42 : db; codec(0x25, (uint8_t)(0x80 | mic_db)); }
 
-void c7_mod_bias(uint8_t tx_center, uint16_t modcal) { C7(RF_MOD_BIAS) = ((uint32_t)tx_center + 384u) << 16 | modcal; }
+void c7_mod_bias(uint8_t tx_center, uint16_t modcal) { C7(RF_MOD_BIAS) = ((uint32_t)mod_hi(tx_center)) << 16 | modcal; }
 
 // The chip's own CTCSS table (address 1..51); others go in the user-defined word
 static const uint16_t ctcss_addr[] = { 0, 670, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072,
@@ -228,11 +238,11 @@ void c7_dmr_enter(uint8_t tx_center, uint16_t modcal, int cc)
 {
 	C7(FM_PTT) = 0;
 	C7(AUDIO_CONTROL) = C7(AUDIO_CONTROL) & ~AUDIO_FM_PLAY;
-	C7(RF_MOD_BIAS) = ((uint32_t)tx_center + 384u) << 16 | modcal;
+	C7(RF_MOD_BIAS) = ((uint32_t)mod_hi(tx_center)) << 16 | modcal;
 	codec(0x25, (uint8_t)(0x80 | mic_db));
 	REG(0x140F0000u) &= ~0x02u;			// DAC B (PA drive) powered
 	C7(0x384) = (uint32_t)(cc & 15) | (1u << 8);	// LOCAL_CC: any color code deframed
-	C7(RF_MODE) = 0x03269860u & ~(1u << 12);	// fixed sync threshold with cc_opt 1
+	C7(RF_MODE) = RFM(0x03269860u & ~(1u << 12));	// fixed sync threshold with cc_opt 1
 	C7(WORK_MODE) = 0x80;				// through FM: resets the DMR state machine
 	C7(WORK_MODE) = 0x6E;				// DMR, Tier II, layer 2
 }
@@ -240,7 +250,7 @@ void c7_dmr_leave(void)
 {
 	C7(0x408) = 0; C7(0x404) = 0; C7(0x400) = 0xC0;
 	C7(WORK_MODE) = 0x80;
-	C7(RF_MODE) = 0x03269860u;
+	C7(RF_MODE) = RFM(0x03269860u);
 	C7(AUDIO_CONTROL) = AUDIO_I2S;
 }
 
@@ -257,10 +267,10 @@ void c7_phy_begin(uint8_t tx_center, uint16_t modcal, uint16_t dev_hz, uint8_t i
 	if (m1 > 255) m1 = 255;
 	C7(FM_PTT) = 0;
 	C7(AUDIO_CONTROL) = C7(AUDIO_CONTROL) & ~AUDIO_FM_PLAY;
-	C7(RF_MOD_BIAS) = ((uint32_t)tx_center + 384u) << 16 | m2 << 8 | m1;
+	C7(RF_MOD_BIAS) = ((uint32_t)mod_hi(tx_center)) << 16 | m2 << 8 | m1;
 	codec(0x25, (uint8_t)(0x80 | mic_db));
 	REG(0x140F0000u) &= ~0x02u;			// DAC B (PA drive) powered
-	C7(RF_MODE) = 0x03269860u & ~(1u << 12);
+	C7(RF_MODE) = RFM(0x03269860u & ~(1u << 12));
 	C7(0x408) = 0; C7(0x404) = 0;
 	C7(WORK_MODE) = 0x80;
 	C7(WORK_MODE) = 0x22;
@@ -276,7 +286,7 @@ void c7_phy_end(void)
 	C7(AUDIO_CONTROL) &= ~(1u << 4);
 	C7(0x400) = 0xC0;
 	C7(WORK_MODE) = 0x80;
-	C7(RF_MODE) = 0x03269860u;
+	C7(RF_MODE) = RFM(0x03269860u);
 }
 
 // The receive tap for software demodulators (NXDN, P25): the discriminator's audio, band-pass off, to the RX RAM

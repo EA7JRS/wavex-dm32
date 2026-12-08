@@ -59,7 +59,11 @@ static void keys11_tick(uint32_t ms)
 		return;
 	}
 	int k = pend_key; pend_key = 0;
-	if (!pend_fired) { k11_bypass = 1; ui_key2(k); k11_bypass = 0; }	// let go quickly: the key's normal job
+	if (pend_fired) return;
+	// 1.1.2: a quick SK1 press does the "SK1 key" action when one is set, also with an "SK1 hold" action (it fell back
+	// to the default job then, whatever SK1 key said)
+	if (k == K_SK1 && settings[SET_SK1K].v && screen == S_HOME) { key_action(settings[SET_SK1K].v); return; }
+	k11_bypass = 1; ui_key2(k); k11_bypass = 0;	// let go quickly: the key's normal job
 }
 
 // ---- multi-tap letters (names, Find) ----

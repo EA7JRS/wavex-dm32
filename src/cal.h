@@ -5,6 +5,7 @@
 int cal_load(void);			// 1 if the factory page was found
 int cal_valid(void);
 uint8_t cal_tx_center(void);		// TX I/Q center (128 without calibration)
+uint16_t cal_rx_adjust(void);		// 1.1.2: the receive frequency adjust (RF_MOD_BIAS high half)
 uint16_t cal_modcal(uint32_t hz);	// modulation balance word for RF_MOD_BIAS
 uint16_t cal_drive(uint32_t hz, int level);	// PA drive (DAC B): level 0 low (about 1 W), 1 mid (about 5 W), 2 high
 uint8_t cal_reg40(uint32_t hz);		// FD6818 0x40 byte on FM transmit (TX deviation)
