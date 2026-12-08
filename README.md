@@ -8,7 +8,7 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.1.1-2EB7FF)
+![Version](https://img.shields.io/badge/firmware-1.1.2-2EB7FF)
 ![Size](https://img.shields.io/badge/size-420%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -30,6 +30,17 @@ Install it from your browser. No software to install. The radio's update mode is
 > **You use this at your own risk.** Transmitting needs the right licence (amateur and/or GMRS). Read [Legal and safety](#legal-and-safety) before you key up.
 
 ---
+
+## New in 1.1.2
+
+- 🔌 **Cable link fixed.** Sending settings, channels, zones, repeaters or a boot picture from the website failed on most radios ("the radio didn't answer", 0 bytes back) while reading worked. The radio threw away long messages from the PC part-way through. That's fixed, on any cable. Also: holding PTT for more than about 51 seconds could let go for a moment.
+- 🌐 **Website and installer:** the DM-32 pages now pick the cable's port the same way the UV-32 pages do (Chrome's list, every time), and a connected page lets go of the cable when you switch to another window, so it no longer blocks the installer.
+- 🚓 **P25 transmit fixed:** the robotic voice is gone (a faster voice encoder; louder, limited mic). P25 receive no longer clicks on a damaged frame.
+- 📶 **DMR fixes:** bursts were cut short; newer 01.050 radios didn't key their amplifier on DMR; calls were sometimes muted as "Encrypted (no key)"; the radio could stop hearing a station after transmitting; a call could be cut short.
+- ⌨️ Hold Back unlocks the keys from any screen; a quick SK1 press does its own action even when an SK1 hold action is set.
+- ⚠️ **Known issue:** DMR from a classic DM-32 (01.049) to a newer 01.050 radio isn't heard yet; the other way works. Being worked on.
+
+> **"Windows wouldn't open that port"?** Another program has the cable. Quit **SignalRGB** (it takes serial ports for itself) and other RGB lighting software, CHIRP, the Baofeng software and 3D printer software such as Cura, close other WaveX tabs, then unplug the cable, plug it back in and connect again.
 
 ## New in 1.1.1
 
