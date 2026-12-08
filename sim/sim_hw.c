@@ -193,3 +193,5 @@ crash_t crash_log; void wd_start(void) {} void wd_stop(void) {} void wd_feed(voi
 void rf_counter(int on) { (void)on; } int rf_counter_read(uint32_t *a, uint32_t *b) { *a = 0x8000; *b = 0; return 0; }
 static int sim_nap; void rf_sleep(int on) { sim_nap = on; } int rf_napping(void) { return sim_nap; }
 int flash_erase(uint32_t a) { (void)a; return 1; } int flash_program(uint32_t a, const void *b, uint32_t n) { (void)a; (void)b; (void)n; return 1; }
+uint32_t board_sys_mhz = 168, board_uart_div = 45;
+uint32_t port_rx_count(void) { return 0; }
