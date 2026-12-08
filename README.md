@@ -8,7 +8,7 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.1-2EB7FF)
+![Version](https://img.shields.io/badge/firmware-1.1.1-2EB7FF)
 ![Size](https://img.shields.io/badge/size-420%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -30,6 +30,12 @@ Install it from your browser. No software to install. The radio's update mode is
 > **You use this at your own risk.** Transmitting needs the right licence (amateur and/or GMRS). Read [Legal and safety](#legal-and-safety) before you key up.
 
 ---
+
+## New in 1.1.1
+
+- 📻 **Newer DM-32s with Baofeng firmware 01.050** (DM32.NRFB, FD6818B radio chip) are supported. WaveX finds the chip at every start and sets it up by itself, so there is one firmware for both. On these radios the squelch never closed and the signal meter read about 36 dB high; both are fixed and checked on a 01.050 radio. To go back to stock on one of them, use Baofeng's 01.050 file.
+- 🔌 **Cable link:** the cable port is set up only while its line is quiet and from the radio's real clock, so the website can always reach the radio. Tools → Radio check shows the bytes heard on the cable.
+- 🌐 Website: the DM-32 pages no longer stop with an error right after reading the radio, and the installer takes the voice codec from Baofeng's 01.048, 01.049 or 01.050 file.
 
 ## New in 1.1
 
