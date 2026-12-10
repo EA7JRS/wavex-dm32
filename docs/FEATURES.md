@@ -3,6 +3,23 @@
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
 
+## 1.2
+- [b] FM receive plays with Text alerts on (it was silent unless dual watch, scan or an app was open)
+- [b] Squelch: only the noise reading opens it; the signal level only holds it open, from the radio's own quiet reading; SQ 4 for new installs; P1/P2 squelch kept after power-off
+- [b] DMR: a call ends 1 s after its last voice (empty slots no longer count); 1.1.2's timing after transmitting
+- [b] VOX listens to the mic; PTT takes over; 60 s limit; VOX TX on the home screen
+- [b] YSF, NXDN, P25, M17, D-STAR: the carrier drops when PTT is released
+- [b] Dual watch: side B shows only while heard; PTT doesn't turn it off. Battery saver listens between naps
+- [b] SK1 cycles every mode again; YSF and D-STAR channels show their own mode
+- [b] Per channel: squelch, power, AM / SSB receive, DMR receive talk group list (16 lists of 12 groups)
+- [b] Zones: delete (* twice), copy an old radio zone (5), the zone in use kept when zones are added or deleted; Repeaters zone up to 250
+- [b] Settings > Zones & region: hide WaveX's or the old zones, 27 time zones, APRS frequency and path, CB regions
+- [b] Channel number entry on the home screen; LED setting (with a standby blink); Green theme; Radio ID in About
+- [b] APRS map; APRS and Pager put your channel back; Pager: DAPNET 439.9875 and your own frequency
+- [b] Installer: "No keys" (beta) through the radio's boot ROM with RadioFoundry's universal loader (checked against its radio simulator); the DM-32's bootloader ID checked first, only 0xC000 up written, each sector checked by CRC; update mode's first answer skips the cable's leftover bytes
+- [b] Installer and builder: a red "still being worked on" box to tick before installing
+- [b] Website: voice codec from every Baofeng build (01.032 to 01.050); backup Restore and Radio ID; more CSV layouts and zone splitting; own contacts in the ID database
+
 ## 1.1.1
 - [x] DM-32s with firmware 01.050 (FD6818B radio chip, section B): detected at start-up; squelch closes on an empty channel and the signal meter reads right (checked on a 01.050 radio)
 - [b] Cable port: set up only while the line is quiet, divisor from the real clock; Radio check shows bytes heard on the cable and clock / divisor
