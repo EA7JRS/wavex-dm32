@@ -27,6 +27,8 @@ typedef struct {
 	int16_t wx_dir;		// wind: degrees, -1 none
 	uint8_t wx_wind;	// km/h, 255 none
 	uint8_t phg_km;		// the range its PHG gives, km (0 none)
+	uint8_t tl_n, tl_bits;	// telemetry: analog channels (0 none; +8 when the digital ones came too), digital channels
+	uint16_t tl[5];
 	char sym_t, sym_c;
 	uint8_t hour, minute;
 	uint16_t count;
@@ -48,8 +50,11 @@ typedef struct {
 	uint8_t state, tries, hour, minute;
 	uint32_t next_ms;	// ours: the next try
 } aprs_msg_t;
-extern aprs_msg_t aprs_msgs[NMSGS];	// oldest first
-extern int aprs_nmsgs;
+// the messages and their flash record in one block (RAM is short): saved a while after they change (flash.h FLASH_APMSG)
+typedef struct { uint32_t magic, seq; uint8_t n, msg_seq, spare[2]; aprs_msg_t m[NMSGS]; uint32_t check; } aprs_store_t;
+extern aprs_store_t aprs_store;
+#define aprs_msgs (aprs_store.m)	// oldest first
+#define aprs_nmsgs (aprs_store.n)
 int aprs_msg_send(const char *to, const char *text);	// queued (sent, then again until acknowledged); 0 if it can't
 int aprs_msg_new(void);			// messages to you since the last call
 int aprs_emerg_new(char call[10]);	// an emergency just heard (Mic-E Emergency, or EMERGENCY in the text): 1 and who
@@ -91,9 +96,12 @@ void aprs_init(void);
 void aprs_samples(const int16_t *s, int n);	// 8 kHz receive audio
 void aprs_inject(const char *tnc2, int kind);	// the simulators: a frame in TNC2 text as if heard (kind: RXK_*)
 void aprs_tick(uint32_t ms);		// from radio_tick: beacons, messages, acks, the digipeater, saving the settings
+int aprs_beacon_frame(uint8_t *out, int max);	// the position frame as it would go out now (no FCS); 0 none
 int aprs_beacon_now(void);		// the position frame out (the transmitter is already keyed on the APRS frequency)
 int aprs_send_raw(const uint8_t *frame, int len);	// a frame (no FCS) as tones, in the FEC set (its C bits set
 							// in place, the AX.25 2.0 way); the caller keys
 void aprs_set_path(int sel);		// 1.2: 0 WIDE1-1,WIDE2-1  1 WIDE2-1  2 WIDE2-2  3 WIDE1-1  4 none
 void aprs_my_call(char *out);		// "EA7JRS-9" (from Settings)
 const char *aprs_fec_name(int fec);
+void aprs_emergency(int on);		// your own emergency: Mic-E Emergency beacons every minute until turned off (not kept over power off)
+int aprs_emergency_on(void);

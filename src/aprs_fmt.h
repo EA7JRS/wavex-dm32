@@ -35,7 +35,9 @@ typedef struct {
 	int16_t speed;		// km/h, -1 unknown
 	int32_t alt;		// metres, APRS_NOALT none
 	int16_t phg_km;		// PHG: the range it works out to, km (0 none)
-	uint8_t telem;		// base-91 telemetry was in the comment (|ss1122|, APRS 1.2): taken out of the text
+	uint8_t telem;		// telemetry: analog channels read (0 none), from a T# report or the |ss1122| base-91 of a comment
+	uint8_t tl_bits, tl_hasbits;	// its digital channels (B1 the top bit)
+	uint16_t tl_seq, tl_a[5];	// sequence number, analog values
 	char name[10];		// object or item name
 	char to[10];		// message, ack, reject or bulletin: the addressee
 	char id[6];		// the message number

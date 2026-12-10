@@ -18,8 +18,7 @@
 station_t stations[NSTATIONS];
 int nstations;
 uint32_t aprs_frames, aprs_bad;
-aprs_msg_t aprs_msgs[NMSGS];
-int aprs_nmsgs;
+aprs_store_t aprs_store;
 char aprs_digi_by[10];
 uint8_t aprs_digi_h, aprs_digi_m;
 aprs_cfg_t aprs_cfg;
@@ -93,6 +92,40 @@ static void cfg_save(void)
 }
 void aprs_cfg_dirty(void) { cfg_dirty = 1; cfg_wait = 0; }
 
+// the messages: kept over power off (the same two-sector scheme)
+#define MSG_MAGIC 0x41504D31u	// "APM1"
+static int msgs_dirty; static uint32_t msgs_wait;
+static uint32_t store_sum(void)
+{
+	const uint8_t *p = (const uint8_t *)&aprs_store; uint32_t h = 2166136261u;
+	for (uint32_t i = 0; i < sizeof aprs_store - 4; i++) h = (h ^ p[i]) * 16777619u;
+	return h;
+}
+static int store_ok(uint32_t addr)
+{
+	return flash_read(addr, &aprs_store, sizeof aprs_store) && aprs_store.magic == MSG_MAGIC && aprs_store.check == store_sum() && aprs_store.n <= NMSGS;
+}
+static void msgs_load(void)
+{
+	uint32_t h[2], sa = 0, sb = 0;		// the newer good copy; read whole into its place (no second buffer)
+	if (flash_read(FLASH_APMSG, h, sizeof h) && h[0] == MSG_MAGIC) sa = h[1];
+	if (flash_read(FLASH_APMSG2, h, sizeof h) && h[0] == MSG_MAGIC) sb = h[1];
+	uint32_t first = sa >= sb ? FLASH_APMSG : FLASH_APMSG2, second = sa >= sb ? FLASH_APMSG2 : FLASH_APMSG;
+	if (!store_ok(first) && !store_ok(second)) { memset(&aprs_store, 0, sizeof aprs_store); aprs_store.magic = MSG_MAGIC; }
+	for (int i = 0; i < aprs_store.n; i++) {
+		aprs_msg_t *m = &aprs_store.m[i];
+		m->call[9] = 0; m->text[sizeof m->text - 1] = 0; m->id[5] = 0;
+		if (m->state == MS_SENDING) m->state = MS_FAILED;	// it was still waiting for its ack: not delivered
+	}
+}
+static void msgs_save(void)
+{
+	aprs_store.seq++;
+	aprs_store.check = store_sum();
+	flash_save(aprs_store.seq & 1 ? FLASH_APMSG : FLASH_APMSG2, &aprs_store, sizeof aprs_store);
+}
+static void msgs_changed(void) { msgs_dirty = 1; msgs_wait = 0; }
+
 // ---- small things ----
 static uint32_t now_ms, rnd_s = 0x2545F491u;
 static uint32_t rnd(uint32_t n) { rnd_s ^= rnd_s << 13; rnd_s ^= rnd_s >> 17; rnd_s ^= rnd_s << 5; return n ? rnd_s % n : 0; }
@@ -163,6 +196,10 @@ int aprs_send_raw(const uint8_t *f, int len)
 	return 1;
 }
 
+// ---- your own emergency ----
+static int emerg_on;
+int aprs_emergency_on(void) { return emerg_on; }
+
 // ---- the position beacon ----
 static int beacons_sent, status_due, beacon_due;
 static uint8_t txf[160];		// the frame being sent (beacons, status, messages, acks: one at a time)
@@ -183,9 +220,11 @@ static int pos_frame(uint8_t *f, int max)
 	q.msg_cap = 1; q.dao = aprs_cfg.dao; q.mice = aprs_cfg.mice;
 	q.comment = aprs_cfg.comment;
 	int fmt = aprs_cfg.fmt < FMT_N ? aprs_cfg.fmt : 0;
+	if (emerg_on) { fmt = FMT_MICE; q.mice = MICE_EMERG; q.comment = "EMERGENCY"; }	// Mic-E Emergency, and the word for those who read the text
 	int il = aprs_info_pos(&q, fmt, info, sizeof info, dest);
 	return frame(f, max, fmt == FMT_MICE ? dest : APRS_TOCALL, info, il, 1);
 }
+int aprs_beacon_frame(uint8_t *out, int max) { return pos_frame(out, max); }	// (the tests look at it)
 int aprs_beacon_now(void)
 {
 	int n = pos_frame(txf, sizeof txf);
@@ -222,6 +261,7 @@ static void st_update(const aprs_pkt_t *p, int kind)
 	if (obj) { s->flags |= ST_OBJ; if (p->killed) s->flags |= ST_KILLED; else s->flags &= (uint8_t)~ST_KILLED; }
 	if (p->emergency) { if (!(s->flags & ST_EMERG)) strcpy(emerg_call, s->call); s->flags |= ST_EMERG; }	// (a new one: the alert)
 	else if (p->lat != APRS_NOPOS || p->type == AP_STATUS) s->flags &= (uint8_t)~ST_EMERG;			// its next report without it: over
+	if (p->telem) { s->tl_n = (uint8_t)(p->telem | (p->tl_hasbits ? 8 : 0)); s->tl_bits = p->tl_bits; for (int i = 0; i < 5; i++) s->tl[i] = i < p->telem ? p->tl_a[i] : 0; }
 	if (p->phg_km) s->phg_km = (uint8_t)(p->phg_km > 255 ? 255 : p->phg_km);
 	if (p->dev) s->dev = p->dev;
 	if (p->lat != APRS_NOPOS) {
@@ -239,7 +279,7 @@ static void st_update(const aprs_pkt_t *p, int kind)
 }
 
 // ---- messages ----
-static uint8_t msg_seq;
+#define msg_seq (aprs_store.msg_seq)
 static aprs_msg_t *msg_add(void)
 {
 	if (aprs_nmsgs >= NMSGS) {			// full: the oldest that isn't still being sent goes
@@ -263,7 +303,7 @@ int aprs_msg_send(const char *to, const char *text)
 	msg_seq = (uint8_t)(msg_seq % 99 + 1);			// 01..99
 	m->id[0] = (char)('0' + msg_seq / 10); m->id[1] = (char)('0' + msg_seq % 10); m->id[2] = 0;
 	m->state = MS_SENDING; m->tries = 0; m->next_ms = now_ms;
-	changed = 1;
+	changed = 1; msgs_changed();
 	return 1;
 }
 static struct { char to[10]; char id[6]; } acks[4];	// acks to send
@@ -279,7 +319,7 @@ static void got_ack(const char *from, const char *id, int rej)
 {
 	for (int i = 0; i < aprs_nmsgs; i++) {
 		aprs_msg_t *m = &aprs_msgs[i];
-		if (m->state == MS_SENDING && !strcmp(m->call, from) && !strcmp(m->id, id)) { m->state = rej ? MS_REJECTED : MS_ACKED; changed = 1; }
+		if (m->state == MS_SENDING && !strcmp(m->call, from) && !strcmp(m->id, id)) { m->state = rej ? MS_REJECTED : MS_ACKED; changed = 1; msgs_changed(); }
 	}
 }
 static void query(const aprs_pkt_t *p, const char *path)	// ?APRSP ?APRSS ?APRSD ?APRST ?PING? and the general ?APRS?
@@ -313,7 +353,7 @@ static void got_message(const aprs_pkt_t *p, const char *path)
 			if (aprs_msgs[i].state == MS_BULLETIN && !strcmp(aprs_msgs[i].call, p->src) && !strcmp(aprs_msgs[i].text, p->text)) return;
 		aprs_msg_t *m = msg_add();
 		strcpy(m->call, p->src); memcpy(m->id, p->to, 5); m->id[5] = 0; strcpy(m->text, p->text); m->state = MS_BULLETIN;
-		changed = 1;
+		changed = 1; msgs_changed();
 		return;
 	}
 	if (!is_me(p->to)) return;				// ("EA7JRS" when your SSID is 0)
@@ -327,7 +367,7 @@ static void got_message(const aprs_pkt_t *p, const char *path)
 	}
 	aprs_msg_t *m = msg_add();
 	strcpy(m->call, p->src); strcpy(m->id, p->id); strcpy(m->text, p->text); m->state = MS_GOT;
-	msg_new++; changed = 1;
+	msg_new++; changed = 1; msgs_changed();
 }
 
 // ---- the digipeater: fill-in WIDE1-1 (the New-N paradigm) and your own call, traced, each frame once in 30 s ----
@@ -396,9 +436,11 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 void aprs_init(void)
 {
 	cfg_load();
+	msgs_load();
 	afsk_init(on_frame);
 	rnd_s ^= board_ticks();
 }
+void aprs_emergency(int on) { emerg_on = on; if (on) since_beacon = 0xFFFFFFF; }	// (on: the first one at once)
 void aprs_samples(const int16_t *x, int n) { afsk_samples(x, n); }
 void aprs_inject(const char *tnc2, int kind)	// the simulators and the web emulator: a frame as if heard
 {
@@ -420,9 +462,11 @@ static void beacon_timers(uint32_t ms)
 {
 	if (since_beacon < 0xFFFFFFF) since_beacon += ms;
 	int mode = saved.beacon;
+	if (emerg_on) mode = 6;
 	if (!mode || mode == 4 || !gps.fix || !saved.call[0]) return;	// (After TX: radio.c)
 	uint32_t due;
-	if (mode <= 3) { static const uint16_t fixed_s[] = { 0, 300, 600, 1800 }; due = fixed_s[mode] * 1000u; }
+	if (mode == 6) due = 60000;				// your emergency: every minute
+	else if (mode <= 3) { static const uint16_t fixed_s[] = { 0, 300, 600, 1800 }; due = fixed_s[mode] * 1000u; }
 	else {
 		const int p = aprs_cfg.sb < N_SB ? aprs_cfg.sb : 0;
 		int v = gps.speed_kmh10 / 10;
@@ -446,6 +490,7 @@ void aprs_tick(uint32_t ms)
 {
 	now_ms += ms;
 	if (cfg_dirty && (cfg_wait += ms) > 3000) { cfg_dirty = 0; cfg_save(); }
+	if (msgs_dirty && !rv.tx && (msgs_wait += ms) > 15000) { msgs_dirty = 0; msgs_save(); }	// (15 s: several changes, one write)
 	if (gap_ms < 0xFFFF) gap_ms += ms;
 	int here = rf.hz == radio_aprs_hz();
 	if (here && rf.open) clear_ms = 0; else if (clear_ms < 0xFFFFFF) clear_ms += ms;
@@ -481,7 +526,7 @@ void aprs_tick(uint32_t ms)
 	for (int i = 0; i < aprs_nmsgs; i++) {			// your messages: again after 30, 60, 120, 240 s until acknowledged
 		aprs_msg_t *m = &aprs_msgs[i];
 		if (m->state != MS_SENDING || (int32_t)(now_ms - m->next_ms) < 0) continue;
-		if (m->tries >= 5) { m->state = MS_FAILED; changed = 1; continue; }
+		if (m->tries >= 5) { m->state = MS_FAILED; changed = 1; msgs_changed(); continue; }
 		n = aprs_info_msg(m->call, m->text, m->id, info, sizeof info);
 		n = frame(f, fmax, APRS_TOCALL, info, n, 1);
 		if (n && send(f, n)) { m->tries++; m->next_ms = now_ms + (30000u << (m->tries - 1)); changed = 1; }

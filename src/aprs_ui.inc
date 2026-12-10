@@ -5,12 +5,13 @@
 //   List: OK a station's card  1 messages  9 Setup  0 map  P2 beacon now  # beacon timer  * your callsign
 //   Card: OK or 1 a message to it  Up/Down the next station  Back the list
 //   Messages: digits type  # delete  * who to  Up/Down the stations that take messages  P1/P2 quick texts  OK send
-//   Setup: Up/Down a row  OK/P2 the next value  P1 the one before  Back saves
+//   Setup: Up/Down a row  OK/P2 the next value  P1 the one before  Back saves; Symbol: a grid to pick from;
+//          Emergency: OK twice starts Mic-E Emergency beacons every minute, OK stops them
 
 static const char *const v_beacon[] = { "Off", "5 min", "10 min", "30 min", "After TX", "Smart" };
 static int call_edit, call_len, tap_key, tap_n;
 static uint32_t tap_ms;
-enum { AV_LIST, AV_INFO, AV_MSGS, AV_SETUP, AV_EDIT };
+enum { AV_LIST, AV_INFO, AV_MSGS, AV_SETUP, AV_EDIT, AV_SYM };
 static int aprs_v, aprs_back = AV_LIST;	// the view; where AV_EDIT goes back to
 static int aprs_map, aprs_range;	// 1.1.3: the map (0); aprs_range: index into map_km (0: automatic)
 static int aprs_info_i;			// the station on the card
@@ -186,6 +187,13 @@ static void aprs_info_draw(void)
 			aprs_info_line(&y, "Wind", t);
 		}
 	}
+	if (st->tl_n & 7) {		// telemetry: the analog channels, then the digital ones
+		p = t;
+		for (int i = 0; i < (st->tl_n & 7); i++) { if (i) *p++ = ' '; p = put_u(p, st->tl[i], 1, ' '); }
+		*p = 0;
+		aprs_info_line(&y, "Telem", t);
+		if (st->tl_n & 8) { for (int i = 0; i < 8; i++) t[i] = st->tl_bits & (0x80 >> i) ? '1' : '0'; t[8] = 0; aprs_info_line(&y, "Bits", t); }
+	}
 	if (st->phg_km) {		// PHG: the range the station says it has
 		int km = st->phg_km; p = put_s(t, "about ");
 		p = put_u(p, (uint32_t)(aprs_km() ? km : (km * 621 + 500) / 1000), 1, ' '); put_s(p, aprs_km() ? " km" : " mi");
@@ -308,10 +316,10 @@ static int aprs_type(int k, char *buf, int *len, int max, int call)	// 1 if the 
 
 // ---- Setup ----
 enum { ASU_BEACON, ASU_SB, ASU_FMT, ASU_FEC, ASU_SYM, ASU_ALT, ASU_DAO, ASU_MICE, ASU_DIGI, ASU_STATUS, ASU_QUERY, ASU_CHIME, ASU_TXD,
-       ASU_COMMENT, ASU_STATTXT, ASU_CALL, N_ASU };
+       ASU_COMMENT, ASU_STATTXT, ASU_CALL, ASU_EMERG, N_ASU };
 static const char *const asu_name[N_ASU] = { "Beacon", "Smart profile", "Format", "FEC", "Symbol", "Altitude",
 	"DAO precision", "Mic-E status", "Digipeater", "Status beacon", "Answer queries", "Message chime", "TX delay",
-	"Comment", "Status text", "Callsign" };
+	"Comment", "Status text", "Callsign", "Emergency" };
 static const char *const aprs_fmt_names[FMT_N] = { "Plain", "Compressed", "Mic-E" };
 static void asu_row(int i, char *a, char *b)
 {
@@ -341,8 +349,33 @@ static void asu_row(int i, char *a, char *b)
 		break;
 	}
 	case ASU_CALL: aprs_my_call(b); if (!b[0]) strcpy(b, "(none)"); break;
+	case ASU_EMERG: strcpy(b, aprs_emergency_on() ? "SENDING" : "Off"); break;
 	}
 }
+static uint32_t emerg_arm;		// ms left for the second OK on Emergency (Setup)
+// ---- your symbol: a grid to pick from (the first cell: the one that goes with your SSID) ----
+static int sym_i;
+#define SYM_COLS 4
+#define SYM_CELL 50
+static void sym_pair(int i, char *t, char *c) { if (i) { *t = aprs_syms[i - 1][0]; *c = aprs_syms[i - 1][1]; } else aprs_sym_for_ssid(saved.ssid, t, c); }
+static void aprs_symgrid_draw(void)
+{
+	char t[40], st, sc, *p;
+	app_title("Your symbol");
+	gfx_fill(0, 50, SAFE_W, 260, C_BG);
+	for (int i = 0; i <= NSYMS; i++) {
+		int x = 10 + (i % SYM_COLS) * SYM_CELL, y = 56 + (i / SYM_COLS) * SYM_CELL;
+		color_t bg = i == sym_i ? C_BLUE : C_CARD;
+		gfx_round(x, y, SYM_CELL - 4, SYM_CELL - 4, 10, bg, C_BG);
+		sym_pair(i, &st, &sc);
+		aprs_sym(x + (SYM_CELL - 4 - APRS_SYM_N) / 2, y + (SYM_CELL - 4 - APRS_SYM_N) / 2, st, sc, bg);
+	}
+	sym_pair(sym_i, &st, &sc);
+	p = put_s(t, aprs_sym_name(st, sc)); if (!sym_i) put_s(p, "  (by your SSID)");
+	gfx_text_c(&f_small, SAFE_W / 2, 262, t, C_TEXT, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 290, "Up Dn P1 P2: move   OK: choose", C_DIM, C_BG);
+}
+
 static void aprs_setup_draw(void)
 {
 	char t[48], *p;
@@ -399,6 +432,7 @@ static void aprs_draw(void)
 	if (aprs_v == AV_MSGS) { aprs_msgs_draw(1); return; }
 	if (aprs_v == AV_SETUP) { aprs_setup_draw(); return; }
 	if (aprs_v == AV_EDIT) { aprs_edit_draw(); return; }
+	if (aprs_v == AV_SYM) { aprs_symgrid_draw(); return; }
 	list_draw("APRS", "");
 	lst_small = 1;
 	if (!nstations) { char lt[24], *q = put_s(lt, "Listening on "); put_freq(q, radio_aprs_hz(), 3); empty_card(IC_APRS, C_GREEN, lt, "Stations show here when heard"); }
@@ -407,7 +441,8 @@ static void aprs_draw(void)
 	p = t + strlen(t); p = put_s(p, "  "); p = put_s(p, saved.beacon && saved.beacon < 6 ? v_beacon[saved.beacon] : "no beacon");
 	p = put_s(p, "  "); put_s(p, aprs_fec_name(aprs_cfg.fec));
 	if (aprs_digi_by[0]) { p = put_s(t, "Digi "); p = put_s(p, aprs_digi_by); p = put_s(p, " at "); aprs_put_hm(p, aprs_digi_h, aprs_digi_m); }	// APRS+: your beacon repeated
-	gfx_text_c(&f_tiny, SAFE_W / 2, 270, t, C_CYAN, C_BG);
+	if (aprs_emergency_on()) gfx_text_c(&f_tiny, SAFE_W / 2, 270, "EMERGENCY ON   9: Setup stops it", C_RED, C_BG);
+	else gfx_text_c(&f_tiny, SAFE_W / 2, 270, t, C_CYAN, C_BG);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 288, "OK info  1 msg  9 setup  0 map  P2 TX", C_DIM, C_BG);
 }
 // 1.1.3: the APRS app puts the radio back where it was when it closes (GitHub #67: the VFO stayed on 144.390)
@@ -453,6 +488,7 @@ static int aprs_back_key(void)		// Back inside the app: 1 if it stayed in the ap
 		if (aprs_v == AV_SETUP) list_set(N_ASU, aed_kind ? ASU_CALL : ASU_COMMENT, asu_row);
 		aprs_draw(); return 1;
 	}
+	if (aprs_v == AV_SYM) { aprs_v = AV_SETUP; list_set(N_ASU, ASU_SYM, asu_row); lst_small = 1; aprs_draw(); return 1; }
 	if (aprs_v == AV_SETUP) { aprs_cfg_dirty(); aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); return 1; }
 	if (aprs_v != AV_LIST || aprs_map) { aprs_v = AV_LIST; aprs_map = 0; aprs_list_set(); aprs_draw(); return 1; }
 	return 0;
@@ -514,8 +550,29 @@ static void aprs_key(int k)
 		}
 		return;
 	}
+	if (aprs_v == AV_SYM) {
+		int n = NSYMS + 1;
+		if (k == K_P2) sym_i = (sym_i + 1) % n;
+		else if (k == K_P1) sym_i = (sym_i + n - 1) % n;
+		else if (k == K_DOWN) sym_i = sym_i + SYM_COLS < n ? sym_i + SYM_COLS : sym_i % SYM_COLS;
+		else if (k == K_UP) sym_i = sym_i >= SYM_COLS ? sym_i - SYM_COLS : sym_i;
+		else if (k == K_OK) { aprs_cfg.sym = (uint8_t)sym_i; aprs_cfg_dirty(); aprs_v = AV_SETUP; list_set(N_ASU, ASU_SYM, asu_row); lst_small = 1; aprs_draw(); return; }
+		else return;
+		aprs_symgrid_draw();
+		return;
+	}
 	if (aprs_v == AV_SETUP) {
 		if (k == K_OK || k == K_P2 || k == K_P1) {
+			if (lst_i == ASU_SYM) { sym_i = aprs_cfg.sym <= NSYMS ? aprs_cfg.sym : 0; aprs_v = AV_SYM; aprs_symgrid_draw(); return; }
+			if (lst_i == ASU_EMERG) {
+				if (k != K_OK) return;
+				if (aprs_emergency_on()) { aprs_emergency(0); toast("Emergency off"); }
+				else if (!saved.call[0]) toast("Set your callsign first");
+				else if (emerg_arm) { emerg_arm = 0; aprs_emergency(1); toast(gps.fix ? "EMERGENCY beacons on" : "EMERGENCY: no GPS fix yet"); }
+				else { emerg_arm = 5000; toast("OK again: EMERGENCY on"); }
+				list_row(lst_i);
+				return;
+			}
 			if (lst_i == ASU_COMMENT) { aprs_edit_open("Comment", aprs_cfg.comment, 40, 0, AV_SETUP); return; }
 			if (lst_i == ASU_STATTXT) { aprs_edit_open("Status text", aprs_cfg.status, 40, 0, AV_SETUP); return; }
 			if (lst_i == ASU_CALL) { call_edit = 1; call_len = (int)strlen(saved.call); tap_key = 0; aprs_draw(); return; }
@@ -575,6 +632,7 @@ static void aprs_emerg_banner(const char *call)	// an emergency heard: a red ban
 static void aprs_ui_tick(void)		// every 100 ms
 {
 	{ char ec[10]; if (aprs_emerg_new(ec)) aprs_emerg_banner(ec); }
+	emerg_arm = emerg_arm > 100 ? emerg_arm - 100 : 0;
 	int nm = aprs_msg_new(), ch = aprs_new();
 	int here = screen == S_APP && app_id == A_APRS && !call_edit;
 	if (ch && here) {

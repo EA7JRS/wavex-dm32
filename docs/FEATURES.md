@@ -15,6 +15,9 @@
 - [b] APRS symbols (the aprs.fi set, 24 x 24, with overlay characters) in the list, on the station card and on the map
 - [b] Emergency alert: a red banner and chimes when a station sends Mic-E Emergency or EMERGENCY in its text
 - [b] PHG / RNG range on the card, wind on weather stations, base-91 telemetry taken out of comments
+- [b] Your symbol picked from a grid of pictures; APRS messages kept over power off (their own flash record)
+- [b] Your own emergency (Setup > Emergency, OK twice): Mic-E Emergency beacons every minute until turned off
+- [b] Telemetry (T# reports and base-91 in comments) on the station card: analog values and the digital bits
 - [ ] 9600 baud G3RUH: not possible on the DM-32 (8 kHz receive audio filtered for voice, AFSK from the tone generator)
 
 ## 1.2

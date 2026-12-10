@@ -85,7 +85,19 @@ static void comment(aprs_pkt_t *p, const char *s, int n)	// the rest: /A= altitu
 			int e = i + 1;
 			while (e < n && s[e] >= 33 && s[e] <= 123) e++;
 			int len = e - i - 1;
-			if (e < n && s[e] == '|' && len >= 4 && len <= 14 && !(len & 1)) { p->telem = 1; i = e; continue; }
+			if (e < n && s[e] == '|' && len >= 4 && len <= 14 && !(len & 1)) {
+				int np = len / 2, na = np - 1 > 5 ? 5 : np - 1;
+				#define B91(k) ((s[i + 1 + 2 * (k)] - 33) * 91 + (s[i + 2 + 2 * (k)] - 33))
+				p->tl_seq = (uint16_t)B91(0);
+				for (int a = 0; a < na; a++) p->tl_a[a] = (uint16_t)B91(a + 1);
+				if (np == 7) {				// the digital channels: B1 is the lowest bit there, the top one here
+					int v = B91(6); uint8_t b = 0;
+					for (int d = 0; d < 8; d++) if (v >> d & 1) b |= (uint8_t)(0x80 >> d);
+					p->tl_bits = b; p->tl_hasbits = 1;
+				}
+				#undef B91
+				p->telem = (uint8_t)na; i = e; continue;
+			}
 		}
 		t[k++] = s[i] >= 32 && s[i] < 127 ? s[i] : ' ';
 	}
@@ -379,7 +391,28 @@ void aprs_parse_info(const char *s, int n, aprs_pkt_t *p)
 		p->type = AP_WX; p->ts = 1;
 		wx_fields(p, s + 9, n - 9, 1);
 		return;
-	case 'T': p->type = AP_TELEM; cpy(p->text, s, n, sizeof p->text); return;
+	case 'T': {					// T#seq,a1,a2,a3,a4,a5,bbbbbbbb (values may have decimals: the whole part)
+		p->type = AP_TELEM; cpy(p->text, s, n, sizeof p->text);
+		if (n < 4 || s[1] != '#') return;
+		int f;
+		const char *q = s + 2, *e = s + n;
+		for (f = 0; f < 7 && q < e; f++) {
+			int v = 0, frac = 0, any = 0;
+			uint8_t b = 0; int nb = 0;
+			const char *st = q;
+			while (q < e && *q != ',') {
+				if (*q == '.') frac = 1;
+				else if (isdig(*q) && !frac) { if (v < 60000) v = v * 10 + *q - '0'; any = 1; }
+				if (f == 6 && nb < 8 && (*q == '0' || *q == '1')) { b = (uint8_t)(b << 1 | (*q - '0')); nb++; }
+				q++;
+			}
+			if (f == 0) { if (st[0] == 'M' && q - st >= 2) v = 0; p->tl_seq = (uint16_t)v; }	// (MIC: no number)
+			else if (f <= 5) { if (!any) break; p->tl_a[f - 1] = (uint16_t)(v > 65535 ? 65535 : v); p->telem = (uint8_t)f; }
+			else if (nb == 8) { p->tl_bits = b; p->tl_hasbits = 1; }
+			q++;
+		}
+		return;
+	}
 	case '?': p->type = AP_QUERY; cpy(p->text, s, n, sizeof p->text); return;
 	case '$': nmea(p, s, n); return;
 	case '}': {					// third party: SRC>DST,PATH:info

@@ -38,7 +38,8 @@ APRS rebuilt on WaveX 1.2 by Manuel, EA7JRS, with what the [APRS LoRa+](https://
 - **FX.25 and IL2P+CRC** on 1200 baud AFSK, both ways (APRS app > `9` Setup > FEC). Each frame heard is read as AX.25, FX.25 or IL2P; FX.25 is still read by radios without it. In the PC tests, at a noise level where 1 AX.25 frame in 40 gets through, FX.25 64 gets 37 through.
 - **Every APRS format read**: compressed and time-stamped positions (the time-stamped ones were lost before), Mic-E, objects and items, weather, status, telemetry, third-party, DAO and `/A=`.
 - **Beacons** plain, compressed or Mic-E, with course, speed, altitude and DAO; symbol by SSID; SmartBeaconing profiles; status beacons; tocall `APZWVX`.
-- **Messages** with acks, retries and reply-acks; bulletins; queries answered; a **fill-in WIDE1-1 digipeater**.
+- **Messages** with acks, retries and reply-acks, kept over power off; bulletins; queries answered; a **fill-in WIDE1-1 digipeater**.
+- **Your own emergency**: Setup > Emergency (OK twice) sends Mic-E Emergency beacons every minute until you turn it off.
 - **A card per station**: distance and bearing, speed, altitude, weather and wind, PHG range, path, AX.25/FX.25/IL2P, radio model.
 - **APRS symbols** (the aprs.fi set, with overlays) in the list, on the card and on the map; a **red emergency banner** when a station sends Mic-E Emergency or EMERGENCY.
 - **No 9600 baud**: the DM-32 gives its receive audio at 8 kHz, filtered for voice, and sends AFSK from a tone generator, so G3RUH can't be done on this radio.

@@ -27,8 +27,11 @@ void c7_tone(uint32_t hz) { (void)hz; }
 void c7_tone_freq(uint32_t hz) { (void)hz; }
 uint32_t board_ticks(void) { return 0; }
 void wd_feed(void) {}
-int flash_read(uint32_t a, void *b, uint32_t n) { (void)a; memset(b, 0xFF, n); return 1; }
-int flash_save(uint32_t a, const void *b, uint32_t n) { (void)a; (void)b; (void)n; return 1; }
+#include "../src/flash.h"
+uint8_t fl_a[4096], fl_b[4096]; static int fl_init;
+static uint8_t *fl(uint32_t a) { if (!fl_init) { memset(fl_a, 0xFF, 4096); memset(fl_b, 0xFF, 4096); fl_init = 1; } return a == FLASH_APMSG ? fl_a : a == FLASH_APMSG2 ? fl_b : 0; }
+int flash_read(uint32_t a, void *b, uint32_t n) { uint8_t *p = fl(a); if (p) memcpy(b, p, n); else memset(b, 0xFF, n); return 1; }
+int flash_save(uint32_t a, const void *b, uint32_t n) { uint8_t *p = fl(a); if (p) { memset(p, 0xFF, 4096); memcpy(p, b, n); } return 1; }
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -165,6 +168,28 @@ int main(void)
 	run(1000);
 	CHECK(beacons - b0 == 1, "a turn: at once (%d)", beacons - b0);
 	saved.beacon = 0;
+
+	// messages are kept: what was saved comes back, and one still waiting for its ack comes back as not delivered
+	{
+		extern uint8_t fl_a[4096], fl_b[4096];
+		aprs_msg_send("EA7ZZZ", "keep me");
+		int n0 = aprs_nmsgs;
+		run(20000);
+		CHECK(fl_a[0] != 0xFF || fl_b[0] != 0xFF, "messages written to flash");
+		aprs_init();
+		CHECK(aprs_nmsgs == n0 && !strcmp(aprs_msgs[n0 - 1].text, "keep me") && aprs_msgs[n0 - 1].state == MS_FAILED, "messages read back: %d of %d, state %d", aprs_nmsgs, n0, aprs_msgs[n0 - 1].state);
+		aprs_cfg.digi = 0; aprs_set_path(0);
+	}
+	// your own emergency: Mic-E Emergency beacons every minute, whatever the beacon setting
+	nsent = 0; beacons = 0; saved.beacon = 0; gps.fix = 1; gps.lat_e5 = 3650000; gps.lon_e5 = -600000; gps.speed_kmh10 = 0;
+	aprs_emergency(1);
+	run(125000);
+	CHECK(beacons == 3 && aprs_emergency_on(), "emergency beacons: %d in 2 min", beacons);
+	{ aprs_pkt_t q; uint8_t fr[200]; int fn = aprs_beacon_frame(fr, sizeof fr);
+	  CHECK(fn && aprs_parse(fr, fn, &q) && q.type == AP_MICE && q.mice == MICE_EMERG && q.emergency && !strcmp(q.text, "EMERGENCY") && q.lat > 3649900 && q.lat < 3650100, "the emergency frame: type %d status %d '%s'", q.type, q.mice, q.text); }
+	aprs_emergency(0); 
+	{ int b1 = beacons; run(130000); CHECK(beacons == b1, "stopped: no more (%d)", beacons - b1); }
+
 
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;

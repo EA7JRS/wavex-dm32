@@ -76,7 +76,11 @@ static void reading(void)
 	parse("EA7JRS>APRS:!4903.50N/07201.75W-RNG0050 home");
 	CHECK(P.phg_km == 80 && !strcmp(P.text, "home"), "RNG %d '%s'", P.phg_km, P.text);
 	parse("EA7JRS-9>APRS:!4903.50N/07201.75W>hello|!!!!#$%&|");
-	CHECK(P.telem && !strcmp(P.text, "hello"), "base-91 telemetry out of the comment: '%s'", P.text);
+	CHECK(P.telem == 3 && P.tl_seq == 0 && P.tl_a[0] == 0 && P.tl_a[1] == 185 && P.tl_a[2] == 369 && !strcmp(P.text, "hello"), "base-91 telemetry: %d %d %d %d '%s'", P.telem, P.tl_a[0], P.tl_a[1], P.tl_a[2], P.text);
+	parse("EA7JRS-9>APRS:!4903.50N/07201.75W>|ss1122334455!\"|");
+	CHECK(P.telem == 5 && P.tl_seq == 7544 && P.tl_a[0] == 1472 && P.tl_hasbits && P.tl_bits == 0x80, "base-91 with bits: %d %d %d %02x", P.telem, P.tl_seq, P.tl_a[0], P.tl_bits);
+	parse("EA7JRS>APRS:T#005,199,000,255,073.5,123,01101001");
+	CHECK(P.type == AP_TELEM && P.telem == 5 && P.tl_seq == 5 && P.tl_a[0] == 199 && P.tl_a[3] == 73 && P.tl_a[4] == 123 && P.tl_hasbits && P.tl_bits == 0x69, "T# %d %d %d %d %02x", P.telem, P.tl_seq, P.tl_a[0], P.tl_a[3], P.tl_bits);
 	parse("EA7JRS-9>APRS:!4903.50N/07201.75W>a|b|c");
 	CHECK(!P.telem && !strcmp(P.text, "a|b|c"), "bars that are not telemetry stay: '%s'", P.text);
 	parse("EA7JRS>APRS:>EMERGENCY need help");
