@@ -2,13 +2,14 @@
 // WaveX DM-32: DMR Tier II voice (dmr.c)
 #pragma once
 #include <stdint.h>
-typedef struct { uint32_t src, dst; uint8_t group, active, ts, cc, emergency; uint32_t seq; char alias[32]; } dmr_call_t;
-typedef struct { uint32_t bursts, lost, bad_frames, lcs, terms, restarts, tx_bursts, bad_data; } dmr_stats_t;
+typedef struct { uint32_t src, dst; uint8_t group, active, ts, cc, emergency; uint32_t seq; char alias[32]; uint8_t filtered; } dmr_call_t;	// filtered (1.1.3): a group not in the channel's receive list: not played
+typedef struct { uint32_t bursts, lost, bad_frames, lcs, terms, restarts, tx_bursts, bad_data, unusable; } dmr_stats_t;
 extern dmr_call_t dmr_call;		// the call heard now (or last)
 extern dmr_stats_t dmr_stats;
 extern uint32_t dmr_rftx_n;
 extern int dmr_emergency;		// send emergency calls
-void dmr_start(uint32_t rx_hz, int cc, int ts);	// DMR receive on rx_hz; ts 1/2 (0 = either)
+void dmr_start(uint32_t rx_hz, int cc, int ts);
+void dmr_rx_groups(const uint32_t *tg, int n);	// 1.1.3: only these talk groups play (n 0: every group)	// DMR receive on rx_hz; ts 1/2 (0 = either)
 void dmr_stop(void);			// back to FM (the caller retunes)
 int dmr_active(void);
 int dmr_tx(int on, uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src);	// PTT; 0 = refused / ended

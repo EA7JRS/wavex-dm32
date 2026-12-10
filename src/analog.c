@@ -288,18 +288,34 @@ void an_samples(const int16_t *x, int n)
 
 // ---- VOX ----
 static volatile int32_t vox_peak;
+static volatile uint32_t vox_blocks;
 void vox_samples(const int16_t *x, int n)
 {
-	int32_t p = 0;
-	for (int i = 0; i < n; i++) { int32_t a = x[i] < 0 ? -x[i] : x[i]; if (a > p) p = a; }
+	// 1.1.3: the peak around the block's own mean: a mic input with a DC offset read as loud at levels 1 and 2
+	int32_t m = 0, p = 0;
+	for (int i = 0; i < n; i++) m += x[i];
+	m = n ? m / n : 0;
+	for (int i = 0; i < n; i++) { int32_t a = x[i] - m; if (a < 0) a = -a; if (a > p) p = a; }
 	vox_peak = p;
+	vox_blocks++;
 }
-int vox_keyed(int level, uint32_t ms)
+// 1.1.3: tx_level >= 0 while VOX holds a transmission: the FD6818's mic amplitude (register 0x64), as the mic is on its
+// path then and the codec doesn't hear it; speech is a reading well over the quietest one of this transmission
+int vox_keyed(int level, uint32_t ms, int tx_level)
 {
-	static int keyed; static uint32_t over_ms, under_ms;
-	if (!level) { keyed = 0; return 0; }
+	static int keyed; static uint32_t over_ms, under_ms, seen_blocks, stale_ms; static int tx_floor = -1;
+	if (!level) { keyed = 0; over_ms = under_ms = 0; tx_floor = -1; return 0; }
 	static const int32_t thr[6] = { 0, 800, 1500, 2800, 5000, 9000 };	// peak in a 10 ms block
-	int loud = vox_peak > thr[level];
+	int loud;
+	if (tx_level >= 0) {
+		if (tx_floor < 0 || tx_level < tx_floor) tx_floor = tx_level;
+		loud = tx_level > tx_floor + tx_floor / 2 + 40;
+	} else {
+		tx_floor = -1;
+		// no samples for 100 ms: the mic isn't reaching the codec, so nothing counts as speech
+		if (vox_blocks != seen_blocks) { seen_blocks = vox_blocks; stale_ms = 0; } else stale_ms += ms;
+		loud = stale_ms < 100 && vox_peak > thr[level];
+	}
 	if (loud) { over_ms += ms; under_ms = 0; } else { under_ms += ms; over_ms = 0; }
 	if (!keyed && over_ms >= 40) keyed = 1;
 	if (keyed && under_ms >= 1200) keyed = 0;			// the hang time

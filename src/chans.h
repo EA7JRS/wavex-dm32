@@ -12,6 +12,9 @@
 //             26 flags: bit 0 wide, bit 1 group call, bits 4-5 power (0 the radio's setting, 1 low, 2 mid, 3 high)
 //             27 digital: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 6 YSF, 7 M17, 8 D-STAR
 //             28 DMR color code (low 4 bits), timeslot 2 (bit 4)   29 spare   30 talk group or ID (u32)   34-39 spare
+//   1.1.3: flags bits 2-3 receive AM (1) / SSB (2) on an FM channel; byte 29 squelch (0 the radio's setting, 1-10 = SQ 0-9);
+//             byte 34 receive talk group list (0 none: every group plays; 1-16). Sector 0 from 0xC20: the 16 lists, 56 bytes
+//             each: name (8, zero padded), 12 talk groups (u32; 0 or FFFFFFFF unused)
 #pragma once
 #include <stdint.h>
 #include "radio.h"
@@ -20,6 +23,9 @@
 #define CH_MEMBERS 4096
 #define CH_REC 40
 #define CH_RECS 4000
+#define CH_RXG 16
+#define CH_RXG_N 12
+#define CH_RXG_AT 0xC20u
 
 void chans_load(void);				// read the zone list again (after the website wrote it)
 int chans_zones(void);
@@ -34,3 +40,6 @@ int chans_remove(int z, int i);		// take it out of the zone; the record is freed
 int chans_move(int z, int i, int to);		// reorder within the zone
 int chans_new_zone(const char *name);		// a new empty zone, its number (-1 if full)
 int chans_total(void);				// records in use
+int chans_delete_zone(int z);			// 1.1.3: the zone and every channel only it held
+int chans_rename_zone(int z, const char *name);
+int chans_rxg(int n, char name[9], uint32_t *tg);	// 1.1.3: receive talk group list n (1..CH_RXG): its groups (tg may be 0), name

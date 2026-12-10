@@ -109,6 +109,15 @@ int main(void)
 		{ extern int ui_wake_on_signal(void); if (!lit && rv.rx && ui_wake_on_signal()) { lit = 1; backlight(1); idle_ms = 0; } }	// Dim, wake on signal
 		if (k == K_NONE && !ptt_now) { idle_ms += dt; if (lit && limit && idle_ms > limit) { lit = 0; backlight(0); } }
 		else idle_ms = 0;
+		{	// 1.2: the top LED as on the stock firmware: green while receiving, red while transmitting; and with "RX/TX + blink"
+			// a short green blink every 5 s while the screen is dim, so you can see the radio is on (GitHub #24)
+			extern int ui_led_mode(void);
+			static uint32_t blink_ms; static int g_on, r_on;
+			int m = ui_led_mode(), tx = m && rv.tx, rx = m && !tx && rv.rx, bl = 0;
+			if (m == 2 && !lit && !tx && !rx) { blink_ms += dt; if (blink_ms >= 5000) blink_ms = 0; bl = blink_ms < 60; } else blink_ms = 0;
+			if (tx != r_on) { r_on = tx; pin_out(PIN_LED_RED, tx); }
+			if ((rx || bl) != g_on) { g_on = rx || bl; pin_out(PIN_LED_GREEN, g_on); }
+		}
 		if (k != K_NONE || ptt_now || rv.rx) apo_ms = 0;
 		else if (ui_apo_ms() && (apo_ms += dt) > ui_apo_ms()) { track_flush(); settings_flush(); power_off(); }
 		if (ui_sleep_due() && !rf_transmitting()) { track_flush(); settings_flush(); power_off(); }	// 1.1: the sleep timer

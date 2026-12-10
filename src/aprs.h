@@ -20,3 +20,4 @@ void aprs_samples(const int16_t *s, int n);	// feed 8 kHz receive audio
 int aprs_beacon(const char *call, int ssid, int32_t lat_e5, int32_t lon_e5, const char *comment);	// 1 sent (blocks ~1 s)
 int aprs_send_raw(const uint8_t *frame, int len);	// an AX.25 frame without FCS (KISS); the caller keys
 int aprs_new(void);				// stations changed since the last call
+void aprs_set_path(int sel);		// 1.2: 0 WIDE1-1,WIDE2-1  1 WIDE2-1  2 WIDE2-2  3 WIDE1-1  4 none

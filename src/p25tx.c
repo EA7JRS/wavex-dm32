@@ -183,7 +183,7 @@ void p25tx_stop(void) { want_end = 1; }
 void p25tx_poll(void)
 {
 	// encode one 20 ms block when it is in (one per call: the rest of the radio keeps running)
-	if (!ended) {
+	if (!ended && !want_end) {	// 1.1.3: no new mic blocks after PTT up (the queue must drain for the terminator, as ysftx.c)
 		while (npcm < 160 && p_tail != p_head) { pcm[npcm++] = pend[p_tail & 511]; p_tail++; }
 		if (npcm == 160) {
 			npcm = 0;

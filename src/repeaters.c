@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32: built-in repeater list (empty in the public build).
 #include "repeaters.h"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"	// the demo table leaves the newer channel fields at 0
 // The public build has none built in: each owner loads the
 // repeaters for their own area from the website (wavexradio.com/dm32/repeaters). The web emulator gets a made-up list.
 #if defined(WASM)

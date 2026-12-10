@@ -192,6 +192,10 @@ static void pa_safe(void)
 // Decoders (APRS, pager) need the FD6818's audio on the HR_C7000's input all the time: then the speaker plays it
 // through the HR_C7000 (its FM playback) instead of straight from the FD6818
 static int decode_route;
+// 1.1.3: VOX listening: the mic stays on the HR_C7000's codec (PTB14 = 0) while the speaker is off, so vox_samples()
+// hears the mic. With PTB14 = 1 (the mic on the FD6818's analog path, as an idle receiver had it) the codec heard no mic,
+// and VOX keyed on whatever the floating input read: on the newer radios it keyed after a PTT tap and never let go
+static int vox_route;
 static void speaker(int on)	// the receiver's audio to the speaker, amplifier on
 {
 	if (!on) pin_out(PIN_AMP, 0);	// amplifier first, so the switch doesn't click
@@ -202,7 +206,7 @@ static void speaker(int on)	// the receiver's audio to the speaker, amplifier on
 		if (section == 'B') fd_wr(0x28, 0x0B40);
 	} else {
 		pin_out(PIN_SPK_SRC, on);
-		pin_out(PIN_AUDIO_SEL, !on);
+		pin_out(PIN_AUDIO_SEL, !on && !vox_route);
 		if (section == 'B') fd_wr(0x28, on ? 0x0B40 : 0x0A40);	// section B's receive gate
 	}
 	if (on) pin_out(PIN_AMP, 1);
@@ -258,6 +262,8 @@ void rf_init(void)
 static int cur_ssb, want_ssb;
 static uint16_t saved_3d = 0xFFFF;
 void rf_ssb(int on) { want_ssb = on; }
+static int want_am;
+void rf_am(int on) { want_am = on; }	// 1.1.3: the next tune receives AM whatever the frequency (a channel set to AM)
 static void ssb_set(int on)
 {
 	if (on) {
@@ -324,12 +330,14 @@ static void set_tone(uint16_t hz10)
 static int wide_rx;
 void rf_wide_rx(int on) { wide_rx = on; }
 uint32_t rf_rx_max(void) { return wide_rx ? 1300000000u : 740000000u; }
-int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (hz >= 26960000u && hz <= 27410000u); }
+static int cb_fm;
+void rf_cb_fm(int on) { cb_fm = on; }		// 1.1.3: Settings > CB channels in FM (CEPT / Poland FM)
+int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (!cb_fm && hz >= 26955000u && hz <= 27410000u); }	// (26.955: Poland's channel 1)
 void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10) { rf_tune_tone(hz, wide, ctcss_x10, 0); }
 
 void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs)
 {
-	int am = rf_is_am(hz);
+	int am = rf_is_am(hz) || want_am;
 	if (open_now) { speaker(0); open_now = 0; }
 	pa_safe();
 	pin_out(PIN_UHF_LNA, hz >= UHF_FROM);
@@ -373,6 +381,15 @@ static void am_step(uint16_t r67)	// keep a station's level near 0x67 = 142: ove
 // 1.1.1: the FD6818B's 0x67 reads about 36 dB higher than the FD6818's for the same signal (an empty 146.52 read
 // raw 168 = -76 dBm on a 01.050 radio, where section A reads about -112): taken off so the meter and squelch agree
 #define RSSI_B_DB 36
+// 1.1.3: the level this radio reads on a quiet channel, for each 10 MHz: the lowest FM reading taken with the
+// squelch shut, rising 1 dB every 2 s while nothing lower comes (a passing noise source is forgotten). 0: none yet.
+// The FD6818's dBm formula reads 20-40 dB high behind a radio's front end, by an amount that changes with the
+// frequency and from radio to radio (RadioFoundry's hardware-dm1801pro.md 5.4), so one fixed number can't say where
+// "empty" is: on some radios a fixed level threshold sat under the empty-channel reading
+static int16_t quiet_db[131];
+static uint8_t quiet_t;
+static int quiet_slot(uint32_t hz) { uint32_t s = hz / 10000000u; return (int)(s > 130u ? 130u : s); }
+int rf_quiet_dbm(void) { return quiet_db[quiet_slot(cur_hz)]; }
 // Squelch levels: 0 always open; 1..9 open as the chip's noise reading falls under a threshold, 3 dB apart.
 // Without a signal the reading is 43-63; a strong carrier reads about 8
 void rf_poll(int sq)
@@ -386,6 +403,12 @@ void rf_poll(int sq)
 	rf.rssi_raw = r67 & 0x1FF;
 	rf.noise = (uint8_t)noise;
 	rf.dbm = (int16_t)dbm;
+	int qs = quiet_slot(cur_hz);
+	if (!open_now && !cur_am && !cur_ssb && !forced_mute) {
+		if (!quiet_db[qs] || dbm < quiet_db[qs]) { quiet_db[qs] = (int16_t)dbm; quiet_t = 0; }
+		else if (++quiet_t >= 100) { quiet_t = 0; if (quiet_db[qs] < -40) quiet_db[qs]++; }
+	}
+	rf.quiet = quiet_db[qs];
 	int tone_ok = 1;
 	if (!cur_am && (cur_tone || cur_dcs)) {
 		uint16_t c = fd_rd(0x0C);
@@ -404,7 +427,11 @@ void rf_poll(int sq)
 	// 1.1.1: only while the noise reading also says something is there (under the quiet-channel 43-63): on the
 	// FD6818B (01.050 radios) the level read 36 dB high and held the squelch open on an empty channel
 	// 1.1.2: that noise check on section B only; on A (classic radios) it chopped weak FM with "pshh" bursts
-	if (sq && !cur_am && dbm >= -108 + 2 * sq && (section != 'B' || noise < 50)) want = 1;
+	// 1.1.3: the level only keeps an open squelch open, and counts from this radio's own quiet reading (SQ 1 8 dB over
+	// it ... SQ 9 24 dB over). 1.1.2 let the level open A's squelch by itself: where the empty channel reads high, or
+	// one reading jumped, it opened and the tail held it, so A hissed at every level up to 7 or 8. Opening is the
+	// noise reading's job again, on both sections; holding still covers weak FM on A and multipath near a station
+	if (sq && !cur_am && open_now && quiet_db[qs] && dbm >= quiet_db[qs] + 6 + 2 * sq) want = 1;
 	if (cur_ssb) {			// SSB has no carrier: by the signal level, held 0.5 s through the pauses in speech
 		want = !sq || dbm >= -118 + 3 * sq;
 		if (want || !open_now) sq_over = 0; else if (++sq_over < 25) want = 1;
@@ -439,6 +466,12 @@ static int txing;
 static uint16_t tx_drive, r24;
 static uint32_t tx_hz;
 int rf_transmitting(void) { return txing; }
+void rf_vox_listen(int on)		// 1.1.3: see vox_route
+{
+	vox_route = on;
+	if (!txing && !decode_route && !open_now) pin_out(PIN_AUDIO_SEL, !on);
+}
+int rf_mic_level(void) { return txing && section != '-' ? (int)(fd_rd(0x64) & 0x7FFF) : -1; }	// 1.1.3: the FD6818's mic amplitude in FM TX
 // Battery saver (1.1): the receiver chip naps (register 0x30 off, 0x37 into its sleep setting, as the stock firmware
 // does it) and wakes with its own 0x37 value back; the caller retunes after waking
 static int dmr_mode;
@@ -548,6 +581,7 @@ void rf_tx_off(void)
 	uint16_t t = cur_tone, d = cur_dcs;
 	cur_tone = 0xFFFF;			// force the receive tone set-up again
 	rf_tune_tone(cur_hz, cur_wide, t, d);
+	if (!decode_route) pin_out(PIN_AUDIO_SEL, !vox_route);	// 1.1.3: the mic's receive route again (TX left it on the FM path)
 }
 
 uint16_t rf_tx_drive(void) { return tx_drive; }

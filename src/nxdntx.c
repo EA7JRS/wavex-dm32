@@ -113,7 +113,7 @@ void nxdntx_stop(void) { want_end = 1; }
 
 void nxdntx_poll(void)
 {
-	if (state != S_DONE && p_head - p_tail >= CODEC_FRAME && f_head - f_tail < FQ) {	// one 20 ms block a call
+	if (state != S_DONE && !want_end && p_head - p_tail >= CODEC_FRAME && f_head - f_tail < FQ) {	// one 20 ms block a call (1.1.3: none after PTT up, as ysftx.c)
 		static int16_t pcm[CODEC_FRAME];
 		static uint8_t bits[49];
 		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];

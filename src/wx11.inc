@@ -78,10 +78,14 @@ static void multitap(char *s, int max, int k)
 }
 
 // ---- the channel editor (your zones): Up/Down field, P1 P2 / OK change, digits type, Back saves, * cancels ----
-enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF_TS, EF_GRP, EF_N };
-static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode", "Width", "RX tone", "TX tone", "Talk group", "Color code", "Timeslot", "Call" };
-static const uint8_t ed_modes[] = { 0, 1, 2, 3, 4, 6, 7, 8 };
-static const char *const ed_mode_name[] = { "FM", "DMR", "NXDN", "P25", "NXDN96", "?", "YSF", "M17", "D-STAR" };
+enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF_TS, EF_GRP, EF_RXG, EF_SQ, EF_POW, EF_N };
+static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode", "Width", "RX tone", "TX tone", "Talk group", "Color code", "Timeslot", "Call",
+	"RX list", "Squelch", "Power" };
+// 1.1.3: every mode (dPMR was missing), and AM / SSB receive (100 / 101 here: the record's flags, chan_t.am)
+static const uint8_t ed_modes[] = { 0, 100, 101, 1, 2, 3, 4, 5, 6, 7, 8 };
+#define ED_NMODES ((int)sizeof ed_modes)
+static const char *ed_mode_txt(int m) { static const char *const n[] = { "FM", "DMR", "NXDN", "P25", "NXDN96", "dPMR", "YSF", "M17", "D-STAR" }; return m == 100 ? "AM (RX)" : m == 101 ? "SSB (RX)" : n[m >= 0 && m <= 8 ? m : 0]; }
+static int ed_mode_of(const chan_t *c) { return c->digital ? c->digital : c->am == 1 ? 100 : c->am == 2 ? 101 : 0; }
 static chan_t ed_c; static int ed_mz, ed_i, ed_typing; static char ed_buf[16];
 static int ed_back_app;
 static char *put_tone(char *p, uint16_t t)
@@ -121,7 +125,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_NAME: put_s(b, ed_c.name); break;
 	case EF_RX: put_freq(b, ed_c.rx, 4); break;
 	case EF_TX: if (!ed_c.tx) put_s(b, "RX only"); else if (ed_c.tx == ed_c.rx) put_s(b, "Same"); else put_freq(b, ed_c.tx, 4); break;
-	case EF_MODE: put_s(b, ed_mode_name[ed_c.digital <= 8 ? ed_c.digital : 0]); break;
+	case EF_MODE: put_s(b, ed_mode_txt(ed_mode_of(&ed_c))); break;
 	case EF_WIDE: put_s(b, ed_c.wide ? "Wide" : "Narrow"); break;
 	case EF_RXT: put_tone(b, ed_c.rx_tone); break;
 	case EF_TXT: put_tone(b, ed_c.tx_tone); break;
@@ -129,6 +133,9 @@ static void ed_row(int i, char *a, char *b)
 	case EF_CC: put_u(b, ed_c.cc, 1, ' '); break;
 	case EF_TS: put_s(b, ed_c.ts == 2 ? "2" : "1"); break;
 	case EF_GRP: put_s(b, ed_c.group ? "Group" : "Private"); break;
+	case EF_RXG: if (!ed_c.rxg) put_s(b, "None"); else { char nm[9] = ""; char *p = put_u(b, ed_c.rxg, 1, ' '); chans_rxg(ed_c.rxg, nm, 0); if (nm[0]) { *p++ = ' '; put_s(p, nm); } } break;
+	case EF_SQ: if (!ed_c.sq) put_s(b, "Radio's"); else put_u(b, (uint32_t)(ed_c.sq - 1), 1, ' '); break;
+	case EF_POW: put_s(b, ed_c.power == 1 ? "Low" : ed_c.power == 2 ? "Mid" : ed_c.power == 3 ? "High" : "Radio's"); break;
 	}
 }
 static void ched_draw(void) { list_draw(ed_i < 0 ? "New channel" : "Edit channel", ed_typing ? "OK: done   Back: delete" : "OK: change  Back: save  *: cancel"); }
@@ -192,7 +199,11 @@ static void ched_key(int k)
 	if (k == K_OK || k == K_P1 || k == K_P2) {
 		int dir = k == K_P1 ? -1 : 1;
 		switch (f) {
-		case EF_MODE: { int i = 0; for (int m = 0; m < 8; m++) if (ed_modes[m] == ed_c.digital) i = m; ed_c.digital = ed_modes[(i + dir + 8) % 8]; break; }
+		case EF_MODE: { int i = 0, cur = ed_mode_of(&ed_c); for (int m = 0; m < ED_NMODES; m++) if (ed_modes[m] == cur) i = m;
+			int nm = ed_modes[(i + dir + ED_NMODES) % ED_NMODES]; ed_c.digital = (uint8_t)(nm >= 100 ? 0 : nm); ed_c.am = (uint8_t)(nm == 100 ? 1 : nm == 101 ? 2 : 0); break; }
+		case EF_RXG: ed_c.rxg = (uint8_t)((ed_c.rxg + dir + CH_RXG + 1) % (CH_RXG + 1)); break;	// 1.1.3
+		case EF_SQ: ed_c.sq = (uint8_t)((ed_c.sq + dir + 11) % 11); break;
+		case EF_POW: ed_c.power = (uint8_t)((ed_c.power + dir + 4) % 4); break;
 		case EF_WIDE: ed_c.wide = !ed_c.wide; break;
 		case EF_RXT: ed_c.rx_tone = tone_step(ed_c.rx_tone, dir); break;
 		case EF_TXT: ed_c.tx_tone = tone_step(ed_c.tx_tone, dir); break;
@@ -255,9 +266,8 @@ static int zones_key11(int k)
 	if (k != K_HASH) return 0;
 	char nm[17] = "My channels"; int n = chans_zones();
 	if (n) { char *p = put_s(nm, "Zone "); put_u(p, (uint32_t)n + 1, 1, ' '); }
-	int z = chans_new_zone(nm);
+	int z = radio_new_zone(nm);	// 1.2: the zone in use keeps its place (radio_channels_reload took it back to WaveX)
 	if (z < 0) { toast("No room for another zone"); return 1; }
-	radio_channels_reload();
 	channels_open(3 + z); app_id = A_CHANNELS; channels_draw();
 	toast("New zone: 5 adds a channel"); return 1;
 }

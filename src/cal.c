@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// WaveX DM-32: the factory calibration. Working image: page +0x000 (0x108 bytes), +0x200 (0x15), +0x300 (0x50).
+// WaveX DM-32: the factory calibration. Working image: page +0x000 (0x108 bytes), +0x200 (0x15), +0x300 (0x50): 0x16D bytes.
 #include "cal.h"
 #include "flash.h"
 
-static uint8_t im[0x175];
+static uint8_t im[0x16D];		// 1.2: the three parts exactly (0x175 before: 8 bytes never read)
 static int ok;
 static uint32_t page;
 uint32_t cal_page(void) { return ok ? page : 0; }
@@ -32,6 +32,16 @@ int cal_load(void)
 	return ok;
 }
 int cal_valid(void) { return ok; }
+// 1.2: this radio's ID: the CRC-32 of its factory calibration (the working image above), so a backup file can be matched to
+// the radio it came from (GitHub #27: the serial number is under the battery). The backup page works out the same number
+// from a backup's calibration page. 0: no calibration found
+uint32_t cal_radio_id(void)
+{
+	if (!ok) return 0;
+	uint32_t c = 0xFFFFFFFFu;
+	for (unsigned i = 0; i < sizeof im; i++) { c ^= im[i]; for (int k = 0; k < 8; k++) c = c >> 1 ^ (0xEDB88320u & (0u - (c & 1u))); }
+	return ~c;
+}
 uint8_t cal_tx_center(void) { return ok ? im[0x16] : 0x80; }
 // 1.1.2: the receive frequency adjust (RF_MOD_BIAS high half) as the radio stores it at +0x27, as OpenDMR reads it;
 // until 1.1.1 always tx_center + 384, which is what the older radios store, but not every radio: DMR receive on a

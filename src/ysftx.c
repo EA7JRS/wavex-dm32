@@ -128,7 +128,10 @@ void ysftx_start(const ysftx_cfg_t *cfg)
 void ysftx_stop(void) { want_end = 1; }
 void ysftx_poll(void)
 {
-	if (state == 0 && p_head - p_tail >= CODEC_FRAME && f_head - f_tail < FQ) {
+	// 1.1.3: no new mic frames once PTT is up. The mic kept feeding PCM, the frames were encoded as fast as they went
+	// out, the queue never emptied, and the terminator never came: the carrier stayed up until the 3 s cut-off
+	// (GitHub #13, with this fix)
+	if (state == 0 && !want_end && p_head - p_tail >= CODEC_FRAME && f_head - f_tail < FQ) {
 		static int16_t pcm[CODEC_FRAME];
 		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
 		p_tail += CODEC_FRAME;

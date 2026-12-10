@@ -281,7 +281,7 @@ void m17tx_pcm(const int16_t *x, int n)
 void m17tx_stop(void) { twant_end = 1; }
 void m17tx_poll(void)
 {
-	if (tstate == 0 && p_head - p_tail >= 160 && c_head - c_tail < 8) {
+	if (tstate == 0 && !twant_end && p_head - p_tail >= 160 && c_head - c_tail < 8) {	// 1.1.3: none after PTT up (as ysftx.c)
 		static int16_t pcm[160];
 		for (int i = 0; i < 160; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
 		p_tail += 160;

@@ -35,6 +35,7 @@ typedef struct {
 	uint8_t power;		// 0 low, 1 mid, 2 high
 	uint16_t tone;		// receive CTCSS, 0.1 Hz
 	uint8_t wide, am, scan, dual;	// dual: 1 on, 2 listening to B
+	uint8_t vox;			// 1.2: the transmission was keyed by VOX (the home screen says so)
 } radio_view_t;
 
 extern radio_view_t rv;

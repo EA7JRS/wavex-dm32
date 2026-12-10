@@ -90,6 +90,10 @@ put:	dmr_pos[k].id = id; dmr_pos[k].lat_e5 = lat_e5; dmr_pos[k].lon_e5 = lon_e5;
 	dmr_pos_seq++;
 }
 const dmr_pos_t *dmr_pos_of(uint32_t id) { for (int i = 0; i < DMR_NPOS; i++) if (dmr_pos[i].id == id && id) return &dmr_pos[i]; return 0; }
+// 1.1.3: the channel's receive talk group list (none: every group plays)
+static uint32_t rxg_tg[12]; static int rxg_n;
+void dmr_rx_groups(const uint32_t *tg, int n) { if (n > 12) n = 12; for (int i = 0; i < n; i++) rxg_tg[i] = tg[i]; rxg_n = n; }
+static int rxg_ok(uint32_t dst) { if (!rxg_n) return 1; for (int i = 0; i < rxg_n; i++) if (rxg_tg[i] == dst) return 1; return 0; }
 static void got_lc(const volatile uint8_t *lc, int how)	// FLCO 0 group, 3 private; dst bytes 3-5, src 6-8
 {
 	int flco = lc[0] & 0x3F;
@@ -121,6 +125,8 @@ static void got_lc(const volatile uint8_t *lc, int how)	// FLCO 0 group, 3 priva
 	dmr_call.emergency = (lc[2] & 0x80) != 0;
 	dmr_call.dst = id24(lc + 3);
 	dmr_call.src = src;
+	if (!dmr_call.active) last_voice_t = board_ticks();	// 1.1.3: the call's clock starts at its LC (dmr_poll)
+	dmr_call.filtered = (uint8_t)(dmr_call.group && !rxg_ok(dmr_call.dst));
 	dmr_call.active = 1;
 	dmr_call.seq++;
 	dmr_stats.lcs += how;
@@ -265,8 +271,23 @@ static void data_block(const volatile uint8_t *b)
 static void deframe(void)
 {
 	uint32_t info = C7(0x390);
-	track_tc(info);
 	int burst = (info >> 12) & 7, dtype = (info >> 8) & 15, bs = ((info >> 2) & 3) == 1;
+	if (burst > 6) burst = 0;		// 1.1.3: voice bursts are A-F (1-6)
+	// 1.1.3: a slot the chip can't use (no voice burst number, no data sync or a type past rate 1 data: RadioFoundry's
+	// HRC7000_KIND_NONE) is not activity. While the chip keeps the timing of a sender that left (after a call, and after
+	// our own direct transmission, rx_after_tx) it reports such a slot every 30 ms; they kept last_burst_t fresh, so
+	// the call never timed out and the receiver never let go of that timing: the radio stayed "in call", the meter at
+	// S9, and heard nobody else until it was turned off and on. Taken out before the TC is tracked, as RadioFoundry does
+	// 1.2: still not activity for the call (it ends 1 s after the last voice, dmr_poll) and not the timeslot clock, but they
+	// keep the receiver's timing again, as 1.1.2 did: letting it go after a call (1.1.3 test1) left the chip's transmit
+	// slot clock waiting for another station, and the next PTT sent nothing until another radio keyed up
+	if (!burst && ((info & 3) != 2 || dtype > 10)) {
+		dmr_stats.unusable++;
+		last_burst_t = board_ticks();
+		if (!following) { following = 1; C7(0x408) = 0x40; }
+		return;
+	}
+	track_tc(info);
 	int crc_ok = (info & 0x7F000000u) == 0, slot = (info >> 19) & 1;
 	// 1.1.2: a data burst only with a data sync (RX_TYPE_INFO b1:0 = 2) and a defined type, as RadioFoundry decodes it
 	// (hrc7000_dmr_decode): a burst without one read as data type 0 (a PI header), and every call after it was muted as
@@ -325,7 +346,12 @@ static void sys_isr(void)
 			// 1.1.2: only with the chip's checksum flag clear (RX_TYPE_INFO b27, as RadioFoundry takes the late entry LC):
 			// a damaged block set the privacy flag, and every later call stayed muted as "ENCRYPTED (no key)"
 			int emb_ok = (C7(0x390) & (1u << 27)) == 0;
-			if (emb_ok && (!dmr_call.active || (flco >= 4 && flco <= 8))) { if (!dmr_call.active && (flco == 0 || flco == 3)) crypt_rx_call((RXRAM[2] & 0x40) != 0); got_lc(RXRAM, 1); }
+			// 1.1.3: a caller's LC opens a call (late entry) only with voice bursts in the last 390 ms: one left over in
+			// the chip after a call opened it again, a second at a time
+			if (emb_ok && flco >= 4 && flco <= 8) got_lc(RXRAM, 1);		// talker alias, GPS
+			else if (emb_ok && !dmr_call.active && (flco == 0 || flco == 3) && board_ticks() - last_voice_t < 390u * TICK_MS) {
+				crypt_rx_call((RXRAM[2] & 0x40) != 0); got_lc(RXRAM, 1);
+			}
 		}
 	}
 }
@@ -563,7 +589,8 @@ static void rx_after_tx(void)
 	C7(0x388) = 0x02;
 	C7(0x400) = 0xC0;
 	C7(0x408) = 0x40;
-	following = 0; voice_slot = -1;
+	voice_slot = -1;
+	following = 0;			// 1.2: our timing kept, as 1.1.2 (1.1.3 test1 let it go after 390 ms: see deframe)
 }
 
 static int irq_ready;
@@ -586,6 +613,7 @@ void dmr_start(uint32_t rx_hz, int cc, int ts)
 	C7(0x3A0) = C7(0x398);
 	rx_restart();
 	memset(&dmr_call, 0, sizeof dmr_call);
+	rxg_n = 0;				// 1.1.3: the caller sets the channel's list after this, if it has one
 	vq_head = vq_tail = 0;
 	active = 1;
 	irq_restore(p);
@@ -818,6 +846,7 @@ void dmr_poll(void)
 		return;
 	}
 	while (vq_head != vq_tail) {			// decode voice bursts: three frames each
+		if (dmr_call.filtered) { vq_tail++; continue; }	// 1.1.3: a group not in the receive list: dropped
 		if (!voice_room()) break;
 		const uint8_t *b = vq[vq_tail % VQ];
 		int burst = vqb[vq_tail % VQ];
@@ -836,8 +865,15 @@ void dmr_poll(void)
 	// 1.1.2: the interrupt's two stamps first, the time after them. With the time read first, a burst's interrupt
 	// landing before the stamps were read put them after it: the differences went negative (huge, unsigned) and a call
 	// in full flow was ended and the receiver restarted (the cable's frames were lost the same way, port.c)
+	uint32_t p = irq_off();
 	uint32_t lv = last_voice_t, lb = last_burst_t, now = board_ticks();
-	if (dmr_call.active && now - lv > 1000u * TICK_MS && now - lb > 1000u * TICK_MS) { dmr_call.active = 0; crypt_rx_new(0); voice_slot = -1; }	// 1.1.2: and the slot lock: the next caller's slot may be the other one
+	if (now - lv > 2000u * TICK_MS) { lv = now - 2000u * TICK_MS; last_voice_t = lv; }	// 1.1.3: never older than 2 s (the
+	if (now - lb > 2000u * TICK_MS) { lb = now - 2000u * TICK_MS; last_burst_t = lb; }	// count wraps every 51 s: read as new)
+	// 1.1.3: a call is over one second after its last voice burst (or its LC, with no voice yet), whatever else the slot
+	// carries: a repeater's idle bursts in its hang time kept the call up after a lost terminator. Decided with the
+	// interrupts off: a new call's LC landing between the stamp and the flag being read ended it at once
+	if (dmr_call.active && now - lv > 1000u * TICK_MS) { dmr_call.active = 0; crypt_rx_new(0); voice_slot = -1; }	// 1.1.2: and the slot lock: the next caller's slot may be the other one
 	// nothing usable for 390 ms after following a sender: release its timing and listen again
-	if (following && now - lb > 390u * TICK_MS) { uint32_t p = irq_off(); if (lb == last_burst_t) rx_restart(); irq_restore(p); }
+	if (following && now - lb > 390u * TICK_MS) rx_restart();
+	irq_restore(p);
 }

@@ -68,15 +68,24 @@ static void ref_key(int k)
 static const uint16_t cb_khz[40] = { 26965, 26975, 26985, 27005, 27015, 27025, 27035, 27055, 27065, 27075, 27085, 27105, 27115,
 	27125, 27135, 27155, 27165, 27175, 27185, 27205, 27215, 27225, 27255, 27235, 27245, 27265, 27275, 27285, 27295, 27305,
 	27315, 27325, 27335, 27345, 27355, 27365, 27375, 27385, 27395, 27405 };	// (23 sits between 25 and 26)
+// 1.1.3: Settings > CB channels: the same 40 in AM or FM, Poland's "zeros" (5 kHz lower), or the UK's 27/81 band in FM
+static uint32_t cb_hz(int i)
+{
+	int r = settings[SET_CBREG].v;
+	if (r == 4) return 27601250u + 10000u * (uint32_t)i;		// UK FM: 27.60125-27.99125 MHz
+	return (uint32_t)cb_khz[i] * 1000u - (r == 2 || r == 3 ? 5000u : 0u);
+}
 static void cb_row(int i, char *a, char *b)
 {
 	char *p = put_s(a, "CH "); p = put_u(p, (uint32_t)i + 1, 1, ' ');
-	if (i == 8) put_s(p, "  emergency"); else if (i == 18) put_s(p, "  highway");
-	p = put_u(b, cb_khz[i] / 1000, 1, ' '); *p++ = '.'; put_u(p, cb_khz[i] % 1000, 3, '0');
+	if (settings[SET_CBREG].v != 4) { if (i == 8) put_s(p, "  emergency"); else if (i == 18) put_s(p, "  highway"); }
+	uint32_t hz = cb_hz(i);
+	p = put_u(b, hz / 1000000u, 1, ' '); *p++ = '.'; p = put_u(p, hz / 1000u % 1000u, 3, '0');
+	if (hz % 1000u) put_u(p, hz % 1000u / 10u, 2, '0');
 }
 static int cb_i = 18;
 static void cb_open(void) { list_set(40, cb_i, cb_row); }
-static void cb_draw(void) { list_draw("CB radio", "OK: listen (AM, receive only)"); }
+static void cb_draw(void) { int r = settings[SET_CBREG].v; list_draw("CB radio", r == 1 || r == 3 || r == 4 ? "OK: listen (FM, receive only)" : "OK: listen (AM, receive only)"); }
 
 // ---- Clone to radio: this radio's settings and channels to another WaveX DM-32 over a radio-to-radio cable ----
 static void clone_draw(void)

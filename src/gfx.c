@@ -4,7 +4,7 @@
 color_t gfx_pal[6] = { RGB(0, 0, 0), RGB(28, 28, 30), RGB(44, 44, 46), RGB(58, 58, 60), RGB(255, 255, 255), RGB(142, 142, 147) };
 void gfx_theme(int t)
 {
-	static const color_t th[8][6] = {
+	static const color_t th[9][6] = {
 		{ RGB(0, 0, 0), RGB(28, 28, 30), RGB(44, 44, 46), RGB(58, 58, 60), RGB(255, 255, 255), RGB(142, 142, 147) },	// WaveX
 		{ RGB(0, 0, 0), RGB(34, 0, 0), RGB(56, 4, 4), RGB(76, 12, 12), RGB(255, 48, 40), RGB(160, 36, 30) },		// Night red
 		{ RGB(0, 0, 0), RGB(24, 16, 6), RGB(44, 30, 10), RGB(64, 42, 14), RGB(255, 152, 24), RGB(176, 104, 24) },	// Black/orange
@@ -13,8 +13,9 @@ void gfx_theme(int t)
 		{ RGB(18, 18, 18), RGB(40, 40, 42), RGB(58, 58, 60), RGB(80, 80, 84), RGB(255, 170, 60), RGB(150, 150, 154) },	// Graphite
 		{ RGB(255, 255, 255), RGB(232, 232, 232), RGB(208, 208, 208), RGB(176, 176, 176), RGB(0, 0, 0), RGB(30, 30, 30) },	// High contrast
 		{ RGB(255, 236, 244), RGB(255, 250, 252), RGB(255, 214, 232), RGB(240, 170, 205), RGB(110, 20, 70), RGB(190, 90, 140) },	// Pink
+		{ RGB(0, 8, 2), RGB(4, 26, 8), RGB(8, 40, 14), RGB(14, 58, 22), RGB(64, 255, 110), RGB(34, 160, 66) },		// 1.2: Green
 	};
-	if (t < 0 || t > 7) t = 0;
+	if (t < 0 || t > 8) t = 0;
 	for (int i = 0; i < 6; i++) gfx_pal[i] = th[t][i];
 }
 

@@ -10,3 +10,4 @@ uint16_t cal_modcal(uint32_t hz);	// modulation balance word for RF_MOD_BIAS
 uint16_t cal_drive(uint32_t hz, int level);	// PA drive (DAC B): level 0 low (about 1 W), 1 mid (about 5 W), 2 high
 uint8_t cal_reg40(uint32_t hz);		// FD6818 0x40 byte on FM transmit (TX deviation)
 uint32_t cal_page(void);			// where the factory page was found (0 = none)
+uint32_t cal_radio_id(void);		// 1.2: CRC-32 of the calibration working image (the radio ID in About)

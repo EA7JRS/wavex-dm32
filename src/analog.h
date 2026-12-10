@@ -27,4 +27,4 @@ int dtmf_pair(char key, uint16_t *low, uint16_t *high);
 
 // VOX: microphone samples in; vox_level 0 off, 1 (most sensitive) .. 5
 void vox_samples(const int16_t *x, int n);
-int vox_keyed(int level, uint32_t ms);	// main loop: 1 while speech is on (with a hang time)
+int vox_keyed(int level, uint32_t ms, int tx_level);	// main loop: 1 while speech is on (with a hang time); tx_level: the FD6818's mic reading while VOX transmits, else -1

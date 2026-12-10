@@ -13,6 +13,10 @@ typedef struct {
 	uint8_t cc, ts;		// DMR color code, timeslot 1/2
 	uint8_t group;		// DMR: 1 group call, 0 private
 	uint32_t tg;		// DMR: the talkgroup or ID called
+	uint8_t power;		// 1.1.3: 0 the radio's setting, 1 low, 2 mid, 3 high
+	uint8_t sq;		// 1.1.3: 0 the radio's setting, 1-10 = SQ 0-9
+	uint8_t am;		// 1.1.3: an FM channel received as 1 AM, 2 SSB
+	uint8_t rxg;		// 1.1.3: DMR receive talk group list (0 none)
 } chan_t;
 
 #define MAX_ZONES 12
@@ -32,6 +36,10 @@ int radio_index(void);
 int codeplug_found(void);
 int zone_is_mine(int z);			// one of your own channel zones (1.1; editable on the radio)
 int zone_mine_index(int z);
+int zone_is_codeplug(int z);		// 1.1.3: a zone the old firmware left (read only)
+int radio_copy_zone(int z);
+int radio_new_zone(const char *name);	// 1.2: chans_new_zone, the zone in use kept
+int radio_delete_zone(int z);		// 1.2: one of your zones (a zone number), the zone in use kept		// 1.1.3: a copy as a zone of yours (its number, -1 none)
 void radio_channels_reload(void);		// after the website wrote channels		// channels read from the codeplug (0 = none found)
 #define ZONE_MEM 1			// zone 1 is your own Memories
 #define ZONE_RPT 2			// zone 2 the repeaters; the codeplug's zones follow
@@ -41,6 +49,10 @@ int radio_repeater_km10(int i);		// distance of the i-th nearest, 0.1 km
 void radio_select(int z, int i);	// channel mode on zone z, channel i
 void radio_vfo(uint32_t hz);		// VFO mode on hz
 int radio_is_vfo(void);
+int radio_sq_now(void);			// 1.1.3: the squelch in use (the channel's own, else the setting)
+void radio_set_aprs_hz(uint32_t hz);	// 1.1.3: Settings > APRS frequency
+uint32_t radio_aprs_hz(void);
+void radio_codeplug_hide(int on);	// 1.1.3: Settings > Old radio zones
 void radio_step(int dir);		// Up / Down: next channel, or the VFO by the step
 void radio_toggle_vfo(void);		// SK1: VFO <-> channel
 uint32_t radio_step_hz(void);

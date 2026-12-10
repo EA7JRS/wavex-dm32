@@ -70,6 +70,13 @@ static void decode(const uint8_t *r, chan_t *c)
 	c->digital = r[27] <= 8 ? r[27] : 0;
 	c->cc = r[28] & 15; c->ts = r[28] & 0x10 ? 2 : 1;
 	c->tg = rd32(r + 30); if (c->tg == 0xFFFFFFFF) c->tg = 0;
+	// 1.1.3: power (flags bits 4-5), AM / SSB receive (flags bits 2-3), squelch (byte 29), receive talk group list
+	// (byte 34). An old record has zeros there (the radio's own settings); a byte of FF reads as 0 as well
+	c->power = r[26] == 0xFF ? 0 : (uint8_t)((r[26] >> 4) & 3);
+	c->am = r[26] == 0xFF || c->digital ? 0 : (uint8_t)((r[26] >> 2) & 3);
+	if (c->am == 3) c->am = 0;
+	c->sq = r[29] <= 10 ? r[29] : 0;
+	c->rxg = r[34] <= CH_RXG ? r[34] : 0;
 	if (!c->name[0]) strcpy(c->name, "Channel");
 }
 static void encode(const chan_t *c, uint8_t *r)
@@ -78,12 +85,14 @@ static void encode(const chan_t *c, uint8_t *r)
 	strncpy((char *)r, c->name, 14);
 	wr32(r + 14, c->rx); wr32(r + 18, c->tx);
 	wr16(r + 22, c->rx_tone); wr16(r + 24, c->tx_tone);
-	r[26] = (uint8_t)((c->wide & 1) | (c->group & 1) << 1);
+	r[26] = (uint8_t)((c->wide & 1) | (c->group & 1) << 1 | (c->am & 3) << 2 | (c->power & 3) << 4);
 	r[27] = c->digital;
 	r[28] = (uint8_t)((c->cc & 15) | (c->ts == 2 ? 0x10 : 0));
+	r[29] = c->sq <= 10 ? c->sq : 0;
 	wr32(r + 30, c->tg);
+	r[34] = c->rxg <= CH_RXG ? c->rxg : 0;
 }
-static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0 };
+static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0 };
 const chan_t *chans_get(int z, int i)
 {
 	int rec = chans_rec_of(z, i);
@@ -114,7 +123,8 @@ static int header_write(void)		// the header from the zone list in memory
 {
 	uint8_t h[16];
 	if (!flash_read(HDR, sec, 4096)) return 0;
-	memset(sec, 0xFF, 4096);
+	// 1.1.3: only the zone table is rewritten: past it (CH_RXG_AT) the sector holds the receive talk group lists
+	memset(sec, 0xFF, 16 + 24 * CH_ZONES);
 	memcpy(h, "WXC1", 4); wr16(h + 4, (uint16_t)nz); wr16(h + 6, 0); memset(h + 8, 0, 8);
 	memcpy(sec, h, 16);
 	for (int z = 0; z < nz; z++) {
@@ -241,4 +251,61 @@ int chans_move(int z, int i, int to)
 	if (!members_insert(q, (uint16_t)rec)) return 0;
 	cache_clear();
 	return 1;
+}
+
+// ---- 1.1.3: a whole zone deleted on the radio. The member list closes the gap in one pass (lower sector first: every
+// entry it takes comes from higher up, still unchanged), then each of the zone's records that no other zone holds is freed
+static uint8_t refmap[(CH_RECS + 7) / 8];
+int chans_delete_zone(int z)
+{
+	if (z < 0 || z >= nz) return 0;
+	int p0 = zl[z].first, n = zl[z].n, used = members_used();
+	if (n) {
+		for (int s = 0; s < 2; s++) {
+			int k0 = s * 2048;
+			if (k0 + 2047 < p0 || k0 >= used) continue;
+			if (!flash_read(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
+			for (int j = 0; j < 2048; j++) {
+				int k = k0 + j;
+				if (k < p0) continue;
+				int src = k + n;
+				wr16(sec + 2 * j, src < used ? (uint16_t)member_get(src) : 0xFFFF);
+			}
+			if (!flash_save(MEMB + 4096u * (uint32_t)s, sec, 4096)) return 0;
+		}
+	}
+	// the zone entry out, then every record no remaining member points at is freed (the zone's own, and any left over)
+	for (int k = z; k < nz - 1; k++) zl[k] = zl[k + 1];
+	nz--;
+	for (int k = 0; k < nz; k++) if (zl[k].first > p0) zl[k].first = (uint16_t)(zl[k].first - n);
+	if (!header_write()) return 0;
+	memset(refmap, 0, sizeof refmap);
+	int left = members_used();
+	for (int k = 0; k < left; k++) { int r = member_get(k); if (r >= 0 && r < CH_RECS) refmap[r >> 3] |= (uint8_t)(1 << (r & 7)); }
+	uint8_t f[4];
+	for (int r = 0; r < CH_RECS; r++) {
+		if (refmap[r >> 3] & (1 << (r & 7))) continue;
+		if (flash_read(RECS + CH_REC * (uint32_t)r, f, 4) && rd32(f) != 0xFFFFFFFF) record_write(r, 0);
+	}
+	cache_clear();
+	return 1;
+}
+int chans_rename_zone(int z, const char *name)
+{
+	if (z < 0 || z >= nz) return 0;
+	memset(zl[z].name, 0, sizeof zl[z].name); strncpy(zl[z].name, name, 16);
+	return header_write();
+}
+
+// ---- 1.1.3: receive talk group lists (sector 0 from CH_RXG_AT): CH_RXG lists of 56 bytes, a name (8) and up to
+// CH_RXG_N talk groups (u32, 0 / FFFFFFFF unused). A DMR channel with list n (1..CH_RXG) plays only those groups
+int chans_rxg(int n, char name[9], uint32_t *tg)
+{
+	uint8_t b[56];
+	if (name) name[0] = 0;
+	if (n < 1 || n > CH_RXG || !flash_read(HDR + CH_RXG_AT + 56u * (uint32_t)(n - 1), b, 56)) return 0;
+	int k = 0;
+	if (name) { int i = 0; for (; i < 8 && b[i] && b[i] != 0xFF; i++) name[i] = (char)(b[i] >= 32 && b[i] < 127 ? b[i] : '?'); name[i] = 0; }
+	for (int i = 0; i < CH_RXG_N; i++) { uint32_t v = rd32(b + 8 + 4 * i); if (v && v != 0xFFFFFFFF && v < 0x1000000) { if (tg) tg[k] = v; k++; } }
+	return k;
 }

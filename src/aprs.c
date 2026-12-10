@@ -184,14 +184,21 @@ static int addr(uint8_t *p, const char *call, int ssid, int last)
 }
 static char *num(char *p, int32_t v, int digits) { for (int i = digits - 1; i >= 0; i--) { p[i] = (char)('0' + v % 10); v /= 10; } return p + digits; }
 
+static int path_sel;
+void aprs_set_path(int sel) { path_sel = sel >= 0 && sel <= 4 ? sel : 0; }
 int aprs_beacon(const char *call, int ssid, int32_t lat_e5, int32_t lon_e5, const char *comment)
 {
 	static uint8_t f[160];
 	int n = 0;
 	n += addr(f + n, "APWVX1", 0, 0);	// destination: WaveX (experimental APZ-style)
 	n += addr(f + n, call, ssid, 0);
-	n += addr(f + n, "WIDE1", 1, 0);
-	n += addr(f + n, "WIDE2", 1, 1);
+	// 1.2: the path from Settings > Zones & region > APRS path (GitHub #15): WIDE1-1,WIDE2-1 (as before), WIDE2-1,
+	// WIDE2-2, WIDE1-1 or none (direct only)
+	if (path_sel == 0) { n += addr(f + n, "WIDE1", 1, 0); n += addr(f + n, "WIDE2", 1, 1); }
+	else if (path_sel == 1) n += addr(f + n, "WIDE2", 1, 1);
+	else if (path_sel == 2) n += addr(f + n, "WIDE2", 2, 1);
+	else if (path_sel == 3) n += addr(f + n, "WIDE1", 1, 1);
+	else f[n - 1] |= 1;			// no path: the source address is the last
 	f[n++] = 0x03; f[n++] = 0xF0;
 	char *p = (char *)f + n, *start = p;
 	*p++ = '!';

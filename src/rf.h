@@ -12,6 +12,7 @@ typedef struct {
 	uint8_t noise;		// the chip's noise reading (larger = more noise)
 	uint16_t rssi_raw;
 	int16_t dbm;
+	int16_t quiet;		// 1.1.3: this radio's quiet-channel reading here (dBm), 0 until read
 	uint32_t pll_fail;	// key-ups refused: the synthesizer didn't lock
 	uint32_t pa_keys;	// 1.1.2 diag: DMR / digital bursts the PA was keyed for
 } rf_status_t;
@@ -24,6 +25,7 @@ void rf_poll(int sq);			// the signal, the squelch, the speaker (every 20 ms)
 void rf_mute(int m);
 void rf_decode(int on);			// audio to the HR_C7000 for the APRS / pager decoders			// hold the speaker off (broadcast FM, scope)
 int rf_level(void);			// one signal reading in dBm
+int rf_quiet_dbm(void);			// 1.1.3: the quiet-channel reading at this frequency (0: not read yet)
 void rf_quick_tune(uint32_t hz);	// retune for a scope sample
 uint16_t rf_reg(uint8_t r);
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value);	// FM transmit; 0 if refused
@@ -33,11 +35,14 @@ int tx_policy(void);
 int tx_policy_ok(uint32_t hz, int digital);
 void rf_tx_off(void);
 int rf_transmitting(void);
+void rf_vox_listen(int on);		// 1.1.3: the mic to the codec while the receiver is quiet (VOX)
+int rf_mic_level(void);			// 1.1.3: the FD6818's mic amplitude while transmitting FM, else -1
 uint16_t rf_tx_drive(void);
 void rf_dmr(int on, uint32_t rx_hz);		// the FD6818 in its DMR set-up on rx_hz, or back to FM
 void rf_dmr_tx_setup(uint32_t tx_hz, int power);
 void rf_dmr_b_reset(void);
 int rf_dmr_key(int on);
+void rf_am(int on);			// 1.1.3: the next tune receives AM (a channel set to AM)
 void rf_ssb(int on);			// the next tune receives SSB (VFO Mode SSB)	// 1: keyed (the PLL locked, PA on)			// per burst, from the modem interrupts
 
 // Broadcast FM
@@ -52,6 +57,7 @@ const char *bcast_call(void);		// the station's call letters from its RDS PI cod
 uint32_t rf_rx_max(void);		// the top of receive: 740 MHz, or 1300 MHz with Wide receive on (experimental)
 void rf_wide_rx(int on);
 void rf_trim_ppm(int ppm);		// the reference trim, -5..+5 ppm (receive and FM transmit tuning)
+void rf_cb_fm(int on);			// 1.1.3: CB in FM instead of AM
 int rf_is_am(uint32_t hz);		// AM here: the air band and CB (26.965-27.405)
 int bcast_rds(const char **ps, const char **rt);	// the station's RDS name and text (1: new)
 int bcast_status(uint32_t *khz, int *rssi, int *stereo, int *done);
