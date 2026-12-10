@@ -39,7 +39,8 @@ APRS rebuilt on WaveX 1.2 by Manuel, EA7JRS, with what the [APRS LoRa+](https://
 - **Every APRS format read**: compressed and time-stamped positions (the time-stamped ones were lost before), Mic-E, objects and items, weather, status, telemetry, third-party, DAO and `/A=`.
 - **Beacons** plain, compressed or Mic-E, with course, speed, altitude and DAO; symbol by SSID; SmartBeaconing profiles; status beacons; tocall `APZWVX`.
 - **Messages** with acks, retries and reply-acks; bulletins; queries answered; a **fill-in WIDE1-1 digipeater**.
-- **A card per station**: distance and bearing, speed, altitude, weather, path, AX.25/FX.25/IL2P, radio model.
+- **A card per station**: distance and bearing, speed, altitude, weather and wind, PHG range, path, AX.25/FX.25/IL2P, radio model.
+- **APRS symbols** (the aprs.fi set, with overlays) in the list, on the card and on the map; a **red emergency banner** when a station sends Mic-E Emergency or EMERGENCY.
 - **No 9600 baud**: the DM-32 gives its receive audio at 8 kHz, filtered for voice, and sends AFSK from a tone generator, so G3RUH can't be done on this radio.
 
 `make test` runs the APRS tests on the PC. Details: [docs/FEATURES.md](docs/FEATURES.md).
@@ -168,7 +169,7 @@ If you try something from the second row, please [open an issue](../../issues/ne
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). APRS+ (afsk.c, ax25.c, fx25.c, il2p.c, aprs_fmt.c, aprs_ui.inc and the APRS parts of aprs.c, radio.c and ui.c): Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later; FX.25 and IL2P follow their specifications and Dire Wolf's code (WB2OSZ). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`).
+GPL-3.0, see [LICENSE](LICENSE). APRS+ (afsk.c, ax25.c, fx25.c, il2p.c, aprs_fmt.c, aprs_ui.inc and the APRS parts of aprs.c, radio.c and ui.c): Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later; FX.25 and IL2P follow their specifications and Dire Wolf's code (WB2OSZ). The APRS symbols (`src/aprs_syms.h`) are made from [hessu/aprs-symbols](https://github.com/hessu/aprs-symbols) by Heikki Hannikainen, OH7LZB (the aprs.fi set; see its COPYRIGHT.md). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`).
 
 <div align="center">
 

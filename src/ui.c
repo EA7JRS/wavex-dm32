@@ -1339,6 +1339,8 @@ void ui_key_raw(int k)
 typedef void (*row_fn)(int i, char *left, char *right);
 static int lst_i, lst_top, lst_n, lst_small;
 static row_fn lst_row;
+static void (*lst_icon)(int i, int x, int y, color_t bg);	// APRS+: a picture at the left of each row (0 none)
+static int lst_icon_w;
 static void list_row(int i)
 {
 	int r = i - lst_top;
@@ -1350,9 +1352,10 @@ static void list_row(int i)
 	lst_row(i, a, b);
 	gfx_round_tb(6, y, 208, LROW_H, 14, C_CARD, C_BG, r == 0, last);
 	if (sel) gfx_round(8, y + 2, 204, LROW_H - 4, 12, C_SEP, C_CARD);
-	int wb = gfx_text_w(&f_small, b);
-	if (!lst_small && gfx_text_w(&f_med, a) + wb + 14 <= 188) gfx_text(&f_med, 16, y + 10, a, C_TEXT, bg);
-	else gfx_text(&f_small, 16, y + 12, a, C_TEXT, bg);	// long: the smaller font so the two never meet
+	int wb = gfx_text_w(&f_small, b), tx = 16;
+	if (lst_icon) { lst_icon(i, 14, y + (LROW_H - lst_icon_w) / 2, bg); tx = 14 + lst_icon_w + 6; }
+	if (!lst_small && gfx_text_w(&f_med, a) + wb + 14 <= 204 - tx) gfx_text(&f_med, tx, y + 10, a, C_TEXT, bg);
+	else gfx_text(&f_small, tx, y + 12, a, C_TEXT, bg);	// long: the smaller font so the two never meet
 	gfx_text_r(&f_small, 204, y + 12, b, sel ? C_TEXT : C_DIM, bg);
 	if (!sel && !last && i + 1 != lst_i) gfx_fill(16, y + LROW_H - 1, 190, 1, C_SEP);
 }
@@ -1378,7 +1381,7 @@ static int list_key(int k)		// 1 when the whole list needs drawing again
 }
 static void list_set(int n, int sel, row_fn f)
 {
-	lst_n = n; lst_row = f; lst_small = 0;
+	lst_n = n; lst_row = f; lst_small = 0; lst_icon = 0;
 	lst_i = sel < n ? sel : 0;
 	lst_top = lst_i >= LROWS ? lst_i - LROWS + 1 : 0;
 }

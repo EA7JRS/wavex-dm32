@@ -12,6 +12,9 @@
 - [b] Queries answered: ?APRS? (random delay), ?APRSP, ?APRSS, ?APRSD, ?APRST / ?PING?
 - [b] Fill-in WIDE1-1 digipeater (traced, New-N paradigm) and your own call; 30 s duplicate check; "Digi ... at" when your beacon is repeated
 - [b] APRS app: a card per station (distance and bearing, speed, altitude, weather, path, AX.25/FX.25/IL2P, radio), messages, Setup (its own flash record); km with a 24-hour clock
+- [b] APRS symbols (the aprs.fi set, 24 x 24, with overlay characters) in the list, on the station card and on the map
+- [b] Emergency alert: a red banner and chimes when a station sends Mic-E Emergency or EMERGENCY in its text
+- [b] PHG / RNG range on the card, wind on weather stations, base-91 telemetry taken out of comments
 - [ ] 9600 baud G3RUH: not possible on the DM-32 (8 kHz receive audio filtered for voice, AFSK from the tone generator)
 
 ## 1.2

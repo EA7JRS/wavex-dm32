@@ -71,6 +71,14 @@ static void reading(void)
 	CHECK(P.type == AP_POS && P.lat == 4905833, "position inside a text");
 	parse("EA7JRS>APRS:?APRS?");
 	CHECK(P.type == AP_QUERY, "general query");
+	parse("EA7JRS>APRS:!4903.50N/07201.75W#PHG5132/W3 digi");
+	CHECK(P.phg_km == 13 && !strcmp(P.text, "/W3 digi"), "PHG %d '%s'", P.phg_km, P.text);
+	parse("EA7JRS>APRS:!4903.50N/07201.75W-RNG0050 home");
+	CHECK(P.phg_km == 80 && !strcmp(P.text, "home"), "RNG %d '%s'", P.phg_km, P.text);
+	parse("EA7JRS-9>APRS:!4903.50N/07201.75W>hello|!!!!#$%&|");
+	CHECK(P.telem && !strcmp(P.text, "hello"), "base-91 telemetry out of the comment: '%s'", P.text);
+	parse("EA7JRS-9>APRS:!4903.50N/07201.75W>a|b|c");
+	CHECK(!P.telem && !strcmp(P.text, "a|b|c"), "bars that are not telemetry stay: '%s'", P.text);
 	parse("EA7JRS>APRS:>EMERGENCY need help");
 	CHECK(P.emergency, "emergency status");
 }

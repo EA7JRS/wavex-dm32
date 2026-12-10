@@ -132,6 +132,23 @@ int main(void)
 	for (int i = 0; i < nstations; i++) { if (!strcmp(stations[i].call, "EOC") && stations[i].flags & ST_OBJ) obj = 1; if (!strcmp(stations[i].call, "EA7GGG") && stations[i].kind == RXK_IL2P) kinds = 1; }
 	CHECK(obj && kinds, "object %d, IL2P kind %d", obj, kinds);
 
+	// an emergency: said once, again only after a report without it
+	char ec[10];
+	aprs_emerg_new(ec);
+	aprs_inject("EA7HHH-9>APRS:!3632.00N/00602.00W>EMERGENCY accident", RXK_AX25);
+	CHECK(aprs_emerg_new(ec) && !strcmp(ec, "EA7HHH-9"), "emergency alert");
+	aprs_inject("EA7HHH-9>APRS:!3632.00N/00602.00W>EMERGENCY accident 2", RXK_AX25);
+	CHECK(!aprs_emerg_new(ec), "the same emergency again: no new alert");
+	aprs_inject("EA7HHH-9>APRS:!3632.00N/00602.00W>all fine", RXK_AX25);
+	aprs_inject("EA7HHH-9>T2SP0W:`c0ol!O[/>", RXK_AX25);
+	CHECK(!aprs_emerg_new(ec), "Mic-E off duty is no emergency");
+	aprs_inject("EA7HHH-9>363200:`c0ol!O[/>", RXK_AX25);
+	CHECK(aprs_emerg_new(ec), "Mic-E Emergency after it was over: a new alert");
+	aprs_inject("EA7III>APRS:!3632.00N/00602.00W_090/010g015t068h55b10132", RXK_AX25);
+	aprs_inject("EA7KKK>APRS:!3632.00N/00602.00W#PHG5132 digi", RXK_AX25);
+	{ int w = 0, r = 0; for (int i = 0; i < nstations; i++) { if (!strcmp(stations[i].call, "EA7III") && stations[i].wx_dir == 90 && stations[i].wx_wind == 16) w = 1; if (!strcmp(stations[i].call, "EA7KKK") && stations[i].phg_km == 13) r = 1; }
+	  CHECK(w && r, "wind %d, PHG range %d", w, r); }
+
 	// SmartBeaconing: standing still, nothing for 30 min after the first; at 100 km/h every 90 s; a 90 degree turn at once
 	beacons = 0; saved.beacon = 5; aprs_cfg.sb = 0; gps.fix = 1; gps.speed_kmh10 = 0;
 	run(5000);

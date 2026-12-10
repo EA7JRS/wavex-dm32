@@ -3,7 +3,7 @@
 // WaveX DM-32 APRS: reading and writing APRS packets (APRS 1.0.1 and the APRS 1.1 / 1.2 additions), pure C so the
 // tests run it on the PC. Read: positions plain, compressed (with course and speed or altitude), with time stamps and
 // ambiguity, Mic-E (status, speed, course, altitude, device suffix), raw GPS ($GPRMC / $GPGGA); the /A= altitude and the
-// DAO extra precision in comments; objects and items (live or killed); status; messages, acks, rejects, reply-acks,
+// DAO extra precision, PHG range and base-91 telemetry in comments; objects and items (live or killed); status; messages, acks, rejects, reply-acks,
 // bulletins and announcements; weather; telemetry; queries; third-party packets ('}'). Write: positions plain (with
 // CSE/SPD, /A= and DAO), compressed or Mic-E; status; messages, acks and rejects.
 #pragma once
@@ -34,6 +34,8 @@ typedef struct {
 	int16_t course;		// degrees 1..360, -1 unknown
 	int16_t speed;		// km/h, -1 unknown
 	int32_t alt;		// metres, APRS_NOALT none
+	int16_t phg_km;		// PHG: the range it works out to, km (0 none)
+	uint8_t telem;		// base-91 telemetry was in the comment (|ss1122|, APRS 1.2): taken out of the text
 	char name[10];		// object or item name
 	char to[10];		// message, ack, reject or bulletin: the addressee
 	char id[6];		// the message number

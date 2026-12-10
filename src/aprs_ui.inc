@@ -37,6 +37,29 @@ static int aprs_bearing(const station_t *st)				// degrees from you, 0..359
 static const char *aprs_compass(int d) { static const char *const c[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }; return c[((d + 22) % 360) / 45]; }
 static char *aprs_put_hm(char *p, int h, int m) { if (!settings[SET_HOURS].v) h = h % 12 ? h % 12 : 12; p = put_u(p, (uint32_t)h, 1, ' '); *p++ = ':'; return put_u(p, (uint32_t)m, 2, '0'); }
 
+// ---- the APRS symbols (aprs_syms.h: the aprs.fi set), blended into the colour behind ----
+#include "aprs_syms.h"
+color_t gfx_blend(color_t fg, color_t bg, unsigned a);
+static int aprs_sym(int x, int y, char t, char c, color_t bg)	// top left corner; 0 if the station sent no symbol
+{
+	if (c < '!' || c > '~' || x < 0 || y < 0 || x + APRS_SYM_N > SAFE_W || y + APRS_SYM_N > 310) return 0;
+	const uint8_t *p = aprs_sym_px[(t == '/' ? 0 : 96) + (c - '!')];
+	// an overlay (a digit or a letter in place of the table): the alternate symbol with that character over it
+	const uint8_t *o = t >= '0' && t <= '9' ? aprs_sym_ov[t - '0'] : t >= 'A' && t <= 'Z' ? aprs_sym_ov[10 + t - 'A'] : 0;
+	color_t px[APRS_SYM_N];
+	for (int r = 0; r < APRS_SYM_N; r++) {
+		for (int k = 0; k < APRS_SYM_N; k++) {
+			uint8_t v = *p++;
+			px[k] = v >> 6 ? gfx_blend(aprs_sym_pal[v & 63], bg, (unsigned)(v >> 6) * 5) : bg;
+			if (o) { v = *o++; if (v >> 6) px[k] = gfx_blend(aprs_sym_pal[v & 63], px[k], (unsigned)(v >> 6) * 5); }
+		}
+		disp_window(SAFE_X + x, SAFE_Y + y + r, APRS_SYM_N, 1);
+		disp_push(px, APRS_SYM_N);
+	}
+	return 1;
+}
+static void aprs_row_icon(int i, int x, int y, color_t bg) { if (i < nstations) aprs_sym(x, y, stations[i].sym_t, stations[i].sym_c, bg); }
+
 // ---- the list ----
 static void aprs_row(int i, char *a, char *b)
 {
@@ -98,9 +121,15 @@ static void aprs_map_draw(void)
 		int x = MAP_CX + (int)(dx * MAP_R / km), y = MAP_CY - (int)(dy * MAP_R / km);
 		if (x < 4 || x > SAFE_W - 4 || y < 44 || y > 266) continue;
 		color_t c = st->flags & ST_EMERG ? C_RED : j == lst_i ? C_ORANGE : C_GREEN;
-		circle(x, y, j == lst_i ? 8 : 6, c, C_BG);
+		int h = APRS_SYM_N / 2;
+		if (st->sym_c && x - h >= 0 && x + h <= SAFE_W && y - h >= 44) {	// its symbol; the chosen one (or an emergency) on a disc
+			color_t bg = C_BG;
+			if (j == lst_i || st->flags & ST_EMERG) { circle(x, y, APRS_SYM_N + 10, c, C_BG); bg = c; }
+			aprs_sym(x - h, y - h, st->sym_t, st->sym_c, bg);
+			h += j == lst_i || st->flags & ST_EMERG ? 4 : 0;
+		} else { circle(x, y, j == lst_i ? 8 : 6, c, C_BG); h = 4; }
 		char cs[8]; strncpy(cs, st->call, 7); cs[7] = 0;
-		int w = gfx_text_w(&f_tiny, cs), tx = x + 6 + w > SAFE_W ? x - 6 - w : x + 6;
+		int w = gfx_text_w(&f_tiny, cs), tx = x + h + 2 + w > SAFE_W ? x - h - 2 - w : x + h + 2;	// the call beside it, on the side with room
 		gfx_text(&f_tiny, tx, y - 6, cs, j == lst_i ? C_TEXT : C_DIM, C_BG);
 		shown++;
 	}
@@ -131,7 +160,8 @@ static void aprs_info_draw(void)
 	int y = 60;
 	p = put_s(t, aprs_sym_name(st->sym_t, st->sym_c));
 	if (st->flags & ST_OBJ) p = put_s(p, st->flags & ST_KILLED ? "  (object, gone)" : "  (object)");
-	gfx_text(&f_small, 14, y, t, st->flags & ST_EMERG ? C_RED : C_CYAN, C_CARD); y += 24;
+	int sx = aprs_sym(14, y + (APRS_SYM_N > 20 ? -4 : 1), st->sym_t, st->sym_c, C_CARD) ? 14 + APRS_SYM_N + 6 : 14;
+	gfx_text(&f_small, sx, y, t, st->flags & ST_EMERG ? C_RED : C_CYAN, C_CARD); y += APRS_SYM_N > 20 ? 28 : 24;
 	if (st->lat_e5 != 0x7FFFFFFF) {
 		if (gps.fix) { int d = aprs_bearing(st); p = aprs_put_dist(t, st); p = put_s(p, "  "); p = put_u(p, (uint32_t)d, 1, ' '); p = put_s(p, " "); put_s(p, aprs_compass(d)); }
 		else put_s(t, "(no GPS fix here)");
@@ -149,6 +179,17 @@ static void aprs_info_draw(void)
 		p = put_u(p, (uint32_t)tc / 10, 1, ' '); *p++ = '.'; p = put_u(p, (uint32_t)tc % 10, 1, '0'); p = put_s(p, " C");
 		if (st->wx_hum >= 0) { p = put_s(p, "  "); p = put_u(p, (uint32_t)st->wx_hum, 1, ' '); put_s(p, " %"); }
 		aprs_info_line(&y, "Weather", t);
+		if (st->wx_wind != 255) {
+			int w = st->wx_wind; p = t;
+			if (st->wx_dir >= 0) { p = put_s(p, aprs_compass(st->wx_dir % 360)); p = put_s(p, " "); }
+			p = put_u(p, (uint32_t)(aprs_km() ? w : w * 621 / 1000), 1, ' '); put_s(p, aprs_km() ? " km/h" : " mph");
+			aprs_info_line(&y, "Wind", t);
+		}
+	}
+	if (st->phg_km) {		// PHG: the range the station says it has
+		int km = st->phg_km; p = put_s(t, "about ");
+		p = put_u(p, (uint32_t)(aprs_km() ? km : (km * 621 + 500) / 1000), 1, ' '); put_s(p, aprs_km() ? " km" : " mi");
+		aprs_info_line(&y, "Range", t);
 	}
 	p = put_s(t, st->via[0] ? st->via : "direct"); p = put_s(p, "  "); put_s(p, st->kind == RXK_FX25 ? "FX.25" : st->kind == RXK_IL2P ? "IL2P" : "AX.25");
 	aprs_info_line(&y, "Heard", t);
@@ -338,7 +379,7 @@ static void asu_change(int dir)
 }
 
 // ---- the app ----
-static void aprs_list_set(void) { list_set(nstations, aprs_info_i < nstations ? aprs_info_i : 0, aprs_row); lst_small = 1; }
+static void aprs_list_set(void) { list_set(nstations, aprs_info_i < nstations ? aprs_info_i : 0, aprs_row); lst_small = 1; lst_icon = aprs_row_icon; lst_icon_w = APRS_SYM_N; }
 static void aprs_draw(void)
 {
 	char t[48], *p;
@@ -515,12 +556,29 @@ static void aprs_banner(void)
 	toast_ms = 5000;
 	if (aprs_cfg.alert) chime();
 }
+static void aprs_emerg_banner(const char *call)	// an emergency heard: a red banner over any screen, two chimes
+{
+	const color_t bg = C_RED;
+	char t[40], *p;
+	const station_t *st = 0;
+	for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, call)) st = &stations[i];
+	gfx_round(2, 2, SAFE_W - 4, 76, 16, bg, C_BG);
+	gfx_text(&f_tiny, 14, 12, "APRS EMERGENCY", C_WHITE, bg);
+	gfx_text(&f_med, 14, 28, call, C_WHITE, bg);
+	t[0] = 0;
+	if (st && st->lat_e5 != 0x7FFFFFFF && gps.fix) { int d = aprs_bearing(st); p = aprs_put_dist(t, st); p = put_s(p, "  "); p = put_u(p, (uint32_t)d, 1, ' '); p = put_s(p, " "); put_s(p, aprs_compass(d)); }
+	else if (st && st->text[0]) { strncpy(t, st->text, 30); t[30] = 0; }
+	gfx_text(&f_small, 14, 54, t, C_WHITE, bg);
+	toast_ms = 8000;
+	chime(); chime();
+}
 static void aprs_ui_tick(void)		// every 100 ms
 {
+	{ char ec[10]; if (aprs_emerg_new(ec)) aprs_emerg_banner(ec); }
 	int nm = aprs_msg_new(), ch = aprs_new();
 	int here = screen == S_APP && app_id == A_APRS && !call_edit;
 	if (ch && here) {
-		if (aprs_v == AV_LIST && !aprs_map) { int keep = lst_i; list_set(nstations, keep, aprs_row); lst_small = 1; aprs_draw(); }
+		if (aprs_v == AV_LIST && !aprs_map) { int keep = lst_i; list_set(nstations, keep, aprs_row); lst_small = 1; lst_icon = aprs_row_icon; lst_icon_w = APRS_SYM_N; aprs_draw(); }
 		else if (aprs_map || aprs_v == AV_INFO) aprs_draw();
 		else if (aprs_v == AV_MSGS) aprs_msgs_draw(0);
 	}

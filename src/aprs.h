@@ -24,6 +24,9 @@ typedef struct {
 	int16_t course, speed;	// degrees, km/h; -1 none
 	int16_t wx_temp;	// 0.1 C, APRS_NOTEMP none
 	int8_t wx_hum;		// %, -1 none
+	int16_t wx_dir;		// wind: degrees, -1 none
+	uint8_t wx_wind;	// km/h, 255 none
+	uint8_t phg_km;		// the range its PHG gives, km (0 none)
 	char sym_t, sym_c;
 	uint8_t hour, minute;
 	uint16_t count;
@@ -49,6 +52,7 @@ extern aprs_msg_t aprs_msgs[NMSGS];	// oldest first
 extern int aprs_nmsgs;
 int aprs_msg_send(const char *to, const char *text);	// queued (sent, then again until acknowledged); 0 if it can't
 int aprs_msg_new(void);			// messages to you since the last call
+int aprs_emerg_new(char call[10]);	// an emergency just heard (Mic-E Emergency, or EMERGENCY in the text): 1 and who
 extern char aprs_digi_by[10];		// APRS+: the last digipeater heard repeating your beacon
 extern uint8_t aprs_digi_h, aprs_digi_m;
 

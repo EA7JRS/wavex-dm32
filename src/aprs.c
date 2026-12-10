@@ -26,6 +26,8 @@ aprs_cfg_t aprs_cfg;
 static int changed, msg_new;
 int aprs_new(void) { int c = changed; changed = 0; return c; }
 int aprs_msg_new(void) { int c = msg_new; msg_new = 0; return c; }
+static char emerg_call[10];
+int aprs_emerg_new(char call[10]) { if (!emerg_call[0]) return 0; strcpy(call, emerg_call); emerg_call[0] = 0; return 1; }
 
 const char aprs_syms[NSYMS][3] = { "/[", "/>", "/-", "/s", "/Y", "/b", "/<", "/j", "/k", "/R", "/;", "/'", "/O", "/$" };
 const char *const aprs_sb_names[N_SB] = { "Standard", "Walking", "Cycling", "Driving", "Sailing" };
@@ -205,7 +207,7 @@ static station_t *st_get(const char *key)
 	station_t *s = &stations[0];
 	memset(s, 0, sizeof *s);
 	strcpy(s->call, key);
-	s->lat_e5 = s->lon_e5 = 0x7FFFFFFF; s->alt = -32768; s->course = s->speed = -1; s->wx_temp = APRS_NOTEMP; s->wx_hum = -1;
+	s->lat_e5 = s->lon_e5 = 0x7FFFFFFF; s->alt = -32768; s->course = s->speed = -1; s->wx_temp = APRS_NOTEMP; s->wx_hum = -1; s->wx_dir = -1; s->wx_wind = 255;
 	if (nstations < NSTATIONS) nstations++;
 	return s;
 }
@@ -218,14 +220,16 @@ static void st_update(const aprs_pkt_t *p, int kind)
 	if (p->via[0]) s->flags |= ST_DIGI; else s->flags &= (uint8_t)~ST_DIGI;
 	if (p->msg_cap) s->flags |= ST_MSG;
 	if (obj) { s->flags |= ST_OBJ; if (p->killed) s->flags |= ST_KILLED; else s->flags &= (uint8_t)~ST_KILLED; }
-	if (p->emergency) s->flags |= ST_EMERG;
+	if (p->emergency) { if (!(s->flags & ST_EMERG)) strcpy(emerg_call, s->call); s->flags |= ST_EMERG; }	// (a new one: the alert)
+	else if (p->lat != APRS_NOPOS || p->type == AP_STATUS) s->flags &= (uint8_t)~ST_EMERG;			// its next report without it: over
+	if (p->phg_km) s->phg_km = (uint8_t)(p->phg_km > 255 ? 255 : p->phg_km);
 	if (p->dev) s->dev = p->dev;
 	if (p->lat != APRS_NOPOS) {
 		s->lat_e5 = p->lat; s->lon_e5 = p->lon; s->sym_t = p->sym_t; s->sym_c = p->sym_c;
 		s->course = p->course; s->speed = p->speed;
 		s->alt = p->alt != APRS_NOALT && p->alt > -32768 && p->alt < 32767 ? (int16_t)p->alt : -32768;
 	}
-	if (p->type == AP_WX) { s->flags |= ST_WX; s->wx_temp = p->wx_temp; s->wx_hum = (int8_t)p->wx_hum; }
+	if (p->type == AP_WX) { s->flags |= ST_WX; s->wx_temp = p->wx_temp; s->wx_hum = (int8_t)p->wx_hum; s->wx_dir = p->wx_dir; s->wx_wind = (uint8_t)(p->wx_wind < 0 ? 255 : p->wx_wind > 254 ? 254 : p->wx_wind); }
 	const char *t = p->type == AP_MICE && !p->text[0] ? aprs_mice_names[p->mice < 9 ? p->mice : 0] : p->text;
 	if (p->type == AP_MICE && p->mice == MICE_EMERG) t = "EMERGENCY";
 	if (t[0] && p->type != AP_MSG && p->type != AP_ACK && p->type != AP_REJ && p->type != AP_QUERY && p->type != AP_TELEM && p->type != AP_BULLETIN) {

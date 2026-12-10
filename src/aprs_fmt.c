@@ -20,6 +20,7 @@ static int num(const char *p, int n, int *v)		// n digits (a leading '-' allowed
 	*v = s * r;
 	return 1;
 }
+static double fsqrt(double x) { if (x <= 0) return 0; double r = x > 1 ? x / 2 : 1; for (int i = 0; i < 30; i++) r = (r + x / r) / 2; return r; }
 static double powi(double b, int e) { double r = 1; while (e > 0) { if (e & 1) r *= b; b *= b; e >>= 1; } return r; }
 static void cpy(char *d, const char *s, int n, int max)	// n chars (stops at NUL), printable only, trailing spaces cut
 {
@@ -80,6 +81,12 @@ static void comment(aprs_pkt_t *p, const char *s, int n)	// the rest: /A= altitu
 			} else dy = dx = -1;
 			if (dy >= 0) { p->lat += p->lat < 0 ? -dy : dy; p->lon += p->lon < 0 ? -dx : dx; i += 4; continue; }
 		}
+		if (s[i] == '|' && i + 5 < n) {				// |ss1122..| base-91 telemetry (APRS 1.2): 2 to 7 pairs
+			int e = i + 1;
+			while (e < n && s[e] >= 33 && s[e] <= 123) e++;
+			int len = e - i - 1;
+			if (e < n && s[e] == '|' && len >= 4 && len <= 14 && !(len & 1)) { p->telem = 1; i = e; continue; }
+		}
 		t[k++] = s[i] >= 32 && s[i] < 127 ? s[i] : ' ';
 	}
 	t[k] = 0;
@@ -98,7 +105,17 @@ static void after_pos(aprs_pkt_t *p, const char *s, int n, int plain)
 		p->speed = (int16_t)KN2KMH(v2);
 		s += 7; n -= 7;
 		if (n >= 8 && s[0] == '/' && s[4] == '/') { s += 8; n -= 8; }	// /BRG/NRQ (direction finding)
-	} else if (plain && n >= 7 && (!memcmp(s, "PHG", 3) || !memcmp(s, "RNG", 3) || !memcmp(s, "DFS", 3))) {
+	} else if (plain && n >= 7 && !memcmp(s, "PHG", 3) && isdig(s[3]) && s[4] >= '0' && isdig(s[5]) && isdig(s[6])) {
+		// PHGphgd: power p^2 W, height 10 x 2^h ft, gain g dB; range = sqrt(2 x height x sqrt(P / 10 x gain / 2)) miles
+		static const uint16_t g100[10] = { 100, 126, 158, 200, 251, 316, 398, 501, 631, 794 };
+		int pw = (s[3] - '0') * (s[3] - '0');
+		double ht = 10.0; for (int h = s[4] - '0'; h > 0; h--) ht *= 2;
+		double mi = fsqrt(2.0 * ht * fsqrt(pw / 10.0 * g100[s[5] - '0'] / 200.0));
+		p->phg_km = (int16_t)(mi * 1.609 + 0.5);
+		s += 7; n -= 7;
+		if (n > 0 && s[0] >= '0' && s[0] <= 'Z' && (n == 1 || s[1] == '/' || s[1] == ' ')) { s++; n--; }	// PHGR: the beacon rate
+	} else if (plain && n >= 7 && (!memcmp(s, "RNG", 3) || !memcmp(s, "DFS", 3))) {
+		if (s[0] == 'R') { int v; if (num(s + 3, 4, &v)) p->phg_km = (int16_t)(v * 1609 / 1000); }	// RNGrrrr: miles
 		s += 7; n -= 7;
 	}
 	if (p->sym_c == '_' && n > 0 && (s[0] == 'c' || s[0] == 'g' || s[0] == 't')) { p->type = AP_WX; wx_fields(p, s, n, 1); return; }
