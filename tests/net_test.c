@@ -64,7 +64,7 @@ static void collect(int port)
 int main(void)
 {
 	rv.hz = 146520000; strcpy(rv.name, "SIMPLEX"); rv.level = 7; rv.src = 3187654; rv.battery_mv = 7900; rv.battery = 80; rf.dbm = -91;
-	gps.fix = 1; gps.lat_e5 = 4791234; gps.lon_e5 = -12228456;
+	gps.fix = 1; gps.lat_e5 = 4075500; gps.lon_e5 = -7398400;
 	// LCP: pppd-like request (ACCM 0, magic, PFC, ACFC) + an auth option it must reject
 	uint8_t lr[] = { 1, 1, 0, 24, 2, 6, 0, 0, 0, 0, 5, 6, 0x12, 0x34, 0x56, 0x78, 7, 2, 8, 2, 3, 4, 0xC0, 0x23 };
 	send(0xC021, lr, sizeof lr);
