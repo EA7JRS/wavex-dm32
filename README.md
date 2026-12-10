@@ -8,8 +8,8 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.1.2-2EB7FF)
-![Size](https://img.shields.io/badge/size-420%20of%20880%20KB-orange)
+![Version](https://img.shields.io/badge/firmware-1.2-2EB7FF)
+![Size](https://img.shields.io/badge/size-457%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 ![Views](https://komarev.com/ghpvc/?username=uv32-wavex-wavex-dm32&label=views&color=8a2be2)
@@ -30,6 +30,22 @@ Install it from your browser. No software to install. The radio's update mode is
 > **You use this at your own risk.** Transmitting needs the right licence (amateur and/or GMRS). Read [Legal and safety](#legal-and-safety) before you key up.
 
 ---
+
+## New in 1.2
+
+- 🔊 **FM receive with no audio, fixed.** On many radios FM only played with dual watch, scan or an app open: with Text alerts on, the receiver stayed in a texts-only mode.
+- 🔇 **Squelch:** it could stay open at every level since 1.1.2. Only the noise reading opens it now; the signal level only keeps it open, counted from your radio's own quiet reading. New installs start at SQ 4; a squelch set with P1/P2 stays after power-off.
+- 📶 **DMR:** no more getting stuck "in call" after the first call.
+- 🎙 **VOX** could hold the transmitter on (newer 01.050 radios): it listens to the mic now, PTT takes over, a 60 s limit, and "VOX TX" on the home screen.
+- 📻 **YSF, NXDN, P25, M17, D-STAR:** the carrier drops as soon as PTT is released.
+- 👀 **Dual watch** no longer flashes between the sides, and PTT no longer turns it off. The battery saver no longer leaves the radio deaf.
+- 🎛 **SK1 goes through every mode again**, and YSF / D-STAR channels no longer show as DMR.
+- 🗂 **Per channel:** squelch, power, AM / SSB receive and a DMR receive talk group list. **Zones:** delete your own (\* twice), copy an old radio zone into yours (5), 250 nearest repeaters (was 32), and Settings > Zones & region (hide zones, 27 time zones, APRS frequency and path, CB regions).
+- 💡 Type a channel number to jump to it; an LED setting with a standby blink; a Green theme; the radio's ID in Settings > About; an APRS map; DAPNET 439.9875 and your own frequency in the Pager.
+- 🌐 **Website:** the voice codec from every Baofeng DM-32 firmware (01.032 to 01.050); backup **Restore** and the radio's ID on the backup page; more CSV layouts and zone splitting in the zone editor; your own contacts in the DMR ID database; a [usage guide](https://wavexradio.com/dm32/guide).
+- 🔑 **Install without the keys (beta):** the installer can also load WaveX through the radio's boot ROM, as RadioFoundry's installer does: pick **No keys**, leave the radio off, click Connect and install, then switch it on. It checks it's a DM-32 before writing anything and never writes Baofeng's bootloader. Update mode (PTT + SK1) stays the usual way, and its first answer no longer fails when the cable still holds the radio's power-on bytes.
+- 🟥 The installer and the builder now ask you to tick that WaveX is still being worked on and has bugs.
+- ⚠️ **Known:** DMR receive audio and the signal meter after a digital mode on some newer 01.050 radios are still being worked on ([#11](https://github.com/uv32-wavex/wavex-dm32/issues/11)).
 
 ## New in 1.1.2
 
@@ -91,13 +107,13 @@ You need: a DM-32 (DM-32UV), its USB programming cable (two-pin K-plug), and **C
 
 1. **Back up first:** run the [backup page](https://wavexradio.com/dm32/backup) once, with the radio on Baofeng's firmware.
 2. Close Baofeng's CPS and CHIRP.
-3. **Update mode:** radio off, cable in, then hold **PTT** and **SK1** while turning it on, until the green light shows.
-4. Open **[the web installer](https://wavexradio.com/dm32/flash)** and click **Get the free codec from Baofeng** for digital voice (or pick your own Baofeng file).
+3. **Update mode:** radio off, cable in, then hold **PTT** and **SK1** while turning it on, until the green light shows. (Or, new in 1.2 and still beta: pick **No keys** in the installer, leave the radio off and switch it on after clicking Connect and install.)
+4. Open **[the web installer](https://wavexradio.com/dm32/flash)** and click **Get the free codec** for digital voice (any Baofeng version works, 01.032 to 01.050; or pick your own Baofeng file).
 5. Click **Connect and install** and choose the cable's port. About 1 to 2 minutes; the radio restarts into WaveX.
 
 **Then make it yours:** turn the radio on normally with the cable in and open [My radio](https://wavexradio.com/dm32/radio) for channels, repeaters, satellites and [Studio](https://wavexradio.com/dm32/studio).
 
-Offline: `firmware/wavex-dm32-1.1-installer.html` is the same installer as one file.
+Offline: `firmware/wavex-dm32-1.2-installer.html` is the same installer as one file.
 
 **The voice codec:** WaveX does not contain Baofeng's voice codec. The installer takes it from Baofeng's own free DM-32 firmware on your computer and writes it to its own slot on the radio.
 
@@ -106,12 +122,12 @@ Offline: `firmware/wavex-dm32-1.1-installer.html` is the same installer as one f
 ```sh
 sh tools/build-csky-toolchain.sh     # C-SKY GCC, installs to ~/tc
 make                                 # -> build/wavex-dm32.bin
-python3 tools/make_flasher.py 1.1    # -> build/wavex-dm32-installer.html
+python3 tools/make_flasher.py 1.2    # -> build/wavex-dm32-installer.html
 make sim                             # desktop simulator
 sh wasm/build.sh                     # the browser emulator on wavexradio.com
 ```
 
-`src/` builds byte-for-byte into `firmware/wavex-dm32-1.1.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
+`src/` builds byte-for-byte into `firmware/wavex-dm32-1.2.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
 
 ## Status
 
@@ -137,7 +153,7 @@ If you try something from the second row, please [open an issue](../../issues/ne
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL).
+GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`).
 
 <div align="center">
 
