@@ -7,7 +7,7 @@
 #include "../src/flash.h"
 #include "../src/settings.h"
 
-rf_status_t rf = { 'A', 0, 0, 0, 55, 0, -128, 0 };
+rf_status_t rf = { 'A', 0, 0, 0, 55, 0, -128, 0, 0, 0, 0 };
 static uint32_t at;
 static struct { uint32_t f; int d; } st[12] = { {146520000,-70},{162550000,-85},{162400000,-104},{462562500,-95},{146640000,-100} };
 static unsigned nst = 5;
@@ -113,6 +113,7 @@ int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { sim_dmrtx
 int dmr_transmitting(void) { return sim_dmrtx; }
 void dmr_poll(void) {}
 uint32_t cal_page(void) { return 0xA7000; }
+uint32_t cal_radio_id(void) { return 0x3F2A91C0u; }
 uint16_t cal_drive(uint32_t hz, int level) { return (uint16_t)(1400 + 800 * level); }
 #include "../src/nxdn.h"
 nxdn_state_t nxdn;
@@ -130,6 +131,12 @@ void p25tx_start(const p25tx_cfg_t *c) {} void p25tx_pcm(const int16_t *x, int n
 void p25tx_stop(void) { sim_tx = 0; } int p25tx_chunk(uint8_t o[36]) { return 0; } int p25tx_queued(void) { return 0; }
 void phy_data_burst(void) {}
 void rf_ssb(int on) { (void)on; }
+void rf_am(int on) { (void)on; }			// 1.1.3
+void rf_cb_fm(int on) { (void)on; }
+void rf_vox_listen(int on) { (void)on; }
+int rf_mic_level(void) { return -1; }
+int rf_quiet_dbm(void) { return 0; }
+void dmr_rx_groups(const uint32_t *tg, int n) { (void)tg; (void)n; }
 
 int phy_tx_begin(uint32_t hz, int p, uint16_t d, uint8_t i, phy_source_t s, phy_mic_t m) { sim_tx = 1; return 1; }
 void phy_poll(void) {} int phy_busy(void) { return sim_tx; } void phy_abort(void) { sim_tx = 0; }
