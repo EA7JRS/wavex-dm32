@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Manuel - EA7JRS
+// WaveX DM-32 APRS: reading and writing APRS packets (APRS 1.0.1 and the APRS 1.1 / 1.2 additions), pure C so the
+// tests run it on the PC. Read: positions plain, compressed (with course and speed or altitude), with time stamps and
+// ambiguity, Mic-E (status, speed, course, altitude, device suffix), raw GPS ($GPRMC / $GPGGA); the /A= altitude and the
+// DAO extra precision in comments; objects and items (live or killed); status; messages, acks, rejects, reply-acks,
+// bulletins and announcements; weather; telemetry; queries; third-party packets ('}'). Write: positions plain (with
+// CSE/SPD, /A= and DAO), compressed or Mic-E; status; messages, acks and rejects.
+#pragma once
+#include <stdint.h>
+
+#define APRS_NOPOS	0x7FFFFFFF
+#define APRS_NOALT	(-0x7FFFFFFF)
+#define APRS_NOTEMP	(-32768)
+enum { AP_NONE, AP_POS, AP_MICE, AP_OBJECT, AP_ITEM, AP_STATUS, AP_MSG, AP_ACK, AP_REJ, AP_BULLETIN, AP_WX, AP_TELEM,
+       AP_QUERY, AP_OTHER };
+enum { MICE_M0, MICE_M1, MICE_M2, MICE_M3, MICE_M4, MICE_M5, MICE_M6, MICE_EMERG, MICE_CUSTOM };	// Off duty .. Priority
+extern const char *const aprs_mice_names[9];
+
+typedef struct {
+	char src[10];		// who sent it (a third-party packet: the original sender)
+	char dst[10];		// the destination (tocall)
+	char via[10];		// the last digipeater that repeated it; "" heard direct
+	uint8_t type;		// AP_*
+	uint8_t third;		// came inside a third-party packet
+	char sym_t, sym_c;	// symbol table ('/', '\\' or an overlay) and code
+	uint8_t msg_cap;	// the sender takes messages ('=', '@', Mic-E)
+	uint8_t ts;		// had a time stamp
+	uint8_t amb;		// position ambiguity (digits blanked)
+	uint8_t mice;		// MICE_* (Mic-E only)
+	uint8_t killed;		// an object or item taken off
+	uint8_t emergency;	// Mic-E Emergency, or "EMERGENCY" in the comment
+	int32_t lat, lon;	// 1e-5 degrees, APRS_NOPOS none
+	int16_t course;		// degrees 1..360, -1 unknown
+	int16_t speed;		// km/h, -1 unknown
+	int32_t alt;		// metres, APRS_NOALT none
+	char name[10];		// object or item name
+	char to[10];		// message, ack, reject or bulletin: the addressee
+	char id[6];		// the message number
+	char ackid[6];		// reply-ack: the message of ours this one acknowledges
+	char text[68];		// comment, status, message text or query
+	const char *dev;	// the sender's device, when the tocall or Mic-E suffix says (0 not known)
+	// weather (APRS_NOTEMP / -1 when not sent)
+	int16_t wx_temp;	// 0.1 C
+	int16_t wx_dir, wx_wind, wx_gust;	// degrees, km/h
+	int16_t wx_hum;		// %
+	int16_t wx_press;	// 0.1 hPa
+	int16_t wx_rain;	// last hour, 0.1 mm
+} aprs_pkt_t;
+
+// an AX.25 UI frame (no FCS) -> the packet; 0 if it isn't APRS
+int aprs_parse(const uint8_t *frame, int len, aprs_pkt_t *p);
+// the information field alone (src, dst already in p)
+void aprs_parse_info(const char *info, int il, aprs_pkt_t *p);
+
+typedef struct {
+	int32_t lat, lon;	// 1e-5 degrees
+	int course, speed;	// degrees, km/h; speed < 0 or course < 0: not moving / unknown
+	int32_t alt;		// metres, APRS_NOALT none
+	char sym_t, sym_c;
+	uint8_t msg_cap, dao, mice;	// '=' instead of '!', DAO precision, Mic-E status (MICE_*)
+	const char *comment;
+} aprs_pos_t;
+enum { FMT_PLAIN, FMT_COMPRESSED, FMT_MICE, FMT_N };
+// a position report's information field; Mic-E also writes its destination address (dest, 7 bytes)
+int aprs_info_pos(const aprs_pos_t *p, int fmt, char *info, int max, char *dest);
+int aprs_info_status(const char *text, char *info, int max);
+int aprs_info_msg(const char *to, const char *text, const char *id, char *info, int max);	// id "" or 0: no ack wanted
+int aprs_info_ack(const char *to, const char *id, int reject, char *info, int max);
+
+// a device from its tocall or Mic-E suffix (a short list of common ones; aprs-deviceid by OH7LZB has them all)
+const char *aprs_device(const char *tocall);
+// the symbol's name for the screen ("Car", "House"...)
+const char *aprs_sym_name(char t, char c);
+// a symbol for an SSID, as aprs.org/aprs11/SSIDs.txt suggests (-9 a car, -7 a handheld, -8 a boat, ...)
+void aprs_sym_for_ssid(int ssid, char *t, char *c);

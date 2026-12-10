@@ -31,6 +31,21 @@ Install it from your browser. No software to install. The radio's update mode is
 
 ---
 
+## APRS+ in this fork (EA7JRS)
+
+APRS rebuilt on WaveX 1.2 by Manuel, EA7JRS, with what the [APRS LoRa+](https://github.com/EA7JRS/APRS-LoRa-Plus) tracker does on 2 m FM. **Built and checked on the PC (tests and simulator); not yet tried on a radio.**
+
+- **FX.25 and IL2P+CRC** on 1200 baud AFSK, both ways (APRS app > `9` Setup > FEC). Each frame heard is read as AX.25, FX.25 or IL2P; FX.25 is still read by radios without it. In the PC tests, at a noise level where 1 AX.25 frame in 40 gets through, FX.25 64 gets 37 through.
+- **Every APRS format read**: compressed and time-stamped positions (the time-stamped ones were lost before), Mic-E, objects and items, weather, status, telemetry, third-party, DAO and `/A=`.
+- **Beacons** plain, compressed or Mic-E, with course, speed, altitude and DAO; symbol by SSID; SmartBeaconing profiles; status beacons; tocall `APZWVX`.
+- **Messages** with acks, retries and reply-acks; bulletins; queries answered; a **fill-in WIDE1-1 digipeater**.
+- **A card per station**: distance and bearing, speed, altitude, weather, path, AX.25/FX.25/IL2P, radio model.
+- **No 9600 baud**: the DM-32 gives its receive audio at 8 kHz, filtered for voice, and sends AFSK from a tone generator, so G3RUH can't be done on this radio.
+
+`make test` runs the APRS tests on the PC. Details: [docs/FEATURES.md](docs/FEATURES.md).
+
+[![PayPal](https://img.shields.io/badge/PayPal-donate-00457C?logo=paypal&logoColor=white)](https://paypal.me/ea7jrs) APRS+ is free; a donation to EA7JRS helps with test radios.
+
 ## New in 1.2
 
 - 🔊 **FM receive with no audio, fixed.** On many radios FM only played with dual watch, scan or an app open: with Text alerts on, the receiver stayed in a texts-only mode.
@@ -153,7 +168,7 @@ If you try something from the second row, please [open an issue](../../issues/ne
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`).
+GPL-3.0, see [LICENSE](LICENSE). APRS+ (afsk.c, ax25.c, fx25.c, il2p.c, aprs_fmt.c, aprs_ui.inc and the APRS parts of aprs.c, radio.c and ui.c): Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later; FX.25 and IL2P follow their specifications and Dire Wolf's code (WB2OSZ). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`).
 
 <div align="center">
 

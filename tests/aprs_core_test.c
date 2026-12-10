@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Manuel - EA7JRS
+// WaveX DM-32 APRS on the PC: what the radio does with what it hears (aprs.c), with the radio around it stubbed out:
+// the digipeater, acks, messages and their retries, queries, the SmartBeaconing clock.
+#include <stdio.h>
+#include <string.h>
+#include "../src/aprs.h"
+#include "../src/ui.h"
+#include "../src/rf.h"
+#include "../src/gps.h"
+#include "../src/settings.h"
+
+// ---- the radio, stubbed: frames "sent" are kept as TNC2 text ----
+radio_view_t rv; rf_status_t rf; gps_t gps; saved_t saved;
+static char sent[16][200]; static int nsent, busy, beacons;
+static uint32_t aprs_hz = 144800000;
+uint32_t radio_aprs_hz(void) { return aprs_hz; }
+int radio_aprs_raw(const uint8_t *f, int n)
+{
+	if (busy) return 0;
+	if (nsent < 16) ax25_to_tnc2(f, n, sent[nsent++], 200);
+	return 1;
+}
+const char *radio_beacon(void) { beacons++; aprs_beacon_now(); return "Beacon sent"; }
+void port_kiss_ax25(const uint8_t *f, int n) { (void)f; (void)n; }
+void c7_tone(uint32_t hz) { (void)hz; }
+void c7_tone_freq(uint32_t hz) { (void)hz; }
+uint32_t board_ticks(void) { return 0; }
+void wd_feed(void) {}
+int flash_read(uint32_t a, void *b, uint32_t n) { (void)a; memset(b, 0xFF, n); return 1; }
+int flash_save(uint32_t a, const void *b, uint32_t n) { (void)a; (void)b; (void)n; return 1; }
+
+static int fails, checks;
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+static void run(int ms) { for (int t = 0; t < ms; t += 10) aprs_tick(10); }
+static int find(const char *s) { for (int i = 0; i < nsent; i++) if (strstr(sent[i], s)) return 1; return 0; }
+
+int main(void)
+{
+	strcpy(saved.call, "EA7JRS"); saved.ssid = 9;
+	rf.hz = aprs_hz; rv.hour = 12; rv.minute = 30;
+	aprs_init();
+	aprs_set_path(0);
+
+	// the digipeater: off by default; fill-in WIDE1-1 when on (traced), each frame once
+	aprs_inject("EA7AAA-7>APRS,WIDE1-1,WIDE2-1:!3630.00N/00600.00W>hi", RXK_AX25);
+	run(3000);
+	CHECK(nsent == 0, "digipeated with the digipeater off: %s", sent[0]);
+	aprs_cfg.digi = 1;
+	aprs_inject("EA7AAA-7>APRS,WIDE1-1,WIDE2-1:!3630.00N/00600.00W>hello", RXK_AX25);
+	run(3000);
+	CHECK(nsent == 1 && !strcmp(sent[0], "EA7AAA-7>APRS,EA7JRS-9,WIDE1*,WIDE2-1:!3630.00N/00600.00W>hello"), "fill-in: %s", sent[0]);
+	aprs_inject("EA7AAA-7>APRS,EA7URC-3,WIDE1*,WIDE2-1:!3630.00N/00600.00W>hello", RXK_AX25);
+	run(3000);
+	CHECK(nsent == 1, "a copy repeated twice: %s", sent[1]);
+	aprs_inject("EA7BBB>APRS,EA7URC-3*,WIDE2-1:!3630.00N/00600.00W>x", RXK_AX25);
+	run(3000);
+	CHECK(nsent == 1, "WIDE2-1 is for full digipeaters: %s", sent[1]);
+	aprs_inject("EA7BBB>APRS,EA7JRS-9,WIDE2-1:>via me", RXK_AX25);
+	run(3000);
+	CHECK(nsent == 2 && !strcmp(sent[1], "EA7BBB>APRS,EA7JRS-9*,WIDE2-1:>via me"), "own call: %s", sent[1]);
+	aprs_cfg.digi = 0;
+
+	// a message to you: kept, acknowledged (every copy), shown once
+	nsent = 0;
+	aprs_inject("EA7CCC-5>APDR16,WIDE1-1::EA7JRS-9 :Hola Manuel{AB}", RXK_FX25);
+	run(3000);
+	CHECK(aprs_nmsgs == 1 && aprs_msgs[0].state == MS_GOT && !strcmp(aprs_msgs[0].text, "Hola Manuel") && aprs_msg_new() == 1, "message kept");
+	CHECK(find("EA7JRS-9>APZWVX,WIDE1-1,WIDE2-1::EA7CCC-5 :ackAB"), "ack: %s", sent[0]);
+	aprs_inject("EA7CCC-5>APDR16,WIDE1-1::EA7JRS-9 :Hola Manuel{AB}", RXK_AX25);
+	run(3000);
+	CHECK(aprs_nmsgs == 1 && nsent == 2, "the copy: acked again (%d), not kept twice (%d)", nsent, aprs_nmsgs);
+	aprs_inject("EA7CCC-5>APDR16::EA7JRS-1 :not for me{1", RXK_AX25);
+	run(3000);
+	CHECK(aprs_nmsgs == 1 && nsent == 2, "someone else's message");
+
+	// your message: sent, again after 30 s, stops on the ack; another one acknowledged by a reply-ack
+	nsent = 0;
+	CHECK(aprs_msg_send("ea7ccc-5", "Que tal"), "queued");
+	run(2000);
+	CHECK(nsent == 1 && strstr(sent[0], "::EA7CCC-5 :Que tal{"), "sent: %s", sent[0]);
+	char id[6]; strcpy(id, aprs_msgs[aprs_nmsgs - 1].id);
+	run(31000);
+	CHECK(nsent == 2, "the second try: %d", nsent);
+	char ack[80]; sprintf(ack, "EA7CCC-5>APDR16::EA7JRS-9 :ack%s", id);
+	aprs_inject(ack, RXK_AX25);
+	run(70000);
+	CHECK(aprs_msgs[aprs_nmsgs - 1].state == MS_ACKED && nsent == 2, "acknowledged, no more tries (%d)", nsent);
+	aprs_msg_send("EA7CCC-5", "Otra");
+	run(2000);
+	strcpy(id, aprs_msgs[aprs_nmsgs - 1].id);
+	sprintf(ack, "EA7CCC-5>APDR16::EA7JRS-9 :Bien{CD}%s", id);
+	aprs_inject(ack, RXK_AX25);
+	run(2000);
+	CHECK(aprs_msgs[aprs_nmsgs - 2].state == MS_ACKED, "reply-ack: %d", aprs_msgs[aprs_nmsgs - 2].state);
+	// no ack at all: five tries, then "not delivered"
+	nsent = 0;
+	aprs_msg_send("EA7DDD", "Hello?");
+	run(30000 + 60000 + 120000 + 240000 + 480000 + 5000);
+	CHECK(nsent == 5 && aprs_msgs[aprs_nmsgs - 1].state == MS_FAILED, "five tries then failed: %d %d", nsent, aprs_msgs[aprs_nmsgs - 1].state);
+	// a busy channel: it waits
+	nsent = 0; busy = 1;
+	aprs_msg_send("EA7DDD", "Wait");
+	run(5000);
+	CHECK(nsent == 0, "busy");
+	busy = 0; run(3000);
+	CHECK(nsent == 1, "after the channel clears: %d", nsent);
+
+	// queries
+	nsent = 0; beacons = 0;
+	aprs_inject("EA7EEE>APRS::EA7JRS-9 :?APRSD", RXK_AX25);
+	run(3000);
+	CHECK(find("::EA7EEE   :Directs=") && find("EA7CCC-5"), "?APRSD: %s", sent[0]);
+	aprs_inject("EA7EEE>APRS,EA7URC-3*::EA7JRS-9 :?APRST", RXK_AX25);
+	run(3000);
+	CHECK(find(":EA7EEE>APRS,EA7URC-3*"), "?APRST: %s", nsent > 1 ? sent[1] : "");
+	gps.fix = 1;
+	aprs_inject("EA7EEE>APRS::EA7JRS-9 :?APRSP", RXK_AX25);
+	run(12000);
+	CHECK(beacons == 1, "?APRSP: a beacon (%d)", beacons);
+	aprs_inject("EA7EEE>APRS::EA7JRS-9 :?APRSS", RXK_AX25);
+	run(3000);
+	CHECK(find(":>WaveX DM-32 APRS"), "?APRSS: the status");
+
+	// your own beacon heard through a digipeater
+	aprs_inject("EA7JRS-9>APZWVX,EA7URC-3*,WIDE2-1:=3630.00N/00600.00W>x", RXK_AX25);
+	CHECK(!strcmp(aprs_digi_by, "EA7URC-3"), "digi by '%s'", aprs_digi_by);
+	// stations: objects, emergencies
+	aprs_inject("EA7FFF>APRS:;EOC      *101830z3631.00N/00601.00Wo Ops", RXK_AX25);
+	aprs_inject("EA7GGG>T2SP0W:`c0ol!O[/>", RXK_IL2P);
+	int obj = 0, kinds = 0;
+	for (int i = 0; i < nstations; i++) { if (!strcmp(stations[i].call, "EOC") && stations[i].flags & ST_OBJ) obj = 1; if (!strcmp(stations[i].call, "EA7GGG") && stations[i].kind == RXK_IL2P) kinds = 1; }
+	CHECK(obj && kinds, "object %d, IL2P kind %d", obj, kinds);
+
+	// SmartBeaconing: standing still, nothing for 30 min after the first; at 100 km/h every 90 s; a 90 degree turn at once
+	beacons = 0; saved.beacon = 5; aprs_cfg.sb = 0; gps.fix = 1; gps.speed_kmh10 = 0;
+	run(5000);
+	CHECK(beacons == 1, "the first fix: a beacon (%d)", beacons);
+	run(600000);
+	CHECK(beacons == 1, "standing still: no more (%d)", beacons);
+	gps.speed_kmh10 = 1000; gps.course10 = 900;
+	run(1300000);
+	int b0 = beacons;
+	run(91000);
+	CHECK(beacons - b0 == 1, "100 km/h: one every 90 s (%d)", beacons - b0);
+	run(20000); b0 = beacons;
+	gps.course10 = 1800;
+	run(1000);
+	CHECK(beacons - b0 == 1, "a turn: at once (%d)", beacons - b0);
+	saved.beacon = 0;
+
+	printf("%d checks, %d failed\n", checks, fails);
+	return fails != 0;
+}

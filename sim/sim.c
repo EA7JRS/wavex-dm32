@@ -61,6 +61,22 @@ int main(int argc, char **argv)
 			}
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
+			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
+			if (!strcmp(t, "mycall")) { strcpy(saved.call, "EA7JRS"); saved.ssid = 9; continue; }	// APRS+: a callsign for the APRS demo
+			if (!strcmp(t, "aprsdemo")) {	// APRS+: APRS stations, a message and an object, as if heard
+				void aprs_inject(const char *tnc2, int kind);
+				static const char *const demo[] = {
+					"EA7URC-3>APMI06,WIDE2-1:!4045.12N/07357.80W#PHG5130 Digipeater W3",
+					"K2ABC-9>APDR16,EA7URC-3*,WIDE2-1:=4048.30N/07402.10W>210/045/A=000312 APRSdroid",
+					"W2XYZ-7>T2SP0W,WIDE1-1:`c0ol!O[/>Monitoring 145.500=",
+					"N2WX>APRS:!4038.50N/07410.20W_220/004g010t068r000p000P000h55b10132WX station",
+					"K2ABC-9>APDR16,WIDE1-1::EA7JRS-9 :Hello from APRSdroid, are you around?{12",
+					"N2OEM>APDW17,WIDE2-1:;EOC      *101830z4041.00N/07359.00Wo Emergency Ops Center",
+					"KD2FX-5>APZWVX,WIDE1-1:=4044.00N/07355.00W[FX.25 test",
+				};
+				for (unsigned i = 0; i < sizeof demo / sizeof demo[0]; i++) { aprs_inject(demo[i], i == 6 ? 1 : i == 3 ? 2 : 0); for (int ms = 0; ms < 200; ms += 10) { radio_tick(10); ui_tick(10); } }
+				continue;
+			}
 			if (!strcmp(t, "banner")) { void ui_demo_banner(void); ui_demo_banner(); continue; }
 			if (!strcmp(t, "holdback")) { ui_key_raw(K_BACK); for (int ms = 0; ms < 1600; ms += 10) ui_tick(10); ui_key_raw(0); continue; }
 			if (!strcmp(t, "PTT")) { ui_ptt(1); continue; }

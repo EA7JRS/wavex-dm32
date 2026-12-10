@@ -3,6 +3,17 @@
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
 
+## APRS+ (EA7JRS fork, on 1.2)
+- [b] FX.25 (16, 32 or 64 Reed-Solomon check bytes) and IL2P+CRC on 1200 baud AFSK, sent and received; plain AX.25 still the default. Every frame is read as AX.25, FX.25 or IL2P at once; FX.25 stays readable by AX.25-only radios
+- [b] Receive: a second slicer for audio with the 2200 Hz tone louder (little de-emphasis); a frame from both is taken once
+- [b] Formats read: plain, compressed (course/speed or altitude), time-stamped and ambiguous positions (the time-stamped ones were lost), Mic-E (status, speed, course, altitude, Kenwood/Yaesu device), $GPRMC/$GPGGA, /A= altitude, DAO, objects and items, status, weather, telemetry, third-party, bulletins
+- [b] Beacons: plain (CSE/SPD, /A=, DAO), compressed or Mic-E; symbol by SSID or chosen; comment; status beacon every 1, 3 or 6; SmartBeaconing profiles (standard, walking, cycling, driving, sailing) with corner pegging; a beacon at the first fix; tocall APZWVX (experimental block)
+- [b] Messages: send and receive, acks (every copy), retries at 30/60/120/240 s, reply-acks (APRS 1.1), rejects, bulletins; a banner and chime
+- [b] Queries answered: ?APRS? (random delay), ?APRSP, ?APRSS, ?APRSD, ?APRST / ?PING?
+- [b] Fill-in WIDE1-1 digipeater (traced, New-N paradigm) and your own call; 30 s duplicate check; "Digi ... at" when your beacon is repeated
+- [b] APRS app: a card per station (distance and bearing, speed, altitude, weather, path, AX.25/FX.25/IL2P, radio), messages, Setup (its own flash record); km with a 24-hour clock
+- [ ] 9600 baud G3RUH: not possible on the DM-32 (8 kHz receive audio filtered for voice, AFSK from the tone generator)
+
 ## 1.2
 - [b] FM receive plays with Text alerts on (it was silent unless dual watch, scan or an app was open)
 - [b] Squelch: only the noise reading opens it; the signal level only holds it open, from the radio's own quiet reading; SQ 4 for new installs; P1/P2 squelch kept after power-off

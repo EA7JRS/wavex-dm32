@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32 screens. Coordinates are inside the visible area (220 x 310): the case's bezel hides the panel's edges.
+// The APRS app (aprs_ui.inc): Copyright (C) 2026 Manuel - EA7JRS
 #include "mini.h"
 #include "ui.h"
 #include "track.h"
@@ -1797,138 +1798,8 @@ static uint32_t miles10(int32_t la, int32_t lo)
 	return isqrt64((uint64_t)(dx * dx + dy * dy)) * 10 / 1609;
 }
 
-// ---- APRS: stations heard, beacons, your callsign ----
-static const char *const v_beacon[] = { "Off", "5 min", "10 min", "30 min", "After TX", "Smart" };
-static int call_edit, call_len, tap_key, tap_n;
-static uint32_t tap_ms;
-static void aprs_row(int i, char *a, char *b)
-{
-	const station_t *st = &stations[i];
-	strcpy(a, st->call);
-	if (st->lat_e5 != 0x7FFFFFFF && gps.fix) { uint32_t m = miles10(st->lat_e5, st->lon_e5); char *p = put_u(b, m / 10, 1, ' '); *p++ = '.'; p = put_u(p, m % 10, 1, '0'); put_s(p, " mi"); }
-	else { int h = st->hour; if (!settings[SET_HOURS].v) h = h % 12 ? h % 12 : 12; char *p = put_u(b, (uint32_t)h, 1, ' '); *p++ = ':'; put_u(p, st->minute, 2, '0'); }
-}
-// ---- 1.1.3: the APRS map (0 in the APRS app): the stations heard around you, north up, with range rings ----
-static void circle(int cx, int cy, int d, color_t c, color_t bg);	// (calls.inc)
-static int aprs_map, aprs_range;	// aprs_range: index into map_km (0: automatic)
-static const uint16_t map_km[] = { 0, 1, 2, 5, 10, 20, 50, 100, 200, 500 };
-#define MAP_CX (SAFE_W / 2)
-#define MAP_CY 166
-#define MAP_R 96
-static void aprs_map_draw(void)
-{
-	char t[32], *p;
-	app_title("APRS map");
-	gfx_fill(0, 52, SAFE_W, 268, C_BG);
-	int have = gps.fix || saved.last_lat != 0x7FFFFFFF;
-	int32_t mla = gps.fix ? gps.lat_e5 : saved.last_lat, mlo = gps.fix ? gps.lon_e5 : saved.last_lon;
-	if (!have) { empty_card(IC_GPS, C_BLUE, "No position yet", "The map needs a GPS fix"); gfx_text_c(&f_tiny, SAFE_W / 2, 288, "0: the list", C_DIM, C_BG); return; }
-	double kx = 111.32 * m_cos(mla / 1e5 * M_PI_D / 180.0), ky = 111.32;	// km per degree
-	int km = aprs_range ? map_km[aprs_range] : 0;
-	if (!km) {				// automatic: the farthest station with a position, rounded up
-		double far = 0;
-		for (int i = 0; i < nstations; i++) {
-			if (stations[i].lat_e5 == 0x7FFFFFFF) continue;
-			double dx = (stations[i].lon_e5 - mlo) / 1e5 * kx, dy = (stations[i].lat_e5 - mla) / 1e5 * ky, d = m_sqrt(dx * dx + dy * dy);
-			if (d > far) far = d;
-		}
-		km = 500;
-		for (int i = 1; i < (int)(sizeof map_km / sizeof map_km[0]); i++) if (map_km[i] >= far) { km = map_km[i]; break; }
-	}
-	// the rings: full range and half, 32 segments each; a cross through you
-	for (int r = 1; r <= 2; r++) {
-		int rad = MAP_R * r / 2, px = MAP_CX + rad, py = MAP_CY;
-		for (int k = 1; k <= 32; k++) {
-			double a = k * 2.0 * M_PI_D / 32.0;
-			int x = MAP_CX + (int)(rad * m_cos(a)), y = MAP_CY - (int)(rad * m_sin(a));
-			line(px, py, x, y, 1, C_SEP); px = x; py = y;
-		}
-	}
-	line(MAP_CX - MAP_R, MAP_CY, MAP_CX + MAP_R, MAP_CY, 1, C_GROUP);
-	line(MAP_CX, MAP_CY - MAP_R, MAP_CX, MAP_CY + MAP_R, 1, C_GROUP);
-	gfx_text_c(&f_tiny, MAP_CX, MAP_CY - MAP_R - 14, "N", C_RED, C_BG);
-	int imp = settings[SET_HOURS].v == 0;	// 12-hour clock: miles (the US), else km
-	p = put_u(t, imp ? (uint32_t)(km * 621 / 1000 ? km * 621 / 1000 : 1) : (uint32_t)km, 1, ' '); put_s(p, imp ? " mi" : " km");
-	gfx_text(&f_tiny, MAP_CX + MAP_R - 30, MAP_CY + 4, t, C_DIM, C_BG);
-	circle(MAP_CX, MAP_CY, 7, C_CYAN, C_BG);	// you
-	int shown = 0;
-	for (int i = nstations - 1; i >= 0; i--) {	// the selected one last, on top
-		int j = i == 0 ? lst_i : (i == lst_i ? 0 : i);
-		const station_t *st = &stations[j];
-		if (st->lat_e5 == 0x7FFFFFFF) continue;
-		double dx = (st->lon_e5 - mlo) / 1e5 * kx, dy = (st->lat_e5 - mla) / 1e5 * ky;
-		int x = MAP_CX + (int)(dx * MAP_R / km), y = MAP_CY - (int)(dy * MAP_R / km);
-		if (x < 4 || x > SAFE_W - 4 || y < 44 || y > 266) continue;
-		color_t c = j == lst_i ? C_ORANGE : C_GREEN;
-		circle(x, y, j == lst_i ? 8 : 6, c, C_BG);
-		char cs[8]; strncpy(cs, st->call, 7); cs[7] = 0;
-		int w = gfx_text_w(&f_tiny, cs), tx = x + 6 + w > SAFE_W ? x - 6 - w : x + 6;
-		gfx_text(&f_tiny, tx, y - 6, cs, j == lst_i ? C_TEXT : C_DIM, C_BG);
-		shown++;
-	}
-	if (nstations && lst_i < nstations) {
-		const station_t *st = &stations[lst_i];
-		p = put_s(t, st->call);
-		if (st->lat_e5 != 0x7FFFFFFF && gps.fix) { uint32_t m = miles10(st->lat_e5, st->lon_e5); p = put_s(p, "  "); p = put_u(p, m / 10, 1, ' '); *p++ = '.'; p = put_u(p, m % 10, 1, '0'); put_s(p, " mi"); }
-		gfx_text_c(&f_small, SAFE_W / 2, 270, t, C_TEXT, C_BG);
-	} else if (!shown) gfx_text_c(&f_small, SAFE_W / 2, 270, "No positions heard yet", C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 292, aprs_range ? "P1 P2: station  Up Dn: range  0: list" : "P1 P2: station  Up Dn: range (auto)", C_DIM, C_BG);
-}
-static void aprs_draw(void)
-{
-	char t[40], *p;
-	if (call_edit) {
-		app_title("Your callsign");
-		gfx_round(CARD_X, 70, CARD_W, 60, 14, C_CARD, C_BG);
-		p = put_s(t, saved.call); p = put_s(p, "-"); put_u(p, saved.ssid, 1, ' ');
-		gfx_text_c(&f_big, SAFE_W / 2, 84, saved.call[0] ? t : "(none)", C_TEXT, C_CARD);
-		gfx_text_c(&f_small, SAFE_W / 2, 150, "Keys type letters like a phone:", C_DIM, C_BG);
-		gfx_text_c(&f_small, SAFE_W / 2, 172, "2 = A B C 2, press again to cycle", C_DIM, C_BG);
-		gfx_text_c(&f_small, SAFE_W / 2, 204, "Back: delete    P1/P2: SSID", C_DIM, C_BG);
-		gfx_text_c(&f_small, SAFE_W / 2, 226, "OK: done", C_DIM, C_BG);
-		return;
-	}
-	if (aprs_map) { aprs_map_draw(); return; }	// 1.1.3
-	list_draw("APRS", "");
-	lst_small = 1;
-	if (!nstations) { char lt[24], *q = put_s(lt, "Listening on "); put_freq(q, radio_aprs_hz(), 3); empty_card(IC_APRS, C_GREEN, lt, "Stations show here when heard"); }
-	gfx_fill(0, 268, SAFE_W, 42, C_BG);
-	p = put_s(t, saved.call[0] ? saved.call : "No callsign"); p = put_s(p, "   beacon "); put_s(p, saved.beacon && saved.beacon < 6 ? v_beacon[saved.beacon] : "off");
-	gfx_text_c(&f_tiny, SAFE_W / 2, 270, t, C_CYAN, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 288, "P2: beacon  #: timer  *: call  0: map", C_DIM, C_BG);	// 1.1.3: 0 the map
-}
-// 1.1.3: the APRS app puts the radio back where it was when it closes (GitHub #67: the VFO stayed on 144.390)
-static int aprs_moved, aprs_pv, aprs_pz, aprs_pi; static uint32_t aprs_ph;
-static void aprs_restore(void)
-{
-	if (!aprs_moved) return;
-	aprs_moved = 0;
-	if (rf.hz != radio_aprs_hz()) return;		// tuned elsewhere meanwhile: leave it there
-	if (aprs_pv) radio_vfo(aprs_ph); else radio_select(aprs_pz, aprs_pi);
-}
-static void aprs_open(void)
-{
-	call_edit = 0;
-	if (rf.hz != radio_aprs_hz()) {			// the APRS frequency (Settings > APRS frequency)
-		if (!aprs_moved) { aprs_moved = 1; aprs_pv = radio_is_vfo(); aprs_pz = radio_zone(); aprs_pi = radio_index(); aprs_ph = rv.hz; }
-		radio_vfo(radio_aprs_hz());
-	}
-	radio_decoders(DEC_APRS);
-	list_set(nstations, 0, aprs_row);
-	lst_small = 1;
-}
-static void call_type(int k)		// phone-style letters on the digit keys
-{
-	static const char *const keys[10] = { "0", "1", "ABC2", "DEF3", "GHI4", "JKL5", "MNO6", "PQRS7", "TUV8", "WXYZ9" };
-	int d = k - K_0;
-	if (k == tap_key && tap_ms < 1200 && call_len > 0) { tap_n++; call_len--; }
-	else tap_n = 0;
-	if (call_len >= 9) return;
-	const char *c = keys[d];
-	saved.call[call_len++] = c[tap_n % (int)strlen(c)];
-	saved.call[call_len] = 0;
-	tap_key = k; tap_ms = 0;
-}
+// ---- APRS: stations heard, a station's card, messages, the map, Setup (APRS+: aprs_ui.inc) ----
+#include "aprs_ui.inc"
 
 // ---- pager: POCSAG pages on a pager frequency ----
 // 1.2: DAPNET's 439.9875 (amateur paging, Europe and beyond) and the frequency you were on (tune the VFO to your local
@@ -2311,7 +2182,7 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_CONTACTS && id_edit) { id_val /= 10; contacts_draw(); return; }
 	if (k == K_BACK && app_id == A_SAT && sat_view >= 0) { sat_view = -1; sat_tuned = 0; list_set(NSATS, lst_i, sat_row); lst_small = 1; sats_draw(); return; }
 	if (k == K_BACK && app_id == A_PAGER && page_view >= 0) { page_view = -1; pager_draw(); return; }
-	if (k == K_BACK && app_id == A_APRS && call_edit) { if (call_len) { saved.call[--call_len] = 0; tap_key = 0; } aprs_draw(); return; }
+	if (k == K_BACK && app_id == A_APRS && aprs_back_key()) return;	// APRS+: inside the APRS app (aprs_ui.inc)
 	if (app_id == A_LIGHT) { gfx_clear(C_BG); backlight(1); if (light_home) { light_home = 0; screen = S_HOME; home_draw(); } else open_app(A_TOOLS); return; }	// any key: the light off (the white border too)
 	if (k == K_BACK) {
 		if (app_id == A_RADIOCHK || app_id == A_RSSI || app_id == A_TONE || app_id == A_REF || app_id == A_CLONE || app_id == A_SMETER || app_id == A_WAYPT) { if (app_id == A_TONE) tone_leave(0); open_app(A_TOOLS); return; }
@@ -2607,33 +2478,7 @@ static void app_key(int k)
 		if (k == K_HASH && lst_n && recent[lst_i].src) { uint32_t id = recent[lst_i].src; open_app(A_CALL); cl_num = id; cl_dial(id); return; }
 		if (list_key(k)) recent_draw();
 		break;
-	case A_APRS:
-		if (call_edit) {
-			if (k >= K_0 && k <= K_9) call_type(k);
-			else if (k == K_BACK && call_len) { saved.call[--call_len] = 0; tap_key = 0; }
-			else if (k == K_P1 || k == K_P2) saved.ssid = (uint8_t)((saved.ssid + (k == K_P2 ? 1 : 15)) % 16);
-			else if (k == K_OK) { call_edit = 0; settings_dirty(); }
-			aprs_draw();
-			return;
-		}
-		if (k == K_0) { aprs_map = !aprs_map; aprs_draw(); return; }	// 1.1.3: the map
-		if (aprs_map) {
-			if (k == K_UP || k == K_DOWN) { int n = (int)(sizeof map_km / sizeof map_km[0]); aprs_range = (aprs_range + (k == K_UP ? 1 : n - 1)) % n; aprs_draw(); return; }
-			if ((k == K_P1 || k == K_P2) && nstations) { lst_i = (lst_i + (k == K_P2 ? 1 : nstations - 1)) % nstations; aprs_draw(); return; }
-			if (k == K_BACK) { aprs_map = 0; aprs_draw(); return; }
-			if (k != K_OK) return;
-		}
-		if (k == K_STAR) { call_edit = 1; call_len = (int)strlen(saved.call); tap_key = 0; aprs_draw(); return; }
-		if (k == K_HASH) { saved.beacon = (uint8_t)((saved.beacon + 1) % 6); settings_dirty(); aprs_draw(); return; }
-		if (k == K_P2) { const char *w = radio_beacon(); aprs_draw(); toast(w); return; }
-		if (k == K_OK && lst_n) {
-			const station_t *st = &stations[lst_i];
-			char t[40]; strncpy(t, st->text, 24); t[24] = 0;
-			toast(t[0] ? t : st->call);
-			return;
-		}
-		if (list_key(k)) aprs_draw();
-		break;
+	case A_APRS: aprs_key(k); break;
 	case A_CONTACTS:
 		if (id_edit) {
 			uint32_t mx = id_max[id_edit - 1];
@@ -3266,7 +3111,7 @@ void ui_tick(uint32_t ms)
 			last_scan = rv.scan; last_dual = rv.dual;
 		}
 		tap_ms += 100;
-		if (aprs_new() && screen == S_APP && app_id == A_APRS && !call_edit) { list_set(nstations, lst_i, aprs_row); lst_small = 1; aprs_draw(); }
+		aprs_ui_tick();		// APRS+: stations, messages and the message banner (aprs_ui.inc)
 		if (pocsag_new() && screen == S_APP && app_id == A_PAGER && page_view < 0) { list_set(npages, 0, pager_row); pager_draw(); }
 		if (screen == S_APP && app_id == A_SCOPE && scope_pass() != scope_seen) { scope_seen = scope_pass(); scope_draw_part(0); }
 		if (screen == S_APP && app_id == A_HUNT && !hunt_mode) hunt_tick();
