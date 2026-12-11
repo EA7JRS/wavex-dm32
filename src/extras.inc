@@ -200,8 +200,8 @@ static void waypt_draw(int full)
 	double t2 = b * M_PI_D / 180;
 	line(cx, cy, cx + (int)((r - 8) * m_sin(t2)), cy - (int)((r - 8) * m_cos(t2)), 4, C_GREEN);
 	gfx_round(cx - 5, cy - 5, 10, 10, 5, C_TEXT, C_CARD);
-	uint32_t m = miles10(la, lo);
-	p = put_u(t, m / 10, 1, ' '); *p++ = '.'; p = put_u(p, m % 10, 1, '0'); p = put_s(p, " mi  "); p = put_u(p, (uint32_t)b, 1, ' '); p = put_s(p, " deg "); put_s(p, dir16(b));
+	p = put_dist10(t, geo_metres_e5(gps.lat_e5, gps.lon_e5, la, lo) / 100);	// in the units chosen on the GPS screen
+	p = put_s(p, "  "); p = put_u(p, (uint32_t)b, 1, ' '); p = put_s(p, " deg "); put_s(p, dir16(b));
 	gfx_text_c(&f_small, cx, 230, t, C_TEXT, C_CARD);
 }
 static void waypt_key(int k)

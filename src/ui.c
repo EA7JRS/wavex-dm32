@@ -1244,7 +1244,7 @@ static void nav_draw(int full); static void nav_key(int k);
 static const char *const unit_dist[3] = { " km", " nm", " mi" };
 static int ui_units(void)		// 0 metric, 1 nautical, 2 imperial
 {
-	return aprs_cfg.units >= 1 && aprs_cfg.units <= 3 ? aprs_cfg.units - 1 : settings[SET_HOURS].v ? 0 : 2;	// not chosen: by the clock, as before
+	return saved.x[134] >= 1 && saved.x[134] <= 3 ? saved.x[134] - 1 : settings[SET_HOURS].v ? 0 : 2;	// (saved.x[134]: the units, [135]: the position's format)	// not chosen: by the clock, as before
 }
 static char *put_dist10(char *p, uint32_t km10)	// a distance from km x 10: "12.3 km" / "6.6 nm" / "7.6 mi"
 {
@@ -1263,7 +1263,7 @@ static char *put_speed(char *p, uint32_t kmh10)	// "12 km/h" / "6.5 kn" / "7 mph
 static char *put_coord(char *p, int32_t e5, int lon)	// "36.53000 N" or "36 31.800 N" (006 17.000 W)
 {
 	uint32_t a = (uint32_t)(e5 < 0 ? -e5 : e5);
-	if (aprs_cfg.coord == 1) {
+	if (saved.x[135] == 1) {
 		uint32_t m = a % 100000 * 60;			// minutes x 100000
 		p = put_u(p, a / 100000, lon ? 3 : 2, '0'); *p++ = ' ';
 		p = put_u(p, m / 100000, 2, '0'); *p++ = '.'; p = put_u(p, (m % 100000 + 50) / 100 > 999 ? 999 : (m % 100000 + 50) / 100, 3, '0');
@@ -1384,7 +1384,7 @@ static void gps_draw_part(int full)
 		static const color_t nc[4] = { C_GREEN, C_GRAY, C_RED, C_BLUE };
 		int lx = 6;
 		for (int i = 0; i < 4; i++) { gfx_round(lx, 295, 6, 6, 3, nc[i], C_BG); gfx_text(&f_tiny, lx + 8, 291, nm[i], C_DIM, C_BG); lx += 10 + gfx_text_w(&f_tiny, nm[i]) + 4; }
-		gfx_text_r(&f_tiny, SAFE_W - 4, 291, "Dn compass", C_DIM, C_BG);
+		gfx_round(SAFE_W - 20, 295, 6, 6, 3, C_TEXT, C_BG); gfx_round(SAFE_W - 10, 295, 6, 6, 3, C_SEP, C_BG);	// page 1 of 2 (Down: the compass)
 	}
 }
 static void gps_draw(void) { gps_draw_part(1); }
@@ -1393,8 +1393,8 @@ static void gps_key(int k)
 	if (k == K_UP || k == K_DOWN || k == K_P1 || k == K_P2) { gps_page ^= 1; gps_draw_part(1); return; }
 	if (gps_page) { nav_key(k); return; }
 	static const char *const un[3] = { "Metric: km, m, km/h", "Nautical: nm, m, knots", "Imperial: mi, ft, mph" };
-	if (k == K_OK) { aprs_cfg.units = (uint8_t)((ui_units() + 1) % 3 + 1); aprs_cfg_dirty(); gps_draw_part(0); toast(un[ui_units()]); }
-	else if (k == K_HASH) { aprs_cfg.coord ^= 1; aprs_cfg_dirty(); gps_draw_part(0); toast(aprs_cfg.coord ? "Degrees and minutes" : "Decimal degrees"); }
+	if (k == K_OK) { saved.x[134] = (uint8_t)((ui_units() + 1) % 3 + 1); settings_dirty(); gps_draw_part(0); toast(un[ui_units()]); }
+	else if (k == K_HASH) { saved.x[135] ^= 1; settings_dirty(); gps_draw_part(0); toast(saved.x[135] ? "Degrees and minutes" : "Decimal degrees"); }
 }
 
 // ---- clock: the time, the date and a stopwatch ----

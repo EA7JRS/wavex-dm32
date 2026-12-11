@@ -138,10 +138,11 @@ static void nav_draw(int full)
 	int rot = nav_north || hdg < 0 ? 0 : hdg;	// what is at the top
 	int brg = -1; uint32_t m = 0;
 	if (nav_kind && pos) { brg = (wp_bearing(nav_la, nav_lo) - shift + 720) % 360; m = nav_metres(); }
-	int key = rot | (hdg + 1) << 9 | (brg + 1) << 18 | moving << 28 | (nav_north && hdg >= 0) << 29;
+	int dbrg = brg >= 0 && m < 30 ? -1 : brg;	// there: no direction to show
+	int key = rot | (hdg + 1) << 9 | (dbrg + 1) << 18 | moving << 28 | (nav_north && hdg >= 0) << 29;
 	if (key != nav_last) {
 		nav_last = key;
-		nav_dial(cx, cy, r, rot, hdg, moving, brg, gps.fix);
+		nav_dial(cx, cy, r, rot, hdg, moving, dbrg, gps.fix);
 		if (!pos) gfx_text_c(&f_small, cx, cy + 14, "Needs a GPS fix", C_ORANGE, NV_FACE);
 		else if (hdg < 0) gfx_text_c(&f_tiny, cx, cy + 14, "no heading", NV_MID, NV_FACE);
 	}
@@ -170,7 +171,7 @@ static void nav_draw(int full)
 	const char *du = "DST";
 	if (!pos) { nav_corner(2, nav_mag ? "BRG M" : "BRG T", "---", C_DIM); nav_corner(3, "DST", "--", C_DIM); }
 	else {
-		*put_u(t, (uint32_t)brg, 3, '0') = 0;
+		if (dbrg < 0) put_s(t, "---"); else *put_u(t, (uint32_t)brg, 3, '0') = 0;
 		nav_corner(2, nav_mag ? "BRG M" : "BRG T", t, gps.fix ? NV_AMB : C_DIM);
 		if (u != 2 && m < 1000) { *put_u(t, m, 1, ' ') = 0; du = "DST m"; }
 		else if (u == 2 && m < 300) { *put_u(t, m * 328 / 100, 1, ' ') = 0; du = "DST ft"; }
@@ -209,5 +210,5 @@ static void nav_key(int k)
 	if (k == K_HASH) { nav_north ^= 1; nav_last = -1; nav_draw(0); toast(nav_north ? "North up" : "Course up"); }
 	else if (k == K_STAR && nav_kind) { nav_kind = 0; nav_draw(1); toast("Destination cleared"); }
 	else if (k == K_0) { nav_mag ^= 1; nav_last = -1; nav_draw(0); toast(nav_mag ? "Magnetic north" : "True north"); }
-	else if (k == K_OK) { aprs_cfg.units = (uint8_t)((ui_units() + 1) % 3 + 1); aprs_cfg_dirty(); nav_draw(0); }
+	else if (k == K_OK) { saved.x[134] = (uint8_t)((ui_units() + 1) % 3 + 1); settings_dirty(); nav_draw(0); }
 }
