@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32: the GPS reader on the PC (make test).
+// WaveX DM-32, APRS+: the GPS reader on the PC (make test).
 #include <stdio.h>
 #include <string.h>
 #include "../src/gps.h"

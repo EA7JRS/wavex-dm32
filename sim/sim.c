@@ -45,7 +45,7 @@ int main(int argc, char **argv)
 		strncpy(buf, argv[1], sizeof buf - 1);
 		for (char *t = strtok(buf, " "); t; t = strtok(0, " ")) {
 			if (!strcmp(t, "gps") || !strcmp(t, "gps2d")) {	// a fix in New York, ten satellites
-				// four constellations, GSA with the satellites of the fix (gps2d: a poor 2D fix)
+				// APRS+: four constellations, GSA with the satellites of the fix (gps2d: a poor 2D fix)
 				int d2 = !strcmp(t, "gps2d");
 				const char *n[] = {
 					d2 ? "$GNGGA,083015.00,4042.7680,N,07400.3600,W,1,03,6.8,,M,,,,*00" : "$GNGGA,083015.00,4042.7680,N,07400.3600,W,1,11,0.9,184.0,M,,,,*00",
@@ -67,18 +67,34 @@ int main(int argc, char **argv)
 				rv.battery = 84; rv.battery_mv = 8120;
 				ui_tick(1000); ui_redraw(); continue;
 			}
-			if (!strcmp(t, "gpsmove")) {	// under way, 12.4 knots on 228
+			if (!strcmp(t, "gpsmove")) {	// APRS+: under way, 12.4 knots on 228
 				const char *l = "$GNRMC,083016.00,A,4042.7680,N,07400.3600,W,12.4,228.0,061226,,,A*00"; char b[100]; unsigned char x = 0; for (const char *q = l + 1; *q != '*'; q++) x ^= (unsigned char)*q;
 				sprintf(b, "%.*s*%02X\r\n", (int)(strchr(l, '*') - l), l, x); for (char *q = b; *q; q++) gps_byte(*q);
 				ui_tick(1000); ui_redraw(); continue;
 			}
-			if (!strncmp(t, "gpslost:", 8)) {	// the fix lost so many seconds ago
+			if (!strncmp(t, "gpslost:", 8)) {	// APRS+: the fix lost so many seconds ago
 				const char *l = "$GNRMC,083016.00,V,,,,,,,061226,,,N*6E\r\n"; for (const char *q = l; *q; q++) gps_byte(*q);
 				gps_tick((uint32_t)atoi(t + 8) * 1000u); ui_tick(1000); ui_redraw(); continue;
 			}
-			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
+			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
+			if (!strcmp(t, "mycall")) { strcpy(saved.call, "EA7JRS"); saved.ssid = 9; continue; }	// APRS+: a callsign for the APRS demo
+			if (!strcmp(t, "aprsdemo")) {	// APRS+: APRS stations, a message and an object, as if heard
+				void aprs_inject(const char *tnc2, int kind);
+				static const char *const demo[] = {
+					"EA7URC-3>APMI06,WIDE2-1:!4045.12NS07357.80W#PHG5130 Digipeater W3",
+					"K2ABC-9>APDR16,EA7URC-3*,WIDE2-1:=4048.30N/07402.10W>210/045/A=000312 APRSdroid",
+					"W2XYZ-7>T2SP0W,WIDE1-1:`c0ol!O[/>Monitoring 145.500=",
+					"N2WX>APRS:!4038.50N/07410.20W_220/004g010t068r000p000P000h55b10132WX station",
+					"K2ABC-9>APDR16,WIDE1-1::EA7JRS-9 :Hello from APRSdroid, are you around?{12",
+					"N2OEM>APDW17,WIDE2-1:;EOC      *101830z4041.00N/07359.00Wo Emergency Ops Center",
+					"KD2FX-5>APZWVX,WIDE1-1:=4044.00N/07355.00W[FX.25 test",
+				};
+				for (unsigned i = 0; i < sizeof demo / sizeof demo[0]; i++) { aprs_inject(demo[i], i == 6 ? 1 : i == 3 ? 2 : 0); for (int ms = 0; ms < 200; ms += 10) { radio_tick(10); ui_tick(10); } }
+				continue;
+			}
+			if (!strcmp(t, "aprsemerg")) { void aprs_inject(const char *, int); aprs_inject("EA7SOS-9>APZWVX:=4046.00N/07358.00W>EMERGENCY accident", 0); for (int ms = 0; ms < 300; ms += 10) { radio_tick(10); ui_tick(10); } continue; }
 			if (!strcmp(t, "banner")) { void ui_demo_banner(void); ui_demo_banner(); continue; }
 			if (!strcmp(t, "holdback")) { ui_key_raw(K_BACK); for (int ms = 0; ms < 1600; ms += 10) ui_tick(10); ui_key_raw(0); continue; }
 			if (!strcmp(t, "PTT")) { ui_ptt(1); continue; }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32 GPS: an NMEA reader for RMC, GGA, GSA and GSV from any constellation (GP, GL, GB/BD, GA, GQ, GN).
-// Changes: Copyright (C) 2026 Manuel - EA7JRS
+// APRS+ changes: Copyright (C) 2026 Manuel - EA7JRS
 //  - GSA: 2D / 3D, PDOP / HDOP and the satellites that are part of the fix; GGA: fix quality and HDOP
 //  - the fix expires when the module stops sending it (it stayed for ever), and the last position keeps its age
 //  - satellites kept one by one with a life of a few seconds: the list no longer depends on GPGSV opening the cycle

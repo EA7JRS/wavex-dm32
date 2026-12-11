@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32: the formulas of the APRS LoRa+ project (the core of the app and lib/plotter_core of the plotter),
+// WaveX DM-32, APRS+: the formulas of the APRS LoRa+ project (the core of the app and lib/plotter_core of the plotter),
 // so the radio gives the same numbers as the tracker, the app, the Display and the plotter:
 // great-circle distance and initial bearing on the mean sphere, the Maidenhead locator and the magnetic declination of
 // the World Magnetic Model.

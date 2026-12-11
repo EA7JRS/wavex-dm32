@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32 GPS: NMEA from the radio's GPS module (UART1, 9600 baud).
-// Changes: Copyright (C) 2026 Manuel - EA7JRS (fix quality, satellites used, fix that expires, last position)
+// APRS+ changes: Copyright (C) 2026 Manuel - EA7JRS (fix quality, satellites used, fix that expires, last position)
 #pragma once
 #include <stdint.h>
 
@@ -25,7 +25,7 @@ typedef struct {
 	uint8_t nsat;
 	gps_sat_t sat[GPS_MAX_SATS];
 	uint32_t sentences;		// good sentences parsed
-	// fix quality and age
+	// APRS+
 	uint8_t mode;			// from GSA: 0 not told, 1 no fix, 2 2D, 3 3D
 	uint8_t quality;		// from GGA: 0 none, 1 GPS, 2 differential (SBAS), 4 / 5 RTK, 6 estimated
 	uint8_t alt_ok;			// the altitude is from a 3D fix
@@ -40,5 +40,5 @@ extern gps_t gps;
 void gps_byte(char c);		// feed one received character
 void gps_power(int on);
 void gps_poll(void);		// read whatever the module has sent
-void gps_tick(uint32_t ms);	// the fix expires when the module stops sending it
-int gps_good(void);		// a fix good enough to send (3D or 2D, HDOP 5 or better when it is told)
+void gps_tick(uint32_t ms);	// APRS+: the fix expires when the module stops sending it
+int gps_good(void);		// APRS+: a fix good enough to send (3D or 2D, HDOP 5 or better when it is told)

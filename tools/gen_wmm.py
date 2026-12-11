@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Manuel - EA7JRS
-# WaveX DM-32: src/wmm_cof.h from the WMM table of the APRS LoRa+ core (Wmm.kt of the Android app, the same
+# WaveX DM-32, APRS+: src/wmm_cof.h from the WMM table of the APRS LoRa+ core (Wmm.kt of the Android app, the same
 # numbers as lib/plotter_core/src/wmm.cpp of the plotter).  tools/gen_wmm.py <Wmm.kt> > src/wmm_cof.h
 import re, sys
 t = open(sys.argv[1]).read()

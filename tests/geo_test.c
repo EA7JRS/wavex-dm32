@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32: the formulas shared with the APRS LoRa+ project, with the reference values of its core
+// WaveX DM-32, APRS+: the formulas shared with the APRS LoRa+ project, with the reference values of its core
 // (SelfTest.kt of the app, lib/plotter_core of the plotter: pygeomag for the WMM).
 #include <stdio.h>
 #include <string.h>

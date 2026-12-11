@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32: channels and zones, the VFO, scan, dual watch and the band scope (see radio.h)
+// APRS changes (beacons and timers to aprs.c): Copyright (C) 2026 Manuel - EA7JRS
 #include "radio.h"
 #include "m17.h"
 #include "dstar.h"
@@ -974,7 +975,7 @@ static uint8_t level_of(int dbm)
 {
 	if (dbm <= -93) { int s = (dbm + 147) / 6; return (uint8_t)(s < 0 ? 0 : s); }
 	int l = 9 + (dbm + 93) / 10;
-	return (uint8_t)(l > 15 ? 15 : l);	// up to S9+60 (was +30)
+	return (uint8_t)(l > 15 ? 15 : l);	// APRS+: up to S9+60, as the APRS LoRa+ meter (was +30)
 }
 
 static const char *on_b_name(void) { return on_b ? b_name : rv.name; }
@@ -1166,8 +1167,7 @@ static void pump(uint32_t ms)
 	if (want & DEC_TEXT) wxtext_samples_hp(buf, n);
 }
 
-// ---- APRS beacon: on 144.390, then back ----
-static const uint32_t beacon_s[] = { 0, 300, 600, 1800 };
+// ---- APRS beacon: on the APRS frequency, then back ----
 // Share position (Settings): after a DMR transmission, at most every 2 minutes, an LRRP report to whoever was
 // called (the talk group or the private ID), so their WaveX shows how far away and which way you are
 // WIRES-X (YSF channel): a short Data FR transmission with the command; the node answers in kind (ysf.wx_*)
@@ -1197,7 +1197,6 @@ int radio_share_position(void)
 	sms_tx = 4; txing = 1; rv.tx = 1; changed = 1;
 	return 1;
 }
-static uint32_t beacon_ms;
 const char *radio_beacon(void)
 {
 	if (txing) return "Transmitting";
@@ -1212,11 +1211,10 @@ const char *radio_beacon(void)
 	if (rf.open && rf.hz == aprs_freq) return "Channel busy";
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return tx_policy() == 1 ? "Listen-only install" : "Radio chip not locked";
 	delay_ms(150);
-	aprs_beacon(saved.call, saved.ssid, gps.lat_e5, gps.lon_e5, "WaveX DM-32");
+	aprs_beacon_now();		// APRS+: the format, symbol, comment and FEC from the APRS app's Setup
 	delay_ms(30);
 	rf_tx_off();
 	tune();
-	beacon_ms = 0;
 	return "Beacon sent";
 }
 
@@ -1250,7 +1248,7 @@ static void roam_tick(uint32_t ms)
 	tune(); changed = 1;
 }
 
-int radio_aprs_raw(const uint8_t *f, int n)	// a KISS frame from the PC, sent on 144.390 FM
+int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KISS from the PC, and (APRS+) the APRS app's
 {
 	if (txing || digital_now() || (rf.open && rf.hz == aprs_freq)) return 0;
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return 0;
@@ -1287,21 +1285,14 @@ void radio_tick(uint32_t ms)
 		}
 	}
 	if (!txing && !scope_on && !hold) pump(ms);
-	if (saved.beacon && saved.beacon < 4 && !txing) {
-		beacon_ms += ms;
-		if (beacon_ms >= beacon_s[saved.beacon] * 1000) { beacon_ms = 0; radio_beacon(); }
-	}
-	{	// "After TX": a beacon when a transmission of yours ends (at most every minute). "Smart": SmartBeaconing,
-		// from every 30 min standing still to every minute at 90 km/h, and at once on a turn of 28 degrees or more
-		static int was_tx; static uint32_t since = 0xFFFFFF; static uint16_t last_course;
+	// APRS+: the fixed and SmartBeaconing timers, messages, acks, queries and the digipeater: aprs_tick (aprs.c)
+	if (!scope_on && !hold) aprs_tick(ms);
+	{	// "After TX": a beacon when a transmission of yours ends (at most every minute)
+		static int was_tx; static uint32_t since = 0xFFFFFF;
 		if (since < 0xFFFFFF) since += ms;
 		if (saved.beacon == 4) {
 			if (txing && !sms_tx) was_tx = 1;
 			else if (was_tx && !txing) { was_tx = 0; if (since >= 60000 && gps.fix) { since = 0; radio_beacon(); } }
-		} else if (saved.beacon == 5 && gps.fix && !txing) {
-			uint32_t v = gps.speed_kmh10 / 10, rate = v <= 5 ? 1800 : v >= 90 ? 60 : 1800 - (v - 5) * 1740 / 85;
-			int turn = (int)gps.course10 - (int)last_course; if (turn < 0) turn = -turn; if (turn > 1800) turn = 3600 - turn;
-			if (since >= rate * 1000u || (v > 5 && turn >= 280 && since >= 15000)) { since = 0; last_course = gps.course10; radio_beacon(); }
 		}
 	}
 	static uint32_t acc;
@@ -1491,6 +1482,7 @@ int radio_measure(uint32_t hz)		// tune, let the receiver settle, read the signa
 
 void radio_init(void)
 {
+	aprs_init();		// APRS+: the APRS settings, the decoders
 	codeplug_read();
 	mem_build();
 	if (saved.last_lat != 0x7FFFFFFF) radio_sort_repeaters(saved.last_lat, saved.last_lon);	// the last GPS position

@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32: the compass and GO TO, as the COMPASS page of the APRS LoRa+ tracker, with the dial of the project. The second page of the GPS app
-// (Up / Down). The rose turns so that your course is at the top (#: north at the top); with a destination (GO TO on a
-// waypoint) an arrow points at it, with the distance, the bearing, how much to turn and the
+// WaveX DM-32, APRS+: the compass and GO TO, as the COMPASS page of the APRS LoRa+ tracker, with the dial of the project. The second page of the GPS app
+// (Up / Down). The rose turns so that your course is at the top (#: north at the top); with a destination (GO TO on an
+// APRS station's card or on a waypoint) an arrow points at it, with the distance, the bearing, how much to turn and the
 // time left at the speed you are closing. The radio has no magnetometer: the heading is the GPS course, so it is the
 // one of the last movement when you stand still. Included by ui.c.
 
-static void circle(int cx, int cy, int d, color_t c, color_t bg);	// (calls.inc)
-static uint8_t nav_kind;		// 0 no destination, 2 a waypoint
+static uint8_t nav_kind;		// 0 no destination, 1 an APRS station (followed as it moves), 2 a waypoint
 static uint8_t nav_north, nav_arrived, nav_mag;	// nav_mag: courses and bearings from magnetic north
 static char nav_name[12];
 static int32_t nav_la, nav_lo;
@@ -124,6 +123,8 @@ static void nav_draw(int full)
 {
 	char t[40], *p;
 	const int cx = SAFE_W / 2, cy = 129, r = 72;
+	if (nav_kind == 1)		// an APRS station: where it is now
+		for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, nav_name) && stations[i].lat_e5 != 0x7FFFFFFF) { nav_la = stations[i].lat_e5; nav_lo = stations[i].lon_e5; }
 	if (full) {
 		if (nav_kind) { p = put_s(t, "TO "); put_s(p, nav_name); app_title(t); } else app_title("Compass");
 		gfx_round(CARD_X, 211, CARD_W, 80, 14, C_CARD, C_BG);
@@ -164,7 +165,7 @@ static void nav_draw(int full)
 		nav_row(0, "Grid", t, vc);
 		nav_var(t, pos, decl10); nav_row(1, "Variation", t, vc);
 		nav_row(2, "Heading", hdg < 0 ? "none yet" : moving ? "GPS, moving" : "last movement", C_DIM);
-		nav_row(3, "", "GO TO: # in Waypoints", C_DIM);
+		nav_row(3, "", "GO TO: APRS, Waypoints", C_DIM);
 		return;
 	}
 	const char *du = "DST";

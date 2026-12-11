@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32: the formulas of the APRS LoRa+ project (geo.h). Geo.kt and Wmm.kt of the app's core, in C; the
+// WaveX DM-32, APRS+: the formulas of the APRS LoRa+ project (geo.h). Geo.kt and Wmm.kt of the app's core, in C; the
 // WMM is the same degree-12 synthesis as lib/plotter_core/src/wmm.cpp, here one order at a time so that it needs no
 // tables in RAM (the radio has little). The same reference values as there in tests/geo_test.c.
 #include "geo.h"
