@@ -1262,6 +1262,22 @@ int radio_aprs_raw(const uint8_t *f, int n)	// a KISS frame from the PC, sent on
 	return ok;
 }
 
+// The scan on a digital channel. Once a signal stops the scan, tune() starts the channel's decoder (the DMR modem, or
+// the tap for NXDN, P25, dPMR, YSF, M17, D-STAR), and from then on radio_tick() returns from that decoder's branch:
+// the scan's own code further down was never reached again, so the scan stayed on that channel until a key was
+// pressed (GitHub #37). Here the decoder's branch says whether a call is on: the scan moves on 3 s after the call
+// ends, or 3 s after stopping if no call ever starts (noise opened the squelch), or after 5 s in the "5 s" mode.
+static int scan_digital(uint32_t ms, int call_on)
+{
+	if (!scanning || !scan_heard) return 0;
+	if (call_on) scan_ms = 0; else scan_ms += ms;
+	scan_on_ms += ms;
+	if (scan_ms < 3000 && !(scan_mode == 1 && scan_on_ms >= 5000)) return 0;
+	scan_ms = 0; scan_heard = 0;
+	scan_next();
+	return 1;
+}
+
 void radio_tick(uint32_t ms)
 {
 	if (dtmf_ms) { if (dtmf_ms <= ms) { dtmf_ms = 0; c7_dtmf(0, 0); } else dtmf_ms -= ms; }
@@ -1379,6 +1395,7 @@ void radio_tick(uint32_t ms)
 		span_ms += ms;
 		if (span_ms >= 1000) { dsp_load = (uint8_t)(busy / (84000u * span_ms / 100u)); busy = 0; span_ms = 0; }
 		if (on != rv.rx) { rv.rx = on; rv.level = rv.rx ? 9 : 0; changed = 1; }
+		if (scan_digital(ms, on)) changed = 1;
 		return;
 	}
 	if (dmr_active()) {			// DMR: the modem does the work; show the call
@@ -1425,6 +1442,7 @@ void radio_tick(uint32_t ms)
 			strncpy(recent[0].name, dmr_call.alias, sizeof recent[0].name - 1);
 			recent[0].name[sizeof recent[0].name - 1] = 0;
 		}
+		if (scan_digital(ms, on)) changed = 1;
 		return;
 	}
 	if (txing) {
