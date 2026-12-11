@@ -50,7 +50,7 @@
 
 radio_view_t rv;
 
-enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN };
+enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
        A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_NONE };
@@ -510,6 +510,82 @@ static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode b
 }
 static void toast(const char *s) { toast_c(s, C_GROUP); }
 void ui_toast(const char *s) { toast(s); }
+// 1.3.1: what the PC is doing over the cable (the Channel Manager, the website's pages), on the whole screen: what it
+// is, a bar and "n of m", "Keep the cable in"; then a page that says it is done, for a few seconds or until a key.
+// The screen it was on comes back after. Kept lit meanwhile (main.c, ui_pc_active). Not over the power-on PIN.
+static uint32_t pc_note_at, pc_fin_at;
+static int pc_prev = S_HOME, pc_fin, pc_settings;
+static char pc_title[48];
+static int pc_has(const char *s, const char *w)	// w somewhere in s
+{
+	for (; *s; s++) { const char *a = s, *b = w; while (*a && *b && *a == *b) { a++; b++; } if (!*b) return 1; }
+	return 0;
+}
+int ui_pc_active(void) { return screen == S_PC || (pc_note_at && millis() - pc_note_at < 3000u); }
+static int pc_icon(const char *w)
+{
+	return pc_has(w, "ettings") ? IC_SETTINGS : pc_has(w, "IDs") ? IC_CONTACTS : pc_has(w, "epeaters") ? IC_REPEAT
+	     : pc_has(w, "atellites") ? IC_SAT : pc_has(w, "icture") ? IC_IMAGE : pc_has(w, "GPS") ? IC_GPS : IC_ZONES;
+}
+static void pc_text_c(int y, const char *t, int big, color_t fg)	// centred, the largest type that fits the width
+{
+	const font_t *f = big && gfx_text_w(&f_big, t) <= SAFE_W - 16 ? &f_big : gfx_text_w(&f_med, t) <= SAFE_W - 16 ? &f_med : &f_small;
+	gfx_text_c(f, SAFE_W / 2, f == &f_big ? y : f == &f_med ? y + 4 : y + 7, t, fg, C_BG);
+}
+static void pc_bar(uint32_t done, uint32_t total)
+{
+	char t[24], *p;
+	gfx_fill(0, 196, SAFE_W, 44, C_BG);
+	if (!total) return;
+	uint32_t w = done >= total ? 196u : 196u * done / total;
+	gfx_round(22, 198, 196, 14, 7, C_CARD, C_BG);
+	if (w >= 14) gfx_round(22, 198, (int)w, 14, 7, C_TEAL, C_CARD);
+	p = put_u(t, done, 1, ' '); p = put_s(p, " of "); put_u(p, total, 1, ' ');
+	gfx_text_c(&f_small, SAFE_W / 2, 218, t, C_DIM, C_BG);
+}
+static void pc_draw(uint32_t done, uint32_t total)
+{
+	color_t c = pc_fin ? (pc_has(pc_title, "failed") ? C_RED : C_GREEN) : C_TEAL;
+	char l1[48], *nl = 0; strcpy(l1, pc_title); for (char *q = l1; *q; q++) if (*q == '\n') { nl = q; *q = 0; break; }
+	gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG);
+	status_bar();
+	gfx_text_c(&f_med, SAFE_W / 2, 34, pc_fin ? "PC link: done" : "PC link", C_DIM, C_BG);
+	gfx_round(83, 70, 54, 54, 14, c, C_BG);
+	gfx_icon(95, 82, icons[pc_icon(pc_title)], ICON_SIZE, C_WHITE, c);
+	pc_text_c(136, l1, 1, C_TEXT);
+	if (nl) pc_text_c(170, nl + 1, 0, pc_fin ? C_GREEN : C_TEXT);
+	if (!pc_fin) {
+		pc_bar(done, total);
+		gfx_text_c(&f_small, SAFE_W / 2, 262, "Keep the cable in", C_TEXT, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 284, "and the radio on until it is done", C_DIM, C_BG);
+	} else gfx_text_c(&f_tiny, SAFE_W / 2, 290, "Any key: back", C_DIM, C_BG);
+}
+static void pc_leave(void)
+{
+	if (screen != S_PC) return;
+	screen = pc_prev; pc_fin = 0; pc_title[0] = 0;
+	ui_redraw();
+}
+void ui_pc_note(const char *what, uint32_t done, uint32_t total, int fin)
+{
+	static uint32_t drawn;
+	char t[48];
+	if (screen == S_PIN) return;				// (locked: the PIN screen stays)
+	strncpy(t, what, sizeof t - 1); t[sizeof t - 1] = 0;
+	if (t[0] >= 'a' && t[0] <= 'z') t[0] = (char)(t[0] - 32);	// "writing channels" -> "Writing channels"
+	uint32_t now = millis(); pc_note_at = now ? now : 1;
+	if (screen != S_PC) { pc_prev = screen; screen = S_PC; pc_title[0] = 0; }
+	if (fin) { pc_fin = 1; pc_fin_at = pc_note_at; pc_settings = pc_has(t, "off and on"); strcpy(pc_title, t); pc_draw(0, 0); return; }
+	if (pc_fin || strcmp(t, pc_title)) { pc_fin = 0; strcpy(pc_title, t); pc_draw(done, total); drawn = pc_note_at; return; }
+	if (drawn && pc_note_at - drawn < 150u) return;		// the same job: the bar only, at most every 150 ms
+	drawn = pc_note_at; pc_bar(done, total);
+}
+static void pc_tick(void)			// from ui_tick: back to the screen it was on
+{
+	if (screen != S_PC) return;
+	uint32_t now = millis();
+	if (pc_fin ? now - pc_fin_at > (pc_settings ? 15000u : 4000u) : now - pc_note_at > 3000u) pc_leave();
+}
 
 // ---- pills: home_pills (1.1.3: the row fits itself to the card) ----
 
@@ -1804,61 +1880,7 @@ static void scan_draw_part(int full)
 	gfx_text(&f_small, 16, 222, t, radio_scanning() ? (rv.rx ? C_GREEN : C_ORANGE) : C_DIM, C_CARD);
 }
 
-// ---- band scope ----
-static const uint32_t spans[] = { 5000, 12500, 25000, 100000 };
-static const char *const span_names[] = { "5k", "12.5k", "25k", "100k" };
-static int span_i = 1, scope_seen;
-#define SC_Y 56
-#define SC_H 74			// the spectrum
-#define WF_Y (SC_Y + SC_H + 4)
-#define WF_ROWS 72		// the waterfall below it: one row a sweep, newest on top
-static uint8_t wf[WF_ROWS][SCOPE_N];
-static int wf_top, wf_n;
-static color_t wf_color(int v)	// 0..255 -> dark blue, cyan, green, yellow, red
-{
-	if (v < 64) return RGB(0, 0, 40 + v * 2);
-	if (v < 128) return RGB(0, (v - 64) * 4, 168);
-	if (v < 192) return RGB((v - 128) * 4, 255, 168 - (v - 128) * 2);
-	return RGB(255, 255 - (v - 192) * 4, 40);
-}
-static void scope_draw_part(int full)
-{
-	char t[80], *p;
-	if (full) {
-		app_title("Scope");
-		gfx_round(CARD_X, SC_Y - 4, CARD_W, SC_H + WF_ROWS + 12, 12, C_CARD, C_BG);
-		wf_n = 0;
-		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "Up/Down: move   P1/P2: width", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "OK: listen to the strongest", C_DIM, C_BG);
-	}
-	int best = 0;
-	for (int i = 0; i < SCOPE_N; i++) {
-		int d = scope_dbm[i];
-		if (d > scope_dbm[best]) best = i;
-		int h = (d + 130) * SC_H / 90;		// -130 .. -40 dBm
-		if (h < 1) h = 1;
-		if (h > SC_H) h = SC_H;
-		int x = 9 + i * 5;
-		gfx_fill(x, SC_Y, 4, SC_H - h, C_CARD);
-		gfx_fill(x, SC_Y + SC_H - h, 4, h, i == SCOPE_N / 2 ? C_CYAN : d > -95 ? C_GREEN : C_TEAL);
-	}
-	if (!full) {				// a new sweep: a waterfall row, then the rows drawn newest first
-		wf_top = (wf_top + WF_ROWS - 1) % WF_ROWS;
-		for (int i = 0; i < SCOPE_N; i++) { int v = (scope_dbm[i] + 130) * 255 / 80; wf[wf_top][i] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v); }
-		if (wf_n < WF_ROWS) wf_n++;
-		for (int r = 0; r < wf_n; r++) {
-			const uint8_t *row = wf[(wf_top + r) % WF_ROWS];
-			for (int i = 0; i < SCOPE_N; i++) gfx_fill(9 + i * 5, WF_Y + r, 5, 1, wf_color(row[i]));
-		}
-	}
-	gfx_fill(0, 216, SAFE_W, 48, C_BG);
-	p = put_freq(t, scope_center(), 4); p = put_s(p, "  ");
-	p = put_s(p, "+/-"); put_s(p, span_names[span_i]);
-	gfx_text_c(&f_small, SAFE_W / 2, 218, t, C_TEXT, C_BG);
-	p = put_s(t, "Peak "); p = put_freq(p, scope_center() + (uint32_t)((best - SCOPE_N / 2) * (int)scope_step()), 4);
-	p = put_s(p, "  "); p = put_s(p, scope_dbm[best] < 0 ? "-" : ""); put_u(p, (uint32_t)(scope_dbm[best] < 0 ? -scope_dbm[best] : scope_dbm[best]), 1, ' ');
-	gfx_text_c(&f_tiny, SAFE_W / 2, 240, t, C_DIM, C_BG);
-}
+#include "scope.inc"	// the band scope
 
 // ---- weather: the seven NOAA channels (WaveX zone, 5-11), strongest first pick ----
 #define WX_FIRST 4
@@ -2004,9 +2026,10 @@ static void to_channels(void)
 }
 static void mode_button(void)
 {
-	int was = 0;
+	int was = 0, entered = 0;
 	if (rv.scan) radio_scan(0);
 	if (!radio_is_vfo()) {				// a channel: the VFO in FM on its frequency, clean (1.3)
+		entered = 1;
 		was = vfo_clean();
 		settings[SET_MODE].v = 0;
 		radio_set_dmr(0, settings[SET_CC].v, settings[SET_TS].v + 1, TG_OF(settings[SET_TG].v));	// (on a channel: no retune)
@@ -2018,12 +2041,16 @@ static void mode_button(void)
 		static const int8_t next[11] = { 10, 2, 4, 1, 6, -1, 7, 8, 5, 3, 9 };	// by Settings' Mode value
 		int m = settings[SET_MODE].v;
 		int nx = m >= 0 && m < 11 ? next[m] : 0;
+		if (rf_is_air(rv.hz)) nx = -1;		// 1.3.1: the air band is AM only (the radio hears it as AM in any mode): back to the channels
 		if (nx < 0) { to_channels(); home_draw(); if (!radio_is_vfo()) ch_note(); return; }
 		settings[SET_MODE].v = (uint8_t)nx;
 		settings_apply(SET_MODE);
 	}
 	home_draw();			// the mode pill shows the new mode: no pop-up over the card
 	vfo_clean_note(was);
+	// 1.3.1 (video IMG_0029): just onto the VFO from a channel: how to get back (a press here steps the mode)
+	if (entered && !was && radio_is_vfo() && !settings[SET_SK1L].v)
+		toast(rf_is_air(rv.hz) ? "VFO. SK1 again: the channel" : "VFO. Hold SK1: the channel");
 }
 
 // ---- 1.1.2: sides A and B, as on the UV-32. * swaps them; each side keeps its own channel or VFO (frequency and
@@ -2703,7 +2730,7 @@ static void open_app(int id)
 	app_id = id;
 	if (id == A_CHANNELS) channels_open(radio_zone());
 	if (id == A_ZONES) { zmap_build(); zdel_z = -1; zones_list_set(zmap_pos(radio_zone())); }
-	if (id == A_SCOPE) { scope_seen = 0; scope_start(rv.hz, spans[span_i]); }
+	if (id == A_SCOPE) scope_open();
 	if (id == A_HUNT) { if (hunt_mode) fox_peak = -200; else hunt_start(); }
 	if (id == A_TEXT) radio_text_listen(1);
 	if (id == A_GAME) games_open();
@@ -2958,8 +2985,12 @@ static void app_key(int k)
 			int z = zmap[lst_i], on = !radio_zone_ch(z);
 			zdel_z = -1;
 			if (!radio_zone_ch_set(z, on)) { toast("Couldn't save that"); return; }
+			// 1.3.1: ticked while the radio is on a zone that isn't ticked (or on the VFO): the radio goes to it, its
+			// first channel, so home shows the zone just picked (it stayed on the old zone before)
+			int moved = on && zone_len(z) && (radio_is_vfo() || !radio_zone_ch(radio_zone()));
+			if (moved) radio_select(z, 0);
 			zones_draw();
-			toast(!on ? "Out of channel mode" : radio_zone_ch_count() > 1 ? "In channel mode with the others" : zone_len(z) ? "In channel mode" : "In channel mode (no channels yet)");
+			toast(!on ? "Out of channel mode" : moved ? "In channel mode: on this zone now" : radio_zone_ch_count() > 1 ? "In channel mode with the others" : zone_len(z) ? "In channel mode" : "In channel mode (no channels yet)");
 			return;
 		}
 		if (k == K_7 && lst_n && zone_is_mine(zmap[lst_i])) {	// 1.3: rename one of your zones
@@ -2987,18 +3018,7 @@ static void app_key(int k)
 		else if (k == K_UP || k == K_DOWN) radio_step(k == K_UP ? 1 : -1);
 		scan_draw_part(0);
 		break;
-	case A_SCOPE:
-		if (k == K_UP || k == K_DOWN) scope_start(scope_center() + (k == K_UP ? 10 : -10) * spans[span_i], spans[span_i]);
-		else if (k == K_P1 || k == K_P2) { span_i = (span_i + (k == K_P2 ? 1 : 3)) % 4; scope_start(scope_center(), spans[span_i]); }
-		else if (k == K_OK) {
-			int best = 0;
-			for (int i = 0; i < SCOPE_N; i++) if (scope_dbm[i] > scope_dbm[best]) best = i;
-			uint32_t hz = scope_center() + (uint32_t)((best - SCOPE_N / 2) * (int)scope_step());
-			int was = vfo_clean();
-			scope_stop(); radio_vfo(hz); screen = S_HOME; home_draw(); vfo_clean_note(was); return;
-		}
-		scope_draw_part(0);
-		break;
+	case A_SCOPE: if (scope_key(k)) return; break;
 	case A_WEATHER:
 		if (k == K_OK) { radio_select(0, WX_FIRST + lst_i); screen = S_HOME; home_draw(); return; }
 		if (list_key(k)) weather_draw();
@@ -3357,6 +3377,7 @@ void ui_redraw(void)
 	case S_ABOUT: about_draw(); break;
 	case S_APP: app_draw(); break;
 	case S_PIN: pin_draw(); break;
+	case S_PC: pc_draw(0, 0); break;
 	}
 }
 
@@ -3540,6 +3561,7 @@ static uint32_t burst_ms;
 void ui_knob(int dir)
 {
 	if (screen == S_APP && app_id == A_FM) ui_key(dir > 0 ? K_P2 : K_P1);
+	else if (screen == S_APP && app_id == A_SCOPE) ui_key(dir > 0 ? K_HASH : K_STAR);	// the scope's marker
 	else ui_key(dir > 0 ? K_UP : K_DOWN);
 }
 
@@ -3602,6 +3624,7 @@ void ui_key(int k)
 	idle_key_ms = 0;
 	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }
+	if (screen == S_PC) { if (pc_fin) pc_leave(); return; }	// 1.3.1: a key while the PC works does nothing; after, back
 	ui_key2(k);
 	if (theme_redraw) { theme_redraw = 0; ui_redraw(); }
 }
@@ -3720,6 +3743,7 @@ void ui_demo_banner(void) { text_banner("HI FROM THE UV-32, HOW ARE YOU DOING TO
 
 void ui_tick(uint32_t ms)
 {
+	pc_tick();
 	if (settings[SET_THEME].v == 8) { static int was_day = -1; int d = rv.hour >= 7 && rv.hour < 19; if (d != was_day) { was_day = d; gfx_theme(d ? 3 : 0); ui_redraw(); } }	// Auto theme
 	{ static uint32_t up_ms; if (up_ms < 2000 && (up_ms += ms) >= 2000 && settings[SET_SCANBOOT].v && !radio_scanning() && screen == S_HOME) { radio_scan(1); home_live(); } }	// Scan at start
 	static uint32_t sec_acc, redraw_acc;
@@ -3858,7 +3882,7 @@ void ui_tick(uint32_t ms)
 		aprs_ui_tick();		// APRS+: stations, messages and the message banner (aprs_ui.inc)
 		if (pocsag_new() && screen == S_APP && app_id == A_PAGER && page_view < 0) { list_set(npages, 0, pager_row); pager_draw(); }
 		if (sstv_new() && screen == S_APP && app_id == A_SSTV) sstv_status();
-		if (screen == S_APP && app_id == A_SCOPE && scope_pass() != scope_seen) { scope_seen = scope_pass(); scope_draw_part(0); }
+		if (screen == S_APP && app_id == A_SCOPE && scope_pass() != scope_seen) { scope_seen = scope_pass(); scope_sweep(); }
 		if (screen == S_APP && app_id == A_HUNT && !hunt_mode) hunt_tick();
 		{ static int fx; if (screen == S_APP && app_id == A_HUNT && hunt_mode && ++fx >= 2) { fx = 0; hunt_draw(0); } }
 	}

@@ -52,7 +52,9 @@ int ui_gps_on(void);		// Settings > GPS
 int ui_boot_sound(void);
 int ui_sleep_due(void);
 int ui_watchdog_on(void);
-void ui_toast(const char *s);		// 1.1: Settings > Watchdog		// 1.1: the sleep timer has run out
+void ui_toast(const char *s);
+void ui_pc_note(const char *what, uint32_t done, uint32_t total, int fin);	// 1.3.1: the PC's work over the cable, on the screen
+int ui_pc_active(void);		// 1.1: Settings > Watchdog		// 1.1: the sleep timer has run out
 uint32_t ui_apo_ms(void);		// Settings > Auto power off, 0 off		// Settings > Start-up sound
 void ui_key_raw(int key);
 void ui_ptt(int down);		// PTT pressed / released	// every key as it is held (the key test screen)

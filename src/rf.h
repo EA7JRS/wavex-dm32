@@ -67,6 +67,7 @@ uint32_t rf_rx_max(void);		// the top of receive: 740 MHz, or 1300 MHz with Wide
 void rf_wide_rx(int on);
 void rf_trim_ppm(int ppm);		// the reference trim, -5..+5 ppm (receive and FM transmit tuning)
 void rf_cb_fm(int on);			// 1.1.3: CB in FM instead of AM
+int rf_is_air(uint32_t hz);		// 1.3.1: 108-136 MHz
 int rf_is_am(uint32_t hz);		// AM here: the air band and CB (26.965-27.405)
 int bcast_rds(const char **ps, const char **rt);	// the station's RDS name and text (1: new)
 int bcast_status(uint32_t *khz, int *rssi, int *stereo, int *done);

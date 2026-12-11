@@ -121,6 +121,7 @@ void c7_fm_rx(int w) {}
 void c7_play(int on) {}
 int c7_audio_half(int16_t *o) { return 0; }
 uint32_t board_ticks(void) { return 0; }
+uint32_t millis(void) { return 0; }	// 1.3.1 (ui_pc_note: the PC notes are drawn on the radio only)
 int sim_codec; int codec_ready(void) { return sim_codec; }
 const char *codec_status(void) { return "no codec (sim)"; }
 int codec_selftest(void) { return 0; }
@@ -247,6 +248,7 @@ void dstartx_start(const char *a, const char *b, const char *c) { (void)a; (void
 void dstartx_poll(void) {} void dstartx_stop(void) {} int dstartx_chunk(uint8_t o[36]) { (void)o; return 0; }
 static int sim_wide; void rf_wide_rx(int on) { sim_wide = on; } uint32_t rf_rx_max(void) { return sim_wide ? 1300000000u : 740000000u; }
 int rf_is_am(uint32_t hz) { return (hz >= 108000000u && hz < 136000000u) || (hz >= 26960000u && hz <= 27410000u); }
+int rf_is_air(uint32_t hz) { return hz >= 108000000u && hz < 136000000u; }
 dmr_pos_t dmr_pos[DMR_NPOS]; uint32_t dmr_pos_seq;
 const dmr_pos_t *dmr_pos_of(uint32_t id) { static dmr_pos_t p = { 3187654, 4071280, -7400600 }; return id == p.id ? &p : 0; }
 int radio_share_position_sim;
