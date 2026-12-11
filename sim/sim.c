@@ -10,6 +10,7 @@
 #include "../src/tonefind.h"
 #include "../src/fmath.h"
 #include "../src/analog.h"
+#include "../src/same.h"
 #include "../src/radio.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
@@ -145,6 +146,13 @@ int main(int argc, char **argv)
 			if (!strncmp(t, "ticks:", 6)) { for (int n = atoi(t + 6); n > 0; n--) ui_tick(1); ui_tick(1000); ui_redraw(); continue; }	// so many turns of the main loop (the pass search)
 			if (!strncmp(t, "vfo:", 4)) { radio_vfo((uint32_t)atol(t + 4)); ui_redraw(); continue; }	// tests: the VFO on a frequency, Hz
 			if (!strncmp(t, "heard:", 6)) { extern an_heard_t an_heard; strncpy(an_heard.cw, t + 6, sizeof an_heard.cw - 1); for (char *q = an_heard.cw; *q; q++) if (*q == '_') *q = ' '; an_heard.seq++; ui_tick(400); ui_redraw(); continue; }	// tests: what the Morse decoder heard (_ for a space)
+			if (!strncmp(t, "same:", 5)) {	// tests: a SAME header heard three times on NOAA WX1 (_ for a space)
+				static char h[260]; static int16_t au[8000 * 6]; strncpy(h, t + 5, sizeof h - 1); for (char *q = h; *q; q++) if (*q == '_') *q = ' ';
+				radio_select(0, 4); for (int ms = 0; ms < 300; ms += 10) { radio_tick(10); ui_tick(10); }
+				for (int c = 0; c < 3; c++) { int n = same_modulate(h, 8000, au, 8000 * 5); for (int i = n; i < n + 8000; i++) au[i] = 0; same_samples(au, n + 8000); }
+				for (int ms = 0; ms < 500; ms += 10) { radio_tick(10); ui_tick(10); }
+				ui_redraw(); continue;
+			}
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
 			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile

@@ -248,9 +248,10 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		ui_reapply();
 		uint32_t cnt; a[0] = (uint8_t)(settings_state(&cnt) == 1);
 		reply(cmd, a, 1);
-		if (n && p[0]) reboot_ms = 300;
-		// 1.3.1: saved without a restart (the Channel Manager): turned off and on, the radio starts with them
-		ui_pc_note(n && p[0] ? "Settings saved: restarting" : a[0] ? "Settings saved\nTurn the radio off and on" : "Settings: saving failed", 0, 0, 1);
+		// 1.3.1: never a restart after a save, even when asked ([1], the website's pages): on these radios the restart
+		// lets go of the power latch and the screen stays dark until the radio is turned off and on. The settings are
+		// saved and applied as far as they can be live; the radio says to turn it off and on to start with all of them
+		ui_pc_note(a[0] ? "Settings saved\nTurn the radio off and on" : "Settings: saving failed", 0, 0, 1);
 		return;
 	}
 	case 'B': {					// the boot screen: sector (2), part 0-3, 1024 bytes

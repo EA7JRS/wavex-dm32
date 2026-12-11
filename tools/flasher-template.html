@@ -165,7 +165,7 @@
       </div>
       <h2 style="margin-top:14px">My channels (the Memories zone)</h2>
       <div style="overflow:auto;max-height:360px"><table id="memT"><thead><tr><th>#</th><th>Name</th><th>RX MHz</th><th>TX MHz</th><th>RX tone</th><th>TX tone</th><th>Wide</th></tr></thead><tbody></tbody></table></div>
-      <p class="small">Tones: blank, a CTCSS like 100.0, or a DCS like D023N / D023I. Clear the RX frequency to delete a channel. Write sends everything and restarts the radio.</p>
+      <p class="small">Tones: blank, a CTCSS like 100.0, or a DCS like D023N / D023I. Clear the RX frequency to delete a channel. Write sends everything; then turn the radio off and on.</p>
       <div class="row"><button id="pcSave" class="alt">Save to file</button><button id="pcLoad" class="alt">Load file</button><button id="pcPin" class="alt">Clear the power-on PIN</button><input type="file" id="pcFile" accept=".json" style="display:none"></div>
 
       <h2 style="margin-top:18px">Boot screen</h2>
@@ -1007,9 +1007,9 @@ async function pcWriteAll() {
   const b = gather(); pcSt("Writing...");
   await pcCmd("O");
   for (let o = 4; o < L.size - 4; o += 256) { const n = Math.min(256, L.size - 4 - o), p = [o & 255, o >> 8, ...b.slice(o, o + n)]; const r = await pcCmd("W", p); if (!r[0]) throw new Error("the radio refused a write at " + o); }
-  const r = await pcCmd("C", [1], 4000);
+  const r = await pcCmd("C", [0], 4000);
   pcBuf = b;
-  pcSt(r[0] ? "Saved in the radio. It restarts now." : "Written, but the flash read-back failed: try again.", r[0] ? "ok" : "bad");
+  pcSt(r[0] ? "Saved in the radio. Turn the radio off and on to use it." : "Written, but the flash read-back failed: try again.", r[0] ? "ok" : "bad");
 }
 async function guard(f) { if (pcBusy) return; pcBusy = true; try { await f(); } catch (e) { pcSt(String(e.message || e), "bad"); log("pc: " + e); } finally { pcBusy = false; } }
 $("pcConnect").onclick = () => guard(async () => {
@@ -1027,7 +1027,7 @@ $("pcWrite").onclick = () => guard(pcWriteAll);
 $("pcSave").onclick = () => { try { const b = gather(); for (let i = 0; i < 32; i++) b[L.x + 68 + i] = 0; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ wavex: WAVEX.version, layout: L.size, data: Array.from(b) })])); a.download = "wavex-dm32-settings.json"; a.click(); pcSt("Saved (without the privacy key).", "ok"); } catch (e) { pcSt(e.message, "bad"); } };
 $("pcLoad").onclick = () => $("pcFile").click();
 // a forgotten power-on PIN: the radio still talks to this page on its PIN screen; this clears it and writes
-$("pcPin").onclick = () => guard(async () => { if (!pcBuf) throw new Error("Read from the radio first"); pcBuf[L.x + 200] = 0; pcBuf[L.x + 160 + 30] = 0; await pcWriteAll(); pcSt("PIN cleared. The radio restarts without it.", "ok"); });
+$("pcPin").onclick = () => guard(async () => { if (!pcBuf) throw new Error("Read from the radio first"); pcBuf[L.x + 200] = 0; pcBuf[L.x + 160 + 30] = 0; await pcWriteAll(); pcSt("PIN cleared. Turn the radio off and on: it starts without it.", "ok"); });
 $("pcFile").onchange = async () => { try { const j = JSON.parse(await $("pcFile").files[0].text()); if (j.layout !== L.size) throw new Error("that file is from another WaveX version"); const keep = pcBuf ? pcBuf.slice(L.x + 68, L.x + 100) : null; pcBuf = Uint8Array.from(j.data); if (keep) pcBuf.set(keep, L.x + 68); fill(); $("pcBody").style.display = ""; pcSt("Loaded: check it, then Write to radio.", "ok"); } catch (e) { pcSt(e.message, "bad"); } };
 // boot screen: fitted and cropped to 240 x 320, RGB565 low byte first, after a 16-byte header ("WXBI", w, h)
 let bootImg = null;
