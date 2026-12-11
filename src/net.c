@@ -220,7 +220,7 @@ static void status_json(char *p)
 	p = cat(p, "{\"hz\":"); p = u2s(p, rv.hz); p = cat(p, ",\"tx_hz\":"); p = u2s(p, rv.tx_hz);
 	p = cat(p, ",\"mode\":\""); p = cat(p, mode_str()); p = cat(p, "\",\"name\":"); p = jstr(p, rv.name, 16);
 	p = cat(p, ",\"rx\":"); p = u2s(p, rv.rx); p = cat(p, ",\"tx\":"); p = u2s(p, rv.tx);
-	p = cat(p, ",\"sq\":"); p = u2s(p, rv.sq); p = cat(p, ",\"level\":"); p = u2s(p, rv.level);
+	p = cat(p, ",\"sq\":"); p = u2s(p, rv.sq); p = cat(p, ",\"level\":"); p = u2s(p, rv.level > 12 ? 12 : rv.level);
 	p = cat(p, ",\"dbm\":"); p = i2s(p, rf.dbm); p = cat(p, ",\"src\":"); p = u2s(p, rv.src); p = cat(p, ",\"call\":"); p = jstr(p, call, 7);
 	p = cat(p, ",\"tg\":"); p = u2s(p, rv.tg); p = cat(p, ",\"bat_mv\":"); p = u2s(p, rv.battery_mv); p = cat(p, ",\"bat\":"); p = u2s(p, rv.battery);
 	p = cat(p, ",\"gps\":"); p = u2s(p, gps.fix ? 1 : 0); p = cat(p, ",\"lat\":"); if (gps.lat_e5 < 0 && gps.lat_e5 > -100000) p = cat(p, "-"); p = i2s(p, gps.lat_e5 / 100000); p = cat(p, ".");
