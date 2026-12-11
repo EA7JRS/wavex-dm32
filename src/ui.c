@@ -6,6 +6,7 @@
 #include "chans.h"
 #include "gfx.h"
 #include "gps.h"
+#include "geo.h"
 #include "fmath.h"
 #include "fonts.h"
 #include "icons.h"
@@ -1813,12 +1814,9 @@ static void recent_row(int i, char *a, char *b)
 static void recent_draw(void) { list_draw("Recent", recent_n ? (recent[lst_i].src ? "OK: go there   #: call this ID" : "OK: go to that frequency") : ""); if (!recent_n) empty_card(IC_RECENT, C_ORANGE, "Nothing heard yet", "Signals the radio hears show here"); }
 
 // ---- distance on the ground, flat-earth (fine for radio range): 0.1 miles ----
-static uint32_t isqrt64(uint64_t v) { uint64_t r = 0, b = (uint64_t)1 << 62; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return (uint32_t)r; }
-static uint32_t miles10(int32_t la, int32_t lo)
+static uint32_t miles10(int32_t la, int32_t lo)	// on the great circle (geo.h)
 {
-	int64_t dy = (int64_t)(la - gps.lat_e5) * 1112 / 1000;				// metres
-	int64_t dx = (int64_t)(lo - gps.lon_e5) * 1112 / 1000 * (int64_t)(m_cos(gps.lat_e5 / 1e5 * M_PI_D / 180.0) * 1000.0) / 1000;	// 1.1.3: cos(your latitude)
-	return isqrt64((uint64_t)(dx * dx + dy * dy)) * 10 / 1609;
+	return (uint32_t)((uint64_t)geo_metres_e5(gps.lat_e5, gps.lon_e5, la, lo) * 10 / 1609);
 }
 
 // ---- APRS: stations heard, beacons, your callsign ----
