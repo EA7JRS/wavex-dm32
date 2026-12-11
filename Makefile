@@ -49,6 +49,8 @@ test: sim
 	./build/geo_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/tonefind_test tests/tonefind_test.c src/tonefind.c -lm
 	./build/tonefind_test
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/pocsag_test tests/pocsag_test.c src/pocsag.c src/mini.c
+	./build/pocsag_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/sats_test tests/sats_test.c src/sats.c src/sgp4.c -lm
 	./build/sats_test
 	gcc -O1 -w -Isrc -o build/rf_test tests/rf_test.c

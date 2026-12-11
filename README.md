@@ -31,6 +31,22 @@ Install it from your browser. No software to install. The radio's update mode is
 
 ---
 
+## APRS+ in this fork (EA7JRS)
+
+This fork is WaveX **1.3** plus what Manuel, EA7JRS, has added after it from the [APRS LoRa+](https://github.com/EA7JRS/APRS-LoRa-Plus) project. The APRS rebuild (FX.25, IL2P, messages, symbols, digipeater), the GPS screen, the compass with GO TO, the great-circle formulas, the S-meter and the scan fix that began here **are in WaveX 1.3 itself**. What follows is only in this fork so far (sent upstream as pull requests 44 to 48). **Built and checked on the PC (tests and simulator); not yet tried on a radio.** Firmware: `firmware/wavex-dm32-1.3-aprsplus.bin` and its installer.
+
+- **Group watch, GM and EAI** (as the APRS LoRa+ tracker): up to five callsigns IN or OUT of range by APRS, with an alert, an optional `ping` (answered `pong, 73!`), a Group page (`5`) with distance and bearing, a radar, GO TO and a quick text to all in range. `EAI <code>` in a message from a member starts your emergency; while it is on, beeps or an open microphone on the channel besides the APRS beacons; man down after minutes with no key.
+- **Satellites** (as the SAT tab of APRS LoRa+): the list sorted by the next pass with a countdown, low passes dimmed; the pass to the second (it was searched in 2-minute steps), where it rises, peaks and sets, the two passes after it and the age of the orbit data; a **sky** page with the path of the pass and a **pointing** page with the APRS LoRa+ dial (course up while you walk). **Doppler**: each link followed on its own (the 70 cm one moves three times as fast as the 2 m one) on every page, the shift shown, a trim of ±5 kHz (`*` `#`) and the 74.4 Hz tone that arms SO-50 (`0`).
+- **ARTS as Yaesu's** (Morse app, `Down`, Mode: ARTS): both radios on the same DCS code; a one-second poll every 25 s (15 or 30), IN RANGE while the other's is heard, OUT OF RANGE after four polls with nothing, the callsign in Morse every 10 minutes. To be tried against a Yaesu (which way up the DCS goes).
+- **Clock**: it keeps running when the GPS stops giving the time (it froze); with no GPS the time comes from APRS stations heard (two that agree) or is typed (Clock, `Down`). Seconds, day of the week, UTC beside local time, and where the time comes from.
+- **Tone finder** (Tools > Tone): the CTCSS tone or DCS code of a signal named in a second or two from the flat discriminator audio, with the detector of the APRS LoRa+ app (it tried the 50 tones one by one, and knew no DCS). OK keeps it as the receive and the transmit tone.
+- **CW beacon and fox** (Morse app, `Down`): a text every 1 to 60 minutes with the APRS LoRa+ tracker's fields (`{CALL}`, `{LOC}`, `{VBAT}`; `VVV DE EA7JRS IM76HR` is what the tracker and the rotor read), dashes at stepped power after it, and an ARDF fox (MOE to MO5 in its minute of five, MO homing). A 700 Hz tone on FM; it waits for a quiet channel and any key stops it.
+- **Time from APRS**: with no GPS time, the clock is set from the UTC stamps of two stations that agree.
+
+`make test` runs the tests on the PC. Details: [docs/FEATURES.md](docs/FEATURES.md).
+
+[![PayPal](https://img.shields.io/badge/PayPal-donate-00457C?logo=paypal&logoColor=white)](https://paypal.me/ea7jrs) APRS+ is free; a donation to EA7JRS helps with test radios.
+
 ## New in 1.3
 
 - 📶 **DMR on the newer DM-32 (01.050 radios, "RF section B" in Radio check) works.** Those radios have a different RF chip, and WaveX fed its receive audio to the DMR chip the classic radios' way; 1.3 does it the way Baofeng's own 01.050 firmware does, and only listens to the channel's colour code there, as the stock firmware does. Side by side, every radio hears every other at once ([#11](https://github.com/uv32-wavex/wavex-dm32/issues/11), [#31](https://github.com/uv32-wavex/wavex-dm32/issues/31)).
