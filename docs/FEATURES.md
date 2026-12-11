@@ -25,6 +25,11 @@
 - [b] GO TO: # on an APRS station's card (followed as it moves) or on a waypoint; distance, bearing, turn, time left and closing speed, "You have arrived" within 30 m; *: end
 - [b] Formulas of the APRS LoRa+ project (geo.c): great-circle distance and bearing, Maidenhead locator, WMM2025 declination; same reference values as the app's core
 - [b] Home S-meter as APRS LoRa+: 9 S segments and 6 above S9 (+10 to +60 dB), its colours, scale numbers
+- [b] Group watch (ARTS-like, by APRS): five callsigns (* on a station's card), IN / OUT by time unheard (5 to 60 min) and by distance (5 to 100 km), a banner and chimes on the change; poll: "ping" to the silent ones; "ping" answered "pong, 73!" (as the tracker)
+- [b] Group page (5 in the list; after Yaesu's GM): members with distance, bearing and age; # radar (the map with the group only); OK the card (GO TO, message); * ping, 0 ping all, 1 a quick text to all IN
+- [b] EAI by message: "EAI <code>" from a member starts your emergency for 1 to 50 min, "EAI STOP <code>" ends it; answers "EAI ON nmin" / "EAI OFF"; no answer to a wrong code or sender; off by default
+- [b] Emergency signal on the channel: half-second beeps every 2.5 s, or the microphone open 50 s of every 60; "SOS DE call" in Morse at the start and every 10 min
+- [b] Man down: no key for 5 to 30 min starts the emergency, with a warning 30 s before
 - [b] Clock: set by the GPS, it runs by itself afterwards (it froze when the GPS was turned off); a 1980 date from a module with no time yet is not taken
 - [b] Time with no GPS: from the UTC stamps of APRS stations (two packets within two minutes of each other; no date), or typed as local time and date (Clock, Down)
 - [b] Clock app: seconds, day of the week, UTC beside local time, the source of the time and its age
