@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32: the great-circle formulas and the locator on the PC (make test).
+// WaveX DM-32: the formulas shared with the APRS LoRa+ project, with the reference values of its core
+// (SelfTest.kt of the app, lib/plotter_core of the plotter: pygeomag for the WMM).
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -14,6 +15,12 @@ static int checks, fails;
 
 int main(void)
 {
+	NEAR(wmm_declination(36.53, -6.29, 0.0, 2026.86), -0.0318, 0.002, "WMM declination Rota");
+	NEAR(wmm_declination(89.0, -121.0, 28.0, 2025.0), -99.7746, 0.01, "WMM declination north pole area");
+	NEAR(wmm_declination(-80.0, 240.0, 48.0, 2027.5), 68.2187, 0.01, "WMM declination Antarctica");
+	NEAR(wmm_declination(0.0, 0.0, 0.0, 2026.0), -3.8929, 0.002, "WMM declination 0/0");
+	CHECK(!wmm_expired(2029.99) && wmm_expired(2030.0) && !strcmp(wmm_name, "WMM-2025"), "WMM validity");
+	NEAR(wmm_year(2026, 1, 1), 2026.0, 1e-9, "1 January"); NEAR(wmm_year(2026, 7, 2), 2026.4986, 0.001, "mid year"); NEAR(wmm_year(2028, 12, 31), 2028.9973, 0.001, "leap year");
 	// great circle: Madrid - Rota and a long one (JFK - LHR, 5540 km on this sphere), a degree of latitude, the equator
 	NEAR(geo_distance_km(0, 0, 1, 0), 111.195, 0.001, "a degree of latitude");
 	NEAR(geo_distance_km(0, 0, 0, 90), 6371.0088 * 3.14159265358979 / 2, 0.001, "a quarter of the equator");

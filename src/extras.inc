@@ -164,6 +164,7 @@ static void smeter_draw(int full)
 	}
 }
 
+static void nav_goto(int kind, const char *name, int32_t la, int32_t lo);	// (nav.inc)
 // ---- Waypoints: three places saved from the GPS (saved.x[230..253]); how far and which way, and your course ----
 #define NWP 3
 static int wp_i;
@@ -178,7 +179,7 @@ static const char *dir16(int b) { static const char *const n[16] = { "N", "NNE",
 static void waypt_draw(int full)
 {
 	char t[40], *p;
-	if (full) { app_title("Waypoints"); gfx_text_c(&f_tiny, SAFE_W / 2, 270, "1-3: pick   OK: save here", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 286, "*: delete this one", C_DIM, C_BG); }
+	if (full) { app_title("Waypoints"); gfx_text_c(&f_tiny, SAFE_W / 2, 270, "1-3: pick   OK: save here", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 286, "#: GO TO   *: delete this one", C_DIM, C_BG); }
 	gfx_round(CARD_X, 50, CARD_W, 212, 14, C_CARD, C_BG);
 	for (int i = 0; i < NWP; i++) {				// the three, as pills
 		color_t c = i == wp_i ? C_BLUE : wp_have(i) ? C_GROUP : C_SEP;
@@ -199,8 +200,8 @@ static void waypt_draw(int full)
 	double t2 = b * M_PI_D / 180;
 	line(cx, cy, cx + (int)((r - 8) * m_sin(t2)), cy - (int)((r - 8) * m_cos(t2)), 4, C_GREEN);
 	gfx_round(cx - 5, cy - 5, 10, 10, 5, C_TEXT, C_CARD);
-	uint32_t m = miles10(la, lo);
-	p = put_u(t, m / 10, 1, ' '); *p++ = '.'; p = put_u(p, m % 10, 1, '0'); p = put_s(p, " mi  "); p = put_u(p, (uint32_t)b, 1, ' '); p = put_s(p, " deg "); put_s(p, dir16(b));
+	p = put_dist10(t, geo_metres_e5(gps.lat_e5, gps.lon_e5, la, lo) / 100);	// in the units chosen on the GPS screen
+	p = put_s(p, "  "); p = put_u(p, (uint32_t)b, 1, ' '); p = put_s(p, " deg "); put_s(p, dir16(b));
 	gfx_text_c(&f_small, cx, 230, t, C_TEXT, C_CARD);
 }
 static void waypt_key(int k)
@@ -209,6 +210,7 @@ static void waypt_key(int k)
 	else if (k == K_P1 || k == K_P2 || k == K_UP || k == K_DOWN) wp_i = (wp_i + (k == K_P2 || k == K_DOWN ? 1 : NWP - 1)) % NWP;
 	else if (k == K_OK) { if (!gps.fix) { toast("No GPS fix yet"); return; } wp_set(wp_i, gps.lat_e5, gps.lon_e5); toast("Saved here"); }
 	else if (k == K_STAR) { wp_set(wp_i, 0, 0); toast("Deleted"); }
+	else if (k == K_HASH) { if (!wp_have(wp_i)) { toast("Empty: OK saves here"); return; } char n[8] = "Point "; n[6] = (char)('1' + wp_i); n[7] = 0; nav_goto(2, n, wp_get(wp_i, 0), wp_get(wp_i, 1)); return; }
 	else return;
 	waypt_draw(0);
 }

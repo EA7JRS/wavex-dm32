@@ -1233,65 +1233,168 @@ static void p25_set(int on)		// Settings > Mode to P25 (or back to FM): the VFO 
 	if (!radio_is_vfo() && rf.hz) radio_vfo(rf.hz);
 }
 
-// ---- GPS: a sky view of the satellites and the position ----
+// ---- GPS: a sky view of the satellites, their signals and the position ----
+// (Copyright (C) 2026 Manuel - EA7JRS) the satellites in the colour of their constellation (as the GNSS page of the
+// APRS LoRa+ app: GPS green, Galileo blue, BeiDou red, GLONASS grey), solid when they are part of the fix; signal bars;
+// 2D / 3D and HDOP; the last position with its age when the fix is lost; metric, nautical or imperial units (OK) and
+// the position in degrees or in degrees and minutes (#).
+static uint8_t gps_page;			// 0 the satellites and the position, 1 the compass and GO TO (nav.inc)
+static void nav_draw(int full); static void nav_key(int k);
+static const char *const unit_dist[3] = { " km", " nm", " mi" };
+static int ui_units(void)		// 0 metric, 1 nautical, 2 imperial
+{
+	return saved.x[134] >= 1 && saved.x[134] <= 3 ? saved.x[134] - 1 : settings[SET_HOURS].v ? 0 : 2;	// (saved.x[134]: the units, [135]: the position's format)	// not chosen: by the clock, as before
+}
+static char *put_dist10(char *p, uint32_t km10)	// a distance from km x 10: "12.3 km" / "6.6 nm" / "7.6 mi"
+{
+	int u = ui_units();
+	uint32_t v = u == 1 ? km10 * 540 / 1000 : u == 2 ? km10 * 621 / 1000 : km10;
+	p = put_u(p, v / 10, 1, ' '); *p++ = '.'; p = put_u(p, v % 10, 1, '0');
+	return put_s(p, unit_dist[u]);
+}
+static char *put_speed(char *p, uint32_t kmh10)	// "12 km/h" / "6.5 kn" / "7 mph"
+{
+	int u = ui_units();
+	if (u == 1) { uint32_t k = (kmh10 * 540 + 500) / 1000; p = put_u(p, k / 10, 1, ' '); *p++ = '.'; p = put_u(p, k % 10, 1, '0'); return put_s(p, " kn"); }
+	p = put_u(p, (u == 2 ? kmh10 * 621 / 1000 + 5 : kmh10 + 5) / 10, 1, ' ');
+	return put_s(p, u == 2 ? " mph" : " km/h");
+}
+static char *put_coord(char *p, int32_t e5, int lon)	// "36.53000 N" or "36 31.800 N" (006 17.000 W)
+{
+	uint32_t a = (uint32_t)(e5 < 0 ? -e5 : e5);
+	if (saved.x[135] == 1) {
+		uint32_t m = a % 100000 * 60;			// minutes x 100000
+		p = put_u(p, a / 100000, lon ? 3 : 2, '0'); *p++ = ' ';
+		p = put_u(p, m / 100000, 2, '0'); *p++ = '.'; p = put_u(p, (m % 100000 + 50) / 100 > 999 ? 999 : (m % 100000 + 50) / 100, 3, '0');
+	} else p = put_fix(p, (int32_t)a, 5);
+	return put_s(p, lon ? (e5 < 0 ? " W" : " E") : (e5 < 0 ? " S" : " N"));
+}
+static color_t gps_sys_color(const gps_sat_t *s)
+{
+	static const color_t c[5] = { C_GREEN, C_GRAY, C_RED, C_BLUE, RGB(200, 200, 205) };
+	return c[GPS_SYS(s) > 4 ? 4 : GPS_SYS(s)];
+}
 static void gps_draw_part(int full)
 {
 	char t[32], *p;
+	if (gps_page) { nav_draw(full); return; }
 	if (full) app_title("GPS");
 	// sky: rings for 0, 30 and 60 degrees of elevation, north up
-	int cx = 62, cy = 106, r = 52;
+	int cx = 50, cy = 98, r = 44;
 	gfx_round(cx - r, cy - r, 2 * r, 2 * r, r, C_CARD, C_BG);
 	gfx_round(cx - r * 2 / 3, cy - r * 2 / 3, r * 4 / 3, r * 4 / 3, r * 2 / 3, C_GROUP, C_CARD);
 	gfx_round(cx - r / 3, cy - r / 3, r * 2 / 3, r * 2 / 3, r / 3, C_SEP, C_GROUP);
 	gfx_text_c(&f_tiny, cx, cy - r + 1, "N", C_DIM, C_CARD);
 	static const int16_t sn[16] = { 0, 383, 707, 924, 1000, 924, 707, 383, 0, -383, -707, -924, -1000, -924, -707, -383 };
+	int told = 0;				// the module says which satellites it uses (GSA)? if not, all drawn solid
+	for (int i = 0; i < gps.nsat; i++) if (gps.sat[i].sys & GPS_SAT_USED) told = 1;
+	for (int pass = 0; pass < 2; pass++)	// the ones in the fix on top
 	for (int i = 0; i < gps.nsat; i++) {
 		const gps_sat_t *s = &gps.sat[i];
+		int in = !told || (s->sys & GPS_SAT_USED);
+		if (in != pass) continue;
 		int rr = (90 - (s->elev > 90 ? 90 : s->elev)) * r / 90;
 		int a = ((s->az + 11) / 22) & 15;			// 16 directions
 		int x = cx + rr * sn[a] / 1000, y = cy - rr * sn[(a + 4) & 15] / 1000;
-		color_t c = s->snr >= 30 ? C_GREEN : s->snr >= 15 ? C_ORANGE : s->snr ? C_RED : C_DIM;
 		color_t under = rr > r * 2 / 3 ? C_CARD : rr > r / 3 ? C_GROUP : C_SEP;
+		color_t c = s->snr ? gps_sys_color(s) : C_DIM;
 		gfx_round(x - 4, y - 4, 8, 8, 4, c, under);
+		if (!in) gfx_round(x - 2, y - 2, 4, 4, 2, under, c);	// seen but not in the fix: a ring
 	}
 	// facts on the right
-	int x = 128, y = 52;
-	gfx_fill(x, y, SAFE_W - x, 88, C_BG);
-	gfx_text(&f_small, x, y, gps.fix ? "Fix" : ui_gps_on() ? "Searching" : "GPS off", gps.fix ? C_GREEN : C_ORANGE, C_BG);
-	p = put_u(t, gps.used, 1, ' '); p = put_s(p, " used");
-	gfx_text(&f_small, x, y + 22, t, C_TEXT, C_BG);
-	p = put_u(t, gps.in_view, 1, ' '); put_s(p, " in view");
-	gfx_text(&f_small, x, y + 44, t, C_TEXT, C_BG);
+	int x = 104, y = 52;
+	gfx_fill(x, y, SAFE_W - x, 96, C_BG);
+	const char *st = !ui_gps_on() ? "GPS off" : !gps.fix ? (gps.sentences ? "Searching" : "No data") : gps.mode == 2 ? "2D fix" : gps.mode == 3 ? (gps.quality == 2 ? "3D fix +SBAS" : "3D fix") : "Fix";
+	gfx_text(&f_small, x, y, st, gps.fix ? (gps.mode == 2 || !gps_good() ? C_ORANGE : C_GREEN) : C_ORANGE, C_BG);
+	p = put_u(t, gps.used, 1, ' '); p = put_s(p, " of "); p = put_u(p, gps.in_view, 1, ' '); put_s(p, " sats");
+	gfx_text(&f_small, x, y + 19, t, C_TEXT, C_BG);
+	if (gps.hdop10 && gps.hdop10 < 990) {
+		p = put_s(t, "HDOP "); p = put_u(p, gps.hdop10 / 10, 1, ' '); *p++ = '.'; p = put_u(p, gps.hdop10 % 10, 1, '0');
+		gfx_text(&f_small, x, y + 38, t, gps.hdop10 <= 20 ? C_TEXT : gps.hdop10 <= 50 ? C_ORANGE : C_RED, C_BG);
+		if (gps.fix) {			// a rough figure: HDOP x 5 m
+			p = put_s(t, "about "); p = put_u(p, ui_units() == 2 ? (uint32_t)gps.hdop10 * 164 / 100 : (uint32_t)(gps.hdop10 + 1) / 2, 1, ' '); put_s(p, ui_units() == 2 ? " ft" : " m");
+			gfx_text(&f_small, x, y + 57, t, C_DIM, C_BG);
+		}
+	}
+	if (!gps.fix && gps.had_fix) {		// the last position and how old it is
+		p = put_s(t, "Last ");
+		if (gps.age_s < 60) { p = put_u(p, gps.age_s, 1, ' '); put_s(p, " s ago"); }
+		else if (gps.age_s < 3600) { p = put_u(p, gps.age_s / 60, 1, ' '); put_s(p, " min ago"); }
+		else { p = put_u(p, gps.age_s / 3600, 1, ' '); put_s(p, " h ago"); }
+		gfx_text(&f_small, x, y + 57, t, C_ORANGE, C_BG);
+	}
 	if (gps.have_time) {
 		p = put_u(t, gps.hour, 2, '0'); *p++ = ':'; p = put_u(p, gps.minute, 2, '0'); *p++ = ':';
-		p = put_u(p, gps.second, 2, '0'); put_s(p, "Z");
-		gfx_text(&f_small, x, y + 66, t, C_DIM, C_BG);
+		p = put_u(p, gps.second, 2, '0'); put_s(p, " UTC");
+		gfx_text(&f_small, x, y + 76, t, C_DIM, C_BG);
+	}
+	// signals: a bar for each satellite, by constellation
+	gfx_fill(0, 145, SAFE_W, 33, C_BG);
+	if (gps.nsat) {
+		int n = gps.nsat, pitch = 212 / (n < 12 ? 12 : n), k = 0;
+		if (pitch > 14) pitch = 14;
+		for (int sys = 0; sys < 5; sys++)
+		for (int i = 0; i < n; i++) {
+			const gps_sat_t *s = &gps.sat[i];
+			if ((GPS_SYS(s) > 4 ? 4 : GPS_SYS(s)) != sys) continue;
+			int bx = 4 + k++ * pitch, h = s->snr * 22 / 50;
+			if (h > 22) h = 22;
+			color_t c = gps_sys_color(s);
+			if (told && !(s->sys & GPS_SAT_USED)) c = gfx_blend(c, C_BG, 6);
+			gfx_fill(bx, 167, pitch - 2, 1, C_SEP);
+			if (h) gfx_fill(bx, 167 - h, pitch - 2, h, c);
+			if (pitch >= 10) { char d[3] = { (char)('0' + s->prn % 100 / 10), (char)('0' + s->prn % 10), 0 }; tiny_num(bx + (pitch - 9) / 2, 170, d, C_DIM); }
+		}
 	}
 	// position card
-	if (full) gfx_round(CARD_X, 162, CARD_W, 120, 14, C_CARD, C_BG);
-	const char *lab[5] = { "Latitude", "Longitude", "Grid", "Altitude", "Speed" };
-	for (int i = 0; i < 5; i++) {
-		int yy = 168 + i * 22;
+	if (full) gfx_round(CARD_X, 178, CARD_W, 112, 14, C_CARD, C_BG);
+	const char *lab[6] = { "Latitude", "Longitude", "Grid", "Altitude", "Speed", "Course" };
+	int have = gps.fix || gps.had_fix;
+	color_t vc = gps.fix ? C_TEXT : C_DIM;
+	for (int i = 0; i < 6; i++) {
+		int yy = 180 + i * 18;
 		gfx_text(&f_small, 16, yy, lab[i], C_DIM, C_CARD);
-		gfx_fill(96, yy, 110, 20, C_CARD);
+		gfx_fill(88, yy, 122, 18, C_CARD);
 		p = t;
-		if (!gps.fix) put_s(p, "--");
-		else if (i == 0) { p = put_fix(p, gps.lat_e5 < 0 ? -gps.lat_e5 : gps.lat_e5, 5); put_s(p, gps.lat_e5 < 0 ? " S" : " N"); }
-		else if (i == 1) { p = put_fix(p, gps.lon_e5 < 0 ? -gps.lon_e5 : gps.lon_e5, 5); put_s(p, gps.lon_e5 < 0 ? " W" : " E"); }
-		else if (i == 2) {		// Maidenhead locator, 6 characters (CN87uw)
-			uint32_t lo = (uint32_t)(gps.lon_e5 + 18000000), la = (uint32_t)(gps.lat_e5 + 9000000);	// 1e-5 degrees
-			t[0] = (char)('A' + lo / 2000000); t[1] = (char)('A' + la / 1000000);
-			t[2] = (char)('0' + lo % 2000000 / 200000); t[3] = (char)('0' + la % 1000000 / 100000);
-			t[4] = (char)('a' + lo % 200000 * 24 / 200000); t[5] = (char)('a' + la % 100000 * 24 / 100000); t[6] = 0;
+		if (!have) put_s(p, "--");
+		else if (i == 0) put_coord(p, gps.lat_e5, 0);
+		else if (i == 1) put_coord(p, gps.lon_e5, 1);
+		else if (i == 2) geo_locator(gps.lat_e5, gps.lon_e5, 8, t);	// Maidenhead locator, 8 characters (IM66um52)
+		else if (i == 3) {
+			if (!gps.fix || !gps.alt_ok) put_s(p, gps.fix ? "2D: none" : "--");
+			else if (ui_units() == 2) { p = put_fix(p, gps.alt_dm * 328 / 1000, 0); put_s(p, " ft"); }
+			else { p = put_fix(p, gps.alt_dm / 10, 0); put_s(p, " m"); }
 		}
-		else if (i == 3) { if (gps.alt_ok) { p = put_fix(p, gps.alt_dm * 328 / 1000, 0); put_s(p, " ft"); } else put_s(p, "--"); }	// (a 2D fix has none)
-		else { p = put_fix(p, gps.speed_kmh10 * 621 / 10000, 0); put_s(p, " mph"); }
-		gfx_text_r(&f_small, 204, yy, t, C_TEXT, C_CARD);
+		else if (!gps.fix) put_s(p, "--");
+		else if (i == 4) put_speed(p, gps.speed_kmh10);
+		else if (!gps.have_course) put_s(p, "--");
+		else {				// true course; stopped: the one of the last movement, dimmed
+			static const char *const pt[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+			int c = (gps.course10 + 5) / 10 % 360;
+			p = put_u(p, (uint32_t)c, 3, '0'); p = put_s(p, " T  "); put_s(p, pt[(c * 2 + 45) / 90 % 8]);
+		}
+		gfx_text_r(&f_small, 204, yy, t, i == 5 && !gps.speed_kmh10 ? C_DIM : vc, C_CARD);
 	}
-	gfx_fill(0, 286, SAFE_W, 18, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 288, gps.sentences ? "Green: strong  Orange: weak" : "No data from the GPS yet", C_DIM, C_BG);
+	// the constellations and the keys
+	gfx_fill(0, 290, SAFE_W, 18, C_BG);
+	if (!gps.sentences) gfx_text_c(&f_tiny, SAFE_W / 2, 291, "No data from the GPS yet", C_DIM, C_BG);
+	else {
+		static const char *const nm[4] = { "GPS", "GLO", "BDS", "GAL" };
+		static const color_t nc[4] = { C_GREEN, C_GRAY, C_RED, C_BLUE };
+		int lx = 6;
+		for (int i = 0; i < 4; i++) { gfx_round(lx, 295, 6, 6, 3, nc[i], C_BG); gfx_text(&f_tiny, lx + 8, 291, nm[i], C_DIM, C_BG); lx += 10 + gfx_text_w(&f_tiny, nm[i]) + 4; }
+		gfx_round(SAFE_W - 20, 295, 6, 6, 3, C_TEXT, C_BG); gfx_round(SAFE_W - 10, 295, 6, 6, 3, C_SEP, C_BG);	// page 1 of 2 (Down: the compass)
+	}
 }
 static void gps_draw(void) { gps_draw_part(1); }
+static void gps_key(int k)
+{
+	if (k == K_UP || k == K_DOWN || k == K_P1 || k == K_P2) { gps_page ^= 1; gps_draw_part(1); return; }
+	if (gps_page) { nav_key(k); return; }
+	static const char *const un[3] = { "Metric: km, m, km/h", "Nautical: nm, m, knots", "Imperial: mi, ft, mph" };
+	if (k == K_OK) { saved.x[134] = (uint8_t)((ui_units() + 1) % 3 + 1); settings_dirty(); gps_draw_part(0); toast(un[ui_units()]); }
+	else if (k == K_HASH) { saved.x[135] ^= 1; settings_dirty(); gps_draw_part(0); toast(saved.x[135] ? "Degrees and minutes" : "Decimal degrees"); }
+}
 
 // ---- clock: the time, the date and a stopwatch ----
 static void clock_part(int full)
@@ -1408,6 +1511,7 @@ static void list_set(int n, int sel, row_fn f)
 }
 
 #include "extras.inc"
+#include "nav.inc"
 
 // ---- channels and zones ----
 static int ch_zone;
@@ -2411,6 +2515,7 @@ static void app_key(int k)
 	case A_MORSE: morse_key(k); return;
 	case A_REF: ref_key(k); return;
 	case A_CLONE: clone_key(k); return;
+	case A_GPS: gps_key(k); break;
 	case A_SMETER: if (k == K_OK) { sm_peak = -999; smeter_draw(0); }
 		if (k == K_HASH) { if (sm_ref > -999) { sm_ref = -999; toast("Antenna check off"); } else { sm_ref = rf.dbm; toast("Antenna A saved: swap"); } smeter_draw(0); }
 		return;

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32: distance and bearing on the great circle and the Maidenhead locator (geo.h), the formulas of the
-// APRS LoRa+ project (Geo.kt of its app's core) in C. Reference values in tests/geo_test.c.
+// WaveX DM-32: the formulas of the APRS LoRa+ project (geo.h). Geo.kt and Wmm.kt of the app's core, in C; the
+// WMM is the same degree-12 synthesis as lib/plotter_core/src/wmm.cpp, here one order at a time so that it needs no
+// tables in RAM (the radio has little). The same reference values as there in tests/geo_test.c.
 #include "geo.h"
 #include "fmath.h"
+#include "wmm_cof.h"
 
 #define RAD (M_PI_D / 180.0)
 #define R_KM 6371.0088
@@ -40,4 +42,62 @@ void geo_locator(int32_t lat_e5, int32_t lon_e5, int chars, char *t)
 	if (chars >= 6) { t[4] = (char)('a' + lo % 200000 * 24 / 200000); t[5] = (char)('a' + la % 100000 * 24 / 100000); }
 	if (chars >= 8) { t[6] = (char)('0' + lo % 200000 * 24 % 200000 * 10 / 200000); t[7] = (char)('0' + la % 100000 * 24 % 100000 * 10 / 100000); }
 	t[chars >= 8 ? 8 : chars >= 6 ? 6 : 4] = 0;
+}
+
+// ---- World Magnetic Model ----
+#define WN 12
+#define W_A 6378.137
+#define W_F (1 / 298.257223563)
+#define W_REF 6371.2
+const char wmm_name[] = WMM_NAME;
+int wmm_expired(double year) { return year >= WMM_EPOCH + 5; }
+double wmm_year(int year, int month, int day)
+{
+	static const uint16_t before[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+	int leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+	int doy = before[(month < 1 ? 1 : month > 12 ? 12 : month) - 1] + (day < 1 ? 0 : day - 1) + (leap && month > 2);
+	return year + doy / (leap ? 366.0 : 365.0);
+}
+double wmm_declination(double lat, double lon, double alt_km, double year)
+{
+	if (lat < -90.0 || lat > 90.0) return 0.0;
+	double e2 = W_F * (2 - W_F);
+	double sl = m_sin(lat * RAD), cl = m_cos(lat * RAD);
+	double rc = W_A / m_sqrt(1 - e2 * sl * sl);
+	double p = (rc + alt_km) * cl, z = (rc * (1 - e2) + alt_km) * sl;
+	double r = m_sqrt(p * p + z * z);
+	double phic = m_asin(z / r);
+	double x = m_sin(phic), cc = m_cos(phic);
+	double dt = year - WMM_EPOCH;
+	double s = cc > 1e-12 ? cc : 1e-12;
+	double arn[WN + 1], ar = W_REF / r;
+	arn[0] = ar * ar;
+	for (int n = 1; n <= WN; n++) arn[n] = arn[n - 1] * ar;
+	double lr = lon * RAD, c1 = m_cos(lr), s1 = m_sin(lr);
+	double cm = 1.0, sm = 0.0;		// cos(m lon), sin(m lon)
+	double pmm = 1.0;			// P(m, m)
+	double xx = 0, yy = 0, zz = 0;
+	for (int m = 0; m <= WN; m++) {
+		if (m == 1) pmm = cc; else if (m >= 2) pmm = cc * m_sqrt((2.0 * m - 1) / (2.0 * m)) * pmm;
+		double p2 = 0.0, p1 = 0.0, pn = pmm;	// P(n-2, m), P(n-1, m), P(n, m)
+		for (int n = m; n <= WN; n++) {
+			if (n > m) {
+				double b = n - 2 >= m ? m_sqrt((double)((n - 1) * (n - 1) - m * m)) * p2 : 0.0;
+				pn = ((2.0 * n - 1) * x * p1 - b) / m_sqrt((double)(n * n - m * m));
+			}
+			if (n >= 1) {
+				double dp = (n * x * pn - (n - 1 >= m ? m_sqrt((double)(n * n - m * m)) * p1 : 0.0)) / s;
+				const float *c = wmm_cof[n * (n + 1) / 2 - 1 + m];
+				double g = c[0] + dt * c[2], h = c[1] + dt * c[3];
+				double t1 = g * cm + h * sm;
+				xx += arn[n] * t1 * dp; yy += arn[n] * m * (g * sm - h * cm) * pn; zz -= (n + 1) * arn[n] * t1 * pn;
+			}
+			p2 = p1; p1 = pn;
+		}
+		double c2 = cm * c1 - sm * s1; sm = sm * c1 + cm * s1; cm = c2;
+	}
+	yy /= s;
+	double psi = phic - lat * RAD;
+	double xg = xx * m_cos(psi) - zz * m_sin(psi);
+	return m_atan2(yy, xg) / RAD;
 }

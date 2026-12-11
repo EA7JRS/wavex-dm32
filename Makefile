@@ -35,15 +35,12 @@ build/wavex-dm32-baofeng.bin: build/wavex-dm32.bin
 sim: | build
 	gcc $(EXTRA) -O1 -Wall -Wextra -Wno-unused-parameter -o build/sim sim/sim.c sim/sim_hw.c src/gfx.c src/ui.c src/gps.c src/geo.c src/radio.c src/chans.c src/track.c src/settings.c src/repeaters.c src/aprs.c src/pocsag.c src/sats.c src/sgp4.c src/fmath.c src/mini.c src/analog.c src/wxtext.c src/crypt.c src/t3.c src/boot.c src/iddb.c
 
-# the formulas on the PC
-test: | build
-	gcc -O2 -Wall -Wextra -Isrc -o build/geo_test tests/geo_test.c src/geo.c -lm
-	./build/geo_test
-
-# the GPS reader on the PC
+# the GPS reader and the formulas on the PC
 test: | build
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/gps_test tests/gps_test.c src/gps.c
 	./build/gps_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/geo_test tests/geo_test.c src/geo.c -lm
+	./build/geo_test
 
 build:
 	mkdir -p build
