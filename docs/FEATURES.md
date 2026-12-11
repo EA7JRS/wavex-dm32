@@ -9,6 +9,8 @@
 - [b] EAI by message: "EAI <code>" from a member starts your emergency for 1 to 50 min, "EAI STOP <code>" ends it; answers "EAI ON nmin" / "EAI OFF"; no answer to a wrong code or sender; off by default
 - [b] Emergency signal on the channel: half-second beeps every 2.5 s, or the microphone open 50 s of every 60; "SOS DE call" in Morse at the start and every 10 min
 - [b] Man down: no key for 5 to 30 min starts the emergency, with a warning 30 s before
+- [b] IARU region for what sends by itself (CW beacon, fox, ARTS): Region 1 144-146 / 430-440 MHz, Region 2 144-148 / 222-225 / 420-450, Region 3 144-148 / 430-440; Auto by GPS, last position or time zone, or by hand; the narrower plan where the border is not a line
+- [b] APRS by satellite: 145.825 MHz with the path ARISS,WIDE2-1; 144.660 (Japan, 1200 baud) and 144.620 (South Korea) in the list
 - [b] ARTS as Yaesu's: with the channel's or the VFO's DCS code, a poll of about a second every 25 s (15 / 30), IN RANGE / OUT OF RANGE (four polls unheard) with a banner and chimes, callsign in Morse every 10 min (Morse app > CW beacon > Mode: ARTS); not tried against a Yaesu
 - [b] Time with no GPS: from the UTC stamps of APRS stations (two packets within two minutes of each other; no date), or typed as local time and date (Clock, Down)
 
