@@ -147,7 +147,8 @@ void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; dmr_diag.any = (uint8
 void dmr_stop(void) { sim_dmr = 0; }
 int dmr_active(void) { return sim_dmr; }
 static int sim_dmrtx;
-int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { sim_dmrtx = on; return on; }
+uint32_t sim_gw_dst; int sim_gw_grp;	// APRS+: the last destination sent (gateway tests)
+int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { sim_dmrtx = on; if (on) { sim_gw_dst = c; sim_gw_grp = d; } return on; }
 int dmr_transmitting(void) { return sim_dmrtx; }
 void dmr_poll(void)
 {
@@ -192,7 +193,7 @@ void p25_start(void) {} void p25_samples(const int16_t *x, int n) {} void p25_po
 #include "../src/phy.h"
 p25tx_stats_t p25tx_stats; phy_stats_t phy_stats;
 static int sim_tx;
-void p25tx_start(const p25tx_cfg_t *c) {} void p25tx_pcm(const int16_t *x, int n) {} void p25tx_poll(void) {}
+void p25tx_start(const p25tx_cfg_t *c) { sim_gw_dst = c->dst; sim_gw_grp = c->group; } void p25tx_pcm(const int16_t *x, int n) {} void p25tx_poll(void) {}
 void p25tx_stop(void) { sim_tx = 0; } int p25tx_chunk(uint8_t o[36]) { return 0; } int p25tx_queued(void) { return 0; }
 void phy_data_burst(void) {}
 void rf_ssb(int on) { (void)on; }
@@ -209,7 +210,7 @@ p25_trunk_t p25t;
 void p25_rx_reset(void) {}
 #include "../src/nxdntx.h"
 nxdntx_stats_t nxdntx_stats;
-void nxdntx_start(const nxdntx_cfg_t *c) {} void nxdntx_pcm(const int16_t *x, int n) {} void nxdntx_poll(void) {}
+void nxdntx_start(const nxdntx_cfg_t *c) { sim_gw_dst = c->dst; sim_gw_grp = 1; } void nxdntx_pcm(const int16_t *x, int n) {} void nxdntx_poll(void) {}
 void nxdntx_stop(void) { sim_tx = 0; } int nxdntx_chunk(uint8_t o[36]) { return 0; }
 void nxdn_start_rate(int r) {}
 void c7_dtmf(uint16_t l, uint16_t h) {} void c7_mic_pcm(int on) {}
@@ -241,10 +242,13 @@ int hotspot_on(void) { return 0; }
 #include "../src/dstar.h"
 m17_state_t m17; dstar_state_t dstar; int dstar_tx_invert;
 void m17_start(void) {} void m17_samples(const int16_t *x, int n) { (void)x; (void)n; } void m17_poll(void) {}
-void m17tx_start(const char *a, const char *b, uint8_t c) { (void)a; (void)b; (void)c; } void m17tx_pcm(const int16_t *x, int n) { (void)x; (void)n; }
+char sim_m17_dst[10];
+void m17tx_start(const char *a, const char *b, uint8_t c) { (void)a; (void)c; strncpy(sim_m17_dst, b, 9); } void m17tx_pcm(const int16_t *x, int n) { (void)x; (void)n; }
 void m17tx_poll(void) {} void m17tx_stop(void) {} int m17tx_chunk(uint8_t o[36]) { (void)o; return 0; }
 void dstar_start(void) {} void dstar_samples(const int16_t *x, int n) { (void)x; (void)n; } void dstar_poll(void) {}
-void dstartx_start(const char *a, const char *b, const char *c) { (void)a; (void)b; (void)c; } void dstartx_pcm(const int16_t *x, int n) { (void)x; (void)n; }
+void dstartx_start(const char *a, const char *b, const char *c) { (void)a; (void)b; (void)c; }
+char sim_dstar_ur[9], sim_dstar_rpt1[9];	// APRS+: what the last D-STAR transmission would have carried (gateway tests)
+void dstartx_start_via(const char *a, const char *b, const char *r1, const char *r2, const char *c) { (void)a; (void)r2; (void)c; strncpy(sim_dstar_ur, b ? b : "", 8); strncpy(sim_dstar_rpt1, r1 ? r1 : "DIRECT", 8); } void dstartx_pcm(const int16_t *x, int n) { (void)x; (void)n; }
 void dstartx_poll(void) {} void dstartx_stop(void) {} int dstartx_chunk(uint8_t o[36]) { (void)o; return 0; }
 static int sim_wide; void rf_wide_rx(int on) { sim_wide = on; } uint32_t rf_rx_max(void) { return sim_wide ? 1300000000u : 740000000u; }
 int rf_is_am(uint32_t hz) { return (hz >= 108000000u && hz < 136000000u) || (hz >= 26960000u && hz <= 27410000u); }
