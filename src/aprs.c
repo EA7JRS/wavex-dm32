@@ -214,7 +214,7 @@ static int pos_frame(uint8_t *f, int max)
 	int kmh = gps.speed_kmh10 / 10;
 	q.speed = kmh >= 3 ? kmh : -1;		// standing still: no course or speed (GPS wander)
 	q.course = kmh >= 3 ? (gps.course10 + 5) / 10 : -1;
-	q.alt = aprs_cfg.alt && gps.fix ? gps.alt_dm / 10 : APRS_NOALT;
+	q.alt = aprs_cfg.alt && gps.fix && gps.alt_ok ? gps.alt_dm / 10 : APRS_NOALT;	// (only from a 3D fix)
 	if (aprs_cfg.sym && aprs_cfg.sym <= NSYMS) { q.sym_t = aprs_syms[aprs_cfg.sym - 1][0]; q.sym_c = aprs_syms[aprs_cfg.sym - 1][1]; }
 	else aprs_sym_for_ssid(saved.ssid, &q.sym_t, &q.sym_c);
 	q.msg_cap = 1; q.dao = aprs_cfg.dao; q.mice = aprs_cfg.mice;
@@ -464,6 +464,7 @@ static void beacon_timers(uint32_t ms)
 	int mode = saved.beacon;
 	if (emerg_on) mode = 6;
 	if (!mode || mode == 4 || !gps.fix || !saved.call[0]) return;	// (After TX: radio.c)
+	if (!gps_good() && mode != 6) return;			// a poor fix (HDOP over 5): wait for a better one; an emergency goes anyway
 	uint32_t due;
 	if (mode == 6) due = 60000;				// your emergency: every minute
 	else if (mode <= 3) { static const uint16_t fixed_s[] = { 0, 300, 600, 1800 }; due = fixed_s[mode] * 1000u; }

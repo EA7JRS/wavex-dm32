@@ -75,7 +75,9 @@ typedef struct {
 	uint8_t queries;	// answer ?APRS? queries
 	uint8_t alert;		// a chime for messages
 	uint8_t txd;		// TX delay index (aprs_txd_ms)
-	uint8_t spare[8];
+	uint8_t units;		// 0 by the clock (24 h: metric, 12 h: imperial), 1 metric, 2 nautical, 3 imperial
+	uint8_t coord;		// positions on the screen: 0 degrees, 1 degrees and minutes
+	uint8_t spare[6];
 	char comment[44];
 	char status[44];
 	uint32_t seq, check;

@@ -44,13 +44,21 @@ int main(int argc, char **argv)
 		char buf[1024];
 		strncpy(buf, argv[1], sizeof buf - 1);
 		for (char *t = strtok(buf, " "); t; t = strtok(0, " ")) {
-			if (!strncmp(t, "gps", 3)) {	// a fix in New York, ten satellites
-				const char *n[] = { "$GPRMC,083015.00,A,4042.7680,N,07400.3600,W,0.0,0.0,061226,,,A*00",
-					"$GPGGA,083015.00,4042.7680,N,07400.3600,W,1,08,0.9,184.0,M,,,,*00",
-					"$GPGSV,3,1,10,02,65,045,42,05,40,120,38,07,22,200,31,09,12,300,18*00",
-					"$GPGSV,3,2,10,13,70,250,44,15,30,330,25,18,55,160,40,20,08,080,12*00",
-					"$GPGSV,3,3,10,24,35,010,33,29,15,270,0*00" };
-				for (unsigned i = 0; i < 5; i++) {	// checksums filled in here
+			if (!strcmp(t, "gps") || !strcmp(t, "gps2d")) {	// a fix in New York, ten satellites
+				// APRS+: four constellations, GSA with the satellites of the fix (gps2d: a poor 2D fix)
+				int d2 = !strcmp(t, "gps2d");
+				const char *n[] = {
+					d2 ? "$GNGGA,083015.00,4042.7680,N,07400.3600,W,1,03,6.8,,M,,,,*00" : "$GNGGA,083015.00,4042.7680,N,07400.3600,W,1,11,0.9,184.0,M,,,,*00",
+					d2 ? "$GNGSA,A,2,02,13,18,,,,,,,,,,9.9,6.8,1.0,1*00" : "$GNGSA,A,3,02,05,07,13,18,24,,,,,,,1.5,0.9,1.2,1*00",
+					d2 ? "$GNGSA,A,2,,,,,,,,,,,,,9.9,6.8,1.0,3*00" : "$GNGSA,A,3,04,11,19,,,,,,,,,,1.5,0.9,1.2,3*00",
+					d2 ? "$GNGSA,A,2,,,,,,,,,,,,,9.9,6.8,1.0,4*00" : "$GNGSA,A,3,21,27,,,,,,,,,,,1.5,0.9,1.2,4*00",
+					"$GPGSV,2,1,08,02,65,045,42,05,40,120,38,07,22,200,31,09,12,300,18*00",
+					"$GPGSV,2,2,08,13,70,250,44,18,55,160,40,24,35,010,33,29,15,270,*00",
+					"$GLGSV,1,1,03,68,48,310,29,77,25,085,21,83,09,190,*00",
+					"$GAGSV,1,1,04,04,58,205,39,11,33,060,35,19,27,335,30,36,06,140,14*00",
+					"$BDGSV,1,1,03,21,44,275,36,27,19,115,27,30,07,020,*00",
+					"$GNRMC,083015.00,A,4042.7680,N,07400.3600,W,0.0,0.0,061226,,,A*00" };
+				for (unsigned i = 0; i < sizeof n / sizeof n[0]; i++) {	// checksums filled in here
 					char line[128]; strcpy(line, n[i]);
 					unsigned char x = 0; char *p = line + 1; while (*p != '*') x ^= (unsigned char)*p++;
 					sprintf(p, "*%02X\r\n", x);
@@ -58,6 +66,15 @@ int main(int argc, char **argv)
 				}
 				rv.battery = 84; rv.battery_mv = 8120;
 				ui_tick(1000); ui_redraw(); continue;
+			}
+			if (!strcmp(t, "gpsmove")) {	// APRS+: under way, 12.4 knots on 228
+				const char *l = "$GNRMC,083016.00,A,4042.7680,N,07400.3600,W,12.4,228.0,061226,,,A*00"; char b[100]; unsigned char x = 0; for (const char *q = l + 1; *q != '*'; q++) x ^= (unsigned char)*q;
+				sprintf(b, "%.*s*%02X\r\n", (int)(strchr(l, '*') - l), l, x); for (char *q = b; *q; q++) gps_byte(*q);
+				ui_tick(1000); ui_redraw(); continue;
+			}
+			if (!strncmp(t, "gpslost:", 8)) {	// APRS+: the fix lost so many seconds ago
+				const char *l = "$GNRMC,083016.00,V,,,,,,,061226,,,N*6E\r\n"; for (const char *q = l; *q; q++) gps_byte(*q);
+				gps_tick((uint32_t)atoi(t + 8) * 1000u); ui_tick(1000); ui_redraw(); continue;
 			}
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }

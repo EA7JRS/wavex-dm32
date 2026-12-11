@@ -12,6 +12,7 @@
 
 // ---- the radio, stubbed: frames "sent" are kept as TNC2 text ----
 radio_view_t rv; rf_status_t rf; gps_t gps; saved_t saved;
+int gps_good(void) { return gps.fix && gps.mode != 1 && (!gps.hdop10 || gps.hdop10 <= 50); }
 static char sent[16][200]; static int nsent, busy, beacons;
 static uint32_t aprs_hz = 144800000;
 uint32_t radio_aprs_hz(void) { return aprs_hz; }

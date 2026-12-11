@@ -21,26 +21,19 @@ static char *aed_buf; static int aed_max, aed_kind;	// AV_EDIT: 0 a text (commen
 static const char *aed_title;
 static int aed_tapkey = -1, aed_tapi;
 
-static int aprs_km(void) { return settings[SET_HOURS].v != 0; }	// a 24-hour clock: km (as the map), else miles
-static char *aprs_put_dist(char *p, const station_t *st)		// "12.3 km" / "7.6 mi"
+static char *aprs_put_dist(char *p, const station_t *st)		// "12.3 km" / "6.6 nm" / "7.6 mi"
 {
-	uint32_t m = miles10(st->lat_e5, st->lon_e5);
-	if (aprs_km()) m = m * 1609 / 1000;
-	p = put_u(p, m / 10, 1, ' '); *p++ = '.'; p = put_u(p, m % 10, 1, '0');
-	return put_s(p, aprs_km() ? " km" : " mi");
+	return put_dist10(p, miles10(st->lat_e5, st->lon_e5) * 1609 / 1000);
 }
-static int aprs_bearing(const station_t *st)				// degrees from you, 0..359
+static int aprs_bearing(const station_t *st)				// degrees from you, 0..359 (great circle, geo.h)
 {
-	double dy = st->lat_e5 - gps.lat_e5, dx = (st->lon_e5 - gps.lon_e5) * m_cos(gps.lat_e5 / 1e5 * M_PI_D / 180.0);
-	int d = (int)(m_atan2(dx, dy) * 180.0 / M_PI_D + 360.5);
-	return d % 360;
+	return geo_bearing_e5(gps.lat_e5, gps.lon_e5, st->lat_e5, st->lon_e5);
 }
 static const char *aprs_compass(int d) { static const char *const c[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }; return c[((d + 22) % 360) / 45]; }
 static char *aprs_put_hm(char *p, int h, int m) { if (!settings[SET_HOURS].v) h = h % 12 ? h % 12 : 12; p = put_u(p, (uint32_t)h, 1, ' '); *p++ = ':'; return put_u(p, (uint32_t)m, 2, '0'); }
 
 // ---- the APRS symbols (aprs_syms.h: the aprs.fi set), blended into the colour behind ----
 #include "aprs_syms.h"
-color_t gfx_blend(color_t fg, color_t bg, unsigned a);
 static int aprs_sym(int x, int y, char t, char c, color_t bg)	// top left corner; 0 if the station sent no symbol
 {
 	if (c < '!' || c > '~' || x < 0 || y < 0 || x + APRS_SYM_N > SAFE_W || y + APRS_SYM_N > 310) return 0;
@@ -74,6 +67,7 @@ static void aprs_row(int i, char *a, char *b)
 
 // ---- the map (1.1.3): the stations heard around you, north up, with range rings ----
 static void circle(int cx, int cy, int d, color_t c, color_t bg);	// (calls.inc)
+static void nav_goto(int kind, const char *name, int32_t la, int32_t lo);	// (nav.inc)
 static const uint16_t map_km[] = { 0, 1, 2, 5, 10, 20, 50, 100, 200, 500 };
 #define MAP_CX (SAFE_W / 2)
 #define MAP_CY 166
@@ -109,8 +103,8 @@ static void aprs_map_draw(void)
 	line(MAP_CX - MAP_R, MAP_CY, MAP_CX + MAP_R, MAP_CY, 1, C_GROUP);
 	line(MAP_CX, MAP_CY - MAP_R, MAP_CX, MAP_CY + MAP_R, 1, C_GROUP);
 	gfx_text_c(&f_tiny, MAP_CX, MAP_CY - MAP_R - 14, "N", C_RED, C_BG);
-	int imp = !aprs_km();
-	p = put_u(t, imp ? (uint32_t)(km * 621 / 1000 ? km * 621 / 1000 : 1) : (uint32_t)km, 1, ' '); put_s(p, imp ? " mi" : " km");
+	{ int u = ui_units(); uint32_t v = u == 2 ? (uint32_t)km * 621 / 1000 : u == 1 ? (uint32_t)km * 540 / 1000 : (uint32_t)km;
+	  p = put_u(t, v ? v : 1, 1, ' '); put_s(p, unit_dist[u]); }
 	gfx_text(&f_tiny, MAP_CX + MAP_R - 30, MAP_CY + 4, t, C_DIM, C_BG);
 	circle(MAP_CX, MAP_CY, 7, C_CYAN, C_BG);	// you
 	int shown = 0;
@@ -183,7 +177,7 @@ static void aprs_info_draw(void)
 		if (st->wx_wind != 255) {
 			int w = st->wx_wind; p = t;
 			if (st->wx_dir >= 0) { p = put_s(p, aprs_compass(st->wx_dir % 360)); p = put_s(p, " "); }
-			p = put_u(p, (uint32_t)(aprs_km() ? w : w * 621 / 1000), 1, ' '); put_s(p, aprs_km() ? " km/h" : " mph");
+			put_speed(p, (uint32_t)w * 10);
 			aprs_info_line(&y, "Wind", t);
 		}
 	}
@@ -196,7 +190,7 @@ static void aprs_info_draw(void)
 	}
 	if (st->phg_km) {		// PHG: the range the station says it has
 		int km = st->phg_km; p = put_s(t, "about ");
-		p = put_u(p, (uint32_t)(aprs_km() ? km : (km * 621 + 500) / 1000), 1, ' '); put_s(p, aprs_km() ? " km" : " mi");
+		{ int u = ui_units(); p = put_u(p, (uint32_t)(u == 2 ? (km * 621 + 500) / 1000 : u == 1 ? (km * 540 + 500) / 1000 : km), 1, ' '); put_s(p, unit_dist[u]); }
 		aprs_info_line(&y, "Range", t);
 	}
 	p = put_s(t, st->via[0] ? st->via : "direct"); p = put_s(p, "  "); put_s(p, st->kind == RXK_FX25 ? "FX.25" : st->kind == RXK_IL2P ? "IL2P" : "AX.25");
@@ -209,7 +203,7 @@ static void aprs_info_draw(void)
 		int n = text_wrap(st->text, ln);
 		for (int l = 0; l < n && y < 262; l++) { gfx_text(&f_tiny, 14, y, ln[l], C_TEXT, C_CARD); y += 16; }
 	}
-	gfx_text_c(&f_tiny, SAFE_W / 2, 288, st->flags & ST_OBJ ? "Up Dn: next station   Back: list" : "OK: message  Up Dn: next  Back", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 288, st->flags & ST_OBJ ? "#: GO TO   Up Dn: next   Back" : "OK: message  #: GO TO  Up Dn", C_DIM, C_BG);
 }
 
 // ---- messages ----
@@ -523,6 +517,11 @@ static void aprs_key(int k)
 	}
 	if (aprs_v == AV_INFO) {
 		if ((k == K_UP || k == K_DOWN) && nstations) { aprs_info_i = (aprs_info_i + (k == K_DOWN ? 1 : nstations - 1)) % nstations; aprs_info_draw(); return; }
+		if (k == K_HASH && aprs_info_i < nstations) {		// GO TO: the compass, pointing at this station
+			const station_t *st = &stations[aprs_info_i];
+			if (st->lat_e5 == 0x7FFFFFFF) toast("Station has no position"); else nav_goto(1, st->call, st->lat_e5, st->lon_e5);
+			return;
+		}
 		if ((k == K_OK || k == K_1) && aprs_info_i < nstations && !(stations[aprs_info_i].flags & ST_OBJ)) {
 			strcpy(aprs_to, stations[aprs_info_i].call); aprs_v = AV_MSGS; aprs_msgs_draw(1);
 		}
