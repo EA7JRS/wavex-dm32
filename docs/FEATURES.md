@@ -25,6 +25,9 @@
 - [b] GO TO: # on an APRS station's card (followed as it moves) or on a waypoint; distance, bearing, turn, time left and closing speed, "You have arrived" within 30 m; *: end
 - [b] Formulas of the APRS LoRa+ project (geo.c): great-circle distance and bearing, Maidenhead locator, WMM2025 declination; same reference values as the app's core
 - [b] Home S-meter as APRS LoRa+: 9 S segments and 6 above S9 (+10 to +60 dB), its colours, scale numbers
+- [b] Clock: set by the GPS, it runs by itself afterwards (it froze when the GPS was turned off); a 1980 date from a module with no time yet is not taken
+- [b] Time with no GPS: from the UTC stamps of APRS stations (two packets within two minutes of each other; no date), or typed as local time and date (Clock, Down)
+- [b] Clock app: seconds, day of the week, UTC beside local time, the source of the time and its age
 - [b] Tone app: CTCSS (50 tones, a Goertzel bank over one second) and DCS (104 codes, Golay 23,12) found from the flat discriminator audio; every inverted code is given by its name the right way up; #: the audio the other way up (to be settled on a radio); nothing is heard while it listens
 - [b] VFO tone for both ways, transmit only, or its own receive tone (P1 P2 and Up Down in the Tone app); both tones go to the memory
 - [b] CW beacon (Morse app, Down): a text every 1 to 60 min with {CALL}, {LOC} and {VBAT} as the APRS LoRa+ tracker, five texts or the one typed, one-second dashes at high / mid / low power after it; waits for a quiet channel, any key stops it

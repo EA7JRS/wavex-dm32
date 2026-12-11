@@ -406,6 +406,7 @@ static void digipeat(const uint8_t *f, int len)
 }
 
 // ---- a frame heard ----
+static uint8_t ts_have; static uint16_t ts_cand; static uint32_t ts_cand_ms;	// a time heard, waiting for another to agree
 static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 {
 	(void)fixed;
@@ -415,6 +416,13 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 	if (!aprs_parse(f, len, &p)) return;
 	uint16_t h = hash(f, len);
 	int seen = dupe(h);
+	// APRS+: the time, when the GPS has given none: a station's UTC time stamp, once a second packet agrees with the
+	// first within two minutes (one station with a wrong clock does not set ours)
+	if (!seen && !p.third && p.ts_h != 0xFF && (gps.time_src == GPS_TIME_NONE || gps.time_src == GPS_TIME_APRS)) {
+		int now = p.ts_h * 60 + p.ts_m, was = (int)((ts_cand + ts_cand_ms / 60000u) % 1440u), d = (now - was + 1440) % 1440;
+		if (ts_have && (d <= 2 || d >= 1438) && gps_set_time(GPS_TIME_APRS, 0, 0, 0, p.ts_h, p.ts_m, p.ts_s == 0xFF ? 30 : p.ts_s)) { ts_have = 0; changed = 1; }
+		else { ts_have = 1; ts_cand = (uint16_t)now; ts_cand_ms = 0; }
+	}
 	char me[10]; aprs_my_call(me);
 	if (me[0] && !strcmp(p.src, me) && !p.third) {		// your own packet, repeated: who by
 		if (p.via[0]) { strcpy(aprs_digi_by, p.via); hhmm(&aprs_digi_h, &aprs_digi_m); changed = 1; }
@@ -490,6 +498,7 @@ static void beacon_timers(uint32_t ms)
 void aprs_tick(uint32_t ms)
 {
 	now_ms += ms;
+	if (ts_cand_ms < 600000) ts_cand_ms += ms; else ts_have = 0;	// (a time heard long ago no longer counts)
 	if (cfg_dirty && (cfg_wait += ms) > 3000) { cfg_dirty = 0; cfg_save(); }
 	if (msgs_dirty && !rv.tx && (msgs_wait += ms) > 15000) { msgs_dirty = 0; msgs_save(); }	// (15 s: several changes, one write)
 	if (gap_ms < 0xFFFF) gap_ms += ms;

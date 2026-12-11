@@ -11,8 +11,7 @@
 #include "../src/settings.h"
 
 // ---- the radio, stubbed: frames "sent" are kept as TNC2 text ----
-radio_view_t rv; rf_status_t rf; gps_t gps; saved_t saved;
-int gps_good(void) { return gps.fix && gps.mode != 1 && (!gps.hdop10 || gps.hdop10 <= 50); }
+radio_view_t rv; rf_status_t rf; saved_t saved;	// (gps: src/gps.c)
 static char sent[16][200]; static int nsent, busy, beacons;
 static uint32_t aprs_hz = 144800000;
 uint32_t radio_aprs_hz(void) { return aprs_hz; }
@@ -192,6 +191,20 @@ int main(void)
 	{ int b1 = beacons; run(130000); CHECK(beacons == b1, "stopped: no more (%d)", beacons - b1); }
 
 
+	// the time from two stations' stamps, only when the GPS has given none
+	gps.time_src = GPS_TIME_NONE; gps.tod_ok = 0; gps.have_time = 0;
+	aprs_inject("EA7AAA-9>APRS:@110923z3631.80N/00617.00W>one", 0);
+	CHECK(!gps.tod_ok, "one stamp is not enough");
+	aprs_inject("EA7BBB-7>APRS:/092415h3632.10N/00616.50W[two", 0);
+	CHECK(gps.tod_ok && !gps.have_time && gps.time_src == GPS_TIME_APRS && gps.hour == 9 && gps.minute == 24 && gps.second == 15, "the time from APRS: %02d:%02d:%02d src %d", gps.hour, gps.minute, gps.second, gps.time_src);
+	gps.time_src = GPS_TIME_GPS; gps.hour = 12;
+	aprs_inject("EA7CCC-9>APRS:@110930z3631.80N/00617.00W>three", 0); aprs_inject("EA7DDD-9>APRS:@110930z3631.90N/00617.00W>four", 0);
+	CHECK(gps.hour == 12 && gps.time_src == GPS_TIME_GPS, "not over the GPS's time");
+	gps.time_src = GPS_TIME_NONE; gps.tod_ok = 0;
+	aprs_inject("EA7EEE-9>APRS:@110930z3631.80N/00617.00W>five", 0); aprs_inject("EA7FFF-9>APRS:@111530z3631.90N/00617.00W>six", 0);
+	CHECK(!gps.tod_ok, "two stamps that do not agree");
+	aprs_inject("EA7GGG-9>APRS:/110930/3631.80N/00617.00W>local", 0); aprs_inject("EA7HHH-9>APRS:/110930/3631.70N/00617.00W>local", 0);
+	CHECK(!gps.tod_ok, "local-time stamps are not taken");
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;
 }
