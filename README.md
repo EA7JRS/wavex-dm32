@@ -8,7 +8,7 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.2-2EB7FF)
+![Version](https://img.shields.io/badge/firmware-1.3-2EB7FF)
 ![Size](https://img.shields.io/badge/size-457%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -31,6 +31,21 @@ Install it from your browser. No software to install. The radio's update mode is
 
 ---
 
+## New in 1.3
+
+- 📶 **DMR on the newer DM-32 (01.050 radios, "RF section B" in Radio check) works.** Those radios have a different RF chip, and WaveX fed its receive audio to the DMR chip the classic radios' way; 1.3 does it the way Baofeng's own 01.050 firmware does, and only listens to the channel's colour code there, as the stock firmware does. Side by side, every radio hears every other at once ([#11](https://github.com/uv32-wavex/wavex-dm32/issues/11), [#31](https://github.com/uv32-wavex/wavex-dm32/issues/31)).
+- 📶 **DMR after a call or your own transmission:** the receiver lets go of the last sender's timing on its own, so the next caller is heard (the "silent until I change the time slot" problem on simplex hotspots). Watchdogs restart a transmission or a receiver that stalls.
+- 🗂 **Channel mode:** tick zones with **0** in ZONES and Up / Down and the knob run through them as one list; Scan > My zones scans them. Hold **SK1**: from the VFO back to the channels, or on a channel to the next ticked zone.
+- 📍 **APRS rebuilt** (EA7JRS, [#42](https://github.com/uv32-wavex/wavex-dm32/pull/42)): messages with acks, every position format read, symbols (pick yours: APRS > 9 Setup > Symbol), station cards, SmartBeaconing profiles, FX.25 and IL2P, a fill-in digipeater (off by default).
+- 🧭 **GPS** (EA7JRS): the fix expires, satellites and signals, 2D / 3D and HDOP, a compass page with GO TO and magnetic variation, great-circle distances ([#38](https://github.com/uv32-wavex/wavex-dm32/pull/38), [#40](https://github.com/uv32-wavex/wavex-dm32/pull/40), [#41](https://github.com/uv32-wavex/wavex-dm32/pull/41)). **S-meter** to S9+60 ([#39](https://github.com/uv32-wavex/wavex-dm32/pull/39)).
+- 🖼 **SSTV receive**, **POCSAG from the flat audio** (512 / 1200 / 2400) and a **computer page** over the cable with the pager history, APRS map, SSTV pictures and audio (Jlecouffe, [#32](https://github.com/uv32-wavex/wavex-dm32/pull/32), [#33](https://github.com/uv32-wavex/wavex-dm32/pull/33), [#36](https://github.com/uv32-wavex/wavex-dm32/pull/36)).
+- 🔎 **Scan** moves on from a digital channel when the call ends ([#37](https://github.com/uv32-wavex/wavex-dm32/issues/37), [#43](https://github.com/uv32-wavex/wavex-dm32/pull/43)); leave a channel out of scans for good (**\*** twice while scanning, or **4** in the channel list).
+- 🎚 **CTCSS and DCS** each with its own Receive and Transmit; tones and codes from the RF chip with your radio's calibrated levels, as Baofeng's firmware sends them; the DCS turn-off code at the end.
+- 📻 **AM** on the VFO and in dual watch (side B listens in AM when that channel is AM, [#35](https://github.com/uv32-wavex/wavex-dm32/issues/35)); dual watch stays on after power-off ([#30](https://github.com/uv32-wavex/wavex-dm32/issues/30)); a UTC offset ([#29](https://github.com/uv32-wavex/wavex-dm32/issues/29)); FM broadcast station name ([#34](https://github.com/uv32-wavex/wavex-dm32/issues/34)); your own talk group names.
+- 🧹 **The VFO starts clean:** a typed frequency no longer carries the last repeater's offset and tone (a message says what was turned off). A signal muted by the tone or code shows a grey meter and "no tone".
+- 🛠 **Tools > DMR check** shows what the DMR modem received and sent, for DMR bug reports. A crash now shows a "WaveX stopped" screen instead of going dark.
+- 📖 **[User guide](docs/GUIDE.md)**: every key, mode and app, with pictures.
+
 ## New in 1.2
 
 - 🔊 **FM receive with no audio, fixed.** On many radios FM only played with dual watch, scan or an app open: with Text alerts on, the receiver stayed in a texts-only mode.
@@ -45,7 +60,6 @@ Install it from your browser. No software to install. The radio's update mode is
 - 🌐 **Website:** the voice codec from every Baofeng DM-32 firmware (01.032 to 01.050); backup **Restore** and the radio's ID on the backup page; more CSV layouts and zone splitting in the zone editor; your own contacts in the DMR ID database; a [usage guide](https://wavexradio.com/dm32/guide).
 - 🔑 **Install without the keys (beta):** the installer can also load WaveX through the radio's boot ROM, as RadioFoundry's installer does: pick **No keys**, leave the radio off, click Connect and install, then switch it on. It checks it's a DM-32 before writing anything and never writes Baofeng's bootloader. Update mode (PTT + SK1) stays the usual way, and its first answer no longer fails when the cable still holds the radio's power-on bytes.
 - 🟥 The installer and the builder now ask you to tick that WaveX is still being worked on and has bugs.
-- ⚠️ **Known:** DMR receive audio and the signal meter after a digital mode on some newer 01.050 radios are still being worked on ([#11](https://github.com/uv32-wavex/wavex-dm32/issues/11)).
 
 ## New in 1.1.2
 
@@ -113,7 +127,7 @@ You need: a DM-32 (DM-32UV), its USB programming cable (two-pin K-plug), and **C
 
 **Then make it yours:** turn the radio on normally with the cable in and open [My radio](https://wavexradio.com/dm32/radio) for channels, repeaters, satellites and [Studio](https://wavexradio.com/dm32/studio).
 
-Offline: `firmware/wavex-dm32-1.2-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
+Offline: `firmware/wavex-dm32-1.3-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
 
 **The voice codec:** WaveX does not contain Baofeng's voice codec. The installer takes it from Baofeng's own free DM-32 firmware on your computer and writes it to its own slot on the radio.
 
@@ -122,12 +136,12 @@ Offline: `firmware/wavex-dm32-1.2-installer.html` is the same installer as one f
 ```sh
 sh tools/build-csky-toolchain.sh     # C-SKY GCC, installs to ~/tc
 make                                 # -> build/wavex-dm32.bin
-python3 tools/make_flasher.py 1.2    # -> build/wavex-dm32-installer.html
+python3 tools/make_flasher.py 1.3    # -> build/wavex-dm32-installer.html
 make sim                             # desktop simulator
 sh wasm/build.sh                     # the browser emulator on wavexradio.com
 ```
 
-`src/` builds byte-for-byte into `firmware/wavex-dm32-1.2.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
+`src/` builds byte-for-byte into `firmware/wavex-dm32-1.3.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
 
 ## Status
 
@@ -151,9 +165,13 @@ If you try something from the second row, please [open an issue](../../issues/ne
 - **[🗺 Roadmap](https://wavexradio.com/roadmap)**: see what's being built and vote on what comes next.
 - **[☕ Ko-fi](https://ko-fi.com/wavexradio)**: WaveX is free and stays free. Tips pay for test radios and hosting.
 
+## Contributors
+
+Thanks to **Manuel EA7JRS** (APRS, GPS, compass, S-meter, scan, distances) and **Jlecouffe** (SSTV, POCSAG, the computer page) for their pull requests, and to everyone who tested and reported on Discord and GitHub.
+
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`).
+GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL), SSTV receive ported from PicoSSTV by Jonathan P Dawson (MIT, notice in `src/sstv.c`). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`).
 
 <div align="center">
 
