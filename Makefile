@@ -46,6 +46,8 @@ test: | build
 	./build/gps_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/geo_test tests/geo_test.c src/geo.c -lm
 	./build/geo_test
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/pocsag_test tests/pocsag_test.c src/pocsag.c src/mini.c
+	./build/pocsag_test
 
 build:
 	mkdir -p build

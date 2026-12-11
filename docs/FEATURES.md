@@ -18,6 +18,14 @@
 - [b] Your symbol picked from a grid of pictures; APRS messages kept over power off (their own flash record)
 - [b] Your own emergency (Setup > Emergency, OK twice): Mic-E Emergency beacons every minute until turned off
 - [b] Telemetry (T# reports and base-91 in comments) on the station card: analog values and the digital bits
+- [b] GPS: GSA read (2D / 3D, HDOP / PDOP, satellites in the fix), GGA quality; the fix expires after 5 s without it (it stayed for ever); satellites kept one by one (the list froze with a module that sends no GPGSV); altitude only from a 3D fix; under 1.5 km/h no speed and the course of the last movement; the last position with its age
+- [b] GPS screen: sky view and signal bars in constellation colours (solid: in the fix), fix type, HDOP, course, 8-character locator; OK: metric / nautical / imperial (also APRS distances and wind); #: degrees or degrees and minutes
+- [b] APRS: automatic beacons wait for a fix with HDOP 5 or better (manual and emergency ones go anyway)
+- [b] Compass (GPS app, Up / Down): the APRS LoRa+ dial (ticks every 5, numbers every 30, blue needle, amber destination), course up or north up (#), true or magnetic north (0), figures in the four corners
+- [b] GO TO: # on an APRS station's card (followed as it moves) or on a waypoint; distance, bearing, turn, time left and closing speed, "You have arrived" within 30 m; *: end
+- [b] Formulas of the APRS LoRa+ project (geo.c): great-circle distance and bearing, Maidenhead locator, WMM2025 declination; same reference values as the app's core
+- [b] Home S-meter as APRS LoRa+: 9 S segments and 6 above S9 (+10 to +60 dB), its colours, scale numbers
+- [b] Pager: POCSAG 512 / 1200 / 2400 from the flat discriminator audio, BCH with two bits corrected (upstream pull request 32, 14FRS1718)
 - [ ] 9600 baud G3RUH: not possible on the DM-32 (8 kHz receive audio filtered for voice, AFSK from the tone generator)
 
 ## 1.2
