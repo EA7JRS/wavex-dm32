@@ -34,11 +34,17 @@ check "Down from the first channel: the last of the zone before" "$(run 1001 "$P
 check "a ticked zone with no channels is passed over" "$(run 1011 "$P" "$A up up who up who up who up who")" "A3|D1|D2|A1|"
 check "one zone ticked: it goes round" "$(run 1000 "$P" "$A up up who up who")" "A3|A1|"
 check "a zone opened by hand that is not ticked goes round by itself" "$(run 1001 "$P" "$B who up who up who down who")" "B1|B2|B1|B2|"
-check "0 in the zone list ticks B: it is in the round at once" "$(run 1001 "$P" "open:4 down down 0 t:2000 back back $A up up who up who up who up who")" "A3|B1|B2|D1|"
+check "0 in the zone list ticks B: it is in the round at once" "$(run 1001 "$P" "$A open:4 down 0 t:2000 back back up up who up who up who up who")" "A3|B1|B2|D1|"
 check "0 again takes it out" "$(run 1101 "$P" "open:4 down down 0 t:2000 back back $A up up who up who")" "A3|D1|"
 check "the built-in zones: WaveX and the Memories ticked, from the Memories on into WaveX" "$(run 0000 "$P,x26=3,$M" "open:4 down ok ok who up who up who down who")" "M0|M5|2M CALL|M5|"
 check "WaveX ticked but hidden in Settings: not in the round" "$(run 1000 "$P,x26=1,x227=1" "open:4 ok ok up up who up who")" "A3|A1|"
 check "a tick on WaveX is kept in the settings" "$(run 0000 "$P" "open:4 0 t:2000" "x26,x27")" "x26=1 x27=0 "
+# 1.3.1 (video IMG_0027): 0 on a zone while the radio is on a zone that isn't ticked: the radio goes to that zone
+check "on WaveX, nothing ticked: 0 on A goes to A" "$(run 0000 "$P" "who open:4 down 0 t:2000 back back who up who")" "$(run 0000 "$P" "who" | cut -d'|' -f1)|A1|A2|"
+check "on the VFO: 0 on B goes to B" "$(run 0000 "$P" "$A sk1 t:300 who open:4 down 0 t:2000 back back who")" "VFO|B1|"
+check "on a ticked zone: 0 on another adds it and stays" "$(run 1000 "$P" "$A up who open:4 down 0 t:2000 back back who up up who")" "A2|A2|B1|"
+check "0 on an empty zone: stays where it is" "$(run 0000 "$P" "$A up who open:4 down down 0 t:2000 back back who")" "A2|A2|"
+check "0 taking a zone out: stays where it is" "$(run 1001 "$P" "$A up who open:4 0 t:2000 back back who up up who")" "A2|A2|A1|"
 # the scan: "My zones" is the ticked zones when there are any
 S() { s=""; i=0; while [ $i -lt $1 ]; do s="$s t:80 who"; i=$((i+1)); done; echo "$s"; }
 check "scan, My zones, A and D ticked: only those" "$(run 1001 "$P,x211=1" "quiet $A # who $(S 6)")" "A1|A2|A3|D1|D2|A1|A2|"
@@ -49,6 +55,9 @@ check "scan, My zones, started in a zone that is not ticked: on into the ticked 
 check "SK1 from a channel, then held on the VFO: the channel again" "$(run 1001 "$P" "$A up who sk1 t:300 who hold:sk1 t:300 who")" "A2|VFO|A2|"
 check "SK1 pressed on the VFO still steps the mode" "$(run 1001 "$P" "$A sk1 t:300 sk1 t:300 who" "v0")" "VFO|v0=10 "
 check "SK1 held in another mode (two steps on): back to the channel, the VFO left in FM" "$(run 1001 "$P" "$A up sk1 t:300 sk1 t:300 sk1 t:300 hold:sk1 t:300 who" "v0")" "A2|v0=0 "
+# 1.3.1 (video IMG_0029): the air band is AM only: SK1 on its VFO goes back to the channel; elsewhere it steps the mode
+check "air band: SK1 to the VFO, SK1 again: the channel" "$(run 0000 "$P,m0=128500000" "open:4 down ok ok who sk1 t:300 who sk1 t:300 who")" "M0|VFO|M0|"
+check "not air band: SK1 again on the VFO steps the mode" "$(run 0000 "$P,m0=146520000" "open:4 down ok ok who sk1 t:300 who sk1 t:300 who" "v0")" "M0|VFO|VFO|v0=10 "
 # SK1 held on a channel: the next zone in channel mode, its first channel
 check "SK1 held on a channel: A to D to A" "$(run 1001 "$P" "$A up who hold:sk1 t:300 who up who hold:sk1 t:300 who")" "A2|D1|D2|A1|"
 check "SK1 held in a zone opened by hand: into the ticked ones" "$(run 1001 "$P" "$B who hold:sk1 t:300 who")" "B1|D1|"
