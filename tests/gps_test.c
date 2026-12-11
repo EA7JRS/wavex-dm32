@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Manuel - EA7JRS
+// WaveX DM-32, APRS+: the GPS reader on the PC (make test).
+#include <stdio.h>
+#include <string.h>
+#include "../src/gps.h"
+
+static int checks, fails;
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void feed(const char *body)	// "GPRMC,...": the $ and the checksum are added here
+{
+	char l[128]; unsigned char x = 0;
+	for (const char *p = body; *p; p++) x ^= (unsigned char)*p;
+	snprintf(l, sizeof l, "$%s*%02X\r\n", body, x);
+	for (char *q = l; *q; q++) gps_byte(*q);
+}
+static const gps_sat_t *sat(int sys, int prn)
+{
+	for (int i = 0; i < gps.nsat; i++) if (GPS_SYS(&gps.sat[i]) == sys && gps.sat[i].prn == prn) return &gps.sat[i];
+	return 0;
+}
+static int used(void) { int n = 0; for (int i = 0; i < gps.nsat; i++) if (gps.sat[i].sys & GPS_SAT_USED) n++; return n; }
+
+int main(void)
+{
+	// a cycle as an ATGM336H sends it (GGA, GSA x 2, GSV, RMC), GPS + BeiDou
+	feed("GNGGA,083015.000,3631.8000,N,00617.0000,W,1,07,0.9,12.5,M,45.0,M,,");
+	feed("GPGSA,A,3,02,05,13,18,,,,,,,,,1.6,0.9,1.3");
+	feed("BDGSA,A,3,07,10,23,,,,,,,,,,1.6,0.9,1.3");
+	feed("GPGSV,2,1,06,02,65,045,42,05,40,120,38,07,22,200,31,09,12,300,");
+	feed("GPGSV,2,2,06,13,70,250,44,18,55,160,40");
+	feed("BDGSV,1,1,04,07,50,100,35,10,30,200,28,23,20,300,22,02,05,010,");
+	feed("GNRMC,083015.000,A,3631.8000,N,00617.0000,W,0.30,123.4,111226,,,A");
+	CHECK(gps.fix && gps.mode == 3 && gps.quality == 1, "3D fix: fix %d mode %d quality %d", gps.fix, gps.mode, gps.quality);
+	CHECK(gps.lat_e5 == 3653000 && gps.lon_e5 == -628333, "position %d %d", (int)gps.lat_e5, (int)gps.lon_e5);
+	CHECK(gps.hdop10 == 9 && gps.pdop10 == 16, "HDOP %d PDOP %d", gps.hdop10, gps.pdop10);
+	CHECK(gps.alt_ok && gps.alt_dm == 125, "altitude %d (%d)", (int)gps.alt_dm, gps.alt_ok);
+	CHECK(gps.nsat == 10 && gps.in_view == 10, "satellites in view %d", gps.nsat);
+	CHECK(used() == 7, "satellites in the fix %d", used());
+	CHECK(sat(0, 2) && (sat(0, 2)->sys & GPS_SAT_USED) && sat(2, 2) && !(sat(2, 2)->sys & GPS_SAT_USED), "GPS 02 used, BeiDou 02 not");
+	CHECK(sat(2, 7) && sat(2, 7)->snr == 35 && sat(2, 7)->az == 100 && sat(2, 7)->elev == 50, "BeiDou 07");
+	CHECK(gps.speed_kmh10 == 0, "0.3 knots is standing still: %d", gps.speed_kmh10);
+	CHECK(gps_good(), "good enough to send");
+
+	// moving, then stopped: the course of the last movement stays
+	feed("GNRMC,083016.000,A,3631.8000,N,00617.0000,W,10.0,045.0,111226,,,A");
+	CHECK(gps.speed_kmh10 == 185 && gps.course10 == 450, "moving: %d %d", gps.speed_kmh10, gps.course10);
+	feed("GNRMC,083017.000,A,3631.8000,N,00617.0000,W,0.2,301.0,111226,,,A");
+	CHECK(gps.speed_kmh10 == 0 && gps.course10 == 450, "stopped: %d %d", gps.speed_kmh10, gps.course10);
+
+	// a module with no GPS satellites in its GSV (BeiDou only): the list still turns over
+	for (int i = 0; i < 8; i++) {
+		feed("BDGSV,1,1,02,07,50,100,35,10,30,200,28");
+		feed("GNRMC,083018.000,A,3631.8000,N,00617.0000,W,0.0,,111226,,,A");
+	}
+	CHECK(gps.nsat == 2 && sat(2, 7) && sat(2, 10) && !sat(0, 2), "old satellites gone: %d left", gps.nsat);
+
+	// NMEA 4.10: a signal ID after the satellites, the same satellite on two signals, a system ID in GSA
+	feed("GNGSA,A,3,03,08,,,,,,,,,,,1.2,0.7,1.0,3");
+	feed("GAGSV,1,1,03,03,60,090,40,08,30,180,33,15,10,270,,7");
+	feed("GAGSV,1,1,03,03,60,090,36,08,30,180,38,15,10,270,,2");
+	feed("GNRMC,083019.000,A,3631.8000,N,00617.0000,W,0.0,,111226,,,A,V");
+	CHECK(gps.nsat == 5 && sat(3, 3) && sat(3, 8) && sat(3, 15), "Galileo: %d", gps.nsat);
+	CHECK(sat(3, 3)->snr == 40 && sat(3, 8)->snr == 38, "the stronger signal: %d %d", sat(3, 3)->snr, sat(3, 8)->snr);
+	CHECK(used() == 2 && (sat(3, 3)->sys & GPS_SAT_USED) && !(sat(3, 15)->sys & GPS_SAT_USED), "Galileo in the fix by system ID: %d", used());
+	CHECK(!sat(3, 7) && !sat(3, 2), "the signal ID is not a satellite");
+
+	// a 2D fix has no altitude; a poor one is not sent
+	feed("GNGSA,A,2,03,08,,,,,,,,,,,9.9,7.5,1.0,3");
+	feed("GNGGA,083020.000,3631.8000,N,00617.0000,W,1,03,7.5,99.0,M,45.0,M,,");
+	feed("GNRMC,083020.000,A,3631.8000,N,00617.0000,W,0.0,,111226,,,A,V");
+	CHECK(gps.fix && gps.mode == 2 && !gps.alt_ok, "2D: mode %d altitude %d", gps.mode, gps.alt_ok);
+	CHECK(!gps_good() && gps.hdop10 == 75, "HDOP 7.5 is too poor: %d", gps.hdop10);
+
+	// the fix is lost: the position stays as the last one
+	feed("GNRMC,083021.000,V,,,,,,,111226,,,N,V");
+	CHECK(!gps.fix && gps.had_fix && gps.lat_e5 == 3653000, "lost: fix %d last %d", gps.fix, (int)gps.lat_e5);
+	gps_tick(3000);
+	CHECK(gps.age_s == 3, "age %u", (unsigned)gps.age_s);
+
+	// the module goes silent with a fix: it expires
+	feed("GNGSA,A,3,03,08,,,,,,,,,,,1.2,0.7,1.0,3");
+	feed("GNRMC,083022.000,A,3631.9000,N,00617.0000,W,0.0,,111226,,,A,V");
+	CHECK(gps.fix && gps.age_s == 0, "fix again");
+	gps_tick(4000);
+	CHECK(gps.fix, "4 s of silence: still a fix");
+	gps_tick(2000);
+	CHECK(!gps.fix && gps.nsat, "6 s: no fix");
+	gps_tick(120000);
+	CHECK(!gps.nsat && !gps.used && gps.age_s >= 120 && gps.had_fix, "silent: no satellites, age %u", (unsigned)gps.age_s);
+
+	// a bad checksum is ignored
+	uint32_t n = gps.sentences;
+	for (const char *q = "$GNRMC,083023.000,A,3631.9000,N,00617.0000,W,0.0,,111226,,,A*00\r\n"; *q; q++) gps_byte(*q);
+	CHECK(gps.sentences == n && !gps.fix, "bad checksum");
+
+	printf("%d checks, %d failed\n", checks, fails);
+	return fails != 0;
+}
