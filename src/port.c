@@ -227,6 +227,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		const uint8_t *s = (const uint8_t *)(staged ? &stage : &saved);
 		if (len > 512 || off + len > sizeof(saved_t)) break;
 		reply(cmd, s + off, (int)len);
+		if (off == 0) ui_pc_note("reading settings", 0, 0, 0);	// 1.3.1
 		return;
 	}
 	case 'W': {					// write into the copy: offset, bytes
@@ -236,6 +237,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		if (off < 4 || off + len > sizeof(saved_t) - 4) break;	// never the magic or the check word
 		memcpy((uint8_t *)&stage + off, p + 2, len);
 		a[0] = 1; reply(cmd, a, 1);
+		ui_pc_note("writing settings", 0, 0, 0);	// 1.3.1
 		return;
 	}
 	case 'C': {					// commit: the copy becomes the settings, saved now; restart if asked
@@ -247,6 +249,8 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		uint32_t cnt; a[0] = (uint8_t)(settings_state(&cnt) == 1);
 		reply(cmd, a, 1);
 		if (n && p[0]) reboot_ms = 300;
+		// 1.3.1: saved without a restart (the Channel Manager): turned off and on, the radio starts with them
+		ui_pc_note(n && p[0] ? "Settings saved: restarting" : a[0] ? "Settings saved\nTurn the radio off and on" : "Settings: saving failed", 0, 0, 1);
 		return;
 	}
 	case 'B': {					// the boot screen: sector (2), part 0-3, 1024 bytes
@@ -256,6 +260,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		memcpy(sect + 1024 * part, p + 3, 1024);
 		a[0] = 1;
 		if (part == 3) a[0] = (uint8_t)flash_save(BOOT_IMG_ADDR + 4096u * s, sect, 4096);
+		if (part == 3) { if (s) ui_pc_note("writing start-up picture", s, 37, 0); else ui_pc_note("Start-up picture written", 0, 0, 1); }	// 1.3.1
 		reply(cmd, a, 1);
 		return;
 	}
@@ -266,6 +271,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		memcpy(sect + 1024 * part, p + 3, 1024);
 		a[0] = 1;
 		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_IDDB + 4096u * sc, sect, 4096); if (sc == 0) iddb_reset(); }
+		if (part == 3) { if (sc) ui_pc_note("writing DMR IDs", sc, 0, 0); else ui_pc_note("DMR IDs written", 0, 0, 1); }	// 1.3.1
 		reply(cmd, a, 1);
 		return;
 	}
@@ -282,6 +288,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		memcpy(sect + 1024 * part, p + 3, 1024);
 		a[0] = 1;
 		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_RPT + 4096u * sc, sect, 4096); if (sc == 0) radio_repeaters_reload(); }
+		if (part == 3) { if (sc) ui_pc_note("writing repeaters", sc, 0, 0); else ui_pc_note("Repeaters written", 0, 0, 1); }	// 1.3.1
 		reply(cmd, a, 1);
 		return;
 	}
@@ -292,6 +299,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		memcpy(sect + 1024 * part, p + 3, 1024);
 		a[0] = 1;
 		if (part == 3) { a[0] = (uint8_t)flash_save(FLASH_CH + 4096u * sc, sect, 4096); if (sc == 0) radio_channels_reload(); }
+		if (part == 3) { if (sc) ui_pc_note("writing channels", sc, 47, 0); else ui_pc_note("Channels written", 0, 0, 1); }	// 1.3.1 (sector 0, the header, comes last)
 		reply(cmd, a, 1);
 		return;
 	}
@@ -301,11 +309,13 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		if (sc >= (FLASH_CH_END - FLASH_CH) / 4096u || part > 3) break;
 		if (!flash_read(FLASH_CH + 4096u * sc + 1024u * (uint32_t)part, sect, 1024)) break;
 		reply(cmd, sect, 1024);
+		if (part == 0) ui_pc_note("reading channels", sc + 1, 48, 0);	// 1.3.1
 		return;
 	}
  	case 'Z': {					// the GPS track (1.1): sector 0-7, part 0-3 -> 1024 bytes (whatever is in memory goes first)
 		if (n != 2 || p[0] >= (FLASH_TRACK_END - FLASH_TRACK) / 4096u || p[1] > 3) break;
 		if (p[0] == 0 && p[1] == 0) track_flush();
+		if (p[1] == 0) ui_pc_note("reading GPS track", p[0] + 1u, 8, 0);	// 1.3.1
 		if (!flash_read(FLASH_TRACK + 4096u * p[0] + 1024u * p[1], sect, 1024)) break;
 		reply(cmd, sect, 1024);
 		return;
@@ -328,6 +338,7 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		memcpy(sect + 1024 * p[0], p + 1, 1024);
 		a[0] = 1;
 		if (p[0] == 3) { a[0] = (uint8_t)flash_save(FLASH_TLE, sect, 4096); sats_init(); }
+		if (p[0] == 3) ui_pc_note("Satellites written", 0, 0, 1); else ui_pc_note("writing satellites", p[0] + 1u, 4, 0);	// 1.3.1
 		reply(cmd, a, 1);
 		return;
 	}

@@ -48,7 +48,7 @@
 
 radio_view_t rv;
 
-enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN };
+enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
        A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_NONE };
@@ -491,6 +491,82 @@ static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode b
 }
 static void toast(const char *s) { toast_c(s, C_GROUP); }
 void ui_toast(const char *s) { toast(s); }
+// 1.3.1: what the PC is doing over the cable (the Channel Manager, the website's pages), on the whole screen: what it
+// is, a bar and "n of m", "Keep the cable in"; then a page that says it is done, for a few seconds or until a key.
+// The screen it was on comes back after. Kept lit meanwhile (main.c, ui_pc_active). Not over the power-on PIN.
+static uint32_t pc_note_at, pc_fin_at;
+static int pc_prev = S_HOME, pc_fin, pc_settings;
+static char pc_title[48];
+static int pc_has(const char *s, const char *w)	// w somewhere in s
+{
+	for (; *s; s++) { const char *a = s, *b = w; while (*a && *b && *a == *b) { a++; b++; } if (!*b) return 1; }
+	return 0;
+}
+int ui_pc_active(void) { return screen == S_PC || (pc_note_at && millis() - pc_note_at < 3000u); }
+static int pc_icon(const char *w)
+{
+	return pc_has(w, "ettings") ? IC_SETTINGS : pc_has(w, "IDs") ? IC_CONTACTS : pc_has(w, "epeaters") ? IC_REPEAT
+	     : pc_has(w, "atellites") ? IC_SAT : pc_has(w, "icture") ? IC_IMAGE : pc_has(w, "GPS") ? IC_GPS : IC_ZONES;
+}
+static void pc_text_c(int y, const char *t, int big, color_t fg)	// centred, the largest type that fits the width
+{
+	const font_t *f = big && gfx_text_w(&f_big, t) <= SAFE_W - 16 ? &f_big : gfx_text_w(&f_med, t) <= SAFE_W - 16 ? &f_med : &f_small;
+	gfx_text_c(f, SAFE_W / 2, f == &f_big ? y : f == &f_med ? y + 4 : y + 7, t, fg, C_BG);
+}
+static void pc_bar(uint32_t done, uint32_t total)
+{
+	char t[24], *p;
+	gfx_fill(0, 196, SAFE_W, 44, C_BG);
+	if (!total) return;
+	uint32_t w = done >= total ? 196u : 196u * done / total;
+	gfx_round(22, 198, 196, 14, 7, C_CARD, C_BG);
+	if (w >= 14) gfx_round(22, 198, (int)w, 14, 7, C_TEAL, C_CARD);
+	p = put_u(t, done, 1, ' '); p = put_s(p, " of "); put_u(p, total, 1, ' ');
+	gfx_text_c(&f_small, SAFE_W / 2, 218, t, C_DIM, C_BG);
+}
+static void pc_draw(uint32_t done, uint32_t total)
+{
+	color_t c = pc_fin ? (pc_has(pc_title, "failed") ? C_RED : C_GREEN) : C_TEAL;
+	char l1[48], *nl = 0; strcpy(l1, pc_title); for (char *q = l1; *q; q++) if (*q == '\n') { nl = q; *q = 0; break; }
+	gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG);
+	status_bar();
+	gfx_text_c(&f_med, SAFE_W / 2, 34, pc_fin ? "PC link: done" : "PC link", C_DIM, C_BG);
+	gfx_round(83, 70, 54, 54, 14, c, C_BG);
+	gfx_icon(95, 82, icons[pc_icon(pc_title)], ICON_SIZE, C_WHITE, c);
+	pc_text_c(136, l1, 1, C_TEXT);
+	if (nl) pc_text_c(170, nl + 1, 0, pc_fin ? C_GREEN : C_TEXT);
+	if (!pc_fin) {
+		pc_bar(done, total);
+		gfx_text_c(&f_small, SAFE_W / 2, 262, "Keep the cable in", C_TEXT, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 284, "and the radio on until it is done", C_DIM, C_BG);
+	} else gfx_text_c(&f_tiny, SAFE_W / 2, 290, "Any key: back", C_DIM, C_BG);
+}
+static void pc_leave(void)
+{
+	if (screen != S_PC) return;
+	screen = pc_prev; pc_fin = 0; pc_title[0] = 0;
+	ui_redraw();
+}
+void ui_pc_note(const char *what, uint32_t done, uint32_t total, int fin)
+{
+	static uint32_t drawn;
+	char t[48];
+	if (screen == S_PIN) return;				// (locked: the PIN screen stays)
+	strncpy(t, what, sizeof t - 1); t[sizeof t - 1] = 0;
+	if (t[0] >= 'a' && t[0] <= 'z') t[0] = (char)(t[0] - 32);	// "writing channels" -> "Writing channels"
+	uint32_t now = millis(); pc_note_at = now ? now : 1;
+	if (screen != S_PC) { pc_prev = screen; screen = S_PC; pc_title[0] = 0; }
+	if (fin) { pc_fin = 1; pc_fin_at = pc_note_at; pc_settings = pc_has(t, "off and on"); strcpy(pc_title, t); pc_draw(0, 0); return; }
+	if (pc_fin || strcmp(t, pc_title)) { pc_fin = 0; strcpy(pc_title, t); pc_draw(done, total); drawn = pc_note_at; return; }
+	if (drawn && pc_note_at - drawn < 150u) return;		// the same job: the bar only, at most every 150 ms
+	drawn = pc_note_at; pc_bar(done, total);
+}
+static void pc_tick(void)			// from ui_tick: back to the screen it was on
+{
+	if (screen != S_PC) return;
+	uint32_t now = millis();
+	if (pc_fin ? now - pc_fin_at > (pc_settings ? 15000u : 4000u) : now - pc_note_at > 3000u) pc_leave();
+}
 
 // ---- pills: home_pills (1.1.3: the row fits itself to the card) ----
 
@@ -3318,6 +3394,7 @@ void ui_redraw(void)
 	case S_ABOUT: about_draw(); break;
 	case S_APP: app_draw(); break;
 	case S_PIN: pin_draw(); break;
+	case S_PC: pc_draw(0, 0); break;
 	}
 }
 
@@ -3563,6 +3640,7 @@ void ui_key(int k)
 	idle_key_ms = 0;
 	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }
+	if (screen == S_PC) { if (pc_fin) pc_leave(); return; }	// 1.3.1: a key while the PC works does nothing; after, back
 	ui_key2(k);
 	if (theme_redraw) { theme_redraw = 0; ui_redraw(); }
 }
@@ -3667,6 +3745,7 @@ void ui_demo_banner(void) { text_banner("HI FROM THE UV-32, HOW ARE YOU DOING TO
 
 void ui_tick(uint32_t ms)
 {
+	pc_tick();
 	if (settings[SET_THEME].v == 8) { static int was_day = -1; int d = rv.hour >= 7 && rv.hour < 19; if (d != was_day) { was_day = d; gfx_theme(d ? 3 : 0); ui_redraw(); } }	// Auto theme
 	{ static uint32_t up_ms; if (up_ms < 2000 && (up_ms += ms) >= 2000 && settings[SET_SCANBOOT].v && !radio_scanning() && screen == S_HOME) { radio_scan(1); home_live(); } }	// Scan at start
 	static uint32_t sec_acc, redraw_acc;
