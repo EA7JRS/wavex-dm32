@@ -1259,7 +1259,7 @@ static void gps_draw_part(int full)
 			t[2] = (char)('0' + lo % 2000000 / 200000); t[3] = (char)('0' + la % 1000000 / 100000);
 			t[4] = (char)('a' + lo % 200000 * 24 / 200000); t[5] = (char)('a' + la % 100000 * 24 / 100000); t[6] = 0;
 		}
-		else if (i == 3) { p = put_fix(p, gps.alt_dm * 328 / 1000, 0); put_s(p, " ft"); }
+		else if (i == 3) { if (gps.alt_ok) { p = put_fix(p, gps.alt_dm * 328 / 1000, 0); put_s(p, " ft"); } else put_s(p, "--"); }	// (a 2D fix has none)
 		else { p = put_fix(p, gps.speed_kmh10 * 621 / 10000, 0); put_s(p, " mph"); }
 		gfx_text_r(&f_small, 204, yy, t, C_TEXT, C_CARD);
 	}
