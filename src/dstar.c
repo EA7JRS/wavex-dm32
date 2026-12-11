@@ -151,9 +151,12 @@ void dstar_poll(void)
 }
 
 // ---- transmit ----
-#define QN 4096
-static uint8_t q[QN]; static volatile uint32_t q_head, q_tail, q_last;
-static int16_t pend[1024]; static volatile uint32_t p_head, p_tail;
+#include "txq.h"
+#define QN TXQ_N
+#define q txq		// shared with the other digital transmitters (txq.h)
+#define pend txpend
+static volatile uint32_t q_head, q_tail, q_last;
+static volatile uint32_t p_head, p_tail;
 static uint8_t aq[8][9]; static volatile uint32_t a_head, a_tail;
 static uint8_t hdr_tx[41]; static char txt_tx[21];
 static int seq, tstate, twant_end, cycle;

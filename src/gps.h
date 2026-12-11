@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32 GPS: NMEA from the radio's GPS module (UART1, 9600 baud).
+// APRS+ changes: Copyright (C) 2026 Manuel - EA7JRS (fix quality, satellites used, fix that expires, last position)
 #pragma once
 #include <stdint.h>
 
 #define GPS_MAX_SATS 32
 
-typedef struct { uint8_t prn, elev, snr, sys; uint16_t az; } gps_sat_t;	// sys: 0 GPS, 1 GLONASS, 2 BeiDou, 3 Galileo
+// sys: 0 GPS, 1 GLONASS, 2 BeiDou, 3 Galileo, 4 other (SBAS, QZSS), and GPS_SAT_USED when it is part of the fix
+typedef struct { uint8_t prn, elev, snr, sys; uint16_t az; uint8_t ttl; } gps_sat_t;
+#define GPS_SAT_USED 0x80
+#define GPS_SYS(s) ((s)->sys & 7)
 
 typedef struct {
 	uint8_t fix;			// 0 none, 1 2D/3D fix
@@ -21,6 +25,14 @@ typedef struct {
 	uint8_t nsat;
 	gps_sat_t sat[GPS_MAX_SATS];
 	uint32_t sentences;		// good sentences parsed
+	// APRS+
+	uint8_t mode;			// from GSA: 0 not told, 1 no fix, 2 2D, 3 3D
+	uint8_t quality;		// from GGA: 0 none, 1 GPS, 2 differential (SBAS), 4 / 5 RTK, 6 estimated
+	uint8_t alt_ok;			// the altitude is from a 3D fix
+	uint8_t had_fix;		// there has been a fix since power on: lat_e5 / lon_e5 are the last one
+	uint8_t have_course;		// course10 is a real one (it has moved since power on)
+	uint16_t hdop10, pdop10;	// dilution of precision x 10, 0 not told
+	uint32_t age_s;			// seconds since the last fix (0 with a fix)
 } gps_t;
 
 extern gps_t gps;
@@ -28,3 +40,5 @@ extern gps_t gps;
 void gps_byte(char c);		// feed one received character
 void gps_power(int on);
 void gps_poll(void);		// read whatever the module has sent
+void gps_tick(uint32_t ms);	// APRS+: the fix expires when the module stops sending it
+int gps_good(void);		// APRS+: a fix good enough to send (3D or 2D, HDOP 5 or better when it is told)

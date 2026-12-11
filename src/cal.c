@@ -43,6 +43,13 @@ uint32_t cal_radio_id(void)
 	return ~c;
 }
 uint8_t cal_tx_center(void) { return ok ? im[0x16] : 0x80; }
+// 1.2.1: the FD6818's CTCSS / DCS level (0x51 bits 6:0), as the stock firmware reads it (0x301B6A4): page +0x201 for a
+// tone, +0x202 for a code. Without a calibration, or with a byte no level can be: 0x45 / 0x3D, the open firmwares' values
+uint8_t cal_sub_level(int dcs)
+{
+	uint8_t v = ok ? im[0x108 + (dcs ? 2 : 1)] : 0;
+	return v >= 0x10 && v <= 0x7F ? v : (uint8_t)(dcs ? 0x3D : 0x45);
+}
 // 1.1.2: the receive frequency adjust (RF_MOD_BIAS high half) as the radio stores it at +0x27, as OpenDMR reads it;
 // until 1.1.1 always tx_center + 384, which is what the older radios store, but not every radio: DMR receive on a
 // 01.050 radio caught a burst and lost it again. Unset (0 / FFFF) or far from that: tx_center + 384

@@ -18,7 +18,7 @@
 #include "track.h"
 #include "boot.h"
 
-extern uint32_t __data_start, __data_end, __data_load, __bss_start, __bss_end;
+extern uint32_t __data_start, __data_end, __data_load, __bss_start, __bss_end, __noinit_end;
 int main(void);
 
 void reset_c(void)
@@ -26,8 +26,18 @@ void reset_c(void)
 	uint32_t *s = &__data_load, *d = &__data_start;
 	while (d < &__data_end) *d++ = *s++;
 	for (d = &__bss_start; d < &__bss_end; ) *d++ = 0;
+	// 1.3: the spare RAM between the data (and the crash log after it) and the stack is painted, so Radio check can say how much of it the stack
+	// has never touched (board_stack_free)
+	{ volatile uint32_t here = 0; uint32_t stop = (uint32_t)&here - 128; for (d = &__noinit_end; (uint32_t)d < stop; ) *d++ = 0xA5A5A5A5u; (void)here; }
 	main();
 	for (;;) {}
+}
+uint32_t board_stack_free(void)		// bytes of RAM the stack has not reached since power-on
+{
+	extern uint32_t __stack_top;
+	const uint32_t *q = &__noinit_end; uint32_t n = 0;	// (the crash log sits between the data and this)
+	while (q < &__stack_top && *q == 0xA5A5A5A5u) { q++; n += 4; }
+	return n;
 }
 
 static void read_battery(void)
@@ -63,6 +73,19 @@ int main(void)
 	backlight(1);
 	// 1.1: a restart after a crash says so; the watchdog (Settings > Watchdog) unless SK2 is held at power-on
 	if (crash_log.magic == CRASH_MAGIC && crash_log.fresh) { crash_log.fresh = 0; ui_toast("Restarted after a crash: Tools > Radio check"); }
+	{ const char *n = radio_boot_note(); if (n) ui_toast(n); }
+#ifdef WAVEX_NORPT
+	{ int n = radio_boot_clean();	// a personal build kept clean: its one-time clean-up ran (radio.c)
+	  if (n >= 0) {
+		static char t[64] = "Repeaters and offsets removed\n";
+		char *q = t + 30, d[6]; int k = 0;
+		do { d[k++] = (char)('0' + n % 10); n /= 10; } while (n && k < 5);
+		while (k) *q++ = d[--k];
+		for (const char *w = " channels taken out"; *w;) *q++ = *w++;
+		*q = 0;
+		ui_clean_start(); ui_redraw(); ui_toast(t);
+	  } }
+#endif
 	if (ui_watchdog_on() && keys_scan() != K_SK2) wd_start();
 	uint32_t up_ms = 0;
 
@@ -84,10 +107,12 @@ int main(void)
 			}
 		}
 		uint32_t now = millis(), dt = now - last;
+		{ static uint32_t pk; if (now - pk >= 3) { pk = now; rf_sub_peek(); } }	// 1.2.1: tone / code flags, every 3 ms
 		if (dt < 10) continue;
 		last = now;
 		wd_feed();
 		if (up_ms < 10000 && (up_ms += dt) >= 10000) wd_up_10s();
+		gps_tick(dt);
 		radio_tick(dt);
 		ui_tick(dt);
 		batt_ms += dt;

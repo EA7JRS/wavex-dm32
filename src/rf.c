@@ -296,6 +296,13 @@ static void am_set(int on)
 	cur_am = on;
 }
 
+// ---- sub-audio (CTCSS / DCS) ----
+// 1.2.1: both ways from the FD6818, as Baofeng's own firmware does it (read from DM32.NRF.01.049 and NRFB.01.050:
+// tone set-up 0x300E20C, mode word 0x300DE1C, receive 0x300E318, transmit 0x300E50C / 0x300E58C, "found" 0x300EF10,
+// "tail" 0x300EF6C, squelch state 0x300E630; OpenDMR sends its tones the same way, checked against an IC-705 and a
+// repeater). Up to 1.2 the transmit tone and code came from the HR_C7000 (measured on another radio: DCS at 320 Hz
+// deviation at most, never checked on a DM-32), the 0x51 level was a fixed 0x45, and "found" was taken as it read
+// at one moment every 20 ms, with no hold.
 static uint32_t dcs_word(uint16_t code)	// Golay (23,12): 9-bit code, marker 100, 11 parity bits
 {
 	uint32_t data = 0x800u | (code & 0x1FF), rem = data << 11;
@@ -303,29 +310,40 @@ static uint32_t dcs_word(uint16_t code)	// Golay (23,12): 9-bit code, marker 100
 	return rem << 12 | data;
 }
 static uint16_t cur_dcs;	// receive DCS code (octal digits as a number, bit 15 = inverted), 0 none
-static void set_dcs(uint16_t d)
+static uint8_t sub_hold;	// rf_poll passes a tone or code found before still counts for
+static uint8_t sub_seen;	// flags seen between two rf_poll passes (rf_sub_peek): bit 0 found, bit 1 tail
+#define SUB_HOLD 15		// 15 x 20 ms: the stock firmware keeps "found" for 300 passes of its loop
+static void sub_dcs(uint16_t d, uint16_t mode)
 {
 	uint32_t w = dcs_word(d & 0x1FF);
-	fd_wr(0x07, 0x0AD7);		// the DCS bit rate first
+	fd_wr(0x07, 0x0AD7);		// tone detector 1 on 134.4 Hz: the turn-off code at the end of a transmission
 	fd_wr(0x08, (uint16_t)(w & 0xFFF));
 	fd_wr(0x08, (uint16_t)(0x8000 | ((w >> 12) & 0xFFF)));
-	fd_wr(0x51, (uint16_t)(0x8000 | (d & 0x8000 ? 0x2000 : 0) | 0x45));
-	if (section == 'B') { fd_wr(0x2E, 0x9608); fd_wr(0x2F, 0x9890); }
+	fd_wr(0x51, (uint16_t)(mode | cal_sub_level(1)));
 }
-static void set_tone(uint16_t hz10)
+static void sub_ctcss(uint16_t hz10)
 {
-	if (section == 'B') { fd_wr(0x2E, 0x8608); fd_wr(0x2F, 0x1890); }
-	if (hz10) {
-		fd_wr(0x07, (uint16_t)(((uint32_t)hz10 * 2064888u + 500000u) / 1000000u));
-		fd_wr(0x07, 0x21CE);
-		fd_wr(0x52, 0x028F);
-		fd_wr(0x51, 0x9045);
-	} else {
-		fd_wr(0x07, 0x046F);		// stock NRF 049's word for no tone
-		fd_wr(0x51, 0x0000);
-	}
-	cur_tone = hz10;
+	// 1.2.1: Hz x 20.64888 without leaving 32 bits (x 2064888 did for the tones from 210.7 Hz up: a wrong word)
+	fd_wr(0x07, (uint16_t)(((uint32_t)hz10 * 206489u + 50000u) / 100000u));
+	fd_wr(0x07, 0x21CE);		// tone detector 2 on 55 Hz: the other station's tail tone
+	fd_wr(0x51, (uint16_t)(0x9000 | cal_sub_level(0)));
 }
+static void sub_none(void) { fd_wr(0x07, 0x0470); fd_wr(0x07, 0x21CE); fd_wr(0x51, 0x0000); }
+// The receive tone or code: written before the receiver is switched on, as the stock firmware does it. A code to
+// receive is 0x8000 | level, an inverted one 0xA000 | level, on both chips; the code's own flag says which was heard
+static void rx_sub(uint16_t ctcss_x10, uint16_t dcs)
+{
+	if (dcs) sub_dcs(dcs, dcs & 0x8000 ? 0xA000 : 0x8000);
+	else if (ctcss_x10) sub_ctcss(ctcss_x10);
+	else sub_none();
+	fd_wr(0x52, 0x028F);		// the detectors' thresholds; bit 15 (the transmit tail) off
+	if (section == 'B') { fd_wr(0x2E, dcs ? 0x9608 : 0x8608); fd_wr(0x2F, dcs ? 0x9890 : 0x1890); }
+	cur_tone = ctcss_x10; cur_dcs = dcs;
+	sub_hold = 0; sub_seen = 0;
+	rf.sub = 0; rf.sub_n = rf.sub_found = rf.sub_tail = 0;
+}
+#define SUB_FOUND(c) ((c) & (cur_dcs ? (cur_dcs & 0x8000 ? 0x8000 : 0x4000) : 0x0400))	// tone: bit 10; code: 14, inverted 15
+#define SUB_TAIL(c)  ((c) & (cur_dcs ? 0x0400 : 0x0800))	// the 134.4 Hz turn-off code on a code channel, 55 Hz on a tone channel
 
 static int wide_rx;
 void rf_wide_rx(int on) { wide_rx = on; }
@@ -344,16 +362,14 @@ void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs)
 	pin_out(PIN_VHF_LNA, hz < UHF_FROM);
 	set_freq(hz);
 	fd_wr(0x43, am ? 0x0048 : wide ? 0x3028 : (section == 'B' ? 0x3048 : 0x4008));
+	if (am || want_ssb) rx_sub(0, 0); else rx_sub(ctcss_x10, dcs);	// 1.2.1: before the receiver is on
 	state_rx();
 	am_set(am && !want_ssb);
 	ssb_set(want_ssb);
-	if (want_ssb) am = 1;		// tones off, and the squelch / level code takes it as AM below
-	if (am) { if (cur_tone || cur_dcs) set_tone(0); cur_dcs = 0; }
-	else if (dcs) { set_dcs(dcs); cur_dcs = dcs; cur_tone = 0; }
-	else { if (ctcss_x10 != cur_tone || cur_dcs) set_tone(ctcss_x10); cur_dcs = 0; }
+	if (want_ssb) am = 1;		// the squelch / level code takes it as AM below
 	cur_hz = hz; cur_wide = wide; settle = 2; sq_over = 12;	// a new frequency: no tail carried over
 	if (decode_route) c7_fm_rx(wide);
-	rf.hz = hz; rf.am = (uint8_t)am; rf.open = 0;
+	rf.hz = hz; rf.am = (uint8_t)am; rf.open = 0; rf.carrier = 0;
 }
 
 void rf_mute(int m)
@@ -392,8 +408,10 @@ static int quiet_slot(uint32_t hz) { uint32_t s = hz / 10000000u; return (int)(s
 int rf_quiet_dbm(void) { return quiet_db[quiet_slot(cur_hz)]; }
 // Squelch levels: 0 always open; 1..9 open as the chip's noise reading falls under a threshold, 3 dB apart.
 // Without a signal the reading is 43-63; a strong carrier reads about 8
-void rf_poll(int sq)
+void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channel listens for (1.3)
 {
+	int monitor = sq < 0;
+	if (monitor) sq = 0;
 	if (section == '-') return;
 	if (settle) { settle--; return; }
 	uint16_t r67 = fd_rd(0x67), r65 = fd_rd(0x65);
@@ -409,10 +427,18 @@ void rf_poll(int sq)
 		else if (++quiet_t >= 100) { quiet_t = 0; if (quiet_db[qs] < -40) quiet_db[qs]++; }
 	}
 	rf.quiet = quiet_db[qs];
-	int tone_ok = 1;
+	int tone_ok = 1, sub_c = -1;
 	if (!cur_am && (cur_tone || cur_dcs)) {
+		// 1.2.1: as the stock firmware's squelch state: found opens at once and counts for 300 ms after; the other
+		// station's tail (found gone) shuts at once, so the end of a transmission makes no noise burst
 		uint16_t c = fd_rd(0x0C);
-		tone_ok = cur_tone ? (c & 0x0400) != 0 : (c & (cur_dcs & 0x8000 ? 0x8000 : 0x4000)) != 0;
+		int found = SUB_FOUND(c) || (sub_seen & 1), tail = SUB_TAIL(c) || (sub_seen & 2);
+		sub_seen = 0;
+		if (found) sub_hold = SUB_HOLD;
+		else if (tail) sub_hold = 0;
+		else if (sub_hold) sub_hold--;
+		tone_ok = sub_hold != 0;
+		sub_c = (c & ~3) | (found ? 1 : 0) | (tail ? 2 : 0);
 	}
 	// 0.9.3: 4 units more open at every step (SQ 7 was so tight that tilting the radio closed it). OpenDMR's default
 	// opens under 43; level 1 here is 43, level 9 is 19
@@ -438,9 +464,14 @@ void rf_poll(int sq)
 	}
 	else if (want || !open_now) sq_over = 0;
 	else if (++sq_over < 12) want = 1;			// 12 polls of 20 ms: about a quarter of a second of tail
-	int open = want && tone_ok && !forced_mute;
+	int open = want && (tone_ok || monitor) && !forced_mute;
 	if (open != open_now) { open_now = open; speaker(open); }
 	rf.open = (uint8_t)open;
+	rf.carrier = (uint8_t)(want != 0);
+	if (sub_c >= 0) {			// for Tools > Radio check: what the chip says about the tone or code
+		rf.sub = (uint16_t)sub_c;
+		if (want && rf.sub_n < 9999) { rf.sub_n++; if (sub_c & 1) rf.sub_found++; if (sub_c & 2) rf.sub_tail++; }
+	}
 }
 
 int rf_level(void)		// one quick signal reading at the current frequency (scope, scan): dBm
@@ -462,7 +493,7 @@ void rf_quick_tune(uint32_t hz)	// retune without touching the audio or the tone
 uint16_t rf_reg(uint8_t r) { return fd_rd(r); }
 
 // ---- transmit (FM) ----
-static int txing;
+static int txing, tx_dcs;
 static uint16_t tx_drive, r24;
 static uint32_t tx_hz;
 int rf_transmitting(void) { return txing; }
@@ -488,6 +519,14 @@ void rf_sleep(int on)
 	else { fd_wr(0x37, section == 'B' ? 0x9D1F : (r37_awake ? r37_awake : 0x1D0F)); delay_ms(8); napping = 0; }
 }
 int rf_napping(void) { return napping; }
+// 1.2.1: every few ms from the main loop: a "found" or "tail" flag that shows only briefly is kept for the next rf_poll
+void rf_sub_peek(void)
+{
+	if (section == '-' || txing || napping || dmr_mode || cur_am || !(cur_tone || cur_dcs) || cur_tone == 0xFFFF) return;
+	uint16_t c = fd_rd(0x0C);
+	if (SUB_FOUND(c)) sub_seen |= 1;
+	if (SUB_TAIL(c)) sub_seen |= 2;
+}
 
 static void ramp(uint16_t from, uint16_t to, int steps, int us)
 {
@@ -532,7 +571,13 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 	pin_out(PIN_VHF_LNA, 0);
 	pin_out(PIN_UHF_LNA, 0);
 	set_freq(hz);
-	fd_wr(0x51, 0x0000);			// the FD6818's own sub-audio off (it would add its tone)
+	// 1.2.1: the tone or code from the FD6818's generator, as the stock firmware: CTCSS 0x9000 | level; a code
+	// 0x8000 | level and inverted 0xA000 | level on the classic chip, the other way round on the FD6818B (stock
+	// 01.050's 0x300E58C; OpenDMR #375: with the classic words a 01.050 radio sent D455N as D455I)
+	if (tone == 1) sub_ctcss(value);
+	else if (tone >= 2) sub_dcs(value, ((tone == 3) != (section == 'B')) ? 0xA000 : 0x8000);
+	else sub_none();
+	tx_dcs = tone >= 2;
 	if (section == 'B') fd_wr(0x28, 0x0A40);
 	if (section == 'A') {			// analog TX preparation (section B's set-up has none)
 		fd_wr(0x3F, 0x0000);
@@ -542,11 +587,12 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 	r24 = fd_rd(0x24);			// the tone decoder's input: cleared for TX, back at RX
 	fd_wr(0x24, 0x0000);
 	if (cal_valid()) fd_wr(0x40, (uint16_t)((section == 'B' ? 0x3480 : 0x3400) + cal_reg40(hz)));
-	c7_tx_tone(tone, value);
+	c7_tx_tone(0, 0);			// 1.2.1: nothing from the HR_C7000 under it
 	c7_fm_tx(wide);
 	pin_out(PIN_AUDIO_SEL, 1);		// the mic to the analog FM path
 	fd_wr(0x43, wide ? 0x3028 : (section == 'B' ? 0x3048 : 0x4008));
-	if (section == 'B') { fd_wr(0x37, 0x9D1F); fd_wr(0x52, 0x028F); fd_wr(0x30, 0x0200); }
+	fd_wr(0x52, 0x028F);			// 1.2.1: on both sections, as the stock firmware at every switch to TX (the tail off)
+	if (section == 'B') { fd_wr(0x37, 0x9D1F); fd_wr(0x30, 0x0200); }
 	fd_wr(0x30, 0xC1FE);			// TX on
 	fd_wr(0x50, 0x3B18);			// TX audio on
 	delay_ms(1);
@@ -565,6 +611,15 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 	return 1;
 }
 
+// 1.2.1: the end of a DCS transmission: the 134.4 Hz turn-off code (0x52 bit 15, the stock firmware's 0x300E99C), so
+// the other radio's squelch shuts before the carrier drops. 1: it is on; the caller keeps the carrier 180 ms
+int rf_tx_tail(void)
+{
+	if (!txing || !tx_dcs) return 0;
+	fd_wr(0x52, 0x828F);
+	return 1;
+}
+
 void rf_tx_off(void)
 {
 	if (!txing) return;
@@ -575,9 +630,10 @@ void rf_tx_off(void)
 	fd_wr(0x50, 0xBB18);			// TX audio muted
 	c7_fm_idle();
 	fd_wr(0x30, 0x0000);
+	fd_wr(0x51, 0x0000);			// 1.2.1: the generator off; the receive set-up below writes its own word
 	if (section == 'B') fd_wr(0x37, 0x9D1F); else fd_wr(0x37, 0x1F0F);
 	fd_wr(0x24, r24);
-	txing = 0;
+	txing = 0; tx_dcs = 0;
 	uint16_t t = cur_tone, d = cur_dcs;
 	cur_tone = 0xFFFF;			// force the receive tone set-up again
 	rf_tune_tone(cur_hz, cur_wide, t, d);
@@ -593,6 +649,22 @@ static const rv_t a_dmr[] = {
 	{0x3F,0x0000},{0x47,0x0140},
 };
 static const rv_t b_dmr[] = { {0x47,0x6943},{0x48,0xB2FD},{0x7E,0xB03F},{0x2B,0x0700},{0x28,0x0A40},{0x3F,0x0000} };
+// 1.3 test6: the newer RF section's DMR receive as the stock firmware has it. Read from DM32.NRFB.01.050 itself:
+// its mode set-up writes the words above (47 = 6943 among them), and its "back to receive" routine (the one in RAM
+// that every receive entry and every burst end goes through) then writes 47 = 0140 on a digital channel: the chip's
+// normal audio output, whose three filters 2B = 0700 has switched off, at the level 48 = B2FD sets. So the stock
+// firmware never receives DMR through 6943 (the output that bypasses everything, with its inversion bit set); its
+// modem set-up is the classic radios' word for word, receive inversion (RF_MODE bit 15) included.
+// RadioFoundry and OpenDMR receive through 6943 with that inversion off, and so did WaveX up to test5: there the
+// green radios decoded a call once they had it but took it late or not at all, worst from a sender a little off
+// their own frequency (one of the owner's two never heard the classic radio beside it).
+// The set-ups (rf_dmr_b_set): the audio output (1 the stock firmware's, 0 the bypassing one) and the chip's own
+// frequency control (0x73 bit 4 = off; on in the power-on set and in the stock firmware; OpenDMR turns it off, its
+// loop hunts on a sender that comes and goes). dmr.c picks one and tells the modem which way up the audio comes
+// (rf_dmr_b_af). The modes demodulated here (P25, NXDN, YSF, M17, D-STAR ...) keep the bypassing output as before
+#define B_AFC_ON	0x6681
+#define B_AFC_OFF	0x6691
+static uint8_t b_af;		// 1: the stock firmware's audio output is on (section B, DMR)
 static uint32_t dmr_rx_hz, dmr_tx_hz;
 static uint16_t dmr_drive;
 
@@ -608,6 +680,7 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 		// left them out, so after a DCS channel B entered DMR with the DCS pair
 		if (section == 'B') { fd_table(b_dmr, N(b_dmr)); fd_wr(0x2E, 0x8608); fd_wr(0x2F, 0x1890); }
 		else fd_table(a_dmr, N(a_dmr));
+		b_af = 0;
 		pin_out(PIN_UHF_LNA, rx_hz >= UHF_FROM);
 		pin_out(PIN_VHF_LNA, rx_hz < UHF_FROM);
 		set_freq(rx_hz);
@@ -619,8 +692,8 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 		dmr_rx_hz = rx_hz;
 		cur_tone = 0xFFFF; cur_dcs = 0;
 	} else if (dmr_mode) {
-		if (section == 'B') fd_table(b_fm, N(b_fm)); else fd_table(a_fm, N(a_fm));	// FM as before
-		cur_tone = 0xFFFF;
+		if (section == 'B') { fd_wr(0x73, B_AFC_ON); fd_table(b_fm, N(b_fm)); } else fd_table(a_fm, N(a_fm));	// FM as before
+		cur_tone = 0xFFFF; b_af = 0;
 	}
 	dmr_mode = on;
 	rf.section = section;
@@ -638,6 +711,24 @@ void rf_dmr_b_reset(void)
 }
 void rf_dmr_tx_setup(uint32_t tx_hz, int power) { if (IN_220(tx_hz) && power > 1) power = 1; dmr_tx_hz = tx_hz; dmr_drive = cal_drive(tx_hz, power); rf_dmr_b_reset(); }
 
+// Section B's DMR receive set-up (the comment at b_dmr): through idle, the words, back to receive, and only then the
+// audio output's word, in the stock firmware's order. Not while transmitting; nothing on the classic section
+void rf_dmr_b_set(int af_stock, int afc_on)
+{
+	if (section != 'B' || !dmr_mode || txing) return;
+	fd_wr(0x30, 0x0000);
+	fd_wr(0x73, afc_on ? B_AFC_ON : B_AFC_OFF);
+	fd_wr(0x47, 0x6943);
+	state_rx();
+	b_af = (uint8_t)(af_stock != 0);
+	if (b_af) fd_wr(0x47, 0x0140);
+	fd_wr(0x3F, 0x0000);
+}
+// 1: the audio reaches the modem the way the classic section's does (RF_MODE bit 15 set); 0: section B's bypassing
+// output, the other way up (bit 15 clear)
+int rf_dmr_b_af(void) { return section != 'B' || b_af; }
+// The signal level now, for dmr.c's watch for a signal nothing is decoded from (the squelch isn't polled in DMR)
+int rf_dmr_level(void) { return dmr_mode && !txing ? rf_level() : -160; }
 // From the modem's RF TX interrupt (a burst starts ~2.6 ms later) and back after it. Interrupt context
 int rf_dmr_key(int on)
 {

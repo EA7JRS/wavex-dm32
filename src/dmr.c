@@ -48,6 +48,35 @@ static uint8_t vq[VQ][27], vqb[VQ];
 static volatile uint32_t vq_head, vq_tail;
 static volatile uint32_t last_voice_t, last_burst_t;
 static volatile int following, voice_slot = -1;
+static uint32_t txk_t, txk_try;		// 1.3: key-up (or its last restart) time, restarts of this transmission
+// 1.3 test5: what the modem did, for Tools > DMR check; the color code, and whether every code is received
+dmr_diag_t dmr_diag;
+uint8_t dmr_cc_mode;
+// ---- 1.3 test6: the newer RF section's receive set-up (what they are and why: rf.c, at b_dmr) ----
+//   1  the stock firmware's: its audio output, the chip's frequency control on
+//   2  its audio output, the frequency control off
+//   3  the bypassing output (test5 and before, RadioFoundry / OpenDMR), the frequency control off
+//   4  the bypassing output, the frequency control on: test5 as it was
+// dmr_bset 1..4 is that one, always. 0 finds one: every start and every signal after 2 s of quiet begins on 1; a
+// strong signal nothing is decoded from for 0.8 s moves to the next (1 2 3 4 1 ...); the one a call was followed on
+// for 25 bursts (1.5 s) becomes dmr_bset, and the radio layer saves it, so a radio searches once in its life.
+// Only the classic section's set-up exists on the classic section: nothing here runs there
+uint8_t dmr_bset;
+#define B_SIG_DBM	(-85)		// "a strong signal": 27 dB over an empty channel's reading
+static uint8_t b_cur;
+static uint16_t b_nosync_ms, b_quiet_ms, b_good;
+static uint32_t b_use0, b_t;
+static void b_apply(int s)
+{
+	b_cur = (uint8_t)s; dmr_diag.bset = b_cur;
+	rf_dmr_b_set(s <= 2, s == 1 || s == 4);
+	c7_rx_way();
+}
+static int cur_cc = 1, cc_any;
+static volatile uint8_t stale_armed;	// slot ticks (or an abnormal slot) with nothing deframed since the last restart
+static volatile uint32_t stale_t;
+static uint32_t sys_seen, sys_wait_t, sys_pend;	// the lost-request check (sys_stuck_check)
+static uint8_t sys_waiting;
 
 static uint32_t id24(const volatile uint8_t *p) { return (uint32_t)p[0] << 16 | p[1] << 8 | p[2]; }
 // Talker alias (TS 102 361-2 7.2.18): a header (FLCO 4: format 2 bits, length 5 bits in characters, then data from
@@ -144,6 +173,7 @@ static int new_slot(void)
 	if (slot_tick && t - t_tick < SLOT_T / 2) return 0;	// the same slot's other interrupt
 	t_tick = t; slot_tick++;
 	tc_est ^= 1;					// the TC of the slot now starting
+	dmr_diag.ticks++;
 	return 1;
 }
 static void track_tc(uint32_t info)			// a BS burst deframed: its TC names its slot
@@ -281,12 +311,17 @@ static void deframe(void)
 	// 1.2: still not activity for the call (it ends 1 s after the last voice, dmr_poll) and not the timeslot clock, but they
 	// keep the receiver's timing again, as 1.1.2 did: letting it go after a call (1.1.3 test1) left the chip's transmit
 	// slot clock waiting for another station, and the next PTT sent nothing until another radio keyed up
+	// 1.3: they are not activity either (RadioFoundry's rx_resync): counted, they kept a left sender's timing forever
+	// and the radio heard no new caller (a simplex hotspot's next call, or anyone after our own transmission)
+	dmr_diag.deframes++;
 	if (!burst && ((info & 3) != 2 || dtype > 10)) {
 		dmr_stats.unusable++;
-		last_burst_t = board_ticks();
-		if (!following) { following = 1; C7(0x408) = 0x40; }
+		dmr_diag.info_bad = info; dmr_diag.phase_bad = C7(0x128);
+		if (!following) { following = 1; C7(0x408) = 0x40; last_burst_t = board_ticks(); }
 		return;
 	}
+	dmr_diag.usable++;
+	dmr_diag.info = info; dmr_diag.phase = C7(0x128); dmr_diag.err = C7(0x164);	// PHASE_OUT, RECV_INFO_COUNT
 	track_tc(info);
 	int crc_ok = (info & 0x7F000000u) == 0, slot = (info >> 19) & 1;
 	// 1.1.2: a data burst only with a data sync (RX_TYPE_INFO b1:0 = 2) and a defined type, as RadioFoundry decodes it
@@ -338,8 +373,10 @@ static void sys_isr(void)
 {
 	uint32_t l;
 	int guard = 8;
+	dmr_diag.sys_ints++;
 	while ((l = C7(0x398)) != 0 && guard--) {
 		C7(0x3A0) = l;
+		if ((l & 0x10060u) && !following && !stale_armed) { stale_armed = 1; stale_t = board_ticks(); }	// an abnormal slot
 		if (l & 8) deframe();
 		if (l & 4) {				// an embedded LC: late entry's caller, or a talker alias block
 			int flco = RXRAM[0] & 0x3F;
@@ -547,8 +584,9 @@ static void ts_isr(void)
 {
 	C7(0x3B0) = 3;
 	if (!new_slot()) return;
-	if (txing) { tx_tick(); return; }
+	if (txing) { dmr_diag.tx_ticks++; tx_tick(); return; }
 	if (keyed && board_ticks() - key_t >= 40u * TICK_MS) { key_off(); keyed = 0; }	// 1.1.2: timer 5 ends bursts
+	if (!following && !stale_armed) { stale_armed = 1; stale_t = t_tick; }
 	// receive: the voice flag for the next slot while a call runs, so the chip refreshes the voice RAM
 	int recent = board_ticks() - last_voice_t < 390u * TICK_MS || dmr_call.active;
 	C7(0x408) = recent ? 0x8040 : 0x40;
@@ -568,15 +606,22 @@ static void pcm_wr_isr(void)
 }
 
 // ---- start, stop, restart ----
+// 1.3 test5: every modem request still pending, dropped (RadioFoundry's gotchas 2.9, clear_requests): the interrupt
+// controller acts on a request line rising, and a request left set keeps its line high, so that source never
+// interrupts again: no slot ticks (nothing sent) or no bursts (nothing heard) until the radio left DMR. Not the PCM pair
+static void clear_requests(void) { C7(0x3B0) = 7; C7(0x3A0) = C7(0x398); }
 static void rx_restart(void)
 {
+	clear_requests();			// the restart discards what they would report
+	c7_dmr_cc(cur_cc, cc_any);		// (RadioFoundry writes the color code at every restart too)
+	C7(0x100) = 0x80; C7(0x100) = 0x6E;	// 1.3: through FM, as every DMR entry (resets the chip's state machine)
 	C7(0x388) = 0x02;			// burst F EMB from the chip
 	C7(0x400) = repeater ? 0xC4 : 0xC0;	// passive timing; through a repeater the TX slots follow the receiver
 	C7(0x404) = 0x00;
 	C7(0x408) = 0xC00000;			// release the receive and transmit slot syncs
 	C7(0x408) = 0x40;			// receive the next slot
 	C7(0x404) = 0x05;
-	following = 0; voice_slot = -1;
+	following = 0; voice_slot = -1; stale_armed = 0;
 	dmr_stats.restarts++;
 }
 
@@ -590,7 +635,9 @@ static void rx_after_tx(void)
 	C7(0x400) = 0xC0;
 	C7(0x408) = 0x40;
 	voice_slot = -1;
-	following = 0;			// 1.2: our timing kept, as 1.1.2 (1.1.3 test1 let it go after 390 ms: see deframe)
+	// 1.3: our timing kept for an answer, then released (RadioFoundry's rx_hold, POST_TX_HOLD 150 ms): kept for good
+	// (1.2) the radio heard nobody after its own transmission until it left DMR
+	following = 1; last_burst_t = board_ticks() - 240u * TICK_MS;
 }
 
 static int irq_ready;
@@ -609,9 +656,19 @@ void dmr_start(uint32_t rx_hz, int cc, int ts)
 	}
 	want_ts = ts;
 	rf_dmr(1, rx_hz);
-	c7_dmr_enter(cal_tx_center(), cal_modcal(rx_hz), cc);
-	C7(0x3A0) = C7(0x398);
+	// 1.3 test6: the newer RF section's receive set-up, before the modem is told which way up its audio comes
+	if (rf.section == 'B') { b_cur = dmr_bset >= 1 && dmr_bset <= 4 ? dmr_bset : 1; rf_dmr_b_set(b_cur <= 2, b_cur == 1 || b_cur == 4); }
+	else b_cur = 0;
+	dmr_diag.bset = b_cur;
+	b_nosync_ms = b_quiet_ms = b_good = 0; b_use0 = dmr_diag.usable; b_t = board_ticks();
+	// 1.3 test5: the newer RF section receives only the channel's color code (c7_dmr_cc says why); the classic one
+	// every code, as before. Tools > DMR check can set either on both (dmr_cc_mode 1 the channel's, 2 every code)
+	cur_cc = cc & 15;
+	cc_any = dmr_cc_mode == 2 || (dmr_cc_mode != 1 && rf.section != 'B');
+	dmr_diag.any = (uint8_t)cc_any;
+	c7_dmr_enter(cal_tx_center(), cal_modcal(rx_hz), cur_cc, cc_any);
 	rx_restart();
+	sys_seen = dmr_diag.sys_ints; sys_waiting = 0;	// the lost-request check starts over
 	memset(&dmr_call, 0, sizeof dmr_call);
 	rxg_n = 0;				// 1.1.3: the caller sets the channel's list after this, if it has one
 	vq_head = vq_tail = 0;
@@ -664,7 +721,7 @@ int dmr_tx(int on, uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t 
 		else if (!tc_locked()) { C7(0x400) = 0xC3; tx_state = T_WAKE1; }	// the repeater isn't heard: wake it
 		// (through a heard repeater no LAYER2 write: in 0xC4 the TX slots already follow it)
 		C7(0x408) = 0;
-		txing = 1;
+		txing = 1; txk_t = board_ticks(); txk_try = 0;
 		irq_restore(p);
 		return 1;
 	}
@@ -675,7 +732,7 @@ int dmr_tx(int on, uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t 
 	if (keyed) { key_off(); keyed = 0; }
 	C7(0x080) &= ~(1u << 4);
 	rf_dmr_b_reset();			// 1.1.2: section B's receive set again
-	rx_after_tx();
+	{ uint32_t p = irq_off(); rx_after_tx(); irq_restore(p); }	// (1.3 test5: not with a slot interrupt in between)
 	return 0;
 }
 int dmr_transmitting(void) { return txing; }
@@ -744,7 +801,7 @@ static int send_udp(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t
 	if (!repeater) C7(0x400) = 0xC3;
 	else if (!tc_locked()) { C7(0x400) = 0xC3; tx_state = T_WAKE1; }
 	C7(0x408) = 0;
-	txing = 1;
+	txing = 1; txk_t = board_ticks(); txk_try = 0;
 	irq_restore(p);
 	return 1;
 }
@@ -810,7 +867,7 @@ int dmr_raw_begin(uint32_t tx_hz, int power)	// key up for the queued bursts; ra
 	tx_state = T_RAW; parity = 0; raw_voice = 0; raw_vi = 5; tx_failed = 0;
 	uint32_t p = irq_off();
 	C7(0x400) = 0xC3; C7(0x408) = 0;
-	txing = 1;
+	txing = 1; txk_t = board_ticks(); txk_try = 3;	// (the hotspot's bursts: a stall ends it, the host keys again)
 	irq_restore(p);
 	return 1;
 }
@@ -829,9 +886,81 @@ void dmr_tx_cleanup(void)			// a transmission that ended by itself (no repeater)
 }
 
 // ---- the main loop's share: codec work and the receiver's housekeeping ----
+// 1.3 test5, as RadioFoundry's poll: a system request pending for 50 ms with no handler run in between. Its interrupt was
+// lost and, its line staying high, no later one would come: nothing received until the radio left DMR. Dropped, so
+// the next one rises. Counted from the first poll that saw it pending, and only the causes that were pending then
+// are dropped: one that came this instant (its handler held off by this check) is left to its handler
+static void sys_stuck_check(void)
+{
+	uint32_t p = irq_off();
+	uint32_t pend = C7(0x398) & C7(0x39C), now = board_ticks();
+	if (!pend || dmr_diag.sys_ints != sys_seen) { sys_seen = dmr_diag.sys_ints; sys_waiting = 0; }
+	else if (!sys_waiting) { sys_waiting = 1; sys_wait_t = now; sys_pend = pend; }
+	else if (now - sys_wait_t > 50u * TICK_MS) {
+		uint32_t lost = sys_pend & pend;
+		if (lost) { dmr_diag.stuck++; C7(0x3A0) = lost; }
+		sys_waiting = 0;
+	}
+	irq_restore(p);
+}
+// 1.3 test5: sending, and no slot tick for 200 ms (RadioFoundry's stall check): the modem's slot clock isn't running, or
+// its interrupt request was lost. 1.3's first tests had a check like this at the end of dmr_poll, after the line that
+// leaves it while sending: it never ran, and a key-up without slot ticks sent nothing for as long as PTT was held.
+// Every pending request dropped and the receiver's full restart; the transmission then keys up again where it was
+// (three times at most, then it ends). Direct mode only, where our own slot clock never pauses: through a repeater the
+// ticks come from its signal, and the wait for it to wake can have none for longer than this (left as it was)
+static void tx_watch(void)
+{
+	uint32_t p = irq_off();
+	uint32_t now = board_ticks(), quiet = now - t_tick;
+	if (now - txk_t < quiet) quiet = now - txk_t;	// since the last slot tick, or the key-up if that was later
+	if (txing && !repeater && quiet > 200u * TICK_MS) {
+		dmr_diag.stalls++;
+		if (keyed) { key_off(); keyed = 0; }
+		rx_restart();
+		if (txk_try < 3 && tx_state != T_DONE) {
+			txk_try++; txk_t = now; parity = 0;
+			C7(0x400) = 0xC3; C7(0x408) = 0;	// active timing again: we set the slot clock
+		} else { tx_state = T_DONE; txing = 0; }	// (radio.c then puts the receiver back: dmr_tx_cleanup)
+	}
+	irq_restore(p);
+}
+// 1.3 test6: the watch over the newer RF section's receive set-up (the comment at dmr_bset). Every 20 ms, not while
+// sending. The level is read with the interrupts off: a burst's end (timer 5) may write to the RF chip too
+static void b_watch(void)
+{
+	uint32_t now = board_ticks();
+	if (rf.section != 'B' || now - b_t < 20u * TICK_MS) return;
+	uint32_t dt = (now - b_t) / TICK_MS; b_t = now;
+	if (dt > 100) dt = 100;
+	uint32_t p = irq_off();
+	int lvl = rf_dmr_level();
+	uint32_t use = dmr_diag.usable, got = use - b_use0;
+	b_use0 = use;
+	irq_restore(p);
+	dmr_diag.lvl = (int16_t)lvl;
+	if (lvl >= B_SIG_DBM) b_quiet_ms = 0; else if (b_quiet_ms < 60000) b_quiet_ms = (uint16_t)(b_quiet_ms + dt);
+	if (got) { b_nosync_ms = 0; if (b_good < 1000) b_good = (uint16_t)(b_good + got); }
+	else if (b_quiet_ms <= 200) { if (b_nosync_ms < 60000) b_nosync_ms = (uint16_t)(b_nosync_ms + dt); }	// a signal, and nothing from it
+	else b_nosync_ms = 0;
+	int to = 0;
+	if (b_quiet_ms >= 2000) { b_good = 0; if (!dmr_bset && b_cur != 1) to = 1; }	// quiet: the next signal starts on the stock set-up
+	if (b_nosync_ms >= 800) {
+		b_nosync_ms = 0; b_good = 0; dmr_diag.nosync++;
+		// 1.3: counted only. The search through the set-ups (test6) is off: set-up 1, the stock firmware's, worked on
+		// every newer radio tried, and the level it went by doesn't read right in the DMR set-up on that section
+	}
+	if (to && to != b_cur) {
+		p = irq_off();
+		if (b_quiet_ms < 2000) dmr_diag.moves++;
+		b_apply(to); rx_restart();
+		irq_restore(p);
+	}
+}
 void dmr_poll(void)
 {
 	if (!active) return;
+	sys_stuck_check();
 	if (txing) {					// encode whole 20 ms frames as the mic delivers them
 		while (mic_head - mic_tail >= CODEC_FRAME && tq_head - tq_tail < TQ) {
 			static int16_t pcm[CODEC_FRAME];
@@ -843,6 +972,7 @@ void dmr_poll(void)
 			for (int i = 0; i < 49; i++) if (bits[i]) q[i >> 3] |= (uint8_t)(0x80 >> (i & 7));
 			tq_head++;
 		}
+		tx_watch();
 		return;
 	}
 	while (vq_head != vq_tail) {			// decode voice bursts: three frames each
@@ -874,6 +1004,23 @@ void dmr_poll(void)
 	// interrupts off: a new call's LC landing between the stamp and the flag being read ended it at once
 	if (dmr_call.active && now - lv > 1000u * TICK_MS) { dmr_call.active = 0; crypt_rx_new(0); voice_slot = -1; }	// 1.1.2: and the slot lock: the next caller's slot may be the other one
 	// nothing usable for 390 ms after following a sender: release its timing and listen again
-	if (following && now - lb > 390u * TICK_MS) rx_restart();
+	if (!txing && following && now - lb > 390u * TICK_MS) rx_restart();
+	// 1.3 test5: slot ticks (the chip holds some timing) and nothing deframed for 600 ms: that timing is stale, and with
+	// it the chip takes no new caller (RadioFoundry's rx_resync, RX_IDLE_TICKS). The first tick after a restart starts
+	// the count; an empty channel gives no ticks, so no restart either
+	else if (!txing && !following && stale_armed && now - stale_t > 600u * TICK_MS) { dmr_diag.stale++; rx_restart(); }
+	irq_restore(p);
+	b_watch();
+}
+// Tools > DMR check, key 9: the set-up by hand (0 finds one again). Applied at once when on DMR and not sending
+void dmr_bset_set(int s)
+{
+	if (s < 0 || s > 4) return;
+	dmr_bset = (uint8_t)s;
+	if (!active || txing || rf.section != 'B') return;
+	uint32_t p = irq_off();
+	b_nosync_ms = 0; b_good = 0;
+	b_apply(s ? s : 1); rx_restart();
 	irq_restore(p);
 }
+uint32_t dmr_phase_now(void) { return active ? C7(0x128) : 0; }

@@ -14,7 +14,12 @@ void c7_fm_rx(int wide);
 void c7_play(int on);
 int c7_audio_half(int16_t *out);
 void c7_dmr_init(void);
-void c7_dmr_enter(uint8_t tx_center, uint16_t modcal, int cc);
+void c7_dmr_enter(uint8_t tx_center, uint16_t modcal, int cc, int any);
+void c7_dmr_cc(int cc, int any);	// 1.3: the color code; any 0 = only that code is received (b12 sync threshold on)
+uint32_t c7_rf_mode(void);		// Tools > DMR check
+void c7_rf_mode_gain(int sixteenths);
+void c7_rf_mode_flip(void);
+void c7_rx_way(void);			// 1.3: RF_MODE's receive inversion by the RF driver's audio output (rf_dmr_b_af)
 void c7_dmr_leave(void);
 void c7_tap(int on);
 

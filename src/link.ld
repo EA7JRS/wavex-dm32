@@ -33,6 +33,7 @@ SECTIONS {
 	.noinit (NOLOAD) : {		/* kept over a reset: the crash log (not zeroed at start-up) */
 		*(.noinit .noinit.*)
 		. = ALIGN(4);
+		__noinit_end = .;	/* from here to the stack: spare (painted at start-up, main.c) */
 	} > RAM
 	/DISCARD/ : { *(.comment) *(.note*) }
 }

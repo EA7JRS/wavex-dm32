@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// WaveX DM-32: 1200 baud AFSK receive (see afsk.h). The correlators and the bit clock are WaveX's (from aprs.c);
+// the slicers, the decoders behind them and the duplicate check: Copyright (C) 2026 Manuel - EA7JRS
+#include "afsk.h"
+#include "mini.h"
+
+afsk_stats_t afsk_stats;
+static afsk_frame_fn user_cb;
+
+static const int16_t sintab[64] = { 0,1606,3196,4756,6270,7723,9102,10393,11585,12664,13622,14449,15136,15678,16068,16304,16383,16304,16068,15678,15136,14449,13622,12664,11585,10393,9102,7723,6270,4756,3196,1606,0,-1606,-3196,-4756,-6270,-7723,-9102,-10393,-11585,-12664,-13622,-14449,-15136,-15678,-16068,-16304,-16383,-16304,-16068,-15678,-15136,-14449,-13622,-12664,-11585,-10393,-9102,-7723,-6270,-4756,-3196,-1606 };
+#define SIN(p) sintab[((p) >> 26) & 63]
+#define COS(p) sintab[(((p) >> 26) + 16) & 63]
+#define STEP_MARK  644245094u	// 1200 / 8000 x 2^32
+#define STEP_SPACE 1181116006u	// 2200 / 8000
+#define WIN 7			// one bit is 6.67 samples
+
+static int32_t mi[WIN], mq[WIN], si[WIN], sq[WIN];
+static int32_t smi, smq, ssi, ssq, lp, hi, lo;
+static uint32_t pm, ps, now;
+static int widx;
+
+typedef struct { uint32_t clk; int last; ax25_rx_t rx; } slicer_t;
+static const int8_t off[2] = { 0, 2 };	// the slicers' thresholds, in eighths of the mark-space gap
+static slicer_t sl[AFSK_SLICERS];
+static ax25_fec_t fec0;			// FX.25 and IL2P on the first slicer; the other plain AX.25 (RAM)
+
+// the same frame from two slicers (or a digipeater's copy a moment later is a new frame: only 1 s here)
+static struct { uint16_t fcs, len; uint32_t at; } seen[6];
+static void got(const uint8_t *f, int len, int kind, int fixed, void *ctx)
+{
+	(void)ctx;
+	uint16_t c = ax25_fcs(f, len);
+	for (int i = 0; i < 6; i++)
+		if (seen[i].len == len && seen[i].fcs == c && now - seen[i].at < 8000) { afsk_stats.dupes++; return; }
+	memmove(&seen[1], &seen[0], sizeof seen[0] * 5);
+	seen[0].fcs = c; seen[0].len = (uint16_t)len; seen[0].at = now;
+	afsk_stats.frames[kind < 3 ? kind : 0]++;
+	if (fixed) afsk_stats.fixed++;
+	if (user_cb) user_cb(f, len, kind, fixed);
+}
+
+void afsk_init(afsk_frame_fn cb)
+{
+	user_cb = cb;
+	memset(mi, 0, sizeof mi); memset(mq, 0, sizeof mq); memset(si, 0, sizeof si); memset(sq, 0, sizeof sq);
+	smi = smq = ssi = ssq = lp = hi = lo = 0; pm = ps = 0; widx = 0;
+	memset(seen, 0, sizeof seen);
+	for (int i = 0; i < AFSK_SLICERS; i++) { memset(&sl[i], 0, sizeof sl[i]); ax25_rx_init(&sl[i].rx, i ? 0 : &fec0, got, 0); }
+}
+
+void afsk_samples(const int16_t *x, int n)
+{
+	for (int k = 0; k < n; k++, now++) {
+		int32_t v = x[k] >> 4;
+		smi -= mi[widx]; smq -= mq[widx]; ssi -= si[widx]; ssq -= sq[widx];
+		mi[widx] = v * SIN(pm) >> 14; mq[widx] = v * COS(pm) >> 14;
+		si[widx] = v * SIN(ps) >> 14; sq[widx] = v * COS(ps) >> 14;
+		smi += mi[widx]; smq += mq[widx]; ssi += si[widx]; ssq += sq[widx];
+		widx = (widx + 1) % WIN;
+		pm += STEP_MARK; ps += STEP_SPACE;
+		// tone amplitudes (|I| + |Q| / 2 style magnitude), their difference, low-passed; the mark and space levels
+		// are averaged from the middle slicer's decisions
+		int32_t am = smi < 0 ? -smi : smi, bm = smq < 0 ? -smq : smq, as = ssi < 0 ? -ssi : ssi, bs = ssq < 0 ? -ssq : ssq;
+		int32_t m = am > bm ? am + bm / 2 : bm + am / 2, s = as > bs ? as + bs / 2 : bs + as / 2;
+		lp += (m - s - lp) >> 1;
+		int32_t mid = (hi + lo) / 2, q = (hi - lo) / 8;
+		if (lp > mid) hi += (lp - hi) >> 5; else lo += (lp - lo) >> 5;
+		for (int j = 0; j < AFSK_SLICERS; j++) {
+			slicer_t *z = &sl[j];
+			int sym = lp > mid + q * off[j];	// 1 = mark
+			// the bit clock: a turn per bit, read as it wraps; a transition should come half a turn later, and
+			// each one pulls the clock a quarter of the way there
+			uint32_t before = z->clk;
+			z->clk += 644245094u;
+			if (sym != z->last) { int32_t e = (int32_t)(z->clk - 0x80000000u); z->clk -= (uint32_t)(e / 4); z->last = sym; }
+			if (z->clk < before) ax25_rx_bit(&z->rx, sym);
+		}
+	}
+}

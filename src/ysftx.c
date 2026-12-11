@@ -64,8 +64,10 @@ static void dn_field(const uint8_t *params, uint8_t *field)
 }
 
 // ---- the symbol queue (4800/s) ----
-#define QN 4096
-static uint8_t q[QN];
+#include "txq.h"
+#define QN TXQ_N
+#define q txq		// shared with the other digital transmitters (txq.h)
+#define pend txpend
 static volatile uint32_t q_head, q_tail, q_last;
 static void push(const uint8_t *fr)
 {
@@ -91,7 +93,7 @@ static void head_or_term(int fi)
 #define FQ 20
 static uint8_t fq[FQ][49];
 static volatile uint32_t f_head, f_tail;
-static int16_t pend[1024]; static volatile uint32_t p_head, p_tail;
+static volatile uint32_t p_head, p_tail;
 void ysftx_pcm(const int16_t *x, int n)
 {
 	for (int i = 0; i < n; i++) pend[(p_head + (uint32_t)i) & 1023] = x[i];

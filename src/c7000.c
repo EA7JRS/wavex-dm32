@@ -9,7 +9,9 @@
 // 1.1.2: RF_MODE bit 15 is the receive inversion: set for the FD6818 (section A), clear for the FD6818B (section B,
 // 01.050 radios), whose discriminator comes out the other way up (as OpenDMR sets it by the chip). With it set, B radios
 // transmitted DMR fine but never synced on any received burst
-#define RFM(v) ((v) & (rf.section == 'B' ? ~0x00008000u : ~0u))
+// 1.3 test6: by the audio output the RF driver has on, not by the section alone: section B's DMR receive through the
+// stock firmware's output comes the classic way up (rf_dmr_b_af, the comment at b_dmr in rf.c)
+#define RFM(v) ((v) & (rf_dmr_b_af() ? ~0u : ~0x00008000u))
 // 1.1.2: the modulator's high half from the factory calibration on section B only; section A (classic radios) keeps
 // tx_center + 384 as in 1.1-beta1 (the change was meant for B's DMR and made A's FM sound worse)
 // 1.1.2c: tx_center + 384 on both sections, as RadioFoundry's hrc7000_mod_bias (the cal-page value from test4 is gone)
@@ -234,18 +236,38 @@ void c7_dmr_init(void)
 	C7(0x110) = 0x1Au | (4u << 16) | (26u << 8);	// RF control: RF TX interrupt 2.6 ms ahead, TX pre-on 0.4 ms
 }
 
-void c7_dmr_enter(uint8_t tx_center, uint16_t modcal, int cc)
+// 1.3 test5: the color code and which bursts the chip deframes. any 0: only the channel's code (LOCAL_CC cc_opt 0),
+// with the sync threshold that follows the signal (RF_MODE b12), as the stock firmware, RadioFoundry on a channel and
+// OpenDMR receive. any 1: every code (cc_opt 1), which needs the fixed threshold (b12 clear). Until now WaveX always
+// received the second way. The newer radios (01.050, FD6818B) are deaf to DMR like that and hear it on the other
+// firmwares: their RF chip's audio comes at another level, and the fixed threshold was set for the classic section's.
+// The order as RadioFoundry's set_cc: b12 cleared before cc_opt goes to 1, set after it goes back to 0
+void c7_dmr_cc(int cc, int any)
+{
+	uint32_t mode = C7(RF_MODE), want = any ? mode & ~(1u << 12) : mode | (1u << 12);
+	if (any && want != mode) C7(RF_MODE) = want;
+	C7(0x384) = (uint32_t)(cc & 15) | (any ? 1u << 8 : 0u);
+	if (!any && want != mode) C7(RF_MODE) = want;
+}
+void c7_dmr_enter(uint8_t tx_center, uint16_t modcal, int cc, int any)
 {
 	C7(FM_PTT) = 0;
 	C7(AUDIO_CONTROL) = C7(AUDIO_CONTROL) & ~AUDIO_FM_PLAY;
 	C7(RF_MOD_BIAS) = ((uint32_t)mod_hi(tx_center)) << 16 | modcal;
 	codec(0x25, (uint8_t)(0x80 | mic_db));
 	REG(0x140F0000u) &= ~0x02u;			// DAC B (PA drive) powered
-	C7(0x384) = (uint32_t)(cc & 15) | (1u << 8);	// LOCAL_CC: any color code deframed
-	C7(RF_MODE) = RFM(0x03269860u & ~(1u << 12));	// fixed sync threshold with cc_opt 1
+	C7(RF_MODE) = RFM(0x03269860u & ~(1u << 12));	// (b12 comes back with the color code filter, c7_dmr_cc)
+	c7_dmr_cc(cc, any);
 	C7(WORK_MODE) = 0x80;				// through FM: resets the DMR state machine
 	C7(WORK_MODE) = 0x6E;				// DMR, Tier II, layer 2
 }
+// Tools > DMR check: the receive word as it is, and two of its fields set by hand for a test on the bench (the AF gain
+// in sixteenths, b23:16; the receive polarity, b15). The next tune writes the usual word again
+uint32_t c7_rf_mode(void) { return C7(RF_MODE); }
+void c7_rf_mode_gain(int sixteenths) { C7(RF_MODE) = (C7(RF_MODE) & ~0x00FF0000u) | ((uint32_t)(sixteenths & 0xFF) << 16); }
+void c7_rf_mode_flip(void) { C7(RF_MODE) ^= 0x00008000u; }
+// the receive inversion as the RF driver's audio output needs it now (dmr.c, after it changed section B's set-up)
+void c7_rx_way(void) { uint32_t m = C7(RF_MODE), w = rf_dmr_b_af() ? m | 0x00008000u : m & ~0x00008000u; if (w != m) C7(RF_MODE) = w; }
 void c7_dmr_leave(void)
 {
 	C7(0x408) = 0; C7(0x404) = 0; C7(0x400) = 0xC0;

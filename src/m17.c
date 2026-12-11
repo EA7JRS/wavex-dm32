@@ -253,9 +253,12 @@ void m17_poll(void)
 // ---- transmit: a preamble, the LSF, stream frames of two Codec 2 frames, the EOT ----
 static struct CODEC2 enc;
 static uint8_t lsf_tx[30];
-#define QN 4096
-static uint8_t q[QN]; static volatile uint32_t q_head, q_tail, q_last;
-static int16_t pend[1024]; static volatile uint32_t p_head, p_tail;
+#include "txq.h"
+#define QN TXQ_N
+#define q txq		// shared with the other digital transmitters (txq.h)
+#define pend txpend
+static volatile uint32_t q_head, q_tail, q_last;
+static volatile uint32_t p_head, p_tail;
 static uint8_t c2q[8][8]; static volatile uint32_t c_head, c_tail;
 static int tfn, tcnt, tstate, twant_end;
 static uint8_t sil[8];			// Codec 2 of silence, for a late microphone

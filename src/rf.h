@@ -15,6 +15,9 @@ typedef struct {
 	int16_t quiet;		// 1.1.3: this radio's quiet-channel reading here (dBm), 0 until read
 	uint32_t pll_fail;	// key-ups refused: the synthesizer didn't lock
 	uint32_t pa_keys;	// 1.1.2 diag: DMR / digital bursts the PA was keyed for
+	uint8_t carrier;	// 1.2.1: a signal is there (the squelch's own decision, before the tone or code is asked)
+	uint16_t sub;		// 1.2.1: the chip's status word (0x0C) at the last look, with a receive tone or code set
+	uint16_t sub_n, sub_found, sub_tail;	// looks with a carrier since the tune, and how many had "found" / "tail"
 } rf_status_t;
 extern rf_status_t rf;
 
@@ -29,6 +32,8 @@ int rf_quiet_dbm(void);			// 1.1.3: the quiet-channel reading at this frequency 
 void rf_quick_tune(uint32_t hz);	// retune for a scope sample
 uint16_t rf_reg(uint8_t r);
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value);	// FM transmit; 0 if refused
+int rf_tx_tail(void);			// 1.2.1: a DCS transmission: the 134.4 Hz turn-off code on (1: the caller keeps the carrier 180 ms)
+void rf_sub_peek(void);			// 1.2.1: a look at the tone / code flags between rf_poll passes
 // Transmit range, as the installer set it (WXTXPOL in the image): 0 ham + GMRS (default), 1 listen only, 2 the radio's
 // full factory range. Digital modes are ham-only in mode 0 (they aren't allowed on GMRS).
 int tx_policy(void);
@@ -41,6 +46,9 @@ uint16_t rf_tx_drive(void);
 void rf_dmr(int on, uint32_t rx_hz);		// the FD6818 in its DMR set-up on rx_hz, or back to FM
 void rf_dmr_tx_setup(uint32_t tx_hz, int power);
 void rf_dmr_b_reset(void);
+void rf_dmr_b_set(int af_stock, int afc_on);	// 1.3: the newer RF section's DMR receive set-up (audio output, frequency control)
+int rf_dmr_b_af(void);			// 1: the audio comes the classic way up (the modem's receive inversion set)
+int rf_dmr_level(void);			// dBm now, in the DMR set-up (-160: not in it, or transmitting)
 int rf_dmr_key(int on);
 void rf_am(int on);			// 1.1.3: the next tune receives AM (a channel set to AM)
 void rf_ssb(int on);			// the next tune receives SSB (VFO Mode SSB)	// 1: keyed (the PLL locked, PA on)			// per burst, from the modem interrupts
@@ -54,6 +62,7 @@ void bcast_seek(int up);
 void bcast_volume(int v);		// 0..15
 // status: the frequency it's on (after a seek), the signal 0..127, stereo, seek done
 const char *bcast_call(void);		// the station's call letters from its RDS PI code (US), or ""
+uint16_t bcast_pi(void);		// 1.3: the PI code itself, 0 until known
 uint32_t rf_rx_max(void);		// the top of receive: 740 MHz, or 1300 MHz with Wide receive on (experimental)
 void rf_wide_rx(int on);
 void rf_trim_ppm(int ppm);		// the reference trim, -5..+5 ppm (receive and FM transmit tuning)

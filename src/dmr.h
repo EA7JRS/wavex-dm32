@@ -7,6 +7,23 @@ typedef struct { uint32_t bursts, lost, bad_frames, lcs, terms, restarts, tx_bur
 extern dmr_call_t dmr_call;		// the call heard now (or last)
 extern dmr_stats_t dmr_stats;
 extern uint32_t dmr_rftx_n;
+// 1.3 test5: what the modem did since power-on, for Tools > DMR check (a photo of it tells what a radio saw and sent)
+typedef struct {
+	uint32_t sys_ints, ticks, tx_ticks;	// system interrupts taken; slot ticks; slot ticks while sending
+	uint32_t deframes, usable;		// slots the chip reported; bursts it could use (voice, or data with its sync)
+	uint32_t stuck, stalls, stale;		// lost requests dropped; key-ups restarted for want of slot ticks; stale timings dropped
+	uint32_t info, err, phase;		// at the last usable burst: RX_TYPE_INFO, RECV_INFO_COUNT, PHASE_OUT
+	uint32_t info_bad, phase_bad;		// at the last slot it could not use
+	uint8_t any;				// every color code is received (1) or only the channel's (0)
+	uint8_t bset;				// 1.3 test6: the newer RF section's receive set-up in use (1..4; 0: the classic section)
+	int16_t lvl;				// the signal level at the last look (dBm)
+	uint32_t nosync, moves;			// times a strong signal gave nothing for 0.8 s; set-ups changed for it
+} dmr_diag_t;
+extern dmr_diag_t dmr_diag;
+extern uint8_t dmr_cc_mode;		// 0: by the RF section (the newer one: the channel's code only), 1: the channel's code, 2: every code
+extern uint8_t dmr_bset;		// 1.3 test6: the newer RF section's receive set-up: 0 finds one itself, 1..4 that one (dmr.c, at b_apply)
+void dmr_bset_set(int s);		// 0..4: sets it and, on DMR, applies it at once
+uint32_t dmr_phase_now(void);		// PHASE_OUT as it reads now: the AF phase's largest (b29:16) and smallest (b13:0)
 extern int dmr_emergency;		// send emergency calls
 void dmr_start(uint32_t rx_hz, int cc, int ts);
 void dmr_rx_groups(const uint32_t *tg, int n);	// 1.1.3: only these talk groups play (n 0: every group)	// DMR receive on rx_hz; ts 1/2 (0 = either)

@@ -14,8 +14,10 @@ static nxdntx_cfg_t c;
 static uint8_t vcall[10], rel[10];
 
 // ---- symbols for the physical layer (4800/s) ----
-#define QN 4096
-static uint8_t q[QN];
+#include "txq.h"
+#define QN TXQ_N
+#define q txq		// shared with the other digital transmitters (txq.h)
+#define pend txpend
 static volatile uint32_t q_head, q_tail, q_last;
 static void push_frame(const uint8_t *f, int n)
 {
@@ -29,7 +31,7 @@ static void push_frame(const uint8_t *f, int n)
 static uint8_t fq[FQ][9];
 static volatile uint32_t f_head, f_tail;
 static const uint8_t silence[9] = { 0xB9, 0xE8, 0x81, 0x52, 0x61, 0x73, 0x00, 0x2A, 0x6B };
-static int16_t pend[1024]; static volatile uint32_t p_head, p_tail;
+static volatile uint32_t p_head, p_tail;
 void nxdntx_pcm(const int16_t *x, int n)
 {
 	for (int i = 0; i < n; i++) pend[(p_head + (uint32_t)i) & 1023] = x[i];

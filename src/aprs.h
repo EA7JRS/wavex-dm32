@@ -1,23 +1,107 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// WaveX DM-32: APRS on 1200 baud AFSK (Bell 202). Receive: the demodulator on the HR_C7000's receive audio, AX.25
-// frames, positions. Transmit: position beacons from the GPS.
+// APRS changes: Copyright (C) 2026 Manuel - EA7JRS
+// WaveX DM-32: APRS on 1200 baud AFSK (Bell 202). Receive: the demodulator (afsk.h) with AX.25, FX.25 and IL2P+CRC
+// (ax25.h), every APRS format (aprs_fmt.h), the stations heard, messages to you (acknowledged), queries answered, a
+// fill-in WIDE1-1 digipeater. Transmit: position beacons (plain, compressed or Mic-E, with course, speed, altitude and
+// DAO), SmartBeaconing profiles, status beacons and messages with acks and retries, each frame as AX.25, FX.25 or IL2P.
 #pragma once
 #include <stdint.h>
+#include "ax25.h"
+#include "aprs_fmt.h"
 
+#define APRS_TOCALL "APZWVX"	// the experimental APZ block (no registration); aprs-deviceid lists the registered ones
+
+// ---- the stations heard ----
 #define NSTATIONS 16
+enum { ST_MSG = 1, ST_OBJ = 2, ST_EMERG = 4, ST_WX = 8, ST_KILLED = 16, ST_DIGI = 32 };
 typedef struct {
-	char call[10];
-	char text[28];		// the comment or status, cut
+	char call[10];		// the call, or an object's or item's name
+	char via[10];		// the digipeater it came through ("" heard direct)
+	char text[28];		// the comment or status
+	const char *dev;	// the sender's device, when known (0 not)
 	int32_t lat_e5, lon_e5;	// 0x7FFFFFFF = no position
+	int16_t alt;		// metres, -32768 none
+	int16_t course, speed;	// degrees, km/h; -1 none
+	int16_t wx_temp;	// 0.1 C, APRS_NOTEMP none
+	int8_t wx_hum;		// %, -1 none
+	int16_t wx_dir;		// wind: degrees, -1 none
+	uint8_t wx_wind;	// km/h, 255 none
+	uint8_t phg_km;		// the range its PHG gives, km (0 none)
+	uint8_t tl_n, tl_bits;	// telemetry: analog channels (0 none; +8 when the digital ones came too), digital channels
+	uint16_t tl[5];
+	char sym_t, sym_c;
 	uint8_t hour, minute;
 	uint16_t count;
+	uint8_t kind;		// RXK_*: AX.25, FX.25 or IL2P
+	uint8_t flags;		// ST_*
 } station_t;
 extern station_t stations[NSTATIONS];
 extern int nstations;
-extern uint32_t aprs_frames, aprs_bad;	// frames decoded, frames with a bad checksum
+extern uint32_t aprs_frames, aprs_bad;	// frames decoded; (kept for Radio check)
+int aprs_new(void);			// stations changed since the last call
 
-void aprs_samples(const int16_t *s, int n);	// feed 8 kHz receive audio
-int aprs_beacon(const char *call, int ssid, int32_t lat_e5, int32_t lon_e5, const char *comment);	// 1 sent (blocks ~1 s)
-int aprs_send_raw(const uint8_t *frame, int len);	// an AX.25 frame without FCS (KISS); the caller keys
-int aprs_new(void);				// stations changed since the last call
+// ---- messages ----
+#define NMSGS 10
+enum { MS_GOT, MS_SENDING, MS_ACKED, MS_FAILED, MS_REJECTED, MS_BULLETIN };
+typedef struct {
+	char call[10];		// from (MS_GOT, MS_BULLETIN) or to (ours)
+	char text[68];
+	char id[6];
+	uint8_t state, tries, hour, minute;
+	uint32_t next_ms;	// ours: the next try
+} aprs_msg_t;
+// the messages and their flash record in one block (RAM is short): saved a while after they change (flash.h FLASH_APMSG)
+typedef struct { uint32_t magic, seq; uint8_t n, msg_seq, spare[2]; aprs_msg_t m[NMSGS]; uint32_t check; } aprs_store_t;
+extern aprs_store_t aprs_store;
+#define aprs_msgs (aprs_store.m)	// oldest first
+#define aprs_nmsgs (aprs_store.n)
+int aprs_msg_send(const char *to, const char *text);	// queued (sent, then again until acknowledged); 0 if it can't
+int aprs_msg_new(void);			// messages to you since the last call
+int aprs_emerg_new(char call[10]);	// an emergency just heard (Mic-E Emergency, or EMERGENCY in the text): 1 and who
+extern char aprs_digi_by[10];		// APRS+: the last digipeater heard repeating your beacon
+extern uint8_t aprs_digi_h, aprs_digi_m;
+
+// ---- settings (their own flash record, flash.h FLASH_APRS) ----
+typedef struct {
+	uint32_t magic;
+	uint8_t fec;		// FEC_*: AX.25, FX.25 16 / 32 / 64, IL2P+CRC
+	uint8_t fmt;		// FMT_*: plain, compressed, Mic-E
+	uint8_t sym;		// 0 by SSID, else 1 + an index into aprs_syms
+	uint8_t sb;		// SmartBeaconing profile
+	uint8_t alt, dao;	// altitude in the beacon, DAO precision (plain format)
+	uint8_t mice;		// Mic-E status (MICE_M0..M6)
+	uint8_t digi;		// 0 off, 1 fill-in WIDE1-1 (and your own call)
+	uint8_t status_n;	// index into aprs_status_every
+	uint8_t queries;	// answer ?APRS? queries
+	uint8_t alert;		// a chime for messages
+	uint8_t txd;		// TX delay index (aprs_txd_ms)
+	uint8_t spare[8];
+	char comment[44];
+	char status[44];
+	uint32_t seq, check;
+} aprs_cfg_t;
+extern aprs_cfg_t aprs_cfg;
+#define NSYMS 14
+extern const char aprs_syms[NSYMS][3];	// "/>" ...
+extern const char *const aprs_sb_names[];
+extern const uint8_t aprs_status_every[];
+extern const uint16_t aprs_txd_ms[];
+#define N_SB 5
+#define N_STATUS_EVERY 4
+#define N_TXD 4
+void aprs_cfg_dirty(void);		// saved a moment later
+
+// ---- the radio's side ----
+void aprs_init(void);
+void aprs_samples(const int16_t *s, int n);	// 8 kHz receive audio
+void aprs_inject(const char *tnc2, int kind);	// the simulators: a frame in TNC2 text as if heard (kind: RXK_*)
+void aprs_tick(uint32_t ms);		// from radio_tick: beacons, messages, acks, the digipeater, saving the settings
+int aprs_beacon_frame(uint8_t *out, int max);	// the position frame as it would go out now (no FCS); 0 none
+int aprs_beacon_now(void);		// the position frame out (the transmitter is already keyed on the APRS frequency)
+int aprs_send_raw(const uint8_t *frame, int len);	// a frame (no FCS) as tones, in the FEC set (its C bits set
+							// in place, the AX.25 2.0 way); the caller keys
 void aprs_set_path(int sel);		// 1.2: 0 WIDE1-1,WIDE2-1  1 WIDE2-1  2 WIDE2-2  3 WIDE1-1  4 none
+void aprs_my_call(char *out);		// "EA7JRS-9" (from Settings)
+const char *aprs_fec_name(int fec);
+void aprs_emergency(int on);		// your own emergency: Mic-E Emergency beacons every minute until turned off (not kept over power off)
+int aprs_emergency_on(void);

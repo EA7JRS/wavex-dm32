@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32: channels and zones, the VFO, scan, dual watch and the band scope (see radio.h)
+// APRS changes (beacons and timers to aprs.c): Copyright (C) 2026 Manuel - EA7JRS
 #include "radio.h"
 #include "m17.h"
 #include "dstar.h"
@@ -28,6 +29,8 @@
 #include "crypt.h"
 #include "aprs.h"
 #include "pocsag.h"
+#include "sstv.h"
+#include "net.h"
 #include "gps.h"
 #include "dmr.h"
 #include "nxdn.h"
@@ -36,7 +39,7 @@
 // ---- WaveX's own channels (zone 0) ----
 #define W 1
 #define NW 0
-#define CH(n, hz, w) { n, hz, hz, 0, 0, 0, w, 0, 1, 1, 0, 0, 0, 0, 0 }
+#define CH(n, hz, w) { n, hz, hz, 0, 0, 0, w, 0, 1, 1, 0, 0, 0, 0, 0, 0 }
 static const chan_t builtin[] = {
 	CH("2M CALL", 146520000, W), CH("70CM CALL", 446000000, W), CH("APRS", 144390000, W), CH("ISS VOICE", 145800000, W),
 	CH("NOAA 1", 162550000, W), CH("NOAA 2", 162400000, W), CH("NOAA 3", 162475000, W), CH("NOAA 4", 162425000, W),
@@ -169,10 +172,11 @@ static void mem_build(void)
 		memcpy(c->name, m->name, 12); c->name[12] = 0;
 		c->rx = m->rx; c->tx = m->tx; c->rx_tone = m->rx_tone; c->tx_tone = m->tx_tone;
 		c->wide = m->wide; c->digital = 0; c->cc = 1; c->ts = 1; c->tg = 0; c->group = 1;
+		c->skip = (m->used & 2) != 0;		// 1.3: left out of scans (bit 1 of the slot's "used")
 		mem_slot[mem_n++] = (uint8_t)i;
 	}
 }
-static const chan_t empty_mem = { "(empty)", 146520000, 146520000, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0 };
+static const chan_t empty_mem = { "(empty)", 146520000, 146520000, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0 };
 // Zone 2: the repeaters, nearest first once GPS has a fix. From the website's list in the data flash (FLASH_RPT: "WXRP",
 // count, record size 32; records: rx, tx (u32 Hz), tone (u16, CTCSS 0.1 Hz or DCS 0x8000|octal), lat, lon (i32, 1e-5 deg),
 // name 13, wide) when there is one, else the built-in list (empty in the public build). The NRPT nearest are kept here.
@@ -249,7 +253,10 @@ int radio_repeater_km10(int i) { return i < rnear_n ? rnear_km10[i] : 0; }
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"	// (its rows leave the 1.1.3 fields at 0)
 #include "mine.h"			// a personal build: your own list as the last zone
 #pragma GCC diagnostic pop
-#define NZMINE 1
+// 1.3: at the first start the list becomes a zone of your own (to edit, reorder and delete like any other, on the
+// radio and on the PC); from then on (saved.x[139]) the built-in copy is not shown
+#define MINE_DONE 0xA7
+#define NZMINE (saved.x[139] == MINE_DONE ? 0 : 1)
 #else
 #define NZMINE 0
 #endif
@@ -291,9 +298,47 @@ const chan_t *zone_chan(int z, int i)
 
 // ---- what the radio is on ----
 static int vfo, zone, idx, mon, hold, scanning, dual;
+// ---- 1.3: channel mode. Zones ticked in the ZONES app (key 0) are "in channel mode": Up / Down and the knob go on
+// from the last channel of one into the first of the next (and back), and Settings > Scan > My zones scans just
+// these. A zone of yours keeps its tick in the channel store (the zone entry's flags, chans.c), so it stays with the
+// zone; the others in saved.x[26..27]: bit 0 WaveX, 1 Memories, 2 Repeaters, 3.. the old radio's zones, 15 a personal
+// list. With no zone ticked everything is as before: Up / Down go round one zone ----
+static int zone0_shown = 1;		// (Settings can hide the WaveX zone: then it is in no ring)
+static int zbit(int z)
+{
+	if (z < 3) return z;
+	if (z >= ZC && z - ZC < CPZ) return 3 + (z - ZC) < 15 ? 3 + (z - ZC) : -1;
+	return z == ZC + CPZ ? 15 : -1;
+}
+int radio_zone_ch(int z)
+{
+	if (z < 0 || z >= zone_count()) return 0;
+	if (z >= 3 && z < ZC) return chans_zone_flags(z - 3) & 1;
+	int b = zbit(z);
+	return b >= 0 && (((unsigned)saved.x[26] | (unsigned)saved.x[27] << 8) >> b & 1);
+}
+int radio_zone_ch_set(int z, int on)	// 1 done; 0 the memory chip didn't take it
+{
+	if (z < 0 || z >= zone_count()) return 0;
+	if (z >= 3 && z < ZC) return chans_zone_set_flags(z - 3, (chans_zone_flags(z - 3) & ~1) | (on ? 1 : 0));
+	int b = zbit(z);
+	if (b < 0) return 0;
+	unsigned m = (unsigned)saved.x[26] | (unsigned)saved.x[27] << 8;
+	m = on ? m | 1u << b : m & ~(1u << b);
+	saved.x[26] = (uint8_t)m; saved.x[27] = (uint8_t)(m >> 8); settings_dirty();
+	return 1;
+}
+static int ch_ring(int z) { return zone_len(z) > 0 && (z != 0 || zone0_shown) && radio_zone_ch(z); }	// ticked, shown, with channels
+int radio_zone_ch_count(void) { int n = 0; for (int z = 0; z < zone_count(); z++) n += ch_ring(z); return n; }
+static int ring_next(int z, int dir)	// the next zone of the ring that way (z itself when it is the only one)
+{
+	int zc = zone_count(), k = z;
+	for (int i = 0; i < zc; i++) { k = dir > 0 ? (k + 1) % zc : (k + zc - 1) % zc; if (ch_ring(k)) return k; }
+	return z;
+}
 static uint32_t vfo_hz = 146520000, step_hz = 12500, b_hz = 462562500;
 static uint8_t vfo_wide = 1;
-static uint16_t vfo_tone;
+static uint16_t vfo_tone, vfo_rtone;	// 1.2.1: what the VFO sends, and what it listens for (one value did both)
 static int32_t vfo_offset;
 static int vfo_dmr, vfo_cc = 1, vfo_ts = 1;
 static uint32_t vfo_tg = 91;
@@ -308,6 +353,7 @@ static int p25_tx;			// 0 off, 1 talking, 2 PTT released: the last frames and th
 static int nx_tx;			// NXDN, the same
 static int on_b;			// dual watch: listening on side B right now
 static uint32_t dual_ms;
+static int pager_on;			// the Pager app is open: POCSAG from the flat discriminator audio (tap 10)
 static int text_on, text_tx, sms_tx;	// text_on 1: the Text app (raw audio), 2: in the background (Text alerts, normal FM audio)	// the Text app listening (WaveX texts), a text going out, a DMR text going out
 void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx_tg = tg; }
 uint16_t radio_p25_nac(void) { return p25_tx_nac; }
@@ -315,6 +361,7 @@ uint16_t radio_p25_tg(void) { return p25_tx_tg; }
 int radio_p25_tx(void) { return p25_tx; }
 static int changed = 1;
 static char b_name[17] = "GMRS 1";
+static uint8_t b_am;		// 1.3: side B is a channel set to AM (GitHub #35: dual watch looked at it in FM)
 
 int radio_zone(void) { return zone; }
 int radio_index(void) { return idx; }
@@ -322,13 +369,14 @@ int radio_is_vfo(void) { return vfo; }
 uint32_t radio_step_hz(void) { return step_hz; }
 void radio_set_step(uint32_t hz) { step_hz = hz; }
 int radio_wide(void) { return vfo ? vfo_wide : zone_chan(zone, idx)->wide; }
-uint16_t radio_tone(void) { return vfo ? vfo_tone : zone_chan(zone, idx)->rx_tone; }
+uint16_t radio_tone(void) { return vfo ? vfo_rtone : zone_chan(zone, idx)->rx_tone; }
 uint16_t radio_tx_tone(void) { return vfo ? vfo_tone : zone_chan(zone, idx)->tx_tone; }
 static void tune(void);
 // Repeater helpers: reverse listens on the repeater's input and talks on its output; talkaround talks on the output
 // frequency itself (direct, past the repeater). Both only on a channel or VFO with a split
 static int rpt_mode;			// 0 normal, 1 reverse, 2 talkaround
 static int vfo_ssb;			// the VFO receives SSB (Mode = SSB): receive only, the FD6818's baseband output
+static int vfo_am;			// 1.3: the VFO receives AM wherever it is (Mode = AM): receive only
 static uint32_t base_rx(void) { return vfo ? vfo_hz : zone_chan(zone, idx)->rx; }
 static uint32_t base_tx(void) { return vfo ? (uint32_t)((int32_t)vfo_hz + vfo_offset) : zone_chan(zone, idx)->tx; }
 static uint32_t rx_now(void) { uint32_t r = base_rx(), t = base_tx(); return rpt_mode == 1 && t && t != r ? t : r; }
@@ -343,6 +391,7 @@ int radio_repeater_mode_get(void) { return rpt_mode; }
 int radio_has_split(void) { return base_tx() && base_rx() != base_tx(); }	// (tx 0: a receive-only channel)
 static void view(void);
 void radio_set_offset(int32_t hz) { vfo_offset = hz; view(); }
+int radio_vfo_extras(void) { return (vfo_offset ? 1 : 0) | (vfo_tone || vfo_rtone ? 2 : 0); }	// 1.3: the VFO has an offset (1), a tone or code (2)
 void radio_set_power(int p) { power = p; }
 void radio_set_tot(uint32_t s) { tot_s = s; }
 void radio_set_roger(int on) { roger = on; }
@@ -378,9 +427,9 @@ static void view(void)		// the home card
 	rv.tone = radio_tone();
 	rv.tx_hz = radio_tx_hz();
 	rv.wide = (uint8_t)radio_wide();
-	rv.am = (uint8_t)(rf_is_am(rv.hz) || (!vfo && zone_chan(zone, idx)->am == 1));	// 1.1.3: or a channel set to AM
+	rv.am = (uint8_t)(rf_is_am(rv.hz) || (vfo ? vfo_am : zone_chan(zone, idx)->am == 1));	// 1.1.3: or a channel set to AM; 1.3: or the VFO
 	rv.scan = (uint8_t)scanning; rv.dual = (uint8_t)dual;
-	strcpy(rv.b_name, b_name); rv.b_hz = b_hz; rv.b_mode = 0;
+	strcpy(rv.b_name, b_name); rv.b_hz = b_hz; rv.b_mode = b_am || rf_is_am(b_hz) ? 10 : 0;
 	changed = 1;
 }
 static void tune_to(uint32_t hz, int wide, uint16_t tone)
@@ -570,9 +619,10 @@ int radio_text_send(const char *t)
 // answer, decline and end go as short private texts the other WaveX radio understands (dmr_send_sig)
 static uint32_t call_dst;
 void radio_call_target(uint32_t dst) { call_dst = dst; }
-static int ham_hz(uint32_t hz) { return (hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u); }
+static int ham_hz(uint32_t hz) { return (hz >= 144000000u && hz <= 148000000u) || (hz >= 222000000u && hz <= 225000000u) || (hz >= 420000000u && hz <= 450000000u); }	// 1.2.1: and 1.25 m
+static int gmrs_hz(uint32_t hz) { return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u); }	// 1.2.1
 int radio_call_ready(void) { return digital_now() == 1 && dmr_active() && saved.dmr_id; }
-int radio_call_secure(void) { return crypt_tx_on() && !ham_hz(radio_tx_hz()); }	// the voice is encrypted (never on ham bands)
+int radio_call_secure(void) { return crypt_tx_on() && !ham_hz(radio_tx_hz()) && !gmrs_hz(radio_tx_hz()); }	// the voice is encrypted (never on ham bands or GMRS)
 int radio_call_signal(uint32_t dst, char kind)
 {
 	if (txing) { why = "Busy transmitting"; return 0; }
@@ -615,6 +665,16 @@ static void tune(void)
 		view();
 		return;
 	}
+	if (pager_on && !digital_now()) {	// the Pager app: the flat audio (the speaker's has a 300 Hz high pass)
+		uint32_t hz = rx_now();
+		tap_stop();
+		rf_dmr(1, hz);
+		c7_tap(1);
+		tap_mode = 10;
+		rf.hz = hz;
+		view();
+		return;
+	}
 	if (digital_now() >= 2) {		// NXDN: the discriminator's audio to the 4FSK demodulator
 		uint32_t hz = rx_now();
 		if (dmr_active()) dmr_stop();
@@ -642,8 +702,8 @@ static void tune(void)
 	}
 	if (dmr_active()) dmr_stop();
 	// 1.1.3: a channel can receive AM or SSB on any frequency (am 1 / 2), as the VFO's Mode SSB does
-	{ const chan_t *c = vfo ? 0 : zone_chan(zone, idx); rf_ssb(vfo ? vfo_ssb : c->am == 2); rf_am(!vfo && c->am == 1); }
-	if (vfo) tune_to(rx_now(), vfo_wide, vfo_tone);
+	{ const chan_t *c = vfo ? 0 : zone_chan(zone, idx); rf_ssb(vfo ? vfo_ssb : c->am == 2); rf_am(vfo ? vfo_am : c->am == 1); }
+	if (vfo) tune_to(rx_now(), vfo_wide, vfo_rtone);
 	else { const chan_t *c = zone_chan(zone, idx); tune_to(rx_now(), c->wide, c->rx_tone); }
 	view();
 }
@@ -653,7 +713,7 @@ static int power_now(void) { if (!vfo) { const chan_t *c = zone_chan(zone, idx);
 int radio_sq_now(void) { return sq_now(); }
 void radio_set_dmr(int on, int cc, int ts, uint32_t tg)
 {
-	vfo_ssb = on == 9; if (on == 9) on = 0;	// Mode SSB: an analog receive mode of the VFO
+	vfo_ssb = on == 9; vfo_am = on == 10; if (on >= 9) on = 0;	// Mode SSB, AM (1.3): analog receive modes of the VFO
 	vfo_dmr = on; vfo_cc = cc; vfo_ts = ts; vfo_tg = tg;
 	if (vfo) tune();
 }
@@ -685,32 +745,53 @@ void radio_step(int dir)
 		if (vfo_hz > rf_rx_max()) vfo_hz = rf_rx_max();
 	} else {
 		int n = zone_len(zone);
+		if (n < 1) return;
+		// 1.3: past the end of a zone in channel mode: on into the next ticked zone (its first channel going up, its
+		// last going down). Alone in the ring, or not in it (a zone opened by hand), the zone goes round as before
+		if ((dir > 0 ? idx + 1 >= n : idx == 0) && ch_ring(zone)) {
+			int z = ring_next(zone, dir);
+			if (z != zone) { zone = z; idx = dir > 0 ? 0 : zone_len(z) - 1; rpt_mode = 0; tune(); remember(); return; }
+		}
 		idx = (idx + (dir > 0 ? 1 : n - 1)) % n;
 	}
 	tune(); remember();
 }
+// 1.3: on a channel, to the first channel of the next zone in channel mode (SK1 held): from zone to zone without
+// stepping through every channel, and from a zone opened by hand back into the ticked ones. 0: there is no other one
+int radio_zone_ch_other(void) { return !vfo && ring_next(zone, 1) != zone; }
+int radio_zone_ch_jump(void)
+{
+	if (vfo) return 0;
+	int z = ring_next(zone, 1);
+	if (z == zone) return 0;
+	if (scanning) radio_scan(0);
+	zone = z; idx = 0; rpt_mode = 0;
+	tune(); remember();
+	return 1;
+}
 void radio_set_wide(int w) { vfo_wide = (uint8_t)w; if (vfo) tune(); }
 void radio_set_tone(uint16_t t) { vfo_tone = t; if (vfo) tune(); }
+void radio_set_rtone(uint16_t t) { vfo_rtone = t; if (vfo) tune(); }
 // The Call app: what the radio was on, kept while it sits on the call channel, then put back
-static struct { int vfo, zone, idx, dmr, cc, ts, ssb, rpt; uint32_t hz, tg; int32_t offs; uint16_t tone; } before;
+static struct { int vfo, zone, idx, dmr, cc, ts, ssb, am, rpt; uint32_t hz, tg; int32_t offs; uint16_t tone, rtone; } before;
 void radio_call_channel(uint32_t hz, int cc, int ts, uint32_t tg)
 {
 	before.vfo = vfo; before.zone = zone; before.idx = idx; before.dmr = vfo_dmr; before.cc = vfo_cc; before.ts = vfo_ts;
-	before.ssb = vfo_ssb; before.rpt = rpt_mode; before.hz = vfo_hz; before.tg = vfo_tg; before.offs = vfo_offset; before.tone = vfo_tone;
+	before.ssb = vfo_ssb; before.am = vfo_am; before.rpt = rpt_mode; before.hz = vfo_hz; before.tg = vfo_tg; before.offs = vfo_offset; before.tone = vfo_tone; before.rtone = vfo_rtone;
 	if (scanning) radio_scan(0);
-	vfo = 1; vfo_hz = hz; vfo_offset = 0; vfo_tone = 0; rpt_mode = 0; vfo_ssb = 0;
+	vfo = 1; vfo_hz = hz; vfo_offset = 0; vfo_tone = vfo_rtone = 0; rpt_mode = 0; vfo_ssb = 0; vfo_am = 0;
 	vfo_dmr = 1; vfo_cc = cc; vfo_ts = ts; vfo_tg = tg;
 	tune(); view();
 }
 void radio_call_restore(void)
 {
 	vfo = before.vfo; zone = before.zone; idx = before.idx; vfo_dmr = before.dmr; vfo_cc = before.cc; vfo_ts = before.ts;
-	vfo_ssb = before.ssb; rpt_mode = before.rpt; vfo_hz = before.hz; vfo_tg = before.tg; vfo_offset = before.offs; vfo_tone = before.tone;
+	vfo_ssb = before.ssb; vfo_am = before.am; rpt_mode = before.rpt; vfo_hz = before.hz; vfo_tg = before.tg; vfo_offset = before.offs; vfo_tone = before.tone; vfo_rtone = before.rtone;
 	tune(); view();
 }
 void radio_split(uint32_t rx, uint32_t tx, uint16_t tone)	// VFO on rx, transmitting on tx (satellites)
 {
-	vfo = 1; vfo_hz = rx; vfo_offset = (int32_t)tx - (int32_t)rx; vfo_tone = tone;
+	vfo = 1; vfo_hz = rx; vfo_offset = (int32_t)tx - (int32_t)rx; vfo_tone = tone; vfo_rtone = 0;	// (a satellite sends no tone down)
 	tune();
 }
 
@@ -782,7 +863,7 @@ int radio_ptt(int down)
 		if (dtmf_ms) { c7_dtmf(0, 0); dtmf_ms = 0; }
 		if (mdc_mode & 2) mdc_send(0x00);		// MDC-1200 PTT ID at the end
 		vox_tx = 0; rv.vox = 0;
-		if (c7_dcs_tail()) delay_ms(180);		// DCS turn-off code: squelch tails close cleanly
+		if (rf_tx_tail()) delay_ms(180);		// DCS turn-off code: squelch tails close cleanly (1.2.1: from the FD6818)
 		else if (roger) { c7_tone(1600); delay_ms(60); c7_tone(1100); delay_ms(70); c7_tone(0); }
 		rf_tx_off();
 		txing = 0; rv.tx = 0;
@@ -791,8 +872,9 @@ int radio_ptt(int down)
 	}
 	if (txing) { if (vox_tx) { vox_tx = 0; rv.vox = 0; vox_hold = 1; changed = 1; } return 1; }	// 1.1.3: PTT takes over a VOX transmission
 	if (scanning) radio_scan(0);
-	if (busylock && rf.open) { why = "Channel busy"; return 0; }
+	if (busylock && (rf.open || rf.carrier)) { why = "Channel busy"; return 0; }	// 1.2.1: a carrier with another tone is busy too
 	if (vfo && vfo_ssb) { why = "SSB is receive only"; return 0; }
+	if (vfo && vfo_am) { why = "AM is receive only"; return 0; }
 	if (!vfo && zone_chan(zone, idx)->am) { why = zone_chan(zone, idx)->am == 2 ? "SSB is receive only" : "AM is receive only"; return 0; }	// 1.1.3
 	if (!vfo && !zone_chan(zone, idx)->tx) { why = "Receive-only channel"; return 0; }
 	uint32_t hz = radio_tx_hz();
@@ -869,9 +951,10 @@ int radio_ptt(int down)
 		int grp = vfo ? 1 : zone_chan(zone, idx)->group;
 		if (call_dst) { tg = call_dst; grp = 0; }	// in a call: to that radio only
 		if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
-		// Encryption to hide the meaning is not allowed on the amateur bands: clear only there
-		if (crypt_tx_on() && ((hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u))) {
-			why = "No encrypted TX on ham bands"; return 0;
+		// Encryption to hide the meaning is not allowed on the amateur bands, nor on GMRS: clear only there. 1.2.1: GMRS
+		// too (a factory-range build could send encrypted DMR on the GMRS channels)
+		if (crypt_tx_on() && (ham_hz(hz) || gmrs_hz(hz))) {
+			why = "No encryption on ham or GMRS"; return 0;
 		}
 		if (!dmr_tx(1, hz, power_now(), tg ? tg : 9, grp, saved.dmr_id)) { why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band"; return 0; }
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
@@ -920,11 +1003,11 @@ int radio_save_vfo(void)
 	*p++ = (char)('0' + mhz % 10); *p++ = '.';
 	*p++ = (char)('0' + k / 100); *p++ = (char)('0' + k / 10 % 10); *p++ = (char)('0' + k % 10); *p = 0;
 	strcpy(m->name, t);
-	m->rx = vfo_hz; m->tx = radio_tx_hz(); m->rx_tone = m->tx_tone = vfo_tone; m->wide = vfo_wide; m->used = 1;
+	m->rx = vfo_hz; m->tx = radio_tx_hz(); m->rx_tone = vfo_rtone; m->tx_tone = vfo_tone; m->wide = vfo_wide; m->used = 1;
 	mem_build();
 	settings_dirty();
 	int n = 0;
-	for (int j = 0; j <= i; j++) n += saved.mem[j].used;
+	for (int j = 0; j <= i; j++) n += saved.mem[j].used != 0;
 	return n;
 }
 void radio_delete(int z, int i)
@@ -944,7 +1027,7 @@ void radio_rename(int i, const char *name)	// a memory's name (the Channels app,
 }
 void radio_monitor(int on) { mon = on; changed = 1; }
 void radio_hold(int on) { hold = on; rf_mute(on); if (!on) tune(); }
-void radio_set_b(uint32_t hz, const char *name) { b_hz = hz; strncpy(b_name, name, 16); b_name[16] = 0; view(); }
+void radio_set_b(uint32_t hz, const char *name, int am) { b_hz = hz; b_am = (uint8_t)(am != 0); strncpy(b_name, name, 16); b_name[16] = 0; view(); }
 
 static const char *on_b_name(void);
 // ---- recent: every signal heard (squelch opened), newest first ----
@@ -974,7 +1057,7 @@ static uint8_t level_of(int dbm)
 {
 	if (dbm <= -93) { int s = (dbm + 147) / 6; return (uint8_t)(s < 0 ? 0 : s); }
 	int l = 9 + (dbm + 93) / 10;
-	return (uint8_t)(l > 12 ? 12 : l);
+	return (uint8_t)(l > 15 ? 15 : l);	// APRS+: up to S9+60, as the APRS LoRa+ meter (was +30)
 }
 
 static const char *on_b_name(void) { return on_b ? b_name : rv.name; }
@@ -1001,14 +1084,43 @@ static int locked_out(uint32_t hz) { for (int i = 0; i < nlock; i++) if (lock_hz
 int radio_scan_lockouts(void) { return nlock; }
 static void scan_next(void);
 void radio_scan_skip(int dir) { if (!scanning) return; scan_dir = dir; scan_ms = 0; scan_heard = 0; scan_next(); }
+static int lock_z = -1, lock_i;		// the channel * locked out last (-1: none, or the VFO)
 void radio_scan_lockout(void)		// this one out until power-off, and on to the next
 {
 	if (!scanning) return;
 	uint32_t hz = rx_now();
+	lock_z = vfo ? -1 : zone; lock_i = idx;
 	if (!locked_out(hz)) { if (nlock < NLOCK) lock_hz[nlock++] = hz; else lock_hz[NLOCK - 1] = hz; }
 	radio_scan_skip(scan_dir);
 }
 void radio_scan_unlock_all(void) { nlock = 0; }
+// 1.3: left out of scans for good. The WaveX zone's NOAA channels (4..10) start out that way: what is saved is the
+// difference from that start (saved.x[20..24], a bit a channel)
+static const uint8_t wx_skip0[5] = { 0xF0, 0x07, 0, 0, 0 };
+int radio_chan_skip(int z, int i)
+{
+	if (i < 0 || i >= zone_len(z)) return 0;
+	if (z == 0) return i < 40 && ((saved.x[20 + (i >> 3)] ^ wx_skip0[i >> 3]) >> (i & 7) & 1);
+	if (z == ZONE_MEM) return (saved.mem[mem_slot[i]].used & 2) != 0;
+	if (zone_is_mine(z)) return zone_chan(z, i)->skip;
+	return 0;
+}
+int radio_chan_skip_set(int z, int i, int on)
+{
+	if (i < 0 || i >= zone_len(z)) return 0;
+	if (z == 0 && i < 40) {
+		if (radio_chan_skip(z, i) != (on != 0)) { saved.x[20 + (i >> 3)] ^= (uint8_t)(1u << (i & 7)); settings_dirty(); }
+		return 1;
+	}
+	if (z == ZONE_MEM) {
+		mem_t *m = &saved.mem[mem_slot[i]];
+		m->used = (uint8_t)(on ? 3 : 1); mem_ch[i].skip = on != 0; settings_dirty();
+		return 1;
+	}
+	if (zone_is_mine(z)) { chan_t c = *zone_chan(z, i); if (c.skip == (on != 0)) return 1; c.skip = on != 0; return chans_set(zone_mine_index(z), i, &c); }
+	return 0;
+}
+int radio_scan_skip_last(void) { int z = lock_z; lock_z = -1; return z >= 0 && radio_chan_skip_set(z, lock_i, 1); }
 static void scan_step_channel(void);
 static void scan_next(void)
 {
@@ -1023,7 +1135,7 @@ static void scan_next(void)
 		vfo_hz = scan_dir > 0 ? vfo_hz + step_hz : vfo_hz - step_hz;
 		if (vfo_hz >= hi) vfo_hz = lo; else if (vfo_hz < lo) vfo_hz = hi - step_hz;
 	} else scan_step_channel();
-	if (!locked_out(rx_now())) break;
+	if (!locked_out(rx_now()) && (vfo || !radio_chan_skip(zone, idx))) break;
 	}
 	scan_peek();
 }
@@ -1050,7 +1162,12 @@ void scope_start(uint32_t center, uint32_t step)
 void scope_stop(void) { if (scope_on) { scope_on = 0; rf_mute(hold); tune(); } }
 
 // ---- decoders: the receive audio to APRS and POCSAG while their apps are open (APRS also on 144.390) ----
-void radio_decoders(int mask) { dec_mask = mask | (sig_dec ? DEC_SIG : 0); }
+void radio_decoders(int mask)
+{
+	dec_mask = mask | (sig_dec ? DEC_SIG : 0);
+	int p = (mask & DEC_PAGER) != 0;	// the Pager app takes the flat audio while it is open
+	if (p != pager_on) { pager_on = p; if (p) rf_decode(0); tune(); }
+}
 static void text_send_now(void)		// the queued text packet(s) on the physical layer
 {
 	uint32_t hz = radio_tx_hz();
@@ -1087,17 +1204,30 @@ void radio_wake(void)			// a key: awake now, and the idle timer starts again
 }
 static const uint32_t noaa_hz[7] = { 162400000, 162425000, 162450000, 162475000, 162500000, 162525000, 162550000 };
 // the next channel for a scan of every one of your zones (and the codeplug's): past the end of one, the next zone
+// 1.3: Settings > Scan: 0 this zone; 1 "My zones": the Memories and every zone of yours (and the old radio's), from
+// whichever zone the scan starts in (it worked only from one of your zones before, and left the Memories out);
+// 2 "All zones": the WaveX zone (unless Settings hides it) and the Repeaters too
+// 1.3: with zones in channel mode (the ZONES app's ticks), "My zones" is those: one list of the zones in use
+void radio_scan_zone0(int shown) { zone0_shown = shown; }
+static int scan_ring(int z)
+{
+	if (zone_len(z) <= 0) return 0;
+	if (scan_all == 1 && radio_zone_ch_count()) return ch_ring(z);
+	return z == ZONE_MEM || z >= 3 || (scan_all == 2 && (z != 0 || zone0_shown));
+}
 static void scan_step_channel(void)
 {
 	int n = zone_len(zone);
-	if (!(scan_all && zone >= 3)) { idx = scan_dir > 0 ? (idx + 1) % n : (idx + n - 1) % n; return; }
+	if (n < 1) return;
+	if (!scan_all) { idx = scan_dir > 0 ? (idx + 1) % n : (idx + n - 1) % n; return; }
 	idx += scan_dir;
 	if (idx >= 0 && idx < n) return;
 	int zc = zone_count(), z = zone;
-	for (int k = 0; k < zc; k++) {
-		z = scan_dir > 0 ? (z + 1 < zc ? z + 1 : 3) : (z - 1 >= 3 ? z - 1 : zc - 1);
-		if (z >= 3 && zone_len(z)) break;
+	for (int k = 0; k < zc; k++) {			// the next zone of the ring this way (this one again if it is the only one)
+		z = scan_dir > 0 ? (z + 1) % zc : (z + zc - 1) % zc;
+		if (scan_ring(z)) break;
 	}
+	if (!scan_ring(z)) z = zone;			// nothing in the ring: round this zone
 	zone = z; idx = scan_dir > 0 ? 0 : zone_len(z) - 1;
 }
 // what an idle tick does first (1: this tick is spent): naps, weather looks, priority looks
@@ -1122,7 +1252,9 @@ static int idle_extra(uint32_t dt)
 		else tune();
 		return 1;
 	}
-	int quiet = !rf.open && !mon && !dual && !txing && !digital_now() && !wxa_alert;
+	// 1.2.1: a carrier whose tone or code isn't found (yet) keeps the receiver awake: a code needs 0.3-0.5 s, more than
+	// the 160 ms look between two naps
+	int quiet = !rf.open && !rf.carrier && !mon && !dual && !txing && !digital_now() && !wxa_alert;
 	if (!quiet) { idle_ms = 0; return 0; }
 	idle_ms += dt;
 	if (look_ms < 1000) look_ms += dt;
@@ -1150,7 +1282,9 @@ void radio_set_aprs_hz(uint32_t hz) { if (hz >= 144000000 && hz <= 148000000) ap
 uint32_t radio_aprs_hz(void) { return aprs_freq; }
 static void pump(uint32_t ms)
 {
-	int want = dec_mask | (rf.hz == aprs_freq ? DEC_APRS : 0) | (text_on == 2 && !digital_now() ? DEC_TEXT : 0);	// 1.2: Text alerts from the normal FM audio
+	if (tap_mode == 10) return;		// the Pager's samples come from the tap (radio_tick)
+	int want = dec_mask | (rf.hz == aprs_freq ? DEC_APRS : 0) | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
+		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0);	// someone listens on the computer
 	if (want & DEC_TEXT) {			// texts in the background: replies and our messages go out from here
 		static int hushed; int h = wxtext_hush(); if (h != hushed) { hushed = h; rf_mute(h); }
 		if (wxtext_poll(ms, rf.open && !h)) { text_send_now(); return; }
@@ -1162,12 +1296,13 @@ static void pump(uint32_t ms)
 	if (!n) return;
 	if (want & DEC_APRS) aprs_samples(buf, n);
 	if (want & DEC_PAGER) pocsag_samples(buf, n);
+	if (want & DEC_SSTV) sstv_samples(buf, n);
+	if ((want & DEC_AUDIO) && rf.open) net_audio(buf, n);	// only while the squelch is open
 	if (want & DEC_SIG) an_samples(buf, n);
 	if (want & DEC_TEXT) wxtext_samples_hp(buf, n);
 }
 
-// ---- APRS beacon: on 144.390, then back ----
-static const uint32_t beacon_s[] = { 0, 300, 600, 1800 };
+// ---- APRS beacon: on the APRS frequency, then back ----
 // Share position (Settings): after a DMR transmission, at most every 2 minutes, an LRRP report to whoever was
 // called (the talk group or the private ID), so their WaveX shows how far away and which way you are
 // WIRES-X (YSF channel): a short Data FR transmission with the command; the node answers in kind (ysf.wx_*)
@@ -1197,7 +1332,6 @@ int radio_share_position(void)
 	sms_tx = 4; txing = 1; rv.tx = 1; changed = 1;
 	return 1;
 }
-static uint32_t beacon_ms;
 const char *radio_beacon(void)
 {
 	if (txing) return "Transmitting";
@@ -1212,11 +1346,10 @@ const char *radio_beacon(void)
 	if (rf.open && rf.hz == aprs_freq) return "Channel busy";
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return tx_policy() == 1 ? "Listen-only install" : "Radio chip not locked";
 	delay_ms(150);
-	aprs_beacon(saved.call, saved.ssid, gps.lat_e5, gps.lon_e5, "WaveX DM-32");
+	aprs_beacon_now();		// APRS+: the format, symbol, comment and FEC from the APRS app's Setup
 	delay_ms(30);
 	rf_tx_off();
 	tune();
-	beacon_ms = 0;
 	return "Beacon sent";
 }
 
@@ -1250,7 +1383,7 @@ static void roam_tick(uint32_t ms)
 	tune(); changed = 1;
 }
 
-int radio_aprs_raw(const uint8_t *f, int n)	// a KISS frame from the PC, sent on 144.390 FM
+int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KISS from the PC, and (APRS+) the APRS app's
 {
 	if (txing || digital_now() || (rf.open && rf.hz == aprs_freq)) return 0;
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return 0;
@@ -1260,6 +1393,22 @@ int radio_aprs_raw(const uint8_t *f, int n)	// a KISS frame from the PC, sent on
 	rf_tx_off();
 	tune();
 	return ok;
+}
+
+// The scan on a digital channel. Once a signal stops the scan, tune() starts the channel's decoder (the DMR modem, or
+// the tap for NXDN, P25, dPMR, YSF, M17, D-STAR), and from then on radio_tick() returns from that decoder's branch:
+// the scan's own code further down was never reached again, so the scan stayed on that channel until a key was
+// pressed (GitHub #37). Here the decoder's branch says whether a call is on: the scan moves on 3 s after the call
+// ends, or 3 s after stopping if no call ever starts (noise opened the squelch), or after 5 s in the "5 s" mode.
+static int scan_digital(uint32_t ms, int call_on)
+{
+	if (!scanning || !scan_heard) return 0;
+	if (call_on) scan_ms = 0; else scan_ms += ms;
+	scan_on_ms += ms;
+	if (scan_ms < 3000 && !(scan_mode == 1 && scan_on_ms >= 5000)) return 0;
+	scan_ms = 0; scan_heard = 0;
+	scan_next();
+	return 1;
 }
 
 void radio_tick(uint32_t ms)
@@ -1287,21 +1436,14 @@ void radio_tick(uint32_t ms)
 		}
 	}
 	if (!txing && !scope_on && !hold) pump(ms);
-	if (saved.beacon && saved.beacon < 4 && !txing) {
-		beacon_ms += ms;
-		if (beacon_ms >= beacon_s[saved.beacon] * 1000) { beacon_ms = 0; radio_beacon(); }
-	}
-	{	// "After TX": a beacon when a transmission of yours ends (at most every minute). "Smart": SmartBeaconing,
-		// from every 30 min standing still to every minute at 90 km/h, and at once on a turn of 28 degrees or more
-		static int was_tx; static uint32_t since = 0xFFFFFF; static uint16_t last_course;
+	// APRS+: the fixed and SmartBeaconing timers, messages, acks, queries and the digipeater: aprs_tick (aprs.c)
+	if (!scope_on && !hold) aprs_tick(ms);
+	{	// "After TX": a beacon when a transmission of yours ends (at most every minute)
+		static int was_tx; static uint32_t since = 0xFFFFFF;
 		if (since < 0xFFFFFF) since += ms;
 		if (saved.beacon == 4) {
 			if (txing && !sms_tx) was_tx = 1;
 			else if (was_tx && !txing) { was_tx = 0; if (since >= 60000 && gps.fix) { since = 0; radio_beacon(); } }
-		} else if (saved.beacon == 5 && gps.fix && !txing) {
-			uint32_t v = gps.speed_kmh10 / 10, rate = v <= 5 ? 1800 : v >= 90 ? 60 : 1800 - (v - 5) * 1740 / 85;
-			int turn = (int)gps.course10 - (int)last_course; if (turn < 0) turn = -turn; if (turn > 1800) turn = 3600 - turn;
-			if (since >= rate * 1000u || (v > 5 && turn >= 280 && since >= 15000)) { since = 0; last_course = gps.course10; radio_beacon(); }
 		}
 	}
 	static uint32_t acc;
@@ -1364,6 +1506,7 @@ void radio_tick(uint32_t ms)
 		else if (tap_mode == 6) { if (n) ysf_samples(buf, n); ysf_poll(); on = ysf.active; }
 		else if (tap_mode == 8) { if (n) m17_samples(buf, n); m17_poll(); on = m17.active; }
 		else if (tap_mode == 9) { if (n) dstar_samples(buf, n); dstar_poll(); on = dstar.active; }
+		else if (tap_mode == 10) { if (n) pocsag_samples(buf, n); on = (uint8_t)pocsag_busy(); }	// the Pager
 		else if (tap_mode == 7) {
 			if (n) wxtext_samples(buf, n);
 			{ static int hushed; int h = wxtext_hush(); if (h != hushed) { hushed = h; rf_mute(h); } }	// no warble on the speaker
@@ -1379,10 +1522,12 @@ void radio_tick(uint32_t ms)
 		span_ms += ms;
 		if (span_ms >= 1000) { dsp_load = (uint8_t)(busy / (84000u * span_ms / 100u)); busy = 0; span_ms = 0; }
 		if (on != rv.rx) { rv.rx = on; rv.level = rv.rx ? 9 : 0; changed = 1; }
+		if (tap_mode != 7 && tap_mode != 10 && scan_digital(ms, on)) changed = 1;	// (the Text and Pager taps have no "call")
 		return;
 	}
 	if (dmr_active()) {			// DMR: the modem does the work; show the call
 		dmr_poll();
+		if (dmr_bset != saved.x[3] && dmr_bset <= 4) { saved.x[3] = dmr_bset; settings_dirty(); }	// 1.3: the set-up it found is kept
 		if (txing && !dmr_transmitting()) {	// it ended by itself: the repeater didn't wake
 			dmr_tx_cleanup();
 			txing = 0; rv.tx = 0; changed = 1;
@@ -1425,6 +1570,7 @@ void radio_tick(uint32_t ms)
 			strncpy(recent[0].name, dmr_call.alias, sizeof recent[0].name - 1);
 			recent[0].name[sizeof recent[0].name - 1] = 0;
 		}
+		if (scan_digital(ms, on)) changed = 1;
 		return;
 	}
 	if (txing) {
@@ -1437,14 +1583,17 @@ void radio_tick(uint32_t ms)
 	if (acc < 20) return;
 	uint32_t dt = acc; acc = 0;
 	if (!scanning && idle_extra(dt)) return;
-	rf_poll(mon ? 0 : sq_now());
+	rf_poll(mon ? -1 : sq_now());	// (1.3: Monitor is told apart from squelch 0: it opens past a tone or code too)
 	// 1.1.3: the meter shows S0 while the squelch is shut (as the UV-32 does), and takes off whatever this radio's
 	// quiet reading here sits over the usual -112 dBm: an empty channel showed S5-S6, and S8-S9 where a radio reads high
 	int md = rf.dbm;
 	if (rf.quiet > -112 && rf.quiet < 0) md -= rf.quiet + 112;
-	uint8_t rx = rf.open, lv = rx ? level_of(md) : 0;
+	// 1.3: a signal without the tone or code this channel listens for: muted as it should be, but the screen showed
+	// nothing at all (S0), as if the radio were deaf. It is "blocked": the meter shows it and the home screen says why
+	uint8_t rx = rf.open, blocked = !rx && rf.carrier && !scanning && !digital_now() && radio_tone() != 0;
+	uint8_t lv = rx || blocked ? level_of(md) : 0;
 	heard(rx, rf.dbm);
-	if (rx != rv.rx || lv != rv.level) { rv.rx = rx; rv.level = lv; changed = 1; }
+	if (rx != rv.rx || lv != rv.level || blocked != rv.blocked) { rv.rx = rx; rv.level = lv; rv.blocked = blocked; changed = 1; }
 	if (scanning) {
 		// a signal stops the scan; it moves on 3 s after the signal ends, or after 80 ms on a quiet channel
 		// (a digital channel: its decoder takes over when found, and the signal level says when it has ended)
@@ -1472,8 +1621,9 @@ void radio_tick(uint32_t ms)
 		if (on_b) {
 			if (rf.open) dual_ms = 0;
 			else if (dual_ms >= 60) { on_b = 0; dual_ms = 0; tune(); }	// back to A
-		} else if (!rf.open && dual_ms >= 300) {
+		} else if (!rf.open && dual_ms >= (rf.carrier ? 1000u : 300u)) {	// 1.2.1: a second for a carrier whose code is still being read
 			on_b = 1; dual_ms = 0;
+			rf_ssb(0); rf_am(b_am);	// 1.3: AM when side B is a channel set to AM (#35); air band is AM by its frequency
 			rf_tune(b_hz, 1, 0);	// side B: no tone
 		}
 		// 1.2: the screen shows B only while B is heard: it flipped to B for every 60 ms look, several times a second (#25)
@@ -1489,13 +1639,140 @@ int radio_measure(uint32_t hz)		// tune, let the receiver settle, read the signa
 	return rf_level();
 }
 
+static const char *boot_note;		// something to say once the screen is up (radio_boot_note)
+const char *radio_boot_note(void) { const char *n = boot_note; boot_note = 0; return n; }
+#ifdef WAVEX_MINE
+// WAVEX_NORPT: a personal build kept clean of repeaters, offsets and tones (the owner's choice, for now). The list
+// goes in without its repeater channels (the ones that send on another frequency) and without tones or codes, and
+// once (saved.x[25]) what is already on the radio is cleaned the same way: your zones and the Memories lose their
+// repeater channels and their tones, and a repeater list loaded from the website is emptied. main.c then has the
+// interface clear the VFO's offset, tone and code (ui_clean_start).
+#ifdef WAVEX_NORPT
+static int is_split(const chan_t *c) { return c->tx && c->tx != c->rx; }
+#define MINE_KEPT(i) (!is_split(&mine[i]))
+#define MINE_TONE(t) 0
+static const chan_t *mine_get(int i) { static chan_t c; if (!MINE_KEPT(i)) return 0; c = mine[i]; c.rx_tone = c.tx_tone = 0; return &c; }
+#else
+#define MINE_KEPT(i) 1
+#define MINE_TONE(t) (t)
+static const chan_t *mine_get(int i) { return &mine[i]; }
+#endif
+static int mine_rank(int i) { int k = 0; if (i >= NMINE || !MINE_KEPT(i)) return 0; for (int j = 0; j < i; j++) k += MINE_KEPT(j); return k; }	// its place in the zone (0 when it is left out)
+static void mine_import(void)
+{
+	if (saved.x[139] == MINE_DONE) return;
+	int was_zc = ZC, was_mine = ZC + CPZ, nz = -1, fresh = 0, kept = 0;
+	for (int i = 0; i < NMINE; i++) kept += MINE_KEPT(i);
+	for (int k = 0; k < chans_zones(); k++)		// there already (the settings were reset): nothing to do
+		if (!strcmp(chans_zone_name(k), "My channels") && (chans_zone_len(k) == NMINE || chans_zone_len(k) == kept)) nz = k;
+	if (nz < 0) {
+		// (an empty last zone of that name, made with # or left when this was cut short, is filled instead of a second one)
+		int last = chans_zones() - 1;
+		if (last >= 0 && !strcmp(chans_zone_name(last), "My channels") && !chans_zone_len(last)) nz = last;
+		else { nz = chans_new_zone("My channels"); fresh = 1; }
+		if (nz < 0) return;				// no room: the list stays as it was
+		int ok = chans_append(nz, mine_get, NMINE) == kept;
+		chans_load();
+		for (int i = 0, at = 0; ok && i < NMINE; i++) {	// read back: every channel as it was built in
+			if (!MINE_KEPT(i)) continue;
+			const chan_t *c = chans_get(nz, at++);
+			ok = c->rx == mine[i].rx && c->tx == mine[i].tx && c->rx_tone == MINE_TONE(mine[i].rx_tone) && c->tx_tone == MINE_TONE(mine[i].tx_tone);
+			for (int k = 0; ok && k < 14 && (c->name[k] || mine[i].name[k]); k++) ok = c->name[k] == mine[i].name[k];	// (a record keeps 14 letters)
+		}
+		if (!ok) { chans_delete_zone(nz); chans_load(); return; }	// not as it should be: the list stays as it was
+		boot_note = "Your list is now the zone My channels";
+		// what was on the list is on the new zone, same channel; with a zone more of yours, the numbers of the zones
+		// after them moved up one (not when an empty zone already there was filled)
+		// (channels left out: the ones after them have moved up)
+		if (saved.zone == was_mine) { int i = mine_rank(saved.idx | saved.x[122] << 8); saved.idx = (uint8_t)i; saved.x[122] = (uint8_t)(i >> 8); }
+		if (saved.x[140] == 0xB1 && !saved.x[141] && saved.x[142] == was_mine) { int i = mine_rank(saved.x[143] | saved.x[144] << 8); saved.x[143] = (uint8_t)i; saved.x[144] = (uint8_t)(i >> 8); }
+		if (saved.x[123] && saved.x[123] - 1 == was_mine) {
+			int i = saved.x[124] | saved.x[125] << 8;
+			if (i < NMINE && MINE_KEPT(i)) { i = mine_rank(i); saved.x[124] = (uint8_t)i; saved.x[125] = (uint8_t)(i >> 8); } else saved.x[123] = 0;
+		}
+		#define MINE_MOVE(zv) ((zv) == was_mine ? 3 + nz : fresh && (zv) >= was_zc ? (zv) + 1 : (zv))
+		saved.zone = (uint8_t)MINE_MOVE(saved.zone);
+		if (saved.x[140] == 0xB1 && !saved.x[141]) saved.x[142] = (uint8_t)MINE_MOVE(saved.x[142]);	// the other side
+		if (saved.x[123]) saved.x[123] = (uint8_t)(MINE_MOVE(saved.x[123] - 1) + 1);			// the priority channel
+		#undef MINE_MOVE
+	}
+	saved.x[139] = MINE_DONE;
+	settings_dirty();
+}
+#ifdef WAVEX_NORPT
+#define CLEAN_DONE 0xC1
+extern uint8_t port_sect[4096];
+static int clean_n = -1;		// how many channels the clean-up took out this time (-1: it did not run)
+int radio_boot_clean(void) { int n = clean_n; clean_n = -1; return n; }
+static int rec_at(int z, int i) { return z >= 3 && z < ZC ? chans_rec_of(z - 3, i) : -1; }
+static int rec_find(int z, int rec) { for (int i = 0, n = chans_zone_len(z - 3); i < n; i++) if (chans_rec_of(z - 3, i) == rec) return i; return -1; }
+static void mine_clean(void)
+{
+	if (saved.x[25] == CLEAN_DONE) return;
+	// where the radio is (this side, the other side, the priority channel), by record: each follows its channel to its
+	// new place in the zone, or goes to the zone's first when its channel went
+	int a_z = saved.zone, a_rec = saved.vfo ? -1 : rec_at(a_z, saved.idx | saved.x[122] << 8);
+	int b_z = saved.x[142], b_rec = saved.x[140] == 0xB1 && !saved.x[141] ? rec_at(b_z, saved.x[143] | saved.x[144] << 8) : -1;
+	int p_z = saved.x[123] - 1, p_rec = saved.x[123] ? rec_at(p_z, saved.x[124] | saved.x[125] << 8) : -1;
+	int gone = 0;
+	for (int k = 0; k < chans_zones(); k++) { int n = chans_remove_where(k, is_split); if (n > 0) gone += n; }
+	chans_load();
+	for (int k = 0; k < chans_zones(); k++)		// the channels that stay: without a tone or code
+		for (int i = 0, n = chans_zone_len(k); i < n; i++) {
+			const chan_t *c = chans_get(k, i);
+			if (c->rx && (c->rx_tone || c->tx_tone)) { chan_t e = *c; e.rx_tone = e.tx_tone = 0; chans_set(k, i, &e); }
+		}
+	if (a_rec >= 0) { int i = rec_find(a_z, a_rec); if (i < 0) i = 0; saved.idx = (uint8_t)i; saved.x[122] = (uint8_t)(i >> 8); }
+	if (b_rec >= 0) { int i = rec_find(b_z, b_rec); if (i < 0) i = 0; saved.x[143] = (uint8_t)i; saved.x[144] = (uint8_t)(i >> 8); }
+	if (p_rec >= 0) { int i = rec_find(p_z, p_rec); if (i < 0) saved.x[123] = 0; else { saved.x[124] = (uint8_t)i; saved.x[125] = (uint8_t)(i >> 8); } }
+	for (int i = 0; i < NMEM; i++) {
+		mem_t *m = &saved.mem[i];
+		if (m->used && m->tx && m->tx != m->rx) { m->used = 0; gone++; }
+		m->rx_tone = m->tx_tone = 0;
+	}
+	mem_build();
+	if (radio_repeaters_web() > 0) {	// a list from the website: its header sector blank again (the PC page loads another)
+		memset(port_sect, 0xFF, 4096);
+		if (flash_save(FLASH_RPT, port_sect, 4096)) radio_repeaters_reload();
+	}
+	saved.x[25] = CLEAN_DONE; settings_dirty();
+	clean_n = gone;
+}
+#endif
+#endif
+// 1.3 test5: which DMR color codes are received (Tools > DMR check, key 5; saved.x[2]): 0 by the RF section (the newer
+// one only the channel's code, dmr.c), 1 only the channel's code, 2 every code. set < 0 only reads it
+int radio_dmr_cc_mode(int set)
+{
+	if (set >= 0 && set <= 2 && set != dmr_cc_mode) {
+		saved.x[2] = dmr_cc_mode = (uint8_t)set; settings_dirty();
+		if (dmr_active() && !txing) tune();
+	}
+	return dmr_cc_mode;
+}
+// 1.3 test6: the newer RF section's DMR receive set-up (dmr.c, at dmr_bset; Tools > DMR check, key 9; saved.x[3]):
+// 0 finds one itself, 1..4 that one. set < 0 only reads it
+int radio_dmr_bset(int set)
+{
+	if (set >= 0 && set <= 4 && set != dmr_bset) { dmr_bset_set(set); saved.x[3] = dmr_bset; settings_dirty(); }
+	return dmr_bset;
+}
 void radio_init(void)
 {
+	dmr_cc_mode = saved.x[2] <= 2 ? saved.x[2] : 0;
+	dmr_bset = saved.x[3] <= 4 ? saved.x[3] : 0;
+	aprs_init();		// APRS+: the APRS settings, the decoders
 	codeplug_read();
 	mem_build();
 	if (saved.last_lat != 0x7FFFFFFF) radio_sort_repeaters(saved.last_lat, saved.last_lon);	// the last GPS position
 	else radio_sort_repeaters(0, 0);	// no position yet: the list's own order (by area)
 	chans_load();
+#ifdef WAVEX_MINE
+	mine_import();
+#ifdef WAVEX_NORPT
+	mine_clean();
+#endif
+#endif
 	if (saved.x[123]) { prio_z = saved.x[123] - 1; prio_i = saved.x[124] | saved.x[125] << 8; }
 	vfo = saved.vfo; zone = saved.zone; idx = saved.idx | saved.x[122] << 8;
 	if (saved.vfo_hz >= 16000000 && saved.vfo_hz <= 1300000000) vfo_hz = saved.vfo_hz;
@@ -1527,15 +1804,17 @@ int radio_delete_zone(int z)		// z: a zone number, one of yours
 	}
 	return ok;
 }
+static int copy_src;
+static const chan_t *copy_get(int i) { const chan_t *c = zone_chan(copy_src, i); return c->rx ? c : 0; }
 int radio_copy_zone(int z)
 {
 	if (z < ZC || z >= zone_count()) return -1;
-	char nm[17]; strncpy(nm, zone_name(z), 16); nm[16] = 0;
+	char nm[80]; strncpy(nm, zone_name(z), 16); nm[16] = 0;
 	int k = z - ZC, n = zone_len(z), nz = radio_new_zone(nm[0] ? nm : "Zone");
 	if (nz < 0) return -1;
 	z = ZC + k;				// where the old zone is now
-	int done = 0;
-	for (int i = 0; i < n; i++) { chan_t c = *zone_chan(z, i); if (!c.rx) continue; if (!chans_add(nz, -1, &c)) break; done++; }
+	copy_src = z;
+	int done = chans_append(nz, copy_get, n);	// 1.3: in a few sector writes (three for each channel before: a long wait)
 	chans_load();
 	changed = 1;
 	return done || !n ? 3 + nz : -1;

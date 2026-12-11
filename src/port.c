@@ -69,6 +69,8 @@ uint32_t port_errors(void) { return pc_bad + rx_err; }
 // last byte (the 32-bit tick wraps), and a press makes a byte of its own (a break): PTT held for longer than that let
 // go for a moment
 int port_ptt_masked(void) { rx_watch(); return traffic; }
+// the computer is sending right now (port_write would wait for the line to be quiet first)
+int port_line_busy(void) { rx_watch(); return traffic && board_ticks() - seen_t < 3u * TICK_MS; }
 int port_mode(void) { return saved.x[101] < PORT_N ? saved.x[101] : 0; }
 void port_set_mode(int m) { if (m != port_mode()) net_reset(); saved.x[101] = (uint8_t)m; settings_dirty(); hotspot_enable(m == PORT_HOTSPOT); }
 
@@ -143,7 +145,7 @@ static void cat_cmd(void)
 		*q++ = 'I'; *q++ = 'F'; q = cat_u(q, hz, 11); memcpy(q, "0000+0000000000", 15); q += 15; *q++ = rv.tx ? '1' : '0';
 		*q++ = (char)('0' + cat_mode()); memcpy(q, "0000000", 7); q += 7;
 	} else if (cat[0] == 'M' && cat[1] == 'D') { if (cat_n > 2) return; *q++ = 'M'; *q++ = 'D'; *q++ = (char)('0' + cat_mode()); }
-	else if (cat[0] == 'S' && cat[1] == 'M') { memcpy(q, "SM0", 3); q += 3; q = cat_u(q, (uint32_t)rv.level * 30 / 12, 4); }
+	else if (cat[0] == 'S' && cat[1] == 'M') { memcpy(q, "SM0", 3); q += 3; q = cat_u(q, (uint32_t)(rv.level > 12 ? 12 : rv.level) * 30 / 12, 4); }
 	else if (cat[0] == 'T' && cat[1] == 'X') { if (!radio_ptt(1)) { cat_out("?;"); return; } ui_refresh(); return; }
 	else if (cat[0] == 'R' && cat[1] == 'X') { radio_ptt(0); ui_refresh(); return; }
 	else if (cat[0] == 'I' && cat[1] == 'D') { memcpy(q, "ID019", 5); q += 5; }
@@ -355,7 +357,8 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		memset(s, 0, sizeof s);
 		uint32_t hz = rv.tx ? rv.tx_hz : rv.hz;
 		memcpy(s, &hz, 4); s[4] = rv.mode; s[5] = (uint8_t)(rv.rx | rv.tx << 1 | rv.scan << 2 | rv.am << 3 | radio_monitoring() << 4);
-		s[6] = rv.level; int16_t d = (int16_t)rf.dbm; memcpy(s + 7, &d, 2);
+		s[6] = rv.level > 12 ? 12 : rv.level;	// (the PC page's scale ends at S9+30)
+		int16_t d = (int16_t)rf.dbm; memcpy(s + 7, &d, 2);
 		memcpy(s + 9, &rv.src, 4); memcpy(s + 13, &rv.tg, 4);
 		memcpy(s + 17, rv.name, 16);
 		char call[8], name[16]; if (rv.src && iddb_find(rv.src, call, name)) memcpy(s + 33, call, 7);

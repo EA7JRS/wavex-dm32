@@ -114,21 +114,41 @@ void wd_start(void)		// about 4 s with no wd_feed: a restart
 void wd_stop(void) { REG(WDT + 0x00) = WDT_KEY; REG(WDT + 0x10) = 0; REG(WDT + 0x00) = 0; wd_on = 0; }
 void wd_feed(void) { if (wd_on) { REG(WDT + 0x00) = WDT_KEY; REG(WDT + 0x14) = 0x55AADD22u; REG(WDT + 0x00) = 0; } }
 void wd_up_10s(void) { crash_log.quick = 0; crash_log.wd_quick = 0; }	// 10 s up: not a crash loop
-static void trap(void)
+// 1.3: a crash restarted the radio, and on this radio a restart lets go of the power latch: it simply went dark,
+// with nothing to report. Now the crash is shown on the screen (which exception and where) and the radio waits for
+// the knob to be turned off, a minute at most. A second crash while that is on the screen restarts as before.
+void trap_entry(void);
+void lcd_bus_on(void);
+void ui_crash_screen(uint32_t vec, uint32_t pc);
+void power_off(void);
+void backlight_full(void);
+void trap_c(void)
 {
+	static uint8_t depth;
 	uint32_t psr, epc;
-	__asm__ volatile ("psrclr ie");
 	__asm__ volatile ("mfcr %0, psr" : "=r"(psr));
 	__asm__ volatile ("mfcr %0, epc" : "=r"(epc));
 	REG(0x140F000Cu) = 0;		// PA drive (DAC B) off
 	pin_out(PIN_UHF_PA, 0);
 	pin_out(PIN_VHF_PA, 0);
+	pin_out(PIN_AMP, 0);		// and the speaker
 	pin_out(PIN_LED_RED, 1);
 	dbg_puts("\nWaveX: trap\n");
 	if (crash_log.magic != CRASH_MAGIC) { crash_log.magic = CRASH_MAGIC; crash_log.quick = 0; crash_log.wd_quick = 0; crash_log.count = 0; }
 	crash_log.vec = (uint8_t)(psr >> 16); crash_log.pc = epc; crash_log.count++; crash_log.fresh = 1;
-	if (++crash_log.quick < 3) wd_go(24000u);	// restart now
-	for (;;) {}
+	if (depth++) { wd_go(24000u); for (;;) {} }	// a crash while showing a crash: restart now
+	wd_stop();			// (a running watchdog would restart in the middle of the message)
+	lcd_bus_on();			// (the keypad scan may have had the bus)
+	backlight_full();
+	ui_crash_screen((uint8_t)(psr >> 16), epc);
+	// then the knob turned off (for a moment, as in the main loop), or a minute or so; timed by counting, so that it
+	// works whatever state the timers are in
+	int off = 0;
+	for (uint32_t t = 0; t < 20000 && off <= 60; t++) {
+		off = pin_get(PIN_PWR_SENSE) ? off + 1 : 0;
+		for (volatile uint32_t i = 0; i < 40000u; i++) {}
+	}
+	power_off();
 }
 
 void board_init(void)
@@ -149,7 +169,7 @@ void board_init(void)
 	REG(0x17000000u) = 0; REG(0x17000060u) = 0;			// mode
 	REG(0x17000004u) = 0xFFFFFFFFu; REG(0x17000064u) = 0xFFFFFFFFu;	// polarity
 	REG(0x17000044u) = 0xFFFFFFFFu; REG(0x17000048u) = 0xFFFFFFFFu;	// pending: cleared
-	for (int i = 0; i < 256; i++) vectors[i] = i >= 32 && i < 96 ? (uint32_t)irq_entry : (uint32_t)trap;
+	for (int i = 0; i < 256; i++) vectors[i] = i >= 32 && i < 96 ? (uint32_t)irq_entry : (uint32_t)trap_entry;
 	__asm__ volatile ("mtcr %0, vbr" :: "r"((uint32_t)vectors));
 
 	// Every peripheral clock on

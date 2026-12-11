@@ -2,10 +2,10 @@
 // ---- Tools and the extra tools: a scrolling Tools list; Signal graph, Tone scan, Morse; the repeater helpers
 // (reverse, talkaround) as Tools rows. Included by ui.c after the lists.
 
-enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_WIRESX, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, NTOOL };
+enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_WIRESX, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_DMRCHK, T_ABOUT, NTOOL };
 static const char *const tool_name[NTOOL] = { "Signal graph", "Tone scan", "Reverse", "Talkaround", "Morse",
 	"S-meter", "Waypoints", "DTMF dialer", "WIRES-X", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
-	"About WaveX" };
+	"DMR check", "About WaveX" };
 static void tool_row(int i, char *a, char *b)
 {
 	put_s(a, tool_name[i]);
@@ -16,7 +16,7 @@ static void tool_row(int i, char *a, char *b)
 static void tools_list(void) { list_set(NTOOL, tool_i, tool_row); }
 static void tools_draw(void)
 {
-	char t[40], *p = put_s(t, "Battery ");
+	char t[80], *p = put_s(t, "Battery ");
 	if (rv.battery_mv) { p = put_fix(p, rv.battery_mv / 10, 2); p = put_s(p, " V, "); p = put_u(p, rv.battery, 1, ' '); put_s(p, "%"); }
 	else put_s(p, "--");
 	list_draw("Tools", t);
@@ -53,7 +53,7 @@ static void ref_draw(void)
 		else gfx_text(&f_small, 14, y, l, C_TEXT, C_CARD);
 		y += 20;
 	}
-	char t[32], *p = put_u(t, (uint32_t)ref_page + 1, 1, ' '); *p++ = '/'; p = put_u(p, NREF, 1, ' '); put_s(p, "   P1 P2: page   Up/Down");
+	char t[80], *p = put_u(t, (uint32_t)ref_page + 1, 1, ' '); *p++ = '/'; p = put_u(p, NREF, 1, ' '); put_s(p, "   P1 P2: page   Up/Down");
 	gfx_text_c(&f_tiny, SAFE_W / 2, 284, t, C_DIM, C_BG);
 }
 static void ref_key(int k)
@@ -139,7 +139,7 @@ static void smeter_scale(void)
 }
 static void smeter_draw(int full)
 {
-	char t[32], *p;
+	char t[80], *p;
 	int d = rf.dbm;
 	if (full) { app_title("S-meter"); smeter_scale(); sm_ang = -1; sm_peak = -999; gfx_text_c(&f_tiny, SAFE_W / 2, 278, "OK: peak    #: antenna check", C_DIM, C_BG); }
 	int a = sm_angle(d);
@@ -164,22 +164,22 @@ static void smeter_draw(int full)
 	}
 }
 
+static void nav_goto(int kind, const char *name, int32_t la, int32_t lo);	// (nav.inc)
 // ---- Waypoints: three places saved from the GPS (saved.x[230..253]); how far and which way, and your course ----
 #define NWP 3
 static int wp_i;
 static int32_t wp_get(int i, int lon) { const uint8_t *b = &saved.x[230 + 8 * i + (lon ? 4 : 0)]; return (int32_t)((uint32_t)b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24); }
 static int wp_have(int i) { int32_t a = wp_get(i, 0); return a != 0 && a != -1 && a >= -9000000 && a <= 9000000; }
 static void wp_set(int i, int32_t la, int32_t lo) { uint8_t *b = &saved.x[230 + 8 * i]; for (int k = 0; k < 4; k++) { b[k] = (uint8_t)(la >> (8 * k)); b[4 + k] = (uint8_t)(lo >> (8 * k)); } settings_dirty(); }
-static int wp_bearing(int32_t la, int32_t lo)		// degrees from north, 0-359
+static int wp_bearing(int32_t la, int32_t lo)		// degrees from north, 0-359 (great circle, geo.h)
 {
-	double dy = (double)(la - gps.lat_e5), dx = (double)(lo - gps.lon_e5) * m_cos(gps.lat_e5 * 1e-5 * M_PI_D / 180.0);
-	int b = (int)(m_atan2(dx, dy) * 180.0 / M_PI_D); return (b + 360) % 360;
+	return geo_bearing_e5(gps.lat_e5, gps.lon_e5, la, lo);
 }
 static const char *dir16(int b) { static const char *const n[16] = { "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW" }; return n[((b * 10 + 112) / 225) % 16]; }
 static void waypt_draw(int full)
 {
-	char t[40], *p;
-	if (full) { app_title("Waypoints"); gfx_text_c(&f_tiny, SAFE_W / 2, 270, "1-3: pick   OK: save here", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 286, "*: delete this one", C_DIM, C_BG); }
+	char t[80], *p;
+	if (full) { app_title("Waypoints"); gfx_text_c(&f_tiny, SAFE_W / 2, 270, "1-3: pick   OK: save here", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 286, "#: GO TO   *: delete this one", C_DIM, C_BG); }
 	gfx_round(CARD_X, 50, CARD_W, 212, 14, C_CARD, C_BG);
 	for (int i = 0; i < NWP; i++) {				// the three, as pills
 		color_t c = i == wp_i ? C_BLUE : wp_have(i) ? C_GROUP : C_SEP;
@@ -200,8 +200,8 @@ static void waypt_draw(int full)
 	double t2 = b * M_PI_D / 180;
 	line(cx, cy, cx + (int)((r - 8) * m_sin(t2)), cy - (int)((r - 8) * m_cos(t2)), 4, C_GREEN);
 	gfx_round(cx - 5, cy - 5, 10, 10, 5, C_TEXT, C_CARD);
-	uint32_t m = miles10(la, lo);
-	p = put_u(t, m / 10, 1, ' '); *p++ = '.'; p = put_u(p, m % 10, 1, '0'); p = put_s(p, " mi  "); p = put_u(p, (uint32_t)b, 1, ' '); p = put_s(p, " deg "); put_s(p, dir16(b));
+	p = put_dist10(t, geo_metres_e5(gps.lat_e5, gps.lon_e5, la, lo) / 100);	// in the units chosen on the GPS screen
+	p = put_s(p, "  "); p = put_u(p, (uint32_t)b, 1, ' '); p = put_s(p, " deg "); put_s(p, dir16(b));
 	gfx_text_c(&f_small, cx, 230, t, C_TEXT, C_CARD);
 }
 static void waypt_key(int k)
@@ -210,6 +210,7 @@ static void waypt_key(int k)
 	else if (k == K_P1 || k == K_P2 || k == K_UP || k == K_DOWN) wp_i = (wp_i + (k == K_P2 || k == K_DOWN ? 1 : NWP - 1)) % NWP;
 	else if (k == K_OK) { if (!gps.fix) { toast("No GPS fix yet"); return; } wp_set(wp_i, gps.lat_e5, gps.lon_e5); toast("Saved here"); }
 	else if (k == K_STAR) { wp_set(wp_i, 0, 0); toast("Deleted"); }
+	else if (k == K_HASH) { if (!wp_have(wp_i)) { toast("Empty: OK saves here"); return; } char n[8] = "Point "; n[6] = (char)('1' + wp_i); n[7] = 0; nav_goto(2, n, wp_get(wp_i, 0), wp_get(wp_i, 1)); return; }
 	else return;
 	waypt_draw(0);
 }
@@ -249,7 +250,7 @@ static void dtmf_key(int k)
 static uint32_t wx_room_in; static int wx_n; static uint32_t wx_seen;
 static void wiresx_draw(int full)
 {
-	char t[40], *p;
+	char t[80], *p;
 	if (full) { app_title("WIRES-X"); gfx_text_c(&f_tiny, SAFE_W / 2, 262, "OK: search   0-9 + #: connect   *: off", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "On a YSF channel (Mode: YSF)", C_DIM, C_BG); }
 	gfx_round(CARD_X, 52, CARD_W, 110, 14, C_CARD, C_BG);
 	gfx_text(&f_tiny, 14, 58, "NODE", C_DIM, C_CARD);
@@ -284,7 +285,7 @@ static int wiresx_back(void) { if (!wx_n) return 0; wx_n--; wx_room_in /= 10; wi
 static uint32_t net_seen = 0xFFFFFFFF; static int net_was = -1;
 static void net_draw(int full)
 {
-	char t[32], *p;
+	char t[80], *p;
 	if (full) {
 		app_title("Network");
 		gfx_round(CARD_X, 160, CARD_W, 98, 14, C_CARD, C_BG);
@@ -324,7 +325,7 @@ static int16_t gr_v[GR_W];
 static int gr_y(int dbm) { int y = GR_Y + GR_H - 1 - (dbm - gr_lo) * (GR_H - 1) / (gr_hi - gr_lo); return y < GR_Y ? GR_Y : y > GR_Y + GR_H - 1 ? GR_Y + GR_H - 1 : y; }
 static void graph_labels(void)
 {
-	char t[16];
+	char t[80];
 	for (int d = -120; d <= -40; d += 20) if (d > gr_lo && d < gr_hi) {
 		int y = gr_y(d);
 		t[0] = '-'; put_u(t + 1, (uint32_t)-d, 1, ' '); gfx_text(&f_tiny, GR_X + 2, y - 14, t, C_DIM, C_CARD);
@@ -343,14 +344,14 @@ static void graph_frame(void)
 }
 static void graph_draw(int full)
 {
-	char t[24], *p;
+	char t[80], *p;
 	int d = rf.dbm;
 	if (full) {
 		app_title("Signal graph");
 		p = put_freq(t, rv.hz, 4); put_s(p, " MHz");
 		gfx_text_c(&f_small, SAFE_W / 2, 52, t, C_DIM, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 270, gr_scale_auto ? "OK: fixed scale   (auto now)" : "OK: auto scale   (fixed now)", C_DIM, C_BG);
-		{ char w[32], *q = put_s(w, "Up/Down: "); q = put_u(q, gr_secs[gr_win], 1, ' '); put_s(q, " s across"); gfx_text_c(&f_tiny, SAFE_W / 2, 286, w, C_DIM, C_BG); }
+		{ char w[80], *q = put_s(w, "Up/Down: "); q = put_u(q, gr_secs[gr_win], 1, ' '); put_s(q, " s across"); gfx_text_c(&f_tiny, SAFE_W / 2, 286, w, C_DIM, C_BG); }
 		graph_frame();
 		for (int i = 0; i < GR_W; i++) gr_v[i] = -200;
 		gr_x = 0;
@@ -385,7 +386,7 @@ static uint32_t ts_ms;
 static uint16_t ts_old;
 static void tone_draw(int full)
 {
-	char t[32], *p;
+	char t[80], *p;
 	if (full) {
 		app_title("Tone scan");
 		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "Have them talk while it listens", C_DIM, C_BG);
@@ -413,7 +414,7 @@ static void tone_open(void)
 {
 	if (!radio_is_vfo()) radio_vfo(rv.hz);	// the VFO on this frequency: its tone is ours to change
 	ts_old = radio_tone(); ts_i = 1; ts_found = 0; ts_hits = 0; ts_run = 1; ts_ms = 0;
-	radio_set_tone(ctcss[ts_i]);
+	radio_set_rtone(ctcss[ts_i]);
 }
 static void tone_tick(uint32_t ms)
 {
@@ -422,14 +423,17 @@ static void tone_tick(uint32_t ms)
 	ts_ms = 0;
 	if (rf.noise > 40 && rf.dbm < -100) { tone_draw(0); return; }	// no carrier: wait on this tone
 	if (rf.open) { if (++ts_hits >= 2) { ts_found = ts_i; ts_run = 0; tone_draw(1); return; } }	// opened with this tone, twice
-	else { ts_hits = 0; ts_i = ts_i >= 50 ? 1 : ts_i + 1; radio_set_tone(ctcss[ts_i]); }
+	else { ts_hits = 0; ts_i = ts_i >= 50 ? 1 : ts_i + 1; radio_set_rtone(ctcss[ts_i]); }
 	tone_draw(0);
 }
 static void tone_leave(int keep)
 {
 	ts_run = 0;
-	if (keep && ts_found) { settings[SET_TONE].v = (uint8_t)ts_found; saved.v[SET_TONE] = (uint8_t)ts_found; settings_dirty(); }
-	else radio_set_tone(ts_old);
+	if (keep && ts_found) {		// 1.2.1: kept as the receive and the transmit tone (the scan itself only listens)
+		settings[SET_TONE].v = settings[SET_RTONE].v = (uint8_t)ts_found; saved.v[SET_TONE] = *slot(SET_RTONE) = (uint8_t)ts_found;
+		radio_set_tone(ctcss[ts_found]); settings_dirty();
+	}
+	else radio_set_rtone(ts_old);
 }
 
 // ---- Morse: type a message; OK plays it here (practice), # sends it on the air (FM, a 700 Hz tone);
@@ -441,7 +445,7 @@ static const char *const mo_code[36] = { ".-", "-...", "-.-.", "-..", ".", "..-.
 	"-----", ".----", "..---", "...--", "....-", ".....", "-....", "--...", "---..", "----." };
 static void morse_draw(int full)
 {
-	char t[40], *p;
+	char t[80], *p;
 	if (full) {
 		app_title("Morse");
 		gfx_text_c(&f_tiny, SAFE_W / 2, 254, "OK: play here   #: send on air", C_DIM, C_BG);
