@@ -41,15 +41,23 @@ static char *wx_put_where(char *p, const same_msg_t *m, int mine)	// "036047 +2"
 	if (m->nloc_sent > 1) { p = put_s(p, " +"); p = put_u(p, m->nloc_sent - 1, 1, ' '); }
 	return p;
 }
-static int wx_lines(const char *s, const font_t *f, int y, color_t c, color_t bg)	// centred, broken at a space when too wide; the next y
+static int wx_lines(const char *s, const font_t *f, int y, color_t c, color_t bg)	// centred, on two lines at the space that fits best; the next y
 {
-	char a[48]; int n = (int)strlen(s), cut = n;
+	char a[48]; int n = (int)strlen(s), best = -1, bw = 9999;
 	if (n > 47) n = 47;
 	memcpy(a, s, (size_t)n); a[n] = 0;
-	if (gfx_text_w(f, a) > 196) { for (int i = n - 1; i > 0; i--) if (a[i] == ' ') { a[i] = 0; if (gfx_text_w(f, a) <= 196) { cut = i; break; } a[i] = ' '; } }
-	if (cut < n) { a[cut] = 0; gfx_text_c(f, SAFE_W / 2, y, a, c, bg); y += f == &f_big ? 32 : 24; gfx_text_c(f, SAFE_W / 2, y, s + cut + 1, c, bg); }
-	else gfx_text_c(f, SAFE_W / 2, y, a, c, bg);
-	return y + (f == &f_big ? 34 : 26);
+	int lh = f == &f_big ? 32 : f == &f_small ? 20 : 24;
+	if (gfx_text_w(f, a) <= 196) { gfx_text_c(f, SAFE_W / 2, y, a, c, bg); return y + lh + 2; }
+	for (int i = 1; i < n; i++) {		// the break that makes the wider line narrowest
+		if (a[i] != ' ') continue;
+		a[i] = 0; int w1 = gfx_text_w(f, a), w2 = gfx_text_w(f, a + i + 1); a[i] = ' ';
+		int w = w1 > w2 ? w1 : w2;
+		if (w < bw) { bw = w; best = i; }
+	}
+	if (best < 0 || bw > 196) return f == &f_small ? (gfx_text_c(f, SAFE_W / 2, y, a, c, bg), y + 24) : wx_lines(s, &f_small, y, c, bg);	// too wide: the smaller font
+	a[best] = 0;
+	gfx_text_c(f, SAFE_W / 2, y, a, c, bg); gfx_text_c(f, SAFE_W / 2, y + lh, a + best + 1, c, bg);
+	return y + 2 * lh + 2;
 }
 // an alert in full, on a card or on the alert screen: what, from whom, when, where, the sender
 static void wx_alert_body(const same_msg_t *m, int mine, int y, color_t fg, color_t bg)
@@ -123,7 +131,7 @@ static void wx_alerts_draw(int full)
 		gfx_round(CARD_X, y, CARD_W, 39, 10, bg, C_BG);
 		const char *nm = same_event_name(m->ev);
 		if (!nm) { p = put_s(t, "SAME "); put_s(p, m->ev); nm = t; }
-		gfx_text(&f_small, 16, y + 2, nm, wx_hist_mine[i] ? wx_level_col(same_event_level(m->ev)) : C_DIM, bg);
+		gfx_text(gfx_text_w(&f_small, nm) > 190 ? &f_tiny : &f_small, 16, y + 2, nm, wx_hist_mine[i] ? wx_level_col(same_event_level(m->ev)) : C_DIM, bg);	// (a long name smaller)
 		p = wx_put_when(t, m); p = put_s(p, "  ");
 		p = wx_hist_mine[i] ? wx_put_where(p, m, 1) : put_s(p, "not your area");
 		*p = 0;
