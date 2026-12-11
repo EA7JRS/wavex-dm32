@@ -11,6 +11,7 @@
 - [b] Man down: no key for 5 to 30 min starts the emergency, with a warning 30 s before
 - [b] IARU region for what sends by itself (CW beacon, fox, ARTS): Region 1 144-146 / 430-440 MHz, Region 2 144-148 / 222-225 / 420-450, Region 3 144-148 / 430-440; Auto by GPS, last position or time zone, or by hand; the narrower plan where the border is not a line
 - [b] APRS by satellite: 145.825 MHz with the path ARISS,WIDE2-1; 144.660 (Japan, 1200 baud) and 144.620 (South Korea) in the list
+- [b] Scope: the width on the label (+/-250 kHz, it showed the 12.5k step); frequency scale; a marker (* #, knob) with frequency and S level, OK listens there; P1 P2 signal to signal; S units in the S-meter colours, peak hold, noise floor; waterfall scaled to the noise; widths +/-100 kHz to +/-2 MHz with +/-1 MHz added (1 3), 5 centres on the marker, 0 pauses
 - [b] ARTS as Yaesu's: with the channel's or the VFO's DCS code, a poll of about a second every 25 s (15 / 30), IN RANGE / OUT OF RANGE (four polls unheard) with a banner and chimes, callsign in Morse every 10 min (Morse app > CW beacon > Mode: ARTS); not tried against a Yaesu
 - [b] Time with no GPS: from the UTC stamps of APRS stations (two packets within two minutes of each other; no date), or typed as local time and date (Clock, Down)
 
