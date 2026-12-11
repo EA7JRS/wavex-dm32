@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32, APRS+: the Satellites app, as the SAT tab of the APRS LoRa+ project. The list sorted by the next pass with a
+// WaveX DM-32: the Satellites app, as the SAT tab of the APRS LoRa+ project. The list sorted by the next pass with a
 // countdown; three pages for a satellite: the figures (pass to the second, where it rises, peaks and sets, the two passes
 // after it, the age of the orbit data), the sky (the path of the pass and where the satellite is now) and pointing (the
 // APRS LoRa+ dial, course up while you walk, with the azimuth in amber). Doppler: the two links followed on every page,

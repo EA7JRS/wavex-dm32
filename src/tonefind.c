@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32, APRS+: CTCSS tone and DCS code finder (tonefind.h).
+// WaveX DM-32: CTCSS tone and DCS code finder (tonefind.h).
 //  - The 8 kHz audio goes down to 1 kHz through a second-order CIC (two sums of 8), which is enough for what is under
 //    300 Hz, and loses its DC.
 //  - CTCSS: a Goertzel filter per tone over one second (bins 1 Hz wide; the closest tones are 2.3 Hz apart) with a

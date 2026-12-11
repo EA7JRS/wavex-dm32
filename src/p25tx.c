@@ -41,8 +41,10 @@ p25tx_stats_t p25tx_stats;
 uint32_t p25tx_enc_us, p25tx_mic_n, p25tx_t0;	// 1.1.2 diag: slowest encode (us), mic samples, start time
 
 // ---- the symbol queue: one dibit per byte, written by the main loop, read by the slot interrupt ----
-#define QN 4096
-static uint8_t q[QN];
+#include "txq.h"
+#define QN TXQ_N
+#define q txq		// shared with the other digital transmitters (txq.h)
+#define pend txpend
 static volatile uint32_t q_head, q_tail;
 static volatile uint32_t q_last;		// the symbol count at which the transmission ends (0: not yet known)
 int p25tx_queued(void) { return (int)(q_head - q_tail); }
@@ -154,7 +156,6 @@ static void ldu(void)
 // ---- the microphone ----
 static int16_t pcm[160];
 static int npcm;
-static int16_t pend[512];
 static volatile uint32_t p_head, p_tail;
 void p25tx_pcm(const int16_t *x, int n)	// from the PCM interrupt
 {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32, APRS+: the satellite passes and the Doppler figures. Reference values: the sgp4 package of Python (Vallado's
+// WaveX DM-32: the satellite passes and the Doppler figures. Reference values: the sgp4 package of Python (Vallado's
 // code, WGS-72) with its own look angles (WGS-84 observer at Rota), for the built-in elements of the ISS and SO-50.
 #include <stdio.h>
 #include <string.h>

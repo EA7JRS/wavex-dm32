@@ -4,6 +4,7 @@
 #include <stdint.h>
 int cal_load(void);			// 1 if the factory page was found
 int cal_valid(void);
+uint8_t cal_sub_level(int dcs);		// 1.2.1: the FD6818's CTCSS (0) / DCS (1) transmit level
 uint8_t cal_tx_center(void);		// TX I/Q center (128 without calibration)
 uint16_t cal_rx_adjust(void);		// 1.1.2: the receive frequency adjust (RF_MOD_BIAS high half)
 uint16_t cal_modcal(uint32_t hz);	// modulation balance word for RF_MOD_BIAS

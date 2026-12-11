@@ -6,6 +6,7 @@ void board_init(void);
 typedef struct { uint32_t magic, pc; uint8_t vec, quick, wd_quick, fresh; uint16_t count; } crash_t;
 #define CRASH_MAGIC 0xC4A5410Bu
 extern crash_t crash_log;		// 1.1: the last crash (kept over the restart)
+uint32_t board_stack_free(void);	// 1.3: bytes of RAM the stack has not reached since power-on (0: not known)
 void wd_start(void);			// 1.1: the watchdog (about 4 s)
 void wd_feed(void);
 void wd_stop(void);

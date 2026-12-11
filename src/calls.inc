@@ -67,13 +67,13 @@ static void kp_button(int i)
 }
 static void cl_number(void)
 {
-	char t[32];
+	char t[80];
 	gfx_fill(0, 30, SAFE_W, 64, C_BG);
 	if (cl_num) {
 		put_u(t, cl_num, 1, ' ');
 		if (gfx_text_w(&f_freq, t) <= SAFE_W - 8) gfx_text_c(&f_freq, SAFE_W / 2, 32, t, C_TEXT, C_BG);
 		else gfx_text_c(&f_big, SAFE_W / 2, 40, t, C_TEXT, C_BG);
-		char w[40]; const char *cn = dmr_country(cl_num);
+		char w[80]; const char *cn = dmr_country(cl_num);
 		if (iddb_has(cl_num)) put_caller(w, cl_num, 0); else put_s(w, cn ? cn : "DMR ID");
 		gfx_text_c(&f_tiny, SAFE_W / 2, 77, w, C_DIM, C_BG);
 	} else {
@@ -100,7 +100,7 @@ static void cl_dial_draw(void)
 // ---- Recents ----
 static void cl_recents_draw(void)
 {
-	char t[32], *p;
+	char t[80], *p;
 	app_title("Recents");
 	gfx_fill(0, 50, SAFE_W, SAFE_H - 50, C_BG);
 	if (!cl_nrec) { gfx_text_c(&f_small, SAFE_W / 2, 140, "No calls yet", C_DIM, C_BG); }
@@ -129,7 +129,7 @@ static void cl_recents_draw(void)
 // ---- the call screens: the other radio big in the middle, the state under it, the buttons at the bottom ----
 static void cl_status(void)
 {
-	char t[32], *p = t;
+	char t[80], *p = t;
 	gfx_fill(0, 148, SAFE_W, 42, C_BG);
 	if (cl_state == CL_TALK) {
 		p = put_mmss(t, cl_ms / 1000);
@@ -163,10 +163,10 @@ static void cl_bar(void)		// the call screens' buttons: accept / decline; end, m
 }
 static void cl_call_draw(void)
 {
-	char t[16];
+	char t[80];
 	gfx_fill(0, 22, SAFE_W, SAFE_H - 22, C_BG);
 	status_bar();
-	{ char w[48], *q = w; if (cl_state == CL_IN) q = put_s(q, "Incoming  "); put_caller(q, cl_peer, 1); if (gfx_text_w(&f_small, w) <= SAFE_W - 12) gfx_text_c(&f_small, SAFE_W / 2, 24, w, C_DIM, C_BG); else text_fit(&f_small, 6, 24, w, C_DIM, C_BG, SAFE_W - 6); }
+	{ char w[80], *q = w; if (cl_state == CL_IN) q = put_s(q, "Incoming  "); put_caller(q, cl_peer, 1); if (gfx_text_w(&f_small, w) <= SAFE_W - 12) gfx_text_c(&f_small, SAFE_W / 2, 24, w, C_DIM, C_BG); else text_fit(&f_small, 6, 24, w, C_DIM, C_BG, SAFE_W - 6); }
 	circle(SAFE_W / 2, 80, 64, C_GRAY, C_BG);
 	gfx_icon(SAFE_W / 2 - 15, 65, icons[IC_CONTACTS], ICON_SIZE, C_WHITE, C_GRAY);
 	{ char c8[8], n16[16]; if (iddb_find(cl_peer, c8, n16)) { memcpy(t, c8, 8); } else put_u(t, cl_peer, 1, ' '); }	// the callsign big, when known
@@ -226,10 +226,10 @@ static void call_tg11(uint32_t tg)	// 1.1: the DMR VFO on any talk group (kept a
 	memcpy(&saved.x[130], &tg, 4);
 	settings[SET_TG].v = TG_CUSTOM; settings[SET_MODE].v = 1;
 	saved.v[SET_TG] = TG_CUSTOM; saved.v[SET_MODE] = 1; settings_dirty();
-	if (!radio_is_vfo()) radio_toggle_vfo();
+	if (!radio_is_vfo()) { vfo_clean(); radio_toggle_vfo(); }	// (1.3: the VFO comes up clean)
 	radio_set_dmr(1, settings[SET_CC].v, settings[SET_TS].v + 1, tg);
 	cl_num = 0; screen = S_HOME; home_draw();
-	{ char t[32], *p = put_s(t, "Talk group "); put_u(p, tg, 1, ' '); toast(t); }
+	{ char t[80], *p = put_s(t, "Talk group "); put_u(p, tg, 1, ' '); toast(t); }
 }
 static void cl_dial(uint32_t id)
 {
@@ -328,10 +328,10 @@ static void call_tick(uint32_t ms)
 				break;
 			case 'P': if (!rv.tx) radio_call_signal(from, 'Q'); break;	// a radio check: answered by itself, quietly
 			case 'Q':
-				if (from == cl_check_id) { char w[40], *q = put_caller(w, from, 0); put_s(q, " answered"); toast(w); cl_check_id = 0; }
+				if (from == cl_check_id) { char w[80], *q = put_caller(w, from, 0); put_s(q, " answered"); toast(w); cl_check_id = 0; }
 				break;
 			case 'L': {					// a call alert: a banner and the ring, like a missed call
-				char w[40], *q = put_s(w, "Call alert from "); put_caller(q, from, 0);
+				char w[80], *q = put_s(w, "Call alert from "); put_caller(q, from, 0);
 				backlight(1);
 				gfx_round(2, 2, SAFE_W - 4, 60, 16, C_GROUP, C_BG);
 				gfx_round(12, 10, 26, 26, 7, C_GREEN, C_GROUP);
@@ -353,7 +353,7 @@ static void call_tick(uint32_t ms)
 			}
 		}
 	}
-	if (cl_check_id && (cl_check_ms += ms) > 6000) { char w[40], *q = put_caller(w, cl_check_id, 0); put_s(q, ": no answer"); toast(w); cl_check_id = 0; }
+	if (cl_check_id && (cl_check_ms += ms) > 6000) { char w[80], *q = put_caller(w, cl_check_id, 0); put_s(q, ": no answer"); toast(w); cl_check_id = 0; }
 	if (!in_call() && cl_state != CL_END) return;
 	cl_ms += ms; cl_ring_ms += (int)ms;
 	if (cl_state == CL_END) { if (cl_ms > 1500) { cl_state = CL_DIAL; if (here) call_draw(); } return; }

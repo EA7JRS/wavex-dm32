@@ -66,6 +66,8 @@ static char rds_ps[9], rds_rt[65], ps_buf[8];
 static uint8_t rds_have;		// which of the four name pieces have come
 static char ps_cand[4][2], ps_last[8]; static uint8_t ps_changes, ps_dynamic; static uint16_t ps_groups; static uint32_t rt_cand[16]; static uint8_t rt_ab;
 static uint16_t rds_pi, pi_cand; static uint8_t pi_n;	// the station's PI code (block A), once seen 3 times alike
+static uint16_t g_last[3]; static uint8_t g_have;	// 1.3: the group read last (blocks B, C, D): the same again is not a new group
+uint16_t bcast_pi(void) { return rds_pi; }		// 0 until known
 // US stations (RBDS): the PI code gives the call letters. K: 4096-21671, W: 21672-39247, three base-26 letters
 static char rds_call[5];
 static void pi_call(uint16_t pi)
@@ -77,15 +79,20 @@ static void pi_call(uint16_t pi)
 	else return;
 	rds_call[1] = (char)('A' + v / 676); rds_call[2] = (char)('A' + v / 26 % 26); rds_call[3] = (char)('A' + v % 26); rds_call[4] = 0;
 }
-const char *bcast_call(void) { return rds_call; }	// "KQMV", or "" until known (or not a US code)
+const char *bcast_call(void) { return rds_call; }	// four letters, or "" until known (or not a US code)
 int bcast_rds(const char **ps, const char **rt)	// 1 if something new came in since the last call
 {
 	uint16_t a = 0, b = 0, B = 0, C = 0, D = 0;
 	int news = 0;
 	*ps = ps_dynamic ? "" : rds_ps; *rt = rds_rt;
 	if (!on || !rd(0x0A, &a) || !(a & 0x8000)) return 0;		// RDSR: a group is ready
-	if (++ps_groups >= 228) { ps_groups = 0; ps_changes = 0; }	// ~20 s of groups (11.4 a second): the change count starts over
 	if (!rd(0x0B, &b) || !rd(0x0D, &B) || !rd(0x0E, &C) || !rd(0x0F, &D)) return 0;
+	// 1.3: the chip shows a group until the next one is in (87 ms later) and this runs every 10 ms: the same three
+	// blocks again are the same group, not another one (GitHub #34: the name's pieces were counted twice and the
+	// pass thrown away, every time)
+	if (g_have && B == g_last[0] && C == g_last[1] && D == g_last[2]) return 0;
+	g_last[0] = B; g_last[1] = C; g_last[2] = D; g_have = 1;
+	if (++ps_groups >= 228) { ps_groups = 0; ps_changes = 0; }	// ~20 s of groups (11.4 a second): the change count starts over
 	if (!(b & 0x000C)) {					// block A clean (BLERA): the PI code
 		uint16_t A = 0;
 		if (rd(0x0C, &A)) {
@@ -97,7 +104,7 @@ int bcast_rds(const char **ps, const char **rt)	// 1 if something new came in si
 			else { pi_cand = A; pi_n = 1; }
 		}
 	}
-	if (b & 0x0003) return news;			// block B not clean: not trusted
+	if ((b & 0x0003) > 1) return news;		// block B: clean, or one or two bits put right (1.3: those count too)
 	// Blocks C and D have no error flags on this chip: each piece counts only when it comes twice alike
 	int type = B >> 12, ver_b = (B >> 11) & 1;
 	if (type == 0) {
@@ -164,7 +171,7 @@ void bcast_tune(uint32_t khz)
 	r03 = (uint16_t)(chan(khz) << 6 | band << 2 | 0x2);	// 50 kHz spacing
 	r07 = (uint16_t)((r07 & ~0x0200) | (band == 3 ? 0x0200 : 0));
 	uint16_t t = r03; r03 |= 0x10; wr_all(); r03 = t;	// the tune bit only in this write
-	memset(rds_ps, 0, sizeof rds_ps); memset(rds_rt, 0, sizeof rds_rt); rds_have = 0; rds_pi = pi_cand = 0; pi_n = 0; rds_call[0] = 0; memset(ps_cand, 0, sizeof ps_cand); memset(ps_last, 0, sizeof ps_last); ps_changes = ps_dynamic = 0; ps_groups = 0; memset(rt_cand, 0, sizeof rt_cand);	// a new station: its own name
+	memset(rds_ps, 0, sizeof rds_ps); memset(rds_rt, 0, sizeof rds_rt); rds_have = 0; rds_pi = pi_cand = 0; pi_n = 0; g_have = 0; rds_call[0] = 0; memset(ps_cand, 0, sizeof ps_cand); memset(ps_last, 0, sizeof ps_last); ps_changes = ps_dynamic = 0; ps_groups = 0; memset(rt_cand, 0, sizeof rt_cand);	// a new station: its own name
 }
 
 int bcast_on(uint32_t khz)

@@ -121,7 +121,7 @@ static void nav_var(char *t, int pos, int d10)	// "1.2 W" (WMM)
 }
 static void nav_draw(int full)
 {
-	char t[40], *p;
+	char t[80], *p;
 	const int cx = SAFE_W / 2, cy = 129, r = 72;
 	if (nav_kind == 1)		// an APRS station: where it is now
 		for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, nav_name) && stations[i].lat_e5 != 0x7FFFFFFF) { nav_la = stations[i].lat_e5; nav_lo = stations[i].lon_e5; }

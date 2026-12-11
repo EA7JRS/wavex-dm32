@@ -23,7 +23,7 @@ static int gm_dir(int k)		// 0 up 1 right 2 down 3 left, -1 none
 }
 static void gm_head(const char *title, uint32_t score)	// the title on the left, the score on the right
 {
-	char t[16];
+	char t[80];
 	gfx_fill(0, 22, SAFE_W, 26, C_BG);
 	gfx_text(&f_med, 4, 23, title, C_TEXT, C_BG);
 	put_u(t, score, 1, ' ');
@@ -32,7 +32,7 @@ static void gm_head(const char *title, uint32_t score)	// the title on the left,
 static void gm_page(void) { gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG); status_bar(); }
 static void gm_over(uint32_t score)
 {
-	char t[32], *p;
+	char t[80], *p;
 	gm_dead = 1;
 	if (score > gm_best[gm_cur]) gm_best[gm_cur] = (uint16_t)(score > 65535 ? 65535 : score);
 	gfx_round(30, 120, 160, 70, 14, C_GROUP, C_GROUP);
@@ -119,7 +119,7 @@ static void tr_piece(int on)
 static void tr_well_draw(void) { for (int y = 0; y < 20; y++) for (int x = 0; x < 10; x++) tr_cell(x, y, (tr_well[y] >> x) & 1 ? tr_col[tr_c[y][x]] : C_CARD); }
 static void tr_side(void)
 {
-	char t[12];
+	char t[80];
 	gfx_fill(136, 70, 84, 26, C_BG); put_u(t, tr_lines, 1, ' '); gfx_text(&f_med, 136, 70, t, C_TEXT, C_BG);
 	gm_head("Tetris", tr_score);
 }
@@ -219,7 +219,7 @@ static void fl_pipe(int x, int full)	// the pipe at x (44 wide: lips 44, body 40
 }
 static void fl_show(void)
 {
-	char t[16], *p;
+	char t[80], *p;
 	gm_head("Flappy", (uint32_t)fl_score);
 	p = put_s(t, "Best "); put_u(p, gm_best[GM_FLAPPY], 1, ' ');
 	gfx_fill(0, 286, SAFE_W, 18, FL_DIRT);
@@ -411,7 +411,7 @@ static void pm_key(int k) { int d = gm_dir(k); if (d >= 0) pm_want = d; }
 // ---- the menu, and the glue ----
 static void games_menu(void)
 {
-	char t[24], *p;
+	char t[80], *p;
 	app_title("Games");
 	for (int i = 0; i < GM_N; i++) {
 		int y = 62 + i * 52, sel = i == gm_sel;

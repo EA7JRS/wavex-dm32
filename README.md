@@ -8,7 +8,7 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.2-2EB7FF)
+![Version](https://img.shields.io/badge/firmware-1.3-2EB7FF)
 ![Size](https://img.shields.io/badge/size-457%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -33,32 +33,34 @@ Install it from your browser. No software to install. The radio's update mode is
 
 ## APRS+ in this fork (EA7JRS)
 
-APRS rebuilt on WaveX 1.2 by Manuel, EA7JRS, with what the [APRS LoRa+](https://github.com/EA7JRS/APRS-LoRa-Plus) tracker does on 2 m FM. **Built and checked on the PC (tests and simulator); not yet tried on a radio.**
+This fork is WaveX **1.3** plus what Manuel, EA7JRS, has added after it from the [APRS LoRa+](https://github.com/EA7JRS/APRS-LoRa-Plus) project. The APRS rebuild (FX.25, IL2P, messages, symbols, digipeater), the GPS screen, the compass with GO TO, the great-circle formulas, the S-meter and the scan fix that began here **are in WaveX 1.3 itself**. What follows is only in this fork so far (sent upstream as pull requests 44 to 48). **Built and checked on the PC (tests and simulator); not yet tried on a radio.** Firmware: `firmware/wavex-dm32-1.3-aprsplus.bin` and its installer.
 
-- **FX.25 and IL2P+CRC** on 1200 baud AFSK, both ways (APRS app > `9` Setup > FEC). Each frame heard is read as AX.25, FX.25 or IL2P; FX.25 is still read by radios without it. In the PC tests, at a noise level where 1 AX.25 frame in 40 gets through, FX.25 64 gets 37 through.
-- **Every APRS format read**: compressed and time-stamped positions (the time-stamped ones were lost before), Mic-E, objects and items, weather, status, telemetry, third-party, DAO and `/A=`.
-- **Beacons** plain, compressed or Mic-E, with course, speed, altitude and DAO; symbol by SSID; SmartBeaconing profiles; status beacons; tocall `APZWVX`.
-- **Messages** with acks, retries and reply-acks, kept over power off; bulletins; queries answered; a **fill-in WIDE1-1 digipeater**.
-- **Your own emergency**: Setup > Emergency (OK twice) sends Mic-E Emergency beacons every minute until you turn it off.
-- **A card per station**: distance and bearing, speed, altitude, weather and wind, PHG range, path, AX.25/FX.25/IL2P, radio model.
-- **APRS symbols** (the aprs.fi set, with overlays) in the list, on the card and on the map; a **red emergency banner** when a station sends Mic-E Emergency or EMERGENCY.
-- **GPS**: 2D / 3D fix, HDOP and the satellites in the fix (GSA); the fix expires when the module goes silent; altitude only from a 3D fix; the last position with its age. Satellites in the colour of their constellation, signal bars, course, 8-character locator. `OK`: metric, nautical or imperial; `#`: degrees or degrees and minutes. Automatic beacons wait for HDOP 5 or better.
-- **Compass and GO TO** (GPS app, `Down`): the dial of the APRS LoRa+ project, your course at the top or north up (`#`), true or magnetic north (`0`, WMM2025). `#` on a station's card or on a waypoint points an arrow at it: distance, bearing, turn, time left. The radio has no magnetometer: the heading is the GPS course.
-- **The project's formulas** (`src/geo.c`): great-circle distance and bearing, locator and magnetic declination, the same as the APRS LoRa+ app and plotter.
-- **S-meter** as the APRS LoRa+ one: S1 to S9 and +10 to +60 dB, in its colours (S9 = -93 dBm, 6 dB a point).
 - **Group watch, GM and EAI** (as the APRS LoRa+ tracker): up to five callsigns IN or OUT of range by APRS, with an alert, an optional `ping` (answered `pong, 73!`), a Group page (`5`) with distance and bearing, a radar, GO TO and a quick text to all in range. `EAI <code>` in a message from a member starts your emergency; while it is on, beeps or an open microphone on the channel besides the APRS beacons; man down after minutes with no key.
 - **Satellites** (as the SAT tab of APRS LoRa+): the list sorted by the next pass with a countdown, low passes dimmed; the pass to the second (it was searched in 2-minute steps), where it rises, peaks and sets, the two passes after it and the age of the orbit data; a **sky** page with the path of the pass and a **pointing** page with the APRS LoRa+ dial (course up while you walk). **Doppler**: each link followed on its own (the 70 cm one moves three times as fast as the 2 m one) on every page, the shift shown, a trim of ±5 kHz (`*` `#`) and the 74.4 Hz tone that arms SO-50 (`0`).
 - **ARTS as Yaesu's** (Morse app, `Down`, Mode: ARTS): both radios on the same DCS code; a one-second poll every 25 s (15 or 30), IN RANGE while the other's is heard, OUT OF RANGE after four polls with nothing, the callsign in Morse every 10 minutes. To be tried against a Yaesu (which way up the DCS goes).
 - **Clock**: it keeps running when the GPS stops giving the time (it froze); with no GPS the time comes from APRS stations heard (two that agree) or is typed (Clock, `Down`). Seconds, day of the week, UTC beside local time, and where the time comes from.
-- **Tone finder** (Tools > Tone): the CTCSS tone or DCS code of a signal named in a second or two from the flat discriminator audio, with the detector of the APRS LoRa+ app (it tried the 50 tones one by one, and knew no DCS). And the VFO's tone for both ways, for transmit only, or with another tone on receive.
+- **Tone finder** (Tools > Tone): the CTCSS tone or DCS code of a signal named in a second or two from the flat discriminator audio, with the detector of the APRS LoRa+ app (it tried the 50 tones one by one, and knew no DCS). OK keeps it as the receive and the transmit tone.
 - **CW beacon and fox** (Morse app, `Down`): a text every 1 to 60 minutes with the APRS LoRa+ tracker's fields (`{CALL}`, `{LOC}`, `{VBAT}`; `VVV DE EA7JRS IM76HR` is what the tracker and the rotor read), dashes at stepped power after it, and an ARDF fox (MOE to MO5 in its minute of five, MO homing). A 700 Hz tone on FM; it waits for a quiet channel and any key stops it.
-- **Scan** moves on from a digital channel when the call ends (it stayed there until a key was pressed; upstream issue 37).
-- **Pager** from the flat discriminator audio, 512 / 1200 / 2400 baud, two bits corrected (upstream pull request 32 by 14FRS1718, not yet merged there).
-- **No 9600 baud**: the DM-32 gives its receive audio at 8 kHz, filtered for voice, and sends AFSK from a tone generator, so G3RUH can't be done on this radio.
+- **Time from APRS**: with no GPS time, the clock is set from the UTC stamps of two stations that agree.
 
-`make test` runs the APRS tests on the PC. Details: [docs/FEATURES.md](docs/FEATURES.md).
+`make test` runs the tests on the PC. Details: [docs/FEATURES.md](docs/FEATURES.md).
 
 [![PayPal](https://img.shields.io/badge/PayPal-donate-00457C?logo=paypal&logoColor=white)](https://paypal.me/ea7jrs) APRS+ is free; a donation to EA7JRS helps with test radios.
+
+## New in 1.3
+
+- 📶 **DMR on the newer DM-32 (01.050 radios, "RF section B" in Radio check) works.** Those radios have a different RF chip, and WaveX fed its receive audio to the DMR chip the classic radios' way; 1.3 does it the way Baofeng's own 01.050 firmware does, and only listens to the channel's colour code there, as the stock firmware does. Side by side, every radio hears every other at once ([#11](https://github.com/uv32-wavex/wavex-dm32/issues/11), [#31](https://github.com/uv32-wavex/wavex-dm32/issues/31)).
+- 📶 **DMR after a call or your own transmission:** the receiver lets go of the last sender's timing on its own, so the next caller is heard (the "silent until I change the time slot" problem on simplex hotspots). Watchdogs restart a transmission or a receiver that stalls.
+- 🗂 **Channel mode:** tick zones with **0** in ZONES and Up / Down and the knob run through them as one list; Scan > My zones scans them. Hold **SK1**: from the VFO back to the channels, or on a channel to the next ticked zone.
+- 📍 **APRS rebuilt** (EA7JRS, [#42](https://github.com/uv32-wavex/wavex-dm32/pull/42)): messages with acks, every position format read, symbols (pick yours: APRS > 9 Setup > Symbol), station cards, SmartBeaconing profiles, FX.25 and IL2P, a fill-in digipeater (off by default).
+- 🧭 **GPS** (EA7JRS): the fix expires, satellites and signals, 2D / 3D and HDOP, a compass page with GO TO and magnetic variation, great-circle distances ([#38](https://github.com/uv32-wavex/wavex-dm32/pull/38), [#40](https://github.com/uv32-wavex/wavex-dm32/pull/40), [#41](https://github.com/uv32-wavex/wavex-dm32/pull/41)). **S-meter** to S9+60 ([#39](https://github.com/uv32-wavex/wavex-dm32/pull/39)).
+- 🖼 **SSTV receive**, **POCSAG from the flat audio** (512 / 1200 / 2400) and a **computer page** over the cable with the pager history, APRS map, SSTV pictures and audio (Jlecouffe, [#32](https://github.com/uv32-wavex/wavex-dm32/pull/32), [#33](https://github.com/uv32-wavex/wavex-dm32/pull/33), [#36](https://github.com/uv32-wavex/wavex-dm32/pull/36)).
+- 🔎 **Scan** moves on from a digital channel when the call ends ([#37](https://github.com/uv32-wavex/wavex-dm32/issues/37), [#43](https://github.com/uv32-wavex/wavex-dm32/pull/43)); leave a channel out of scans for good (**\*** twice while scanning, or **4** in the channel list).
+- 🎚 **CTCSS and DCS** each with its own Receive and Transmit; tones and codes from the RF chip with your radio's calibrated levels, as Baofeng's firmware sends them; the DCS turn-off code at the end.
+- 📻 **AM** on the VFO and in dual watch (side B listens in AM when that channel is AM, [#35](https://github.com/uv32-wavex/wavex-dm32/issues/35)); dual watch stays on after power-off ([#30](https://github.com/uv32-wavex/wavex-dm32/issues/30)); a UTC offset ([#29](https://github.com/uv32-wavex/wavex-dm32/issues/29)); FM broadcast station name ([#34](https://github.com/uv32-wavex/wavex-dm32/issues/34)); your own talk group names.
+- 🧹 **The VFO starts clean:** a typed frequency no longer carries the last repeater's offset and tone (a message says what was turned off). A signal muted by the tone or code shows a grey meter and "no tone".
+- 🛠 **Tools > DMR check** shows what the DMR modem received and sent, for DMR bug reports. A crash now shows a "WaveX stopped" screen instead of going dark.
+- 📖 **[User guide](docs/GUIDE.md)**: every key, mode and app, with pictures.
 
 ## New in 1.2
 
@@ -74,7 +76,6 @@ APRS rebuilt on WaveX 1.2 by Manuel, EA7JRS, with what the [APRS LoRa+](https://
 - 🌐 **Website:** the voice codec from every Baofeng DM-32 firmware (01.032 to 01.050); backup **Restore** and the radio's ID on the backup page; more CSV layouts and zone splitting in the zone editor; your own contacts in the DMR ID database; a [usage guide](https://wavexradio.com/dm32/guide).
 - 🔑 **Install without the keys (beta):** the installer can also load WaveX through the radio's boot ROM, as RadioFoundry's installer does: pick **No keys**, leave the radio off, click Connect and install, then switch it on. It checks it's a DM-32 before writing anything and never writes Baofeng's bootloader. Update mode (PTT + SK1) stays the usual way, and its first answer no longer fails when the cable still holds the radio's power-on bytes.
 - 🟥 The installer and the builder now ask you to tick that WaveX is still being worked on and has bugs.
-- ⚠️ **Known:** DMR receive audio and the signal meter after a digital mode on some newer 01.050 radios are still being worked on ([#11](https://github.com/uv32-wavex/wavex-dm32/issues/11)).
 
 ## New in 1.1.2
 
@@ -142,7 +143,7 @@ You need: a DM-32 (DM-32UV), its USB programming cable (two-pin K-plug), and **C
 
 **Then make it yours:** turn the radio on normally with the cable in and open [My radio](https://wavexradio.com/dm32/radio) for channels, repeaters, satellites and [Studio](https://wavexradio.com/dm32/studio).
 
-Offline: `firmware/wavex-dm32-1.2-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
+Offline: `firmware/wavex-dm32-1.3-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
 
 **The voice codec:** WaveX does not contain Baofeng's voice codec. The installer takes it from Baofeng's own free DM-32 firmware on your computer and writes it to its own slot on the radio.
 
@@ -151,12 +152,12 @@ Offline: `firmware/wavex-dm32-1.2-installer.html` is the same installer as one f
 ```sh
 sh tools/build-csky-toolchain.sh     # C-SKY GCC, installs to ~/tc
 make                                 # -> build/wavex-dm32.bin
-python3 tools/make_flasher.py 1.2    # -> build/wavex-dm32-installer.html
+python3 tools/make_flasher.py 1.3    # -> build/wavex-dm32-installer.html
 make sim                             # desktop simulator
 sh wasm/build.sh                     # the browser emulator on wavexradio.com
 ```
 
-`src/` builds byte-for-byte into `firmware/wavex-dm32-1.2.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
+`src/` builds byte-for-byte into `firmware/wavex-dm32-1.3.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
 
 ## Status
 
@@ -180,9 +181,13 @@ If you try something from the second row, please [open an issue](../../issues/ne
 - **[🗺 Roadmap](https://wavexradio.com/roadmap)**: see what's being built and vote on what comes next.
 - **[☕ Ko-fi](https://ko-fi.com/wavexradio)**: WaveX is free and stays free. Tips pay for test radios and hosting.
 
+## Contributors
+
+Thanks to **Manuel EA7JRS** (APRS, GPS, compass, S-meter, scan, distances) and **Jlecouffe** (SSTV, POCSAG, the computer page) for their pull requests, and to everyone who tested and reported on Discord and GitHub.
+
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). APRS+ (afsk.c, ax25.c, fx25.c, il2p.c, aprs_fmt.c, aprs_ui.inc, geo.c, tonefind.c, nav.inc, cwb.inc, the Tone app, the GPS changes and the APRS parts of aprs.c, radio.c and ui.c): Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later; FX.25 and IL2P follow their specifications and Dire Wolf's code (WB2OSZ). The APRS symbols (`src/aprs_syms.h`) are made from [hessu/aprs-symbols](https://github.com/hessu/aprs-symbols) by Heikki Hannikainen, OH7LZB (the aprs.fi set; see its COPYRIGHT.md). The magnetic model is WMM2025 by NOAA NCEI and the British Geological Survey (public domain). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`).
+GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL), SSTV receive ported from PicoSSTV by Jonathan P Dawson (MIT, notice in `src/sstv.c`). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`).
 
 <div align="center">
 

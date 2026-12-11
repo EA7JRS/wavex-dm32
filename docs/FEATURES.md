@@ -3,44 +3,14 @@
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
 
-## APRS+ (EA7JRS fork, on 1.2)
-- [b] FX.25 (16, 32 or 64 Reed-Solomon check bytes) and IL2P+CRC on 1200 baud AFSK, sent and received; plain AX.25 still the default. Every frame is read as AX.25, FX.25 or IL2P at once; FX.25 stays readable by AX.25-only radios
-- [b] Receive: a second slicer for audio with the 2200 Hz tone louder (little de-emphasis); a frame from both is taken once
-- [b] Formats read: plain, compressed (course/speed or altitude), time-stamped and ambiguous positions (the time-stamped ones were lost), Mic-E (status, speed, course, altitude, Kenwood/Yaesu device), $GPRMC/$GPGGA, /A= altitude, DAO, objects and items, status, weather, telemetry, third-party, bulletins
-- [b] Beacons: plain (CSE/SPD, /A=, DAO), compressed or Mic-E; symbol by SSID or chosen; comment; status beacon every 1, 3 or 6; SmartBeaconing profiles (standard, walking, cycling, driving, sailing) with corner pegging; a beacon at the first fix; tocall APZWVX (experimental block)
-- [b] Messages: send and receive, acks (every copy), retries at 30/60/120/240 s, reply-acks (APRS 1.1), rejects, bulletins; a banner and chime
-- [b] Queries answered: ?APRS? (random delay), ?APRSP, ?APRSS, ?APRSD, ?APRST / ?PING?
-- [b] Fill-in WIDE1-1 digipeater (traced, New-N paradigm) and your own call; 30 s duplicate check; "Digi ... at" when your beacon is repeated
-- [b] APRS app: a card per station (distance and bearing, speed, altitude, weather, path, AX.25/FX.25/IL2P, radio), messages, Setup (its own flash record); km with a 24-hour clock
-- [b] APRS symbols (the aprs.fi set, 24 x 24, with overlay characters) in the list, on the station card and on the map
-- [b] Emergency alert: a red banner and chimes when a station sends Mic-E Emergency or EMERGENCY in its text
-- [b] PHG / RNG range on the card, wind on weather stations, base-91 telemetry taken out of comments
-- [b] Your symbol picked from a grid of pictures; APRS messages kept over power off (their own flash record)
-- [b] Your own emergency (Setup > Emergency, OK twice): Mic-E Emergency beacons every minute until turned off
-- [b] Telemetry (T# reports and base-91 in comments) on the station card: analog values and the digital bits
-- [b] GPS: GSA read (2D / 3D, HDOP / PDOP, satellites in the fix), GGA quality; the fix expires after 5 s without it (it stayed for ever); satellites kept one by one (the list froze with a module that sends no GPGSV); altitude only from a 3D fix; under 1.5 km/h no speed and the course of the last movement; the last position with its age
-- [b] GPS screen: sky view and signal bars in constellation colours (solid: in the fix), fix type, HDOP, course, 8-character locator; OK: metric / nautical / imperial (also APRS distances and wind); #: degrees or degrees and minutes
-- [b] APRS: automatic beacons wait for a fix with HDOP 5 or better (manual and emergency ones go anyway)
-- [b] Compass (GPS app, Up / Down): the APRS LoRa+ dial (ticks every 5, numbers every 30, blue needle, amber destination), course up or north up (#), true or magnetic north (0), figures in the four corners
-- [b] GO TO: # on an APRS station's card (followed as it moves) or on a waypoint; distance, bearing, turn, time left and closing speed, "You have arrived" within 30 m; *: end
-- [b] Formulas of the APRS LoRa+ project (geo.c): great-circle distance and bearing, Maidenhead locator, WMM2025 declination; same reference values as the app's core
-- [b] Home S-meter as APRS LoRa+: 9 S segments and 6 above S9 (+10 to +60 dB), its colours, scale numbers
+## APRS group watch, Group page and EAI (EA7JRS, on 1.3)
 - [b] Group watch (ARTS-like, by APRS): five callsigns (* on a station's card), IN / OUT by time unheard (5 to 60 min) and by distance (5 to 100 km), a banner and chimes on the change; poll: "ping" to the silent ones; "ping" answered "pong, 73!" (as the tracker)
 - [b] Group page (5 in the list; after Yaesu's GM): members with distance, bearing and age; # radar (the map with the group only); OK the card (GO TO, message); * ping, 0 ping all, 1 a quick text to all IN
 - [b] EAI by message: "EAI <code>" from a member starts your emergency for 1 to 50 min, "EAI STOP <code>" ends it; answers "EAI ON nmin" / "EAI OFF"; no answer to a wrong code or sender; off by default
 - [b] Emergency signal on the channel: half-second beeps every 2.5 s, or the microphone open 50 s of every 60; "SOS DE call" in Morse at the start and every 10 min
 - [b] Man down: no key for 5 to 30 min starts the emergency, with a warning 30 s before
 - [b] ARTS as Yaesu's: with the channel's or the VFO's DCS code, a poll of about a second every 25 s (15 / 30), IN RANGE / OUT OF RANGE (four polls unheard) with a banner and chimes, callsign in Morse every 10 min (Morse app > CW beacon > Mode: ARTS); not tried against a Yaesu
-- [b] Clock: set by the GPS, it runs by itself afterwards (it froze when the GPS was turned off); a 1980 date from a module with no time yet is not taken
 - [b] Time with no GPS: from the UTC stamps of APRS stations (two packets within two minutes of each other; no date), or typed as local time and date (Clock, Down)
-- [b] Clock app: seconds, day of the week, UTC beside local time, the source of the time and its age
-- [b] Tone app: CTCSS (50 tones, a Goertzel bank over one second) and DCS (104 codes, Golay 23,12) found from the flat discriminator audio; every inverted code is given by its name the right way up; #: the audio the other way up (to be settled on a radio); nothing is heard while it listens
-- [b] VFO tone for both ways, transmit only, or its own receive tone (P1 P2 and Up Down in the Tone app); both tones go to the memory
-- [b] CW beacon (Morse app, Down): a text every 1 to 60 min with {CALL}, {LOC} and {VBAT} as the APRS LoRa+ tracker, five texts or the one typed, one-second dashes at high / mid / low power after it; waits for a quiet channel, any key stops it
-- [b] Fox (ARDF): MOE, MOI, MOS, MOH or MO5 in its minute of every five by the clock, ended with the callsign; MO homing beacon
-- [b] Scan: moves on from a digital channel 3 s after the call ends (it never did: upstream issue 37)
-- [b] Pager: POCSAG 512 / 1200 / 2400 from the flat discriminator audio, BCH with two bits corrected (upstream pull request 32, 14FRS1718)
-- [ ] 9600 baud G3RUH: not possible on the DM-32 (8 kHz receive audio filtered for voice, AFSK from the tone generator)
 
 ## 1.2
 - [b] FM receive plays with Text alerts on (it was silent unless dual watch, scan or an app was open)

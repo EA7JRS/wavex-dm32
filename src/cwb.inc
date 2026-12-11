@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32, APRS+: the CW beacon, as the one of the APRS LoRa+ tracker, and a fox for hunts. The second page of the
+// WaveX DM-32: a CW beacon, as the one of the APRS LoRa+ tracker (EA7JRS), and a fox for hunts. The second page of the
 // Morse app (Down). On this radio CW is a 700 Hz tone on FM (MCW), on the channel or VFO frequency you are on.
 //  - Beacon: a text every so many minutes, with the tracker's fields: {CALL} your callsign, {LOC} the 6-character
 //    locator from the GPS, {VBAT} the battery in volts. "VVV DE EA7JRS IM76HR" is what the tracker's CW listening and
@@ -9,14 +9,14 @@
 //  - Fox: MOE, MOI, MOS, MOH or MO5 for its minute of every five (by the clock), ended with your callsign; MO is the
 //    homing beacon, sent every so many minutes.
 // It waits for a quiet channel, only sends from the home screen or the Morse app, and any key stops it.
-// A fourth mode is ARTS (further down). Kept in saved.x[136..139]: mode, interval, text, and dashes (low half) with
-// the fox (high half); [158]: the ARTS interval. Included by ui.c.
+// A fourth mode is ARTS (further down). Kept in saved.x[4..7]: mode, interval, text, and dashes (low half) with
+// the fox (high half); [8]: the ARTS interval. Included by ui.c.
 
-#define CWB_MODE  saved.x[136]		// 0 off, 1 beacon, 2 fox, 3 ARTS
-#define CWB_EVERY saved.x[137]		// index into cwb_min
-#define CWB_TEXT  saved.x[138]		// 0..4 the texts below, 5 the one typed in the Morse app
-#define CWB_DASH  (saved.x[139] & 15)	// 0 none, 2 high + low, 3 high + mid + low
-#define CWB_FOX   (saved.x[139] >> 4)	// 0 MO (homing), 1..5 MOE MOI MOS MOH MO5
+#define CWB_MODE  saved.x[4]		// 0 off, 1 beacon, 2 fox, 3 ARTS	(saved.x[4..7]: free in 1.3)
+#define CWB_EVERY saved.x[5]		// index into cwb_min
+#define CWB_TEXT  saved.x[6]		// 0..4 the texts below, 5 the one typed in the Morse app
+#define CWB_DASH  (saved.x[7] & 15)	// 0 none, 2 high + low, 3 high + mid + low
+#define CWB_FOX   (saved.x[7] >> 4)	// 0 MO (homing), 1..5 MOE MOI MOS MOH MO5
 static const uint8_t cwb_min[8] = { 1, 2, 3, 5, 10, 15, 30, 60 };
 static const char *const cwb_preset[5] = { "VVV DE {CALL} {LOC}", "DE {CALL}/B {LOC} V{VBAT}", "CQ CQ DE {CALL} {CALL} K", "TEST DE {CALL}", "QRZ DE {CALL} K" };
 static const char *const cwb_fox[6] = { "MO", "MOE", "MOI", "MOS", "MOH", "MO5" };
@@ -40,7 +40,11 @@ static void cwb_expand(char *out, int max, const char *in)	// {CALL} {LOC} {VBAT
 		if (*in != '{') { out[n++] = *in; continue; }
 		char f[12]; f[0] = 0;
 		if (!memcmp(in, "{CALL}", 6)) { int k = 0; while (saved.call[k] && k < 8) { f[k] = saved.call[k]; k++; } f[k] = 0; in += 5; }
-		else if (!memcmp(in, "{LOC}", 5)) { if (gps.fix || gps.had_fix) { geo_locator(gps.lat_e5, gps.lon_e5, 6, f); f[4] = (char)(f[4] - 32); f[5] = (char)(f[5] - 32); } in += 4; }
+		else if (!memcmp(in, "{LOC}", 5)) { if (gps.fix) {		// Maidenhead, 6 characters
+			uint32_t lo = (uint32_t)(gps.lon_e5 + 18000000), la = (uint32_t)(gps.lat_e5 + 9000000);
+			f[0] = (char)('A' + lo / 2000000); f[1] = (char)('A' + la / 1000000); f[2] = (char)('0' + lo % 2000000 / 200000); f[3] = (char)('0' + la % 1000000 / 100000);
+			f[4] = (char)('A' + lo % 200000 * 24 / 200000); f[5] = (char)('A' + la % 100000 * 24 / 100000); f[6] = 0;
+		} in += 4; }
 		else if (!memcmp(in, "{VBAT}", 6)) { if (rv.battery_mv) { char *p = put_u(f, rv.battery_mv / 1000u, 1, ' '); *p++ = '.'; *put_u(p, rv.battery_mv % 1000u / 100u, 1, '0') = 0; } in += 5; }
 		else { out[n++] = *in; continue; }
 		for (int k = 0; f[k] && n < max - 1; k++) out[n++] = f[k];
@@ -106,7 +110,7 @@ static void cwb_draw(int full);
 // is OUT OF RANGE; the callsign in Morse every 10 minutes. The code is the channel's or the VFO's DCS (both ways).
 // Which way up this radio sends DCS against a Yaesu has to be tried with one: if they do not hear each other, the other
 // name of the code will do (023 on one is 047 on the other).
-#define ARTS_EVERY saved.x[158]		// index into arts_s
+#define ARTS_EVERY saved.x[8]		// index into arts_s
 static const uint8_t arts_s[3] = { 25, 15, 30 };
 static uint8_t arts_in, arts_any; static uint32_t arts_poll_ms, arts_heard_ms, arts_id_ms;
 static void aprs_note_banner(const char *head, const char *text, color_t bg, int chimes);	// (aprs_ui.inc)
@@ -230,11 +234,11 @@ static void cwb_key_in(int k)
 		int d = k == K_P1 ? -1 : 1, fox = CWB_MODE == 2;
 		if (cwb_row == 0) { CWB_MODE = (uint8_t)((CWB_MODE + 4 + d) % 4); cwb_since = 0xFFFFFFFFu; cwb_last_min = 255; cwb_note = ""; arts_in = 0; arts_any = 0; arts_poll_ms = 0xFFFFFF; arts_id_ms = 600000; }
 		else if (CWB_MODE == 3) { if (cwb_row == 1) ARTS_EVERY = (uint8_t)((ARTS_EVERY % 3 + 3 + d) % 3); }
-		else if (cwb_row == 1 && fox && k == K_OK) saved.x[139] = (uint8_t)(CWB_DASH | ((CWB_FOX + 1) % 6) << 4);	// OK: the fox; P1 P2: MO's minutes
+		else if (cwb_row == 1 && fox && k == K_OK) saved.x[7] = (uint8_t)(CWB_DASH | ((CWB_FOX + 1) % 6) << 4);	// OK: the fox; P1 P2: MO's minutes
 		else if (cwb_row == 1) { CWB_EVERY = (uint8_t)(((CWB_EVERY & 7) + 8 + d) % 8); cwb_since = 0xFFFFFFFFu; }
 		else if (cwb_row == 2 && !fox) CWB_TEXT = (uint8_t)((CWB_TEXT + 6 + d) % 6);
 		else if (cwb_row == 3) mo_wpm = mo_wpm + d < 5 ? 5 : mo_wpm + d > 30 ? 30 : mo_wpm + d;
-		else if (cwb_row == 4 && !fox) saved.x[139] = (uint8_t)((CWB_FOX << 4) | (CWB_DASH == 0 ? 2 : CWB_DASH == 2 ? 3 : 0));
+		else if (cwb_row == 4 && !fox) saved.x[7] = (uint8_t)((CWB_FOX << 4) | (CWB_DASH == 0 ? 2 : CWB_DASH == 2 ? 3 : 0));
 		settings_dirty();
 	}
 	cwb_draw(0);

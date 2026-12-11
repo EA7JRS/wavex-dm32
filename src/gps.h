@@ -30,7 +30,7 @@ typedef struct {
 	uint8_t quality;		// from GGA: 0 none, 1 GPS, 2 differential (SBAS), 4 / 5 RTK, 6 estimated
 	uint8_t alt_ok;			// the altitude is from a 3D fix
 	uint8_t had_fix;		// there has been a fix since power on: lat_e5 / lon_e5 are the last one
-	// APRS+: the clock. The radio has none of its own: the time comes from the GPS, and now it keeps running by itself
+	// The clock. The radio has none of its own: the time comes from the GPS, and now it keeps running by itself
 	// when the GPS stops giving it (it froze), and can come from APRS stations heard or be typed when there is no GPS
 	uint8_t tod_ok;			// hour / minute / second are a time (have_time: the date too)
 	uint8_t time_src;		// GPS_TIME_NONE / GPS / APRS / HAND

@@ -65,7 +65,7 @@ static void cfg_defaults(void)
 	aprs_cfg.fmt = FMT_PLAIN;
 	aprs_cfg.alt = 1; aprs_cfg.dao = 1;
 	aprs_cfg.mice = MICE_M1;		// En route
-	aprs_cfg.queries = 1; aprs_cfg.alert = 1;
+	aprs_cfg.queries = 0; aprs_cfg.alert = 1;	// (1.3: queries off until chosen in Setup: nobody else makes this radio transmit)
 	aprs_cfg.txd = 1;
 	strcpy(aprs_cfg.comment, "WaveX DM-32");
 }

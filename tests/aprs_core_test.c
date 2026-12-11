@@ -11,7 +11,7 @@
 #include "../src/settings.h"
 
 // ---- the radio, stubbed: frames "sent" are kept as TNC2 text ----
-radio_view_t rv; rf_status_t rf; saved_t saved;	// (gps: src/gps.c)
+radio_view_t rv; rf_status_t rf; saved_t saved;	// (gps and gps_good: the real gps.c)
 static char sent[16][200]; static int nsent, busy, beacons;
 static uint32_t aprs_hz = 144800000;
 uint32_t radio_aprs_hz(void) { return aprs_hz; }
@@ -109,8 +109,14 @@ int main(void)
 	busy = 0; run(3000);
 	CHECK(nsent == 1, "after the channel clears: %d", nsent);
 
-	// queries
-	nsent = 0; beacons = 0;
+	// queries: not answered until turned on in Setup (1.3), then each kind
+	nsent = 0; beacons = 0; gps.fix = 1;
+	aprs_inject("EA7EEE>APRS::EA7JRS-9 :?APRSP", RXK_AX25);
+	aprs_inject("EA7EEE>APRS:?APRS?", RXK_AX25);
+	run(70000);
+	CHECK(!find("::EA7EEE") && beacons == 0, "queries off: no answer and no beacon (%d beacons)", beacons);	// (the message above is still being tried)
+	nsent = 0;
+	gps.fix = 0; aprs_cfg.queries = 1;
 	aprs_inject("EA7EEE>APRS::EA7JRS-9 :?APRSD", RXK_AX25);
 	run(3000);
 	CHECK(find("::EA7EEE   :Directs=") && find("EA7CCC-5"), "?APRSD: %s", sent[0]);

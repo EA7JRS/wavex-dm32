@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32, APRS+: the CTCSS / DCS finder on the PC (make test): every tone and every code, synthesised as the flat
+// WaveX DM-32: the CTCSS / DCS finder on the PC (make test): every tone and every code, synthesised as the flat
 // discriminator audio at 8 kHz, alone, under noise and under "voice" (louder noise from 300 Hz up).
 #include <stdio.h>
 #include <stdlib.h>

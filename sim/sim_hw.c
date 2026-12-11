@@ -24,8 +24,16 @@ static int fake(uint32_t hz)	// signals: by default 146.52 strong, 162.55 (NOAA 
 	return best;
 }
 void rf_init(void) {}
-void rf_tune(uint32_t hz, int wide, uint16_t t) { at = hz; rf.hz = hz; rf.am = hz >= 108000000 && hz < 136000000; }
-void rf_poll(int sq) { rf.dbm = (int16_t)fake(at); rf.noise = (uint8_t)(rf.dbm > -100 ? 10 : 55); rf.open = sq == 0 || rf.noise < 39 - 3 * (sq - 1); rf.rssi_raw = (uint16_t)((rf.dbm + 160) * 2); }
+static uint16_t sim_rtone;	// the tone or code listened for: the made-up stations send none, so it keeps the squelch shut
+void rf_tune(uint32_t hz, int wide, uint16_t t) { at = hz; rf.hz = hz; rf.am = hz >= 108000000 && hz < 136000000; sim_rtone = t; }
+void rf_poll(int sq)
+{
+	int monitor = sq < 0; if (monitor) sq = 0;
+	rf.dbm = (int16_t)fake(at); rf.noise = (uint8_t)(rf.dbm > -100 ? 10 : 55);
+	int want = sq == 0 || rf.noise < 39 - 3 * (sq - 1);
+	rf.carrier = (uint8_t)want; rf.open = (uint8_t)(want && (!sim_rtone || rf.am || monitor));
+	rf.rssi_raw = (uint16_t)((rf.dbm + 160) * 2);
+}
 void rf_mute(int m) {}
 int rf_level(void) { return fake(at); }
 void rf_quick_tune(uint32_t hz) { at = hz; }
@@ -36,7 +44,7 @@ void bcast_off(void) {}
 void bcast_tune(uint32_t khz) {}
 void bcast_seek(int up) {}
 void bcast_volume(int v) {}
-const char *bcast_call(void) { return "WXFM"; }
+const char *bcast_call(void) { return "WXFM"; } uint16_t bcast_pi(void) { return 0xB205; }
 int bcast_rds(const char **ps, const char **rt) { *ps = "WXFM"; *rt = "Demo station"; return 0; }
 int bcast_status(uint32_t *khz, int *rssi, int *stereo, int *done) { *rssi = 42; *stereo = 1; *done = 0; return 1; }
 uint32_t flash_id(void) { return 0xEF4018; }
@@ -71,7 +79,7 @@ void *sim_load(const char *path, long *n)
 	void *p = malloc((size_t)*n); if (fread(p, 1, (size_t)*n, f) != (size_t)*n) *n = 0; fclose(f); return p;
 }
 #endif
-void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, wide, t); }
+void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, wide, (uint16_t)(t ? t : d)); }
 static int sim_tx;
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if ((hz >= 136000000 && hz <= 174000000) || (hz >= 400000000 && hz <= 480000000)) { sim_tx = 1; return 1; } return 0; }
 int tx_policy(void) { return 0; }
@@ -86,12 +94,27 @@ void c7_tx_tone(int t, uint16_t v) {}
 void c7_fm_tx(int w) {}
 void c7_fm_idle(void) {}
 int c7_dcs_tail(void) { return 0; }
+int rf_tx_tail(void) { return 0; }
+void rf_sub_peek(void) {}
+uint8_t cal_sub_level(int dcs) { return (uint8_t)(dcs ? 0x2A : 0x42); }
 void c7_tone(uint32_t hz) {}
 void c7_tone_freq(uint32_t hz) {}
 // the channel area (1.1) is kept in memory, so editing channels works in the simulators
 static unsigned char sim_ch[0x30000]; static int sim_ch_init;
 unsigned char *sim_ch_mem(void) { return sim_ch; }
-int sim_ch_hit(uint32_t a, uint32_t n) { if (!sim_ch_init) { memset(sim_ch, 0xFF, sizeof sim_ch); sim_ch_init = 1; } return a >= 0xF80000u && a + n <= 0xFB0000u; }
+int sim_ch_hit(uint32_t a, uint32_t n)
+{
+	if (!sim_ch_init) {
+		memset(sim_ch, 0xFF, sizeof sim_ch); sim_ch_init = 1;
+#ifndef WASM
+		if (getenv("SIM_CH")) {		// pictures and tests: a channel area (48 sectors, as the PC tools write it)
+			long len = 0; void *p = sim_load(getenv("SIM_CH"), &len);
+			if (p && len > 0) memcpy(sim_ch, p, (size_t)len < sizeof sim_ch ? (size_t)len : sizeof sim_ch);
+		}
+#endif
+	}
+	return a >= 0xF80000u && a + n <= 0xFB0000u;
+}
 int flash_save(uint32_t a, const void *b, uint32_t n) { if (sim_ch_hit(a, n)) memcpy(sim_ch + (a - 0xF80000u), b, n); return 1; }
 void rf_decode(int on) {}
 void c7_fm_rx(int w) {}
@@ -103,16 +126,56 @@ const char *codec_status(void) { return "no codec (sim)"; }
 int codec_selftest(void) { return 0; }
 #include "../src/dmr.h"
 dmr_call_t dmr_call; dmr_stats_t dmr_stats;
+// Tools > DMR check: with SIM_DMRCHK set, a made-up over (for pictures of the screen; the modem isn't simulated)
+dmr_diag_t dmr_diag; uint8_t dmr_cc_mode, dmr_bset; uint32_t dmr_rftx_n;
+// (Tools > DMR check, key 9: the newer RF section's receive set-up; the modem isn't simulated, the screen is)
+void dmr_bset_set(int s) { if (s < 0 || s > 4) return; dmr_bset = (uint8_t)s; if (rf.section == 'B') dmr_diag.bset = (uint8_t)(s ? s : 1); }
+static uint32_t sim_rf_mode = 0x03260860;
+uint32_t c7_rf_mode(void) { return sim_rf_mode; }
+void c7_rf_mode_gain(int g) { sim_rf_mode = (sim_rf_mode & ~0x00FF0000u) | ((uint32_t)(g & 0xFF) << 16); }
+void c7_rf_mode_flip(void) { sim_rf_mode ^= 0x8000; }
+uint32_t dmr_phase_now(void) { return dmr_diag.phase; }
 uint32_t fsk4_syncs, fsk4_lost;
 static int sim_dmr;
 extern int sim_codec;
-void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; if (sim_codec) return; dmr_call.active = 1; dmr_call.src = 3106789; dmr_call.dst = 91; dmr_call.group = 1; dmr_call.seq++; }
+void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; dmr_diag.any = (uint8_t)(dmr_cc_mode == 2 || (dmr_cc_mode != 1 && rf.section != 'B')); if (sim_codec) return; dmr_call.active = 1; dmr_call.src = 3106789;
+#ifndef WASM
+	if (getenv("SIM_DMRID")) dmr_call.src = (uint32_t)atol(getenv("SIM_DMRID"));	// pictures: a made-up caller ID
+#endif
+	dmr_call.dst = 91; dmr_call.group = 1; dmr_call.seq++; }
 void dmr_stop(void) { sim_dmr = 0; }
 int dmr_active(void) { return sim_dmr; }
 static int sim_dmrtx;
 int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { sim_dmrtx = on; return on; }
 int dmr_transmitting(void) { return sim_dmrtx; }
-void dmr_poll(void) {}
+void dmr_poll(void)
+{
+#ifndef WASM
+	static int chk = -1, n;
+	if (chk < 0) {
+		chk = getenv("SIM_DMRCHK") ? atoi(getenv("SIM_DMRCHK")) : 0;
+		if (getenv("SIM_RFB")) rf.section = 'B';	// the newer RF section, for the screen's wording
+		if (getenv("SIM_CODEC")) { sim_codec = 1; if (!saved.dmr_id) saved.dmr_id = 3136001; }	// so PTT keys up on DMR
+		if (chk == 3) {		// tests: every count at its widest, every number at its longest
+			uint32_t big = 4294967000u;
+			dmr_diag.sys_ints = dmr_diag.ticks = dmr_diag.tx_ticks = dmr_diag.stuck = dmr_diag.stalls = dmr_diag.stale = big;
+			dmr_stats.bursts = dmr_stats.lcs = dmr_stats.terms = dmr_stats.bad_frames = dmr_stats.restarts = big; rf.pll_fail = big;
+			dmr_diag.deframes = dmr_diag.usable = 4000000000u; dmr_call.src = dmr_call.dst = 16777215; dmr_call.cc = 15;
+			dmr_diag.phase = dmr_diag.phase_bad = 0x20002000u; dmr_diag.info = dmr_diag.info_bad = 0xFFFFFFFFu; dmr_diag.err = 0xFFFFFFFFu;
+		}
+	}
+	dmr_diag.any = (uint8_t)(dmr_cc_mode == 2 || (dmr_cc_mode != 1 && rf.section != 'B'));
+	sim_rf_mode = (sim_rf_mode & ~0x1000u) | (dmr_diag.any ? 0 : 0x1000u);
+	if (!chk || !sim_dmr || ++n % 12) return;
+	dmr_diag.sys_ints += 2; dmr_diag.ticks += 2;
+	if (sim_dmrtx) { dmr_diag.tx_ticks += 2; dmr_stats.tx_bursts++; dmr_rftx_n++; rf.pa_keys++; return; }
+	dmr_diag.deframes++;
+	if (chk == 2) { dmr_stats.unusable++; dmr_diag.info_bad = 0x00000015; dmr_diag.phase_bad = (uint32_t)(905 << 16) | (uint32_t)(-1322 & 0x3FFF); return; }	// sync, nothing usable
+	dmr_diag.usable++; dmr_stats.bursts++; if (!(dmr_stats.bursts % 6)) dmr_stats.lcs++;
+	dmr_diag.info = 0x00001015u + ((dmr_stats.bursts % 6) << 12); dmr_diag.err = 0x01000012; dmr_diag.phase = (uint32_t)(1216 << 16) | (uint32_t)(-1149 & 0x3FFF);
+	dmr_call.cc = 1;
+#endif
+}
 uint32_t cal_page(void) { return 0xA7000; }
 uint32_t cal_radio_id(void) { return 0x3F2A91C0u; }
 uint16_t cal_drive(uint32_t hz, int level) { return (uint16_t)(1400 + 800 * level); }
@@ -168,7 +231,7 @@ dmr_sig_t dmr_sig;
 int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { return 1; }
 void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3136001; dmr_sig.src = 3187654; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = k; dmr_sig.seq++; }
 int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { return 1; }
-const char *const port_names[5] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out" };
+const char *const port_names[6] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network" };	// (as src/port.c: PORT_N of them)
 void port_set_mode(int m) { (void)m; }
 int port_mode(void) { return 0; }
 void port_kiss_ax25(const uint8_t *f, int n) { (void)f; (void)n; }
@@ -195,9 +258,11 @@ void ui_refresh_sim(void) {}
 void port_nmea(char c) { (void)c; }
 void ysftx_wx(const ysftx_cfg_t *c, const uint8_t u[20]) { (void)c; (void)u; } int ysftx_wx_unit(int cmd, uint32_t r, uint8_t s, uint8_t o[20]) { (void)r; (void)s; (void)o; return cmd >= 1 && cmd <= 3; }
 int net_up(void) { return 0; } uint32_t net_hits(void) { return 0; }
+void net_sstv_row(const uint16_t *px, int y0, int y1) { (void)px; (void)y0; (void)y1; }
+int net_audio_on(void) { return 0; } void net_audio(const int16_t *s, int n) { (void)s; (void)n; }
 void dmr_set_alias(const char *t) { (void)t; }
 uint8_t port_sect[4096];
-crash_t crash_log; void wd_start(void) {} void wd_stop(void) {} void wd_feed(void) {} void wd_up_10s(void) {}
+uint32_t board_stack_free(void) { return 0; } crash_t crash_log; void wd_start(void) {} void wd_stop(void) {} void wd_feed(void) {} void wd_up_10s(void) {}
 void rf_counter(int on) { (void)on; } int rf_counter_read(uint32_t *a, uint32_t *b) { *a = 0x8000; *b = 0; return 0; }
 static int sim_nap; void rf_sleep(int on) { sim_nap = on; } int rf_napping(void) { return sim_nap; }
 int flash_erase(uint32_t a) { (void)a; return 1; } int flash_program(uint32_t a, const void *b, uint32_t n) { (void)a; (void)b; (void)n; return 1; }

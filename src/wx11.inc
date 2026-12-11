@@ -15,16 +15,16 @@ static void key_action(int a)
 	case 4: if (screen != S_HOME) { screen = S_HOME; home_draw(); } radio_scan(!radio_scanning()); home_live(); return;
 	case 5: open_app(A_CALL); return;
 	case 6: open_app(A_SMETER); return;
-	case 7: radio_toggle_vfo(); if (screen == S_HOME) home_draw(); return;
+	case 7: { int was = radio_is_vfo() ? 0 : vfo_clean(); radio_toggle_vfo(); if (screen == S_HOME) home_draw(); vfo_clean_note(was); return; }	// (1.3: the VFO comes up clean)
 	case 8: { int z = radio_zone(), zc = zone_count();
 		for (int k = 0; k < zc; k++) { z = (z + 1) % zc; if (zone_len(z)) break; }
-		radio_select(z, 0); { char t[32], *p = put_s(t, "Zone "); strncpy(p, zone_name(z), 16); p[16] = 0; toast(t); }
+		radio_select(z, 0); { char t[80], *p = put_s(t, "Zone "); strncpy(p, zone_name(z), 16); p[16] = 0; toast(t); }
 		if (screen == S_HOME) home_draw();
 		return; }
 	case 9: settings[SET_POWER].v = (uint8_t)((settings[SET_POWER].v + 1) % 3); settings_apply(SET_POWER);
-		{ char t[24], *p = put_s(t, "TX power "); put_s(p, v_pow[settings[SET_POWER].v]); toast(t); } return;
+		{ char t[80], *p = put_s(t, "TX power "); put_s(p, v_pow[settings[SET_POWER].v]); toast(t); } return;
 	case 10: key_lock = 1; toast("Keys locked: hold Back to unlock"); return;
-	case 11: radio_dual(!radio_dual_on()); toast(radio_dual_on() ? "Dual watch on" : "Dual watch off"); if (screen == S_HOME) home_draw(); return;
+	case 11: dual_set(!radio_dual_on()); toast(radio_dual_on() ? "Dual watch on" : "Dual watch off"); if (screen == S_HOME) home_draw(); return;
 	case 12: open_app(A_TEXT); return;
 	case 13: open_app(A_GPS); return;
 	case 14: open_app(A_WEATHER); return;
@@ -47,6 +47,10 @@ static int keys11_key(int k)		// 1: this key is handled (or waits to see whether
 	if (pend_key) return k == pend_key;	// its auto-repeat while held
 	int ls = long_setting(k);
 	if (ls >= 0 && settings[ls].v) { pend_key = k; pend_fired = 0; pend_ms = 0; return 1; }
+	// 1.3: SK1 held with no hold job set. On the VFO: straight back to the channels, from any mode. On a channel, with
+	// another zone in channel mode to go to: that zone (zone to zone without stepping through every channel). The
+	// press then acts when the key is let go; with nothing to hold for it acts at once, as before
+	if (k == K_SK1 && ls >= 0 && screen == S_HOME && (radio_is_vfo() || radio_zone_ch_other()) && !settings[SET_SK1K].v && !entry[0] && !chn_entry[0]) { pend_key = k; pend_fired = 0; pend_ms = 0; return 1; }
 	if (k == K_SK1 && settings[SET_SK1K].v && screen == S_HOME) { key_action(settings[SET_SK1K].v); return 1; }
 	return 0;
 }
@@ -55,7 +59,12 @@ static void keys11_tick(uint32_t ms)
 	if (!pend_key) return;
 	if (raw_key == pend_key) {
 		pend_ms += ms;
-		if (pend_ms >= 700 && !pend_fired) { int ls = long_setting(pend_key); pend_fired = 1; if (ls >= 0) key_action(settings[ls].v); }
+		if (pend_ms >= 700 && !pend_fired) {
+			int ls = long_setting(pend_key); pend_fired = 1;
+			if (ls >= 0 && settings[ls].v) key_action(settings[ls].v);
+			else if (pend_key == K_SK1 && screen == S_HOME && radio_is_vfo()) { if (rv.scan) radio_scan(0); to_channels(); home_draw(); if (!radio_is_vfo()) ch_note(); }	// 1.3
+			else if (pend_key == K_SK1 && screen == S_HOME && radio_zone_ch_jump()) { home_draw(); ch_note(); }
+		}
 		return;
 	}
 	int k = pend_key; pend_key = 0;
@@ -78,9 +87,9 @@ static void multitap(char *s, int max, int k)
 }
 
 // ---- the channel editor (your zones): Up/Down field, P1 P2 / OK change, digits type, Back saves, * cancels ----
-enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF_TS, EF_GRP, EF_RXG, EF_SQ, EF_POW, EF_N };
+enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF_TS, EF_GRP, EF_RXG, EF_SQ, EF_POW, EF_SCAN, EF_N };
 static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode", "Width", "RX tone", "TX tone", "Talk group", "Color code", "Timeslot", "Call",
-	"RX list", "Squelch", "Power" };
+	"RX list", "Squelch", "Power", "Scan" };	// 1.3: Scan (in the scans, or left out)
 // 1.1.3: every mode (dPMR was missing), and AM / SSB receive (100 / 101 here: the record's flags, chan_t.am)
 static const uint8_t ed_modes[] = { 0, 100, 101, 1, 2, 3, 4, 5, 6, 7, 8 };
 #define ED_NMODES ((int)sizeof ed_modes)
@@ -136,6 +145,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_RXG: if (!ed_c.rxg) put_s(b, "None"); else { char nm[9] = ""; char *p = put_u(b, ed_c.rxg, 1, ' '); chans_rxg(ed_c.rxg, nm, 0); if (nm[0]) { *p++ = ' '; put_s(p, nm); } } break;
 	case EF_SQ: if (!ed_c.sq) put_s(b, "Radio's"); else put_u(b, (uint32_t)(ed_c.sq - 1), 1, ' '); break;
 	case EF_POW: put_s(b, ed_c.power == 1 ? "Low" : ed_c.power == 2 ? "Mid" : ed_c.power == 3 ? "High" : "Radio's"); break;
+	case EF_SCAN: put_s(b, ed_c.skip ? "Skip" : "Yes"); break;
 	}
 }
 static void ched_draw(void) { list_draw(ed_i < 0 ? "New channel" : "Edit channel", ed_typing ? "OK: done   Back: delete" : "OK: change  Back: save  *: cancel"); }
@@ -204,6 +214,7 @@ static void ched_key(int k)
 		case EF_RXG: ed_c.rxg = (uint8_t)((ed_c.rxg + dir + CH_RXG + 1) % (CH_RXG + 1)); break;	// 1.1.3
 		case EF_SQ: ed_c.sq = (uint8_t)((ed_c.sq + dir + 11) % 11); break;
 		case EF_POW: ed_c.power = (uint8_t)((ed_c.power + dir + 4) % 4); break;
+		case EF_SCAN: ed_c.skip = !ed_c.skip; break;
 		case EF_WIDE: ed_c.wide = !ed_c.wide; break;
 		case EF_RXT: ed_c.rx_tone = tone_step(ed_c.rx_tone, dir); break;
 		case EF_TXT: ed_c.tx_tone = tone_step(ed_c.tx_tone, dir); break;
@@ -233,11 +244,17 @@ static int channels_key11(int k)	// 1: handled
 		else { radio_set_prio(ch_zone, lst_i); toast(settings[SET_PRIOW].v ? "Priority channel set" : "Priority set: turn on Settings > Scan > Priority ch."); }
 		return 1;
 	}
+	if (k == K_4 && lst_n) {		// 1.3: left out of scans for good, or back in
+		int on = !radio_chan_skip(ch_zone, lst_i);
+		if (radio_chan_skip_set(ch_zone, lst_i, on)) { list_row(lst_i); toast(on ? "Left out of scans" : "Back in the scans"); }
+		else toast("Yours, Memories and WaveX's channels only");
+		return 1;
+	}
 	if (!mine) return 0;
 	if (k == K_HASH && lst_n) { ched_open(ch_zone, lst_i, zone_chan(ch_zone, lst_i)); return 1; }
 	if (k == K_5) {				// a new channel after this one: what the radio is on now
 		chan_t c; memset(&c, 0, sizeof c);
-		if (radio_is_vfo()) { c.rx = rv.hz; c.tx = radio_tx_hz(); c.rx_tone = c.tx_tone = radio_tone(); c.wide = (uint8_t)radio_wide(); c.digital = rv.mode == 1 ? 1 : 0; strcpy(c.name, "New"); }
+		if (radio_is_vfo()) { c.rx = rv.hz; c.tx = radio_tx_hz(); c.rx_tone = radio_tone(); c.tx_tone = radio_tx_tone(); c.wide = (uint8_t)radio_wide(); c.digital = rv.mode == 1 ? 1 : 0; strcpy(c.name, "New"); }
 		else c = *zone_chan(radio_zone(), radio_index());
 		c.cc = c.cc ? c.cc : 1; c.ts = c.ts ? c.ts : 1;
 		ed_back_app = lst_n ? lst_i + 1 : 0;
@@ -264,7 +281,7 @@ static int channels_key11(int k)	// 1: handled
 static int zones_key11(int k)
 {
 	if (k != K_HASH) return 0;
-	char nm[17] = "My channels"; int n = chans_zones();
+	char nm[80] = "My channels"; int n = chans_zones();
 	if (n) { char *p = put_s(nm, "Zone "); put_u(p, (uint32_t)n + 1, 1, ' '); }
 	int z = radio_new_zone(nm);	// 1.2: the zone in use keeps its place (radio_channels_reload took it back to WaveX)
 	if (z < 0) { toast("No room for another zone"); return 1; }
@@ -310,7 +327,7 @@ static void find_draw(void)
 	int rows = fd_n - lst_top < 4 ? fd_n - lst_top : 4;
 	for (int r = 0; r < rows; r++) {
 		int i = lst_top + r, y = LIST_Y + 32 + r * 40, sel = i == lst_i;
-		char a[24] = "", b[24] = "";
+		char a[64] = "", b[64] = "";
 		find_row(i, a, b);
 		gfx_round(6, y, 208, 38, 10, sel ? C_SEP : C_CARD, C_BG);
 		gfx_text(&f_small, 16, y + 10, a, C_TEXT, sel ? C_SEP : C_CARD);
@@ -343,7 +360,7 @@ static void wxalert_draw(void)
 	gfx_icon(SAFE_W / 2 - 15, 56, icons[IC_WEATHER], ICON_SIZE, C_WHITE, C_ORANGE);
 	gfx_text_c(&f_big, SAFE_W / 2, 100, "WEATHER", C_WHITE, C_ORANGE);
 	gfx_text_c(&f_big, SAFE_W / 2, 134, "ALERT", C_WHITE, C_ORANGE);
-	char t[24], *p = put_s(t, "NOAA "); p = put_freq(p, radio_wx_alert_hz(), 3);
+	char t[80], *p = put_s(t, "NOAA "); p = put_freq(p, radio_wx_alert_hz(), 3);
 	gfx_text_c(&f_small, SAFE_W / 2, 178, t, C_WHITE, C_ORANGE);
 	gfx_text_c(&f_small, SAFE_W / 2, 204, "1050 Hz alert tone heard", C_WHITE, C_ORANGE);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 270, "Listening now. Any key: back", C_DIM, C_BG);
@@ -382,7 +399,7 @@ static void pass_alarm_tick(uint32_t ms)
 		double r = passes[i].rise_jd;
 		if (r > now && r - now <= lead && pa_said[i] != r && passes[i].max_el >= 10.0) {
 			pa_said[i] = r;
-			char t2[32], *p = put_s(t2, satdefs[i].name); p = put_s(p, " pass in "); put_u(p, (uint32_t)((r - now) * 1440.0 + 0.5), 1, ' '); p = t2 + strlen(t2); put_s(p, " min");
+			char t2[80], *p = put_s(t2, satdefs[i].name); p = put_s(p, " pass in "); put_u(p, (uint32_t)((r - now) * 1440.0 + 0.5), 1, ' '); p = t2 + strlen(t2); put_s(p, " min");
 			backlight(1); toast(t2); beep_tone(880, 120); beep_tone(0, 60); beep_tone(1175, 160); beep_done();
 		}
 	}
@@ -392,7 +409,7 @@ static void pass_alarm_tick(uint32_t ms)
 static uint32_t tr_clear_ms = 999999;
 static void trackapp_draw(void)
 {
-	char t[40], *p;
+	char t[80], *p;
 	app_title("GPS track");
 	gfx_round(CARD_X, 56, CARD_W, 150, 14, C_CARD, C_BG);
 	uint32_t ev = track_every();
@@ -417,7 +434,7 @@ static void trackapp_key(int k)
 static uint32_t fc_last, fc_same;
 static void fcount_draw(int full)
 {
-	char t[32], *p;
+	char t[80], *p;
 	if (full) { app_title("Freq counter"); gfx_text_c(&f_tiny, SAFE_W / 2, 262, "Key up a radio close to this one", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "Experimental: OK tunes to it", C_DIM, C_BG); }
 	gfx_round(CARD_X, 70, CARD_W, 120, 14, C_CARD, C_BG);
 	uint32_t raw0d = 0, raw0e = 0; int v = rf_counter_read(&raw0d, &raw0e);
@@ -434,7 +451,7 @@ static void fcount_draw(int full)
 static uint32_t vor_seq;
 static void vor_draw(int full)
 {
-	char t[40], *p;
+	char t[80], *p;
 	if (full) { app_title("VOR ident"); vor_seq = 0xFFFFFFFF; gfx_text_c(&f_tiny, SAFE_W / 2, 246, "Tune 108.00-117.95 MHz on home", C_DIM, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 262, "The station's 3-letter Morse ID", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "shows here (the radial needs gear", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 294, "this radio's audio can't sample)", C_DIM, C_BG); }
 	if (!full && an_heard.seq == vor_seq) return;
@@ -454,30 +471,36 @@ static int ne_kind; static uint32_t ne_val; static int ne_neg;
 static void nument_draw(void)
 {
 	char t[32], *p;
-	app_title(ne_kind == 1 ? "Custom offset" : "Talk group");
+	app_title(ne_kind == 1 ? "Custom offset" : ne_kind == 3 ? "UTC offset" : "Talk group");
 	gfx_round(CARD_X, 70, CARD_W, 110, 14, C_CARD, C_BG);
 	p = t;
 	if (ne_kind == 1) { *p++ = ne_neg ? '-' : '+'; p = put_u(p, ne_val / 1000, 1, ' '); *p++ = '.'; p = put_u(p, ne_val % 1000, 3, '0'); put_s(p, " MHz"); }
+	else if (ne_kind == 3) { p = put_s(p, "UTC"); *p++ = ne_neg ? '-' : '+'; p = put_u(p, ne_val / 100, 1, ' '); *p++ = ':'; put_u(p, ne_val % 100, 2, '0'); }	// hours:minutes
 	else { if (ne_val) put_u(p, ne_val, 1, ' '); else put_s(p, "_"); }
 	gfx_text_c(&f_big, SAFE_W / 2, 104, t, C_TEXT, C_CARD);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 150, ne_kind == 1 ? "Type kHz: 7600 = 7.6 MHz" : "Any DMR talk group number", C_DIM, C_CARD);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 262, ne_kind == 1 ? "#: + / -   OK: save   Back: delete" : "OK: save   Back: delete", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 150, ne_kind == 1 ? "Type kHz: 7600 = 7.6 MHz" : ne_kind == 3 ? "Hours and minutes: 545 = 5:45" : "Any DMR talk group number", C_DIM, C_CARD);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 262, ne_kind == 1 || ne_kind == 3 ? "#: + / -   OK: save   Back: delete" : "OK: save   Back: delete", C_DIM, C_BG);
 }
 static void nument_open(int kind)
 {
 	ne_kind = kind;
 	if (kind == 1) { int32_t o = custom_offs(); ne_neg = o < 0; ne_val = (uint32_t)(o < 0 ? -o : o) / 1000; }
+	else if (kind == 3) { int m = tz_custom(); ne_neg = m < 0; if (m < 0) m = -m; ne_val = (uint32_t)(m / 60 * 100 + m % 60); }
 	else ne_val = custom_tg();
 	screen = S_APP; app_id = A_NUMENT; nument_draw();
 }
 static void nument_key(int k)
 {
-	if (k >= K_0 && k <= K_9) { uint32_t m = ne_kind == 1 ? 99999 : 16777215; uint32_t v = ne_val * 10 + (uint32_t)(k - K_0); if (v <= m) ne_val = v; nument_draw(); return; }
-	if (k == K_HASH && ne_kind == 1) { ne_neg = !ne_neg; nument_draw(); return; }
+	if (k >= K_0 && k <= K_9) { uint32_t m = ne_kind == 1 ? 99999 : ne_kind == 3 ? 1400 : 16777215; uint32_t v = ne_val * 10 + (uint32_t)(k - K_0); if (v <= m) ne_val = v; nument_draw(); return; }
+	if (k == K_HASH && (ne_kind == 1 || ne_kind == 3)) { ne_neg = !ne_neg; nument_draw(); return; }
 	if (k == K_BACK && ne_val) { ne_val /= 10; nument_draw(); return; }
 	if (k == K_OK || k == K_BACK) {
 		if (k == K_OK) {
 			if (ne_kind == 1) { int32_t o = (int32_t)ne_val * 1000 * (ne_neg ? -1 : 1); memcpy(&saved.x[126], &o, 4); settings_dirty(); settings_apply(SET_OFFS); nument_want = 0; toast("Offset saved"); }
+			else if (ne_kind == 3) {		// 1.3: the UTC offset, hours and minutes
+				if (ne_val % 100 > 59 || ne_val > 1400) { toast("Minutes 00-59, up to 14:00"); return; }
+				int16_t m = (int16_t)((int)(ne_val / 100 * 60 + ne_val % 100) * (ne_neg ? -1 : 1)); memcpy(&saved.x[137], &m, 2); settings_dirty(); nument_want = 0; toast("Time zone saved");
+			}
 			else if (ne_val) { memcpy(&saved.x[130], &ne_val, 4); settings_dirty(); settings_apply(SET_TG); nument_want = 0; toast("Talk group saved"); }
 		}
 		screen = S_SETTINGS; settings_draw();

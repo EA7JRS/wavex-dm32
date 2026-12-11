@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32 simulator: the firmware's screens on a PC. Usage: sim "key key ..." out.rgb565
 // Keys: 0-9 * # ok back up down p1 p2 sk1 sk2. Writes the 240 x 320 panel as RGB565, little endian.
-#include "../src/tonefind.h"
-#include "../src/fmath.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include "../src/gfx.h"
 #include "../src/ui.h"
 #include "../src/gps.h"
+#include "../src/tonefind.h"
+#include "../src/fmath.h"
 #include "../src/radio.h"
 #include "../src/settings.h"
+#include "../src/p25.h"
 void gps_power(int on) { (void)on; }
 void gps_poll(void) {}
 
@@ -39,12 +40,54 @@ int main(int argc, char **argv)
 {
 	disp_init();
 	settings_load();
+#ifndef WASM
+	if (getenv("SIM_POKE")) {	// tests: saved bytes before the first screen, "v0=0,x254=1,x230=3,f=1"
+		char pk[512]; strncpy(pk, getenv("SIM_POKE"), sizeof pk - 1); pk[sizeof pk - 1] = 0;
+		for (char *t = strtok(pk, ","); t; t = strtok(0, ",")) {
+			int i = atoi(t + 1); char *e = strchr(t, '='); if (!e) continue;
+			if (t[0] == 'v' && i >= 0 && i < 24) saved.v[i] = (uint8_t)atoi(e + 1);
+			if (t[0] == 'x' && i >= 0 && i < 255) saved.x[i] = (uint8_t)atoi(e + 1);
+			if (t[0] == 'f') saved.vfo = (uint8_t)atoi(e + 1);		// f=1: the radio starts on the VFO (with the offset and tone poked)
+			if (t[0] == 'm' && i >= 0 && i < NMEM) {	// a memory: m3=146520000
+				mem_t *m = &saved.mem[i]; memset(m, 0, sizeof *m); sprintf(m->name, "M%d", i); m->rx = m->tx = (uint32_t)atol(e + 1); m->wide = 1; m->used = 1;
+			}
+		}
+	}
+#endif
+#ifndef WASM
+	if (getenv("SIM_TGN")) {	// tests: talk group names, "1:91=My world,2:100=Dispatch" (kind:number=name)
+		extern unsigned char *sim_ch_mem(void); int sim_ch_hit(uint32_t, uint32_t);
+		static struct { uint32_t key; char name[13]; } e[64]; int n = 0;
+		char tg[1024]; strncpy(tg, getenv("SIM_TGN"), sizeof tg - 1); tg[sizeof tg - 1] = 0;
+		for (char *t = strtok(tg, ","); t && n < 64; t = strtok(0, ",")) {
+			char *c = strchr(t, ':'), *q = strchr(t, '='); if (!c || !q) continue;
+			e[n].key = (uint32_t)atoi(t) << 24 | (uint32_t)atol(c + 1); strncpy(e[n].name, q + 1, 12); n++;
+		}
+		for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) if (e[j].key < e[i].key) { __typeof__(e[0]) x = e[i]; e[i] = e[j]; e[j] = x; }
+		sim_ch_hit(0xF80000u, 1);
+		unsigned char *m = sim_ch_mem() + 46 * 4096;
+		memcpy(m, "WXTN", 4); m[4] = (unsigned char)n; m[5] = 0; m[6] = 16; m[7] = 0; memset(m + 8, 0, 8);
+		for (int i = 0; i < n; i++) { unsigned char *r = m + 16 + 16 * i; r[0] = (unsigned char)e[i].key; r[1] = (unsigned char)(e[i].key >> 8); r[2] = (unsigned char)(e[i].key >> 16); r[3] = (unsigned char)(e[i].key >> 24); memset(r + 4, 0, 12); memcpy(r + 4, e[i].name, strlen(e[i].name)); }
+	}
+#endif
 	ui_init();
 	radio_init();
 	ui_redraw();
+	{ const char *radio_boot_note(void); void ui_toast(const char *); const char *n = radio_boot_note(); if (n) ui_toast(n); }
+#ifdef WAVEX_NORPT
+	{ int n = radio_boot_clean();	// a personal build kept clean: its one-time clean-up ran (radio.c)
+	  if (n >= 0) {
+		static char t[64] = "Repeaters and offsets removed\n";
+		char *q = t + 30, d[6]; int k = 0;
+		do { d[k++] = (char)('0' + n % 10); n /= 10; } while (n && k < 5);
+		while (k) *q++ = d[--k];
+		for (const char *w = " channels taken out"; *w;) *q++ = *w++;
+		*q = 0;
+		void ui_toast(const char *); ui_clean_start(); ui_redraw(); ui_toast(t);
+	  } }
+#endif
 	if (argc > 1) {
-		char buf[1024];
-		strncpy(buf, argv[1], sizeof buf - 1);
+		char *buf = strdup(argv[1]);	// (a script of any length: 1023 characters were all that ran before)
 		for (char *t = strtok(buf, " "); t; t = strtok(0, " ")) {
 			if (!strcmp(t, "gps") || !strcmp(t, "gps2d")) {	// a fix in New York, ten satellites
 				// APRS+: four constellations, GSA with the satellites of the fix (gps2d: a poor 2D fix)
@@ -78,7 +121,7 @@ int main(int argc, char **argv)
 				const char *l = "$GNRMC,083016.00,V,,,,,,,061226,,,N*6E\r\n"; for (const char *q = l; *q; q++) gps_byte(*q);
 				gps_tick((uint32_t)atoi(t + 8) * 1000u); ui_tick(1000); ui_redraw(); continue;
 			}
-			if (!strncmp(t, "tone:", 5) || !strncmp(t, "dcs:", 4)) {	// APRS+: what the Tone app would hear: tone:885 (0.1 Hz), dcs:023
+			if (!strncmp(t, "tone:", 5) || !strncmp(t, "dcs:", 4)) {	// what the Tone app would hear: tone:885 (0.1 Hz), dcs:023
 				static int16_t b[256]; int c = t[0] == 't'; double hz = atoi(t + 5) / 10.0; uint32_t w = tonefind_dcs_word((uint16_t)strtol(t + 4, 0, 8));
 				for (int i = 0; i < 8000 * 5 / 2; i++) {
 					b[i & 255] = (int16_t)(c ? 1200 * m_sin(6.283185307 * hz * i / 8000.0) + rand() % 4000 - 2000 : ((w >> ((int)(i * 134.4 / 8000.0) % 23) & 1) ? 1200 : -1200) + rand() % 800 - 400);
@@ -86,23 +129,23 @@ int main(int argc, char **argv)
 				}
 				ui_tick(300); ui_redraw(); continue;
 			}
-			if (!strcmp(t, "aprstime")) {	// APRS+: two stations with a UTC time stamp: the clock takes it when the GPS gave none
+			if (!strcmp(t, "aprstime")) {	// two stations with a UTC time stamp: the clock takes it when the GPS gave none
 				void aprs_inject(const char *, int);
 				aprs_inject("EA7AAA-9>APRS:@110923z3631.80N/00617.00W>one", 0); aprs_inject("EA7BBB-7>APRS:/092315h3632.10N/00616.50W[two", 0);
 				for (int ms = 0; ms < 2000; ms += 10) { gps_tick(10); radio_tick(10); ui_tick(10); }
 				ui_redraw(); continue;
 			}
-			if (!strncmp(t, "utc:", 4) && strlen(t) == 16) {	// APRS+: utc:YYMMDDhhmmss, the clock set (satellites)
+			if (!strncmp(t, "run:", 4)) { gps_tick((uint32_t)atoi(t + 4) * 1000u); ui_tick(1000); ui_redraw(); continue; }	// so many seconds pass (the clock runs by itself)
+			if (!strcmp(t, "vfodcs")) { radio_vfo(146520000); radio_set_tone(0x8000 | 023); radio_set_rtone(0x8000 | 023); ui_redraw(); continue; }	// the VFO with DCS 023, for ARTS
+			if (!strncmp(t, "utc:", 4) && strlen(t) == 16) {	// utc:YYMMDDhhmmss, the clock set (satellites)
 				int v[6]; for (int i = 0; i < 6; i++) v[i] = (t[4 + 2 * i] - '0') * 10 + t[5 + 2 * i] - '0';
 				gps_set_time(GPS_TIME_GPS, 2000 + v[0], v[1], v[2], v[3], v[4], v[5]); ui_tick(1000); ui_redraw(); continue;
 			}
-			if (!strncmp(t, "ticks:", 6)) { for (int n = atoi(t + 6); n > 0; n--) ui_tick(1); ui_tick(1000); ui_redraw(); continue; }	// APRS+: so many turns of the main loop (the pass search)
-			if (!strncmp(t, "run:", 4)) { gps_tick((uint32_t)atoi(t + 4) * 1000u); ui_tick(1000); ui_redraw(); continue; }	// APRS+: so many seconds pass (the clock runs by itself)
-			if (!strcmp(t, "vfodcs")) { radio_vfo(146520000); radio_set_tone(0x8000 | 023); ui_redraw(); continue; }	// APRS+: the VFO with DCS 023, for ARTS
+			if (!strncmp(t, "ticks:", 6)) { for (int n = atoi(t + 6); n > 0; n--) ui_tick(1); ui_tick(1000); ui_redraw(); continue; }	// so many turns of the main loop (the pass search)
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
 			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
-			if (!strcmp(t, "mycall")) { strcpy(saved.call, "EA7JRS"); saved.ssid = 9; continue; }	// APRS+: a callsign for the APRS demo
+			if (!strcmp(t, "mycall")) { strcpy(saved.call, "N0CALL"); saved.ssid = 9; continue; }	// APRS+: a callsign for the APRS demo
 			if (!strcmp(t, "aprsdemo")) {	// APRS+: APRS stations, a message and an object, as if heard
 				void aprs_inject(const char *tnc2, int kind);
 				static const char *const demo[] = {
@@ -110,16 +153,50 @@ int main(int argc, char **argv)
 					"K2ABC-9>APDR16,EA7URC-3*,WIDE2-1:=4048.30N/07402.10W>210/045/A=000312 APRSdroid",
 					"W2XYZ-7>T2SP0W,WIDE1-1:`c0ol!O[/>Monitoring 145.500=",
 					"N2WX>APRS:!4038.50N/07410.20W_220/004g010t068r000p000P000h55b10132WX station",
-					"K2ABC-9>APDR16,WIDE1-1::EA7JRS-9 :Hello from APRSdroid, are you around?{12",
+					"K2ABC-9>APDR16,WIDE1-1::N0CALL-9 :Hello from APRSdroid, are you around?{12",
 					"N2OEM>APDW17,WIDE2-1:;EOC      *101830z4041.00N/07359.00Wo Emergency Ops Center",
 					"KD2FX-5>APZWVX,WIDE1-1:=4044.00N/07355.00W[FX.25 test",
 				};
 				for (unsigned i = 0; i < sizeof demo / sizeof demo[0]; i++) { aprs_inject(demo[i], i == 6 ? 1 : i == 3 ? 2 : 0); for (int ms = 0; ms < 200; ms += 10) { radio_tick(10); ui_tick(10); } }
 				continue;
 			}
+			if (!strcmp(t, "aprsenv") && getenv("SIM_APRS")) {	// pictures: your own APRS lines, SIM_APRS="line|line|..."
+				void aprs_inject(const char *tnc2, int kind);
+				static char ev[2048]; strncpy(ev, getenv("SIM_APRS"), sizeof ev - 1);
+				for (char *l = ev, *e; l && *l; l = e) {
+					e = strchr(l, '|'); if (e) *e++ = 0;
+					aprs_inject(l, 0); for (int ms = 0; ms < 200; ms += 10) { radio_tick(10); ui_tick(10); }
+				}
+				continue;
+			}
 			if (!strcmp(t, "aprsemerg")) { void aprs_inject(const char *, int); aprs_inject("EA7SOS-9>APZWVX:=4046.00N/07358.00W>EMERGENCY accident", 0); for (int ms = 0; ms < 300; ms += 10) { radio_tick(10); ui_tick(10); } continue; }
 			if (!strcmp(t, "banner")) { void ui_demo_banner(void); ui_demo_banner(); continue; }
 			if (!strcmp(t, "holdback")) { ui_key_raw(K_BACK); for (int ms = 0; ms < 1600; ms += 10) ui_tick(10); ui_key_raw(0); continue; }
+			if (!strncmp(t, "hold:", 5)) {	// a key held for 0.9 s, then let go: hold:sk1
+				int hk = key_of(t + 5);
+				ui_key_raw(hk); ui_key(hk);
+				for (int ms = 0; ms < 900; ms += 10) { radio_tick(10); ui_tick(10); }
+				ui_key_raw(0);
+				for (int ms = 0; ms < 100; ms += 10) { radio_tick(10); ui_tick(10); }
+				continue;
+			}
+			if (!strncmp(t, "tap:", 4)) {	// a short press and release (the keys that act on release): tap:*
+				int tk = key_of(t + 4);
+				ui_key_raw(tk); ui_key(tk);
+				for (int ms = 0; ms < 100; ms += 10) { radio_tick(10); ui_tick(10); }
+				ui_key_raw(0);
+				for (int ms = 0; ms < 100; ms += 10) { radio_tick(10); ui_tick(10); }
+				continue;
+			}
+			if (!strncmp(t, "p25call:", 8)) {	// tests: a P25 group call heard on this talk group
+				extern p25_state_t p25; p25.lc_ok = 1; p25.group = 1; p25.tg = (uint16_t)atoi(t + 8); p25.src = 1234567; p25.nac = 0x293; p25.active = 1;
+				rv.rx = 1; ui_redraw(); for (int ms = 0; ms < 300; ms += 10) ui_tick(10);
+				continue;
+			}
+			if (!strncmp(t, "tz:", 3)) { void ui_demo_tz(int); ui_demo_tz(atoi(t + 3)); continue; }	// pictures: a time zone by its number (6 Eastern)
+			if (!strcmp(t, "crash")) { void ui_crash_screen(uint32_t, uint32_t); ui_crash_screen(2, 0x0301ABCDu); continue; }	// what a crash shows
+			if (!strcmp(t, "quiet")) { void sim_stations(int n); sim_stations(0); continue; }	// tests: nothing on the air
+			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 			if (!strcmp(t, "PTT")) { ui_ptt(1); continue; }
 			if (!strcmp(t, "PTTUP")) { ui_ptt(0); continue; }
 			if (!strncmp(t, "t:", 2)) {	// let time pass: t:500 = half a second
@@ -129,10 +206,23 @@ int main(int argc, char **argv)
 			if (!strncmp(t, "rx:", 3)) { rv.rx = 1; rv.level = (uint8_t)atoi(t + 3); ui_redraw(); continue; }
 			int k = key_of(t);
 			if (k) ui_key(k);
+			// a key that can wait to see whether it is held (the side keys, P1 / P2) acts when it is let go: one tick
+			// with no key down, so that "sk1 sk1 sk1" is three presses as on the radio and not one held key
+			if (k == K_SK1 || k == K_SK2 || k == K_P1 || k == K_P2) { radio_tick(10); ui_tick(10); }
 		}
 	}
 	FILE *f = fopen(argc > 2 ? argv[2] : "out.rgb565", "wb");
 	fwrite(fb, sizeof fb, 1, f);
 	fclose(f);
+#ifndef WASM
+	if (getenv("SIM_DUMP")) {	// tests: the saved bytes named, "x151,x230,v5", one per line
+		char pk[512]; strncpy(pk, getenv("SIM_DUMP"), sizeof pk - 1); pk[sizeof pk - 1] = 0;
+		for (char *t = strtok(pk, ","); t; t = strtok(0, ",")) {
+			int i = atoi(t + 1);
+			if (t[0] == 'v' && i >= 0 && i < 24) printf("v%d=%d\n", i, saved.v[i]);
+			if (t[0] == 'x' && i >= 0 && i < 255) printf("x%d=%d\n", i, saved.x[i]);
+		}
+	}
+#endif
 	return 0;
 }

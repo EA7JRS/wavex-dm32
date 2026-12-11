@@ -42,3 +42,15 @@ irq_entry:
 	addi	sp, 68
 	rte
 	.size	irq_entry, . - irq_entry
+
+/* A trap (any exception that is not an interrupt): onto a whole stack first, whatever happened to the one in use,
+ * then the C handler in board.c, which never comes back. */
+	.global	trap_entry
+	.type	trap_entry, @function
+	.balign	4
+trap_entry:
+	psrclr	ie
+	lrw	r0, __stack_top
+	mov	sp, r0
+	jbsr	trap_c
+2:	br	2b

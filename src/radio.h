@@ -17,12 +17,15 @@ typedef struct {
 	uint8_t sq;		// 1.1.3: 0 the radio's setting, 1-10 = SQ 0-9
 	uint8_t am;		// 1.1.3: an FM channel received as 1 AM, 2 SSB
 	uint8_t rxg;		// 1.1.3: DMR receive talk group list (0 none)
+	uint8_t skip;		// 1.3: left out of scans
 } chan_t;
 
 #define MAX_ZONES 12
 #define MAX_CH 84
 
 void radio_init(void);			// the codeplug read, the receiver on the last channel
+int radio_dmr_cc_mode(int set);	// 1.3: which DMR color codes are received (0 by radio type, 1 the channel's, 2 every one); < 0 reads
+int radio_dmr_bset(int set);	// 1.3: the newer RF section's DMR receive set-up (0 finds one, 1..4 that one); < 0 reads
 void radio_tick(uint32_t ms);		// the squelch, scan, dual watch, scope sampling
 int radio_changed(void);		// something on the home card changed since the last call
 
@@ -34,6 +37,8 @@ const chan_t *zone_chan(int z, int i);
 int radio_zone(void);
 int radio_index(void);
 int codeplug_found(void);
+const char *radio_boot_note(void);		// 1.3: a message from the start-up for the first screen (0: none), once
+int radio_boot_clean(void);		// 1.3, a personal build kept clean (WAVEX_NORPT) only: channels its one-time clean-up took out, -1 if it did not run
 int zone_is_mine(int z);			// one of your own channel zones (1.1; editable on the radio)
 int zone_mine_index(int z);
 int zone_is_codeplug(int z);		// 1.1.3: a zone the old firmware left (read only)
@@ -47,6 +52,11 @@ void radio_sort_repeaters(int32_t lat_e5, int32_t lon_e5);
 int radio_repeater_km10(int i);		// distance of the i-th nearest, 0.1 km
 
 void radio_select(int z, int i);	// channel mode on zone z, channel i
+int radio_zone_ch(int z);		// 1.3: the zone is in channel mode (ticked in the ZONES app)
+int radio_zone_ch_set(int z, int on);	// 1 done, 0 not written
+int radio_zone_ch_count(void);		// ticked zones that have channels and are shown
+int radio_zone_ch_other(void);		// on a channel, and another zone in channel mode to go to
+int radio_zone_ch_jump(void);		// to that zone's first channel; 0 if there is none
 void radio_vfo(uint32_t hz);		// VFO mode on hz
 int radio_is_vfo(void);
 int radio_sq_now(void);			// 1.1.3: the squelch in use (the channel's own, else the setting)
@@ -59,11 +69,13 @@ uint32_t radio_step_hz(void);
 void radio_set_step(uint32_t hz);
 void radio_set_wide(int w);		// VFO bandwidth
 int radio_wide(void);
-void radio_tone_find(int on);		// APRS+: the flat audio to tonefind.c (the Tone app); no voice while it is on
-void radio_set_tone(uint16_t tone);	// VFO tone, both ways (CTCSS 0.1 Hz or DCS 0x8000 | code)
+void radio_tone_find(int on);		// the flat audio to tonefind.c (the Tone app); no voice while it is on
+void radio_set_tone(uint16_t tone);	// the VFO's transmit tone or code (CTCSS 0.1 Hz or DCS 0x8000 | code)
+void radio_set_rtone(uint16_t tone);	// 1.2.1: and the one it listens for
 uint16_t radio_tone(void);		// receive tone of what the radio is on
 uint16_t radio_tx_tone(void);
 void radio_set_offset(int32_t hz);
+int radio_vfo_extras(void);		// 1.3: 1 the VFO has an offset, 2 a tone or code (to send or to listen for)
 void radio_split(uint32_t rx, uint32_t tx, uint16_t tone);	// VFO split (satellites)	// VFO repeater offset (TX = RX + offset)
 uint32_t radio_tx_hz(void);
 void radio_repeater_mode(int m);	// 0 normal, 1 reverse, 2 talkaround
@@ -99,7 +111,7 @@ int radio_scanning(void);
 // Dual watch: also listens to side B
 void radio_dual(int on);
 int radio_dual_on(void);
-void radio_set_b(uint32_t hz, const char *name);
+void radio_set_b(uint32_t hz, const char *name, int am);
 
 // Band scope: n samples of the signal around the frequency, step apart
 #define SCOPE_N 41
@@ -121,6 +133,8 @@ extern int recent_n;
 #define DEC_PAGER 2
 #define DEC_SIG 4		// DTMF, MDC-1200, Morse (analog.c)
 #define DEC_TEXT 8		// WaveX texts in the background (Text alerts): from the normal FM audio
+#define DEC_SSTV 16		// the SSTV app (sstv.c)
+#define DEC_AUDIO 32		// the FM audio to the computer (net.c, Network on the cable)
 void radio_decoders(int mask);		// which decoders listen (their apps are open)
 const char *radio_beacon(void);		// send an APRS position now; what happened
 
@@ -161,6 +175,12 @@ void radio_call_restore(void);		// and back	// the Call app: PTT makes a private
 int radio_call_ready(void);		// DMR on and an ID set
 int radio_call_secure(void);		// the call's voice goes encrypted (a privacy key on, not a ham band)
 int radio_call_signal(uint32_t dst, char kind);	// R ring, A answer, D decline, E end	// DMR text in DMR, else a WaveX text
+// 1.3: a channel left out of every scan for good. Your own channels keep it in their record, the Memories in
+// their slot, the WaveX zone in the saved block (its NOAA channels start out skipped: they never stop talking)
+int radio_chan_skip(int z, int i);
+int radio_chan_skip_set(int z, int i, int on);	// 1 kept; 0: this zone's channels can't keep it
+int radio_scan_skip_last(void);			// the channel * just locked out: for good (1 kept)
+void radio_scan_zone0(int shown);		// the WaveX zone is in the zone list (Settings)
 int radio_aprs_raw(const uint8_t *f, int n);	// an AX.25 frame out on the APRS frequency (KISS, the APRS app); 0 busy
 void radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel)
 int radio_power(void);

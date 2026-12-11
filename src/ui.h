@@ -36,6 +36,7 @@ typedef struct {
 	uint16_t tone;		// receive CTCSS, 0.1 Hz
 	uint8_t wide, am, scan, dual;	// dual: 1 on, 2 listening to B
 	uint8_t vox;			// 1.2: the transmission was keyed by VOX (the home screen says so)
+	uint8_t blocked;		// 1.3: a signal is here without the tone or code listened for (muted): the home screen says so
 } radio_view_t;
 
 extern radio_view_t rv;
@@ -57,3 +58,4 @@ void ui_key_raw(int key);
 void ui_ptt(int down);		// PTT pressed / released	// every key as it is held (the key test screen)
 void ui_crypt_apply(void);		// the DMR privacy settings to the call stack
 void ui_reapply(void);			// settings changed from the PC: the keys and signalling to the radio
+void ui_clean_start(void);		// 1.3, a personal build kept clean (WAVEX_NORPT) only: the VFO's offset, tone and code off

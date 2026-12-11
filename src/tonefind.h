@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
-// WaveX DM-32, APRS+: which CTCSS tone or DCS code a signal carries, found at once from the flat discriminator audio
+// WaveX DM-32: which CTCSS tone or DCS code a signal carries, found at once from the flat discriminator audio
 // (the speaker audio has a 300 Hz high pass that takes them away). After the CTCSS detector of the APRS LoRa+ app
 // (a Goertzel bank; here over the radio's 50 tones, in integers and with no buffer), plus DCS (Golay 23,12).
 #pragma once
