@@ -129,7 +129,14 @@ int main(int argc, char **argv)
 				}
 				ui_tick(300); ui_redraw(); continue;
 			}
+			if (!strcmp(t, "aprstime")) {	// two stations with a UTC time stamp: the clock takes it when the GPS gave none
+				void aprs_inject(const char *, int);
+				aprs_inject("EA7AAA-9>APRS:@110923z3631.80N/00617.00W>one", 0); aprs_inject("EA7BBB-7>APRS:/092315h3632.10N/00616.50W[two", 0);
+				for (int ms = 0; ms < 2000; ms += 10) { gps_tick(10); radio_tick(10); ui_tick(10); }
+				ui_redraw(); continue;
+			}
 			if (!strncmp(t, "run:", 4)) { gps_tick((uint32_t)atoi(t + 4) * 1000u); ui_tick(1000); ui_redraw(); continue; }	// so many seconds pass (the clock runs by itself)
+			if (!strcmp(t, "vfodcs")) { radio_vfo(146520000); radio_set_tone(0x8000 | 023); radio_set_rtone(0x8000 | 023); ui_redraw(); continue; }	// the VFO with DCS 023, for ARTS
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
 			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
