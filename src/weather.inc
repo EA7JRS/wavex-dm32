@@ -179,8 +179,11 @@ static void wx_aprs_draw(int full)
 		}
 		p = t;
 		if (s->wx_temp != APRS_NOTEMP) {
-			int v = ui_units() == 2 ? (s->wx_temp * 18 + (s->wx_temp < 0 ? -5 : 5)) / 10 + 320 : s->wx_temp;	// (rounded: 72 F stays 72.0)
-			p = put_fix(p, v, 1); p = put_s(p, ui_units() == 2 ? " F  " : " C  ");
+			if (ui_units() == 2) {		// whole degrees, as APRS sends them (65 F went through 18.3 C and came back 64.9)
+				int n = s->wx_temp * 18 + 3200, f = n >= 0 ? (n + 50) / 100 : -((-n + 50) / 100);
+				if (f < 0) { *p++ = '-'; f = -f; }
+				p = put_u(p, (uint32_t)f, 1, ' '); p = put_s(p, " F  ");
+			} else { p = put_fix(p, s->wx_temp, 1); p = put_s(p, " C  "); }
 		}
 		if (s->wx_hum >= 0) { p = put_u(p, (uint32_t)s->wx_hum, 1, ' '); p = put_s(p, "%  "); }
 		if (s->wx_wind != 255) {
