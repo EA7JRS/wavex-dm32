@@ -5,21 +5,24 @@
 //   D-STAR (ircDDBGateway / DStarGateway, RepeaterHandler.cpp): RPT1 the hotspot's callsign and module, RPT2 its
 //     gateway (G), the repeater flag; URCALL "REF030CL" links (six letters, the module, L), "       U" unlinks,
 //     "       I" says the link, "       E" is the echo test. MMDVMHost drops any other header.
-//   M17 (M17Gateway): the destination "M17-USA C" links (the reflector, module 9th), UNLINK, INFO, ECHO.
+//   M17 (M17Gateway, the M17 Project's since G4KLX dropped M17 in 2025; WPSD-M17): the destination "M17-USA C" or
+//     "URF097  B" links (the reflector padded to 8, the module 9th), UNLINK, INFO, ECHO.
 //   P25 / NXDN (P25Gateway, NXDNGateway): the talk group is the reflector; 9999 unlinks, 10 is the parrot.
 //   YSF (YSFGateway, DGIdGateway): WIRES-X rooms (Tools > WIRES-X) and the DG-ID sent.
 //   DMR (BrandMeister, TGIF and others): a private call to 4000 unlinks, to 9990 is the parrot.
 // Included by ui.c after wx11.inc. Settings: radio.c (Gateways)
 #include "dstar_refl.h"
+#include "m17_refl.h"
 
 enum { GR_ROUTE, GR_GWCALL, GR_MODULE, GR_TALK, GR_LINK, GR_UNLINK, GR_INFO,
        GR_M17TALK, GR_M17LINK, GR_M17UNLINK, GR_M17INFO,
        GR_TG, GR_TGUNLINK, GR_PARROT, GR_DGID, GR_WIRESX, GR_DMRUNLINK, GR_DMRPARROT };
 static uint8_t gw_rows[8]; static int gw_nrows, gw_mode;
 static int gw_v;			// 0 the rows, 1 D-STAR reflectors, 2 the module letter, 3 letters typed, 4 a number typed
-static int gw_kind, gw_pick, gw_jump;	// the reflector list: REF / XRF / DCS, the one picked, digits typed to jump
+static int gw_list, gw_kind, gw_pick, gw_jump;	// the reflector list (0 D-STAR, 1 M17), REF / XRF / DCS, the one picked, digits typed
 static char gw_mod = 'C';		// the reflector's module
 static char gw_txt[10]; static int gw_txt_what;	// letters: 0 the gateway's callsign, 1 an M17 reflector (after "M17-")
+static int gw_typed;			// the M17 reflector was typed, not picked
 static uint32_t gw_num; static int gw_num_n, gw_num_what;	// a number: 0 a talk group to link, 1 the DG-ID
 static uint32_t gw_burst_ms;		// a command on the air: PTT up after 1.2 s
 static int gw_parrot;			// DMR: PTT talks to the parrot (9990) while this app is open
@@ -71,7 +74,17 @@ static void dref_name(int k, int i, char *o)	// "REF030"
 	const char *n = dstar_refl[dref_first(k) + i];
 	put_s(o, dref_kind[k]); o[3] = n[0]; o[4] = n[1]; o[5] = n[2]; o[6] = 0;
 }
-static void dref_row(int i, char *a, char *b) { dref_name(gw_kind, i, a); b[0] = 0; }
+static int refl_count(void) { return gw_list ? M17REF_N : dref_count(gw_kind); }
+static void refl_name(int i, char *o) { if (gw_list) { memcpy(o, m17_refl[i], 8); o[7] = 0; } else dref_name(gw_kind, i, o); }
+static const char *refl_desig(int i)	// what digits jump to: after REF / XRF / DCS, M17- or URF / VEX
+{
+	if (!gw_list) return dstar_refl[dref_first(gw_kind) + i];
+	const char *n = m17_refl[i];
+	return n[3] == '-' ? n + 4 : n + 3;
+}
+static int m17_group(int i) { return memcmp(m17_refl[i], m17_refl[0], 3) ? (m17_refl[i][0] == 'U' ? 1 : 2) : 0; }	// M17-, URF, VEX...
+static void dref_row(int i, char *a, char *b) { refl_name(i, a); b[0] = 0; }
+static void refl_open(int list) { gw_list = list; gw_v = 1; gw_jump = 0; list_set(refl_count(), gw_pick < refl_count() ? gw_pick : 0, dref_row); }
 static void gw_card(const char *label, const char *big, const char *l1, const char *l2)
 {
 	gfx_round(CARD_X, 70, CARD_W, 96, 14, C_CARD, C_BG);
@@ -83,8 +96,8 @@ static void gw_card(const char *label, const char *big, const char *l1, const ch
 static void gw_target(char *t)		// what the module step links to: "REF030 C", "M17-USA C"
 {
 	char *p;
-	if (gw_txt_what == 1) { p = put_s(t, "M17-"); p = put_s(p, gw_txt); }
-	else { dref_name(gw_kind, gw_pick, t); p = t + 6; }
+	if (gw_list && gw_typed) { p = put_s(t, "M17-"); p = put_s(p, gw_txt); }
+	else { refl_name(gw_pick, t); p = t + strlen(t); }
 	*p++ = ' '; *p++ = gw_mod; *p = 0;
 }
 static void gw_draw(int full)
@@ -92,6 +105,7 @@ static void gw_draw(int full)
 	char t[40], *p;
 	(void)full;
 	if (gw_v == 1) {
+		if (gw_list) { put_s(t, "M17 reflectors"); list_draw(t, "P1 P2: M17- URF VEX  0-9  #: type"); return; }
 		p = put_s(t, "D-STAR "); put_s(p, dref_kind[gw_kind]);
 		list_draw(t, "P1 P2: REF XRF DCS  0-9: number  OK");
 		return;
@@ -151,11 +165,11 @@ static void gw_choose(void)
 		mt_tap = -1; gw_v = 3; break;
 	case GR_MODULE: { int m = saved.x[29] >= 'A' && saved.x[29] <= 'Z' ? saved.x[29] : 'B'; saved.x[29] = (uint8_t)(m >= 'E' ? 'A' : m + 1); settings_dirty(); break; }
 	case GR_TALK: saved.x[38] = saved.x[38] == 1 ? 0 : 1; settings_dirty(); break;
-	case GR_LINK: gw_txt_what = 0; gw_v = 1; gw_jump = 0; list_set(dref_count(gw_kind), gw_pick < dref_count(gw_kind) ? gw_pick : 0, dref_row); break;
+	case GR_LINK: if (gw_list != 0) gw_pick = 0; refl_open(0); break;
 	case GR_UNLINK: if (!radio_dstar_via(r1, r2)) { toast("Route: Gateway first"); return; } gw_send("       U", 0, "Unlinking..."); return;
 	case GR_INFO: if (!radio_dstar_via(r1, r2)) { toast("Route: Gateway first"); return; } gw_send("       I", 0, "Asking the gateway..."); return;
 	case GR_M17TALK: saved.x[39] = saved.x[39] == 1 ? 0 : 1; settings_dirty(); break;
-	case GR_M17LINK: gw_txt_what = 1; gw_txt[0] = 0; mt_tap = -1; gw_v = 3; break;
+	case GR_M17LINK: if (gw_list != 1) gw_pick = 0; gw_typed = 0; refl_open(1); break;
 	case GR_M17UNLINK: gw_send("UNLINK", 0, "Unlinking..."); return;
 	case GR_M17INFO: gw_send("INFO", 0, "Asking the gateway..."); return;
 	case GR_TG: gw_num_what = 0; gw_num = 0; gw_num_n = 0; gw_v = 4; break;
@@ -182,16 +196,22 @@ static void gw_letter(int k)		// the module letter: 2-9 as on a phone (the same 
 static void gw_key(int k)
 {
 	if (gw_v == 1) {
-		int n = dref_count(gw_kind);
-		if (k == K_P1 || k == K_P2) { gw_kind = (gw_kind + (k == K_P2 ? 1 : 2)) % 3; gw_jump = 0; list_set(dref_count(gw_kind), 0, dref_row); gw_draw(1); return; }
+		int n = refl_count();
+		if (k == K_HASH && gw_list) { gw_txt_what = 1; gw_txt[0] = 0; mt_tap = -1; gw_v = 3; gw_draw(1); return; }
+		if ((k == K_P1 || k == K_P2) && gw_list) {	// M17: to the next / previous group (M17-, URF, VEX)
+			int g = m17_group(lst_i), want = (g + (k == K_P2 ? 1 : 2)) % 3, at = 0;
+			for (int t = 0; t < 3; t++, want = (want + (k == K_P2 ? 1 : 2)) % 3) { int i = 0; while (i < n && m17_group(i) != want) i++; if (i < n) { at = i; break; } }
+			gw_jump = 0; list_set(n, at, dref_row); gw_draw(1); return;
+		}
+		if ((k == K_P1 || k == K_P2) && !gw_list) { gw_kind = (gw_kind + (k == K_P2 ? 1 : 2)) % 3; gw_jump = 0; list_set(dref_count(gw_kind), 0, dref_row); gw_draw(1); return; }
 		if (k >= K_0 && k <= K_9) {		// digits: the first reflector starting with them ("03" REF030)
 			static char j[4];
 			if (gw_jump >= 3 || !gw_jump) { gw_jump = 0; j[0] = j[1] = j[2] = 0; }
 			j[gw_jump++] = (char)('0' + k - K_0);
-			for (int i = 0; i < n; i++) { const char *x = dstar_refl[dref_first(gw_kind) + i]; int m = 0; while (m < gw_jump && x[m] == j[m]) m++; if (m == gw_jump) { list_set(n, i, dref_row); break; } }
+			for (int i = 0; i < n; i++) { if (gw_list && m17_group(i) != m17_group(lst_i)) continue; const char *x = refl_desig(i); int m = 0; while (m < gw_jump && x[m] == j[m]) m++; if (m == gw_jump) { list_set(n, i, dref_row); break; } }
 			gw_draw(1); return;
 		}
-		if (k == K_OK) { gw_pick = lst_i; gw_v = 2; mt_tap = -1; gw_draw(1); return; }
+		if (k == K_OK) { gw_pick = lst_i; gw_typed = 0; gw_v = 2; mt_tap = -1; gw_draw(1); return; }
 		if (list_key(k)) gw_draw(1);
 		return;
 	}
@@ -203,8 +223,9 @@ static void gw_key(int k)
 			char t[12], c[10];
 			gw_target(t);
 			gw_v = 0;
-			if (gw_txt_what == 1) {		// M17: "M17-USA C", the module 9th
-				put_s(c, "M17-        "); for (int i = 0; i < 4 && gw_txt[i]; i++) c[4 + i] = gw_txt[i];
+			if (gw_list) {			// M17: "M17-USA C", "URF097  B": the reflector padded to 8, the module 9th
+				char n[8]; if (gw_typed) { put_s(n, "M17-"); for (int i = 0; i < 3; i++) n[4 + i] = gw_txt[i]; n[7] = 0; } else refl_name(gw_pick, n);
+				memset(c, ' ', 8); for (int i = 0; i < 8 && n[i]; i++) c[i] = n[i];
 				c[8] = gw_mod; c[9] = 0;
 				gw_send(c, 0, "Linking...");
 			} else {			// D-STAR: "REF030CL"
@@ -224,7 +245,7 @@ static void gw_key(int k)
 		if (k >= K_0 && k <= K_9) { multitap(gw_txt, max, k); gw_draw(1); return; }
 		if (k == K_HASH) { if (n) gw_txt[n - 1] = 0; mt_tap = -1; gw_draw(1); return; }
 		if (k != K_OK) return;
-		if (gw_txt_what) { if (!n) { toast("Type the reflector"); return; } gw_v = 2; mt_tap = -1; gw_draw(1); return; }
+		if (gw_txt_what) { if (!n) { toast("Type the reflector"); return; } gw_typed = 1; gw_v = 2; mt_tap = -1; gw_draw(1); return; }
 		memset(&saved.x[30], 0, 8); for (int i = 0; i < 8 && gw_txt[i]; i++) saved.x[30 + i] = (uint8_t)gw_txt[i];
 		settings_dirty(); gw_v = 0; gw_draw(1); return;
 	}
@@ -248,7 +269,8 @@ static void gw_key(int k)
 }
 static int gw_back(void)		// 1 when Back stayed in the app
 {
-	if (gw_v == 2) { gw_v = gw_txt_what ? 3 : 1; if (gw_v == 1) list_set(dref_count(gw_kind), gw_pick, dref_row); gw_draw(1); return 1; }
+	if (gw_v == 2) { if (gw_typed) gw_v = 3; else refl_open(gw_list); gw_draw(1); return 1; }
+	if (gw_v == 3 && gw_txt_what) { refl_open(1); gw_draw(1); return 1; }
 	if (gw_v) { gw_v = 0; gw_build(); list_set(gw_nrows, 0, gw_row); gw_draw(1); return 1; }
 	gw_leave();
 	return 0;
