@@ -1909,9 +1909,10 @@ static void to_channels(void)
 }
 static void mode_button(void)
 {
-	int was = 0;
+	int was = 0, entered = 0;
 	if (rv.scan) radio_scan(0);
 	if (!radio_is_vfo()) {				// a channel: the VFO in FM on its frequency, clean (1.3)
+		entered = 1;
 		was = vfo_clean();
 		settings[SET_MODE].v = 0;
 		radio_set_dmr(0, settings[SET_CC].v, settings[SET_TS].v + 1, TG_OF(settings[SET_TG].v));	// (on a channel: no retune)
@@ -1923,12 +1924,16 @@ static void mode_button(void)
 		static const int8_t next[11] = { 10, 2, 4, 1, 6, -1, 7, 8, 5, 3, 9 };	// by Settings' Mode value
 		int m = settings[SET_MODE].v;
 		int nx = m >= 0 && m < 11 ? next[m] : 0;
+		if (rf_is_air(rv.hz)) nx = -1;		// 1.3.1: the air band is AM only (the radio hears it as AM in any mode): back to the channels
 		if (nx < 0) { to_channels(); home_draw(); if (!radio_is_vfo()) ch_note(); return; }
 		settings[SET_MODE].v = (uint8_t)nx;
 		settings_apply(SET_MODE);
 	}
 	home_draw();			// the mode pill shows the new mode: no pop-up over the card
 	vfo_clean_note(was);
+	// 1.3.1 (video IMG_0029): just onto the VFO from a channel: how to get back (a press here steps the mode)
+	if (entered && !was && radio_is_vfo() && !settings[SET_SK1L].v)
+		toast(rf_is_air(rv.hz) ? "VFO. SK1 again: the channel" : "VFO. Hold SK1: the channel");
 }
 
 // ---- 1.1.2: sides A and B, as on the UV-32. * swaps them; each side keeps its own channel or VFO (frequency and
@@ -2907,8 +2912,12 @@ static void app_key(int k)
 			int z = zmap[lst_i], on = !radio_zone_ch(z);
 			zdel_z = -1;
 			if (!radio_zone_ch_set(z, on)) { toast("Couldn't save that"); return; }
+			// 1.3.1: ticked while the radio is on a zone that isn't ticked (or on the VFO): the radio goes to it, its
+			// first channel, so home shows the zone just picked (it stayed on the old zone before)
+			int moved = on && zone_len(z) && (radio_is_vfo() || !radio_zone_ch(radio_zone()));
+			if (moved) radio_select(z, 0);
 			zones_draw();
-			toast(!on ? "Out of channel mode" : radio_zone_ch_count() > 1 ? "In channel mode with the others" : zone_len(z) ? "In channel mode" : "In channel mode (no channels yet)");
+			toast(!on ? "Out of channel mode" : moved ? "In channel mode: on this zone now" : radio_zone_ch_count() > 1 ? "In channel mode with the others" : zone_len(z) ? "In channel mode" : "In channel mode (no channels yet)");
 			return;
 		}
 		if (k == K_7 && lst_n && zone_is_mine(zmap[lst_i])) {	// 1.3: rename one of your zones
