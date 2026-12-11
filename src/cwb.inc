@@ -9,7 +9,7 @@
 //  - Fox: MOE, MOI, MOS, MOH or MO5 for its minute of every five (by the clock), ended with your callsign; MO is the
 //    homing beacon, sent every so many minutes.
 // It waits for a quiet channel, only sends from the home screen or the Morse app, and any key stops it.
-// Kept in saved.x[136..139]: mode, interval, text, and dashes (low half) with the fox (high half). Included by ui.c.
+// Kept in saved.x[4..7]: mode, interval, text, and dashes (low half) with the fox (high half). Included by ui.c.
 
 #define CWB_MODE  saved.x[4]		// 0 off, 1 beacon, 2 fox	(saved.x[4..7]: free in 1.3)
 #define CWB_EVERY saved.x[5]		// index into cwb_min
