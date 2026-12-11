@@ -790,7 +790,7 @@ static void aprs_emerg_banner(const char *call)	// an emergency heard: a red ban
 }
 static void aprs_ui_tick(void)		// every 100 ms
 {
-	{ char ec[10]; if (aprs_emerg_new(ec)) aprs_emerg_banner(ec); }
+	{ char ec[10]; if (aprs_emerg_new(ec)) { aprs_emerg_banner(ec); led_emerg_rx = 1; } }
 	{ char tc[10]; int e = aprs_team_event(tc); if (e) aprs_note_banner(e == TEAM_IN ? "IN RANGE" : "OUT OF RANGE", tc, e == TEAM_IN ? RGB(0x1E, 0x8E, 0x3E) : C_ORANGE, e == TEAM_IN ? 1 : 2); }
 	eai_tick();
 	{ static uint8_t gt; if (screen == S_APP && app_id == A_APRS && aprs_v == AV_GROUP && !aprs_map && !toast_ms && ++gt >= 10) { gt = 0; aprs_group_draw(0); } }
@@ -803,6 +803,7 @@ static void aprs_ui_tick(void)		// every 100 ms
 		else if (aprs_v == AV_MSGS) aprs_msgs_draw(0);
 	}
 	if (nm) {
+		if (!(here && aprs_v == AV_MSGS)) led_unread |= 1;
 		if (here && aprs_v == AV_MSGS) { if (aprs_cfg.alert) chime(); }
 		else { if (!aprs_to[0] && aprs_nmsgs) strcpy(aprs_to, aprs_msgs[aprs_nmsgs - 1].call); aprs_banner(); }
 	}
