@@ -974,7 +974,7 @@ static uint8_t level_of(int dbm)
 {
 	if (dbm <= -93) { int s = (dbm + 147) / 6; return (uint8_t)(s < 0 ? 0 : s); }
 	int l = 9 + (dbm + 93) / 10;
-	return (uint8_t)(l > 12 ? 12 : l);
+	return (uint8_t)(l > 15 ? 15 : l);	// up to S9+60 (was +30)
 }
 
 static const char *on_b_name(void) { return on_b ? b_name : rv.name; }

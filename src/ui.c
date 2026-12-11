@@ -427,7 +427,7 @@ void ui_toast(const char *s) { toast(s); }
 #define NAME_Y	(HOME_Y + 8)
 #define FREQ_Y	(HOME_Y + 30)
 #define CHIP_Y	(HOME_Y + 86)
-#define METER_Y	(HOME_Y + 124)
+#define METER_Y	(HOME_Y + 122)
 #define INFO_Y	(HOME_Y + 142)
 #define CARD_H	166
 #define B_Y	(HOME_Y + CARD_H + 8)
@@ -506,13 +506,37 @@ static void home_pills(void)
 	if (rv.dual && x + pill_w(fd, "DW", lay[k].pad) <= RIGHT) pill_at(x, "DW", C_TEAL, fd, lay[k].pad);
 }
 
+// The S-meter drawn as the one of the APRS LoRa+ project (EA7JRS): nine S segments and six above S9 (+10 to +60 dB, taller), each in its own
+// colour from blue through green and yellow to red, a white tick at S9, the unlit ones faintly tinted so the scale shows,
+// and the scale's numbers under it. S9 is -93 dBm (IARU, above 30 MHz), 6 dB a point.
+static const color_t s_col[15] = {
+	RGB(0x4F, 0xC3, 0xE0), RGB(0x52, 0xD4, 0xC0), RGB(0x5B, 0xDF, 0xA0), RGB(0x72, 0xE6, 0x88), RGB(0x96, 0xEA, 0x74),
+	RGB(0xD4, 0xE6, 0x50), RGB(0xF2, 0xDE, 0x3E), RGB(0xFF, 0xCF, 0x33), RGB(0xFF, 0x9A, 0x2E),
+	RGB(0xFF, 0x5A, 0x3C), RGB(0xFF, 0x46, 0x36), RGB(0xFF, 0x3A, 0x33), RGB(0xFF, 0x30, 0x30), RGB(0xFF, 0x2A, 0x2A), RGB(0xFF, 0x24, 0x24),
+};
+static int s_seg_x(int i) { return 13 + i * 12 + (i >= 9 ? 10 : 0); }
+static void tiny_num(int x, int y, const char *s, color_t c)	// 3 x 5 pixel digits and '+', for the meter's scale
+{
+	static const uint16_t g[11] = { 075557, 026222, 071747, 071717, 055711, 074717, 074757, 071122, 075757, 075717, 002720 };
+	for (; *s; s++, x += 4) {
+		uint16_t b = g[*s == '+' ? 10 : *s - '0'];
+		for (int r = 0; r < 5; r++) for (int k = 0; k < 3; k++) if (b >> (14 - 3 * r - k) & 1) gfx_fill(x + k, y + r, 1, 1, c);
+	}
+}
 static void home_meter(void)
 {
-	int lv = rv.tx ? 4 + 4 * settings[SET_POWER].v : rv.level;	// transmitting: the power level in red
-	for (int i = 0; i < 12; i++) {
-		color_t c = i >= lv ? C_SEP : rv.tx ? C_RED : i < 8 ? C_GREEN : i < 11 ? C_ORANGE : C_RED;
-		gfx_round(12 + i * 16, METER_Y, 13, 12, 3, c, C_CARD);
+	int lv = rv.tx ? 5 + 5 * settings[SET_POWER].v : rv.level;	// transmitting: the power level in red
+	gfx_fill(10, METER_Y - 2, 204, 21, C_CARD);
+	for (int i = 0; i < 15; i++) {
+		color_t c = rv.tx ? C_RED : s_col[i];
+		if (i >= lv) c = gfx_blend(c, C_CARD, 2);
+		int h = i < 9 ? 9 : 12;
+		gfx_round(s_seg_x(i), METER_Y + 10 - h, 10, h, 2, c, C_CARD);
 	}
+	gfx_fill(s_seg_x(9) - 6, METER_Y - 2, 2, 12, C_TEXT);		// the step from S9 to the dB above it
+	static const char *const lab[8] = { "1", "3", "5", "7", "9", "+20", "+40", "+60" };
+	static const uint8_t at[8] = { 0, 2, 4, 6, 8, 10, 12, 14 };
+	for (int i = 0; i < 8; i++) tiny_num(s_seg_x(at[i]) + (i < 5 ? 3 : -1), METER_Y + 13, lab[i], i == 4 ? s_col[8] : C_DIM);
 }
 
 static void home_info(void)
@@ -525,7 +549,7 @@ static void home_info(void)
 		p = put_s(t, "S"); p = put_u(p, (uint32_t)s, 1, '0');
 		if (rv.level > 9) { p = put_s(p, "+"); put_u(p, (uint32_t)(rv.level - 9) * 10, 2, '0'); }
 	}
-	gfx_text(&f_small, 14, INFO_Y, t, C_DIM, C_CARD);
+	gfx_text(&f_small, 14, INFO_Y, t, rv.tx ? C_RED : rv.level ? s_col[(rv.level > 15 ? 15 : rv.level) - 1] : C_DIM, C_CARD);	// the reading in its segment's colour
 	p = t;
 	if (rv.mode == 1) { p = put_s(p, "TS"); p = put_u(p, rv.ts, 1, '0'); p = put_s(p, " CC"); put_u(p, rv.cc, 1, '0'); }
 	else if (rv.mode == 2) { static const char hx[] = "0123456789ABCDEF"; p = put_s(p, "NAC ");
