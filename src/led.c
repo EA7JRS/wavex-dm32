@@ -16,10 +16,10 @@ void led_step(const led_in_t *in, uint32_t dt, int *g, int *r)
 		else if (in->mode == LED_BLINK && !in->lit) *g = in_period(5000, 0, 60);
 		return;
 	}
-	if (in->emerg) { if (in_period(400, 0, 200)) *r = 1; else *g = in->rx; return; }
+	if (in->emerg) { if (in_period(500, 0, 250)) *r = 1; else *g = in->rx; return; }	// (the tracker's alarm: 0.25 s on, 0.25 s off)
 	if (in->rx) { *g = 1; return; }
 	if (in->blocked) { *g = *r = 1; return; }
-	if (in->notice) { *g = *r = in_period(3000, 0, 80) || in_period(3000, 200, 80); return; }
+	if (in->notice) { *g = *r = in_period(5000, 0, 1000); return; }	// (the tracker's message LED: 1 s every 5 s)
 	if (in->scanning) { *g = in_period(1000, 0, 40); return; }
 	if (in->lit) return;
 	if (in->batt_low) { *r = in_period(5000, 2500, 60); if (*r) return; }

@@ -22,11 +22,11 @@ int main(void)
 	a = z; a.mode = LED_BLINK; run(a, 10000); CHECK(flashes == 2 && gon == 120 && !ron, "blink: every 5 s, %d flashes %d ms", flashes, gon);
 	a.lit = 1; run(a, 10000); CHECK(!gon, "blink: not with the screen lit");
 	a = z; a.mode = LED_ALL; a.tx = 1; a.emerg = 1; a.rx = 1; run(a, 1000); CHECK(ron == 1000 && !gon, "all: transmitting wins");
-	a = z; a.mode = LED_ALL; a.emerg = 1; run(a, 2000); CHECK(ron == 1000 && flashes >= 5 && flashes <= 6 && !gon, "all: emergency, 2.5 flashes a second: %d %d", ron, flashes);
+	a = z; a.mode = LED_ALL; a.emerg = 1; run(a, 2000); CHECK(ron == 1000 && flashes >= 4 && flashes <= 5 && !gon, "all: emergency, 2 flashes a second: %d %d", ron, flashes);
 	a.rx = 1; run(a, 2000); CHECK(ron == 1000 && gon == 1000 && !both, "all: emergency while receiving: green in the gaps");
 	a = z; a.mode = LED_ALL; a.rx = 1; a.blocked = 1; a.notice = 1; run(a, 1000); CHECK(gon == 1000 && !ron, "all: receiving");
 	a = z; a.mode = LED_ALL; a.blocked = 1; a.notice = 1; run(a, 1000); CHECK(both == 1000, "all: a muted signal, orange");
-	a = z; a.mode = LED_ALL; a.notice = 1; a.lit = 1; run(a, 6000); CHECK(flashes == 4 && both == 320 && gon == 320, "all: unread, two orange blinks every 3 s: %d %d", flashes, both);
+	a = z; a.mode = LED_ALL; a.notice = 1; a.lit = 1; run(a, 10000); CHECK(flashes >= 2 && flashes <= 3 && both == 2000 && gon == 2000, "all: unread, orange 1 s every 5 s: %d %d", flashes, both);
 	a = z; a.mode = LED_ALL; a.scanning = 1; a.lit = 1; run(a, 5000); CHECK(flashes >= 5 && flashes <= 6 && gon == 200 && !ron, "all: scanning, one a second: %d", flashes);
 	a = z; a.mode = LED_ALL; a.batt_low = 1; run(a, 10000); CHECK(ron == 120 && gon == 120 && flashes == 4, "all: battery low, red and the idle green: %d %d %d", ron, gon, flashes);
 	a.lit = 1; run(a, 10000); CHECK(!ron && !gon, "all: battery low, not with the screen lit");

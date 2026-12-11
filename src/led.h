@@ -19,10 +19,10 @@ typedef struct {
 // LED_RXTX and LED_BLINK as before: red transmitting, green receiving, and with LED_BLINK a green blink every 5 s
 // while the screen is dim. LED_ALL, in this order (the first that applies):
 //   transmitting  red
-//   emergency     red 0.2 s on, 0.2 s off (green in the gaps while receiving)
+//   emergency     red 0.25 s on, 0.25 s off (green in the gaps while receiving), as the tracker's alarm
 //   receiving     green
 //   muted signal  orange
-//   unread        orange, two short blinks every 3 s
+//   unread        orange 1 s every 5 s, as the tracker's message LED (it is blue on the T-TWR; this LED has no blue)
 //   scanning      a short green blink every second
 //   battery low   a short red blink every 5 s (screen dim)
 //   idle          a short green blink every 5 s (screen dim)
