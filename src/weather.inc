@@ -179,14 +179,14 @@ static void wx_aprs_draw(int full)
 		}
 		p = t;
 		if (s->wx_temp != APRS_NOTEMP) {
-			int v = ui_units() == 2 ? s->wx_temp * 9 / 5 + 320 : s->wx_temp;
+			int v = ui_units() == 2 ? (s->wx_temp * 18 + (s->wx_temp < 0 ? -5 : 5)) / 10 + 320 : s->wx_temp;	// (rounded: 72 F stays 72.0)
 			p = put_fix(p, v, 1); p = put_s(p, ui_units() == 2 ? " F  " : " C  ");
 		}
 		if (s->wx_hum >= 0) { p = put_u(p, (uint32_t)s->wx_hum, 1, ' '); p = put_s(p, "%  "); }
 		if (s->wx_wind != 255) {
 			static const char *const c8[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-			if (s->wx_dir >= 0 && s->wx_wind) { p = put_s(p, c8[((s->wx_dir + 22) % 360) / 45]); *p++ = ' '; }
-			p = put_speed(p, (uint32_t)s->wx_wind * 10); p = put_s(p, "  ");
+			if (!s->wx_wind) p = put_s(p, "calm  ");
+			else { if (s->wx_dir >= 0) { p = put_s(p, c8[((s->wx_dir + 22) % 360) / 45]); *p++ = ' '; } p = put_speed(p, (uint32_t)s->wx_wind * 10); p = put_s(p, "  "); }
 		}
 		if (s->wx_press > 0) { p = put_u(p, (uint32_t)(s->wx_press + 5) / 10, 1, ' '); p = put_s(p, " hPa"); }
 		*p = 0;
