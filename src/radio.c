@@ -438,6 +438,27 @@ static void tune_to(uint32_t hz, int wide, uint16_t tone)
 	else rf_tune_tone(hz, wide, tone, 0);
 }
 static int digital_now(void) { return vfo ? vfo_dmr : zone_chan(zone, idx)->digital; }	// 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600
+int radio_digital(void) { return digital_now(); }	// 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
+
+// ---- Gateways: hotspots and repeaters with Pi-Star / MMDVMHost and G4KLX's gateways (Copyright (C) 2026 Manuel -
+// EA7JRS). Settings x[28] D-STAR route (0 direct, 1 through a gateway), x[29] its module letter (0: B), x[30..37] the
+// gateway's callsign (0: yours), x[38] D-STAR "talk to" (0 CQCQCQ, 1 echo), x[39] M17 "talk to" (0 @ALL, 1 ECHO),
+// x[40] YSF DG-ID sent (0 the one heard last, n + 1 DG-ID n). A command (link, unlink, info...) is a short
+// transmission with the gateway's command in place of the destination: gw_once, then back to normal ----
+static char gw_ur[9], gw_dst[10]; static uint32_t gw_tg; static int gw_once;
+int radio_dstar_via(char rpt1[9], char rpt2[9])
+{
+	if (!saved.x[28]) return 0;
+	int n = 0;
+	const char *c = saved.x[30] ? (const char *)&saved.x[30] : saved.call;	// x[30..37]: up to 8, 0 after a shorter one
+	for (; n < 7 && c[n] && c[n] != ' ' && c[n] != '-'; n++) rpt1[n] = rpt2[n] = c[n];
+	for (; n < 7; n++) rpt1[n] = rpt2[n] = ' ';
+	rpt1[7] = (char)(saved.x[29] >= 'A' && saved.x[29] <= 'Z' ? saved.x[29] : 'B'); rpt2[7] = 'G'; rpt1[8] = rpt2[8] = 0;
+	return 1;
+}
+static const char *gw_dstar_ur(void) { return gw_once && gw_ur[0] ? gw_ur : saved.x[38] == 1 ? "       E" : "CQCQCQ"; }
+static const char *gw_m17_dst(void) { return gw_once && gw_dst[0] ? gw_dst : saved.x[39] == 1 ? "ECHO" : "@ALL"; }
+static uint8_t gw_dgid(void) { return saved.x[40] ? (uint8_t)(saved.x[40] - 1) : ysf.dgid; }
 static int trunk_on, trunk_voice, trunk_heard;
 static uint32_t trunk_cc, trunk_hz, trunk_ms;
 static uint32_t trunk_sys[4]; static int trunk_nsys, trunk_cur;
@@ -886,7 +907,8 @@ int radio_ptt(int down)
 	if (digital_now() == 3) {			// P25: the physical layer, voice from the IMBE encoder
 		if (!saved.dmr_id) { why = "Set your radio ID (Contacts)"; return 0; }
 		voice_stop();
-		p25tx_cfg_t c = { p25_tx_nac, p25_tx_tg, saved.dmr_id, 1, 2 };
+		p25tx_cfg_t c = { p25_tx_nac, gw_once && gw_tg ? (uint16_t)gw_tg : p25_tx_tg, saved.dmr_id, 1, 2 };
+		gw_once = 0;
 		p25tx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 1800, 0x5F, p25tx_chunk, p25tx_pcm)) {
 			why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
@@ -903,8 +925,9 @@ int radio_ptt(int down)
 		voice_stop();
 		char cs[12]; int i = 0; for (; i < 9 && saved.call[i]; i++) cs[i] = saved.call[i]; cs[i] = 0;
 		int m = digital_now() == 7;
-		if (m) m17tx_start(cs, "@ALL", saved.x[120] & 15);
-		else { dstar_tx_invert = saved.x[121] & 1; dstartx_start(cs, "CQCQCQ", "WaveX DM-32"); }
+		if (m) m17tx_start(cs, gw_m17_dst(), saved.x[120] & 15);
+		else { char r1[9], r2[9]; int via = radio_dstar_via(r1, r2); dstar_tx_invert = saved.x[121] & 1; dstartx_start_via(cs, gw_dstar_ur(), via ? r1 : 0, via ? r2 : 0, "WaveX DM-32"); }
+		gw_once = 0;
 		if (!phy_tx_begin(hz, power_now(), m ? 2400 : 1200, 0x5F, m ? m17tx_chunk : dstartx_chunk, m ? m17tx_pcm : dstartx_pcm)) {
 			why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
 			tune();
@@ -920,7 +943,7 @@ int radio_ptt(int down)
 		voice_stop();
 		ysftx_cfg_t c; memset(&c, 0, sizeof c);
 		for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
-		c.dgid = ysf.dgid;
+		c.dgid = gw_dgid();
 		ysftx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 1350, 0x5F, ysftx_chunk, ysftx_pcm)) {
 			why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
@@ -934,8 +957,9 @@ int radio_ptt(int down)
 	if (digital_now() == 2 || digital_now() == 4) {	// NXDN: AMBE+2 voice, the physical layer
 		if (!codec_ready()) { why = "No voice codec installed"; return 0; }
 		voice_stop();
-		nxdntx_cfg_t c = { saved.nxdn_id ? saved.nxdn_id : 1, saved.nxdn_tg ? saved.nxdn_tg : 1, 1,
+		nxdntx_cfg_t c = { saved.nxdn_id ? saved.nxdn_id : 1, gw_once && gw_tg ? (uint16_t)gw_tg : saved.nxdn_tg ? saved.nxdn_tg : 1, 1,
 				   saved.nxdn_ran ? saved.nxdn_ran : 1, (uint8_t)(digital_now() == 4) };
+		gw_once = 0;
 		nxdntx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), digital_now() == 4 ? 2400 : 1050, 0x5F, nxdntx_chunk, nxdntx_pcm)) {
 			why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
@@ -950,6 +974,8 @@ int radio_ptt(int down)
 		uint32_t tg = vfo ? vfo_tg : zone_chan(zone, idx)->tg;
 		int grp = vfo ? 1 : zone_chan(zone, idx)->group;
 		if (call_dst) { tg = call_dst; grp = 0; }	// in a call: to that radio only
+		if (gw_once && gw_tg) { tg = gw_tg; grp = 0; }	// a gateway command: a private call (4000 unlinks)
+		gw_once = 0;
 		if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 		// Encryption to hide the meaning is not allowed on the amateur bands, nor on GMRS: clear only there. 1.2.1: GMRS
 		// too (a factory-range build could send encrypted DMR on the GMRS channels)
@@ -1305,6 +1331,18 @@ static void pump(uint32_t ms)
 // ---- APRS beacon: on the APRS frequency, then back ----
 // Share position (Settings): after a DMR transmission, at most every 2 minutes, an LRRP report to whoever was
 // called (the talk group or the private ID), so their WaveX shows how far away and which way you are
+// A gateway command (Copyright (C) 2026 Manuel - EA7JRS): the next transmission goes to s (D-STAR URCALL, M17
+// destination) or to n (P25 / NXDN talk group, DMR private call) instead. The caller lets PTT go after about a second
+int radio_gw_send(const char *s, uint32_t n)
+{
+	if (txing) { why = "Busy transmitting"; return 0; }
+	memset(gw_ur, 0, sizeof gw_ur); memset(gw_dst, 0, sizeof gw_dst);
+	for (int i = 0; s && s[i] && i < 9; i++) { if (i < 8) gw_ur[i] = s[i]; gw_dst[i] = s[i]; }
+	gw_tg = n; gw_once = 1;
+	int ok = radio_ptt(1);
+	gw_once = 0;
+	return ok;
+}
 // WIRES-X (YSF channel): a short Data FR transmission with the command; the node answers in kind (ysf.wx_*)
 int radio_ysf_wx(int cmd, uint32_t room)
 {
@@ -1316,7 +1354,7 @@ int radio_ysf_wx(int cmd, uint32_t room)
 	if (!ysftx_wx_unit(cmd, room, ++serial, unit)) { why = "Room ID: 5 digits"; return 0; }
 	ysftx_cfg_t c; memset(&c, 0, sizeof c);
 	for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
-	c.dgid = ysf.dgid;
+	c.dgid = gw_dgid();
 	ysftx_wx(&c, unit);
 	if (!phy_tx_begin(radio_tx_hz(), power_now(), 1350, 0x5F, ysftx_chunk, ysftx_pcm)) { why = tx_policy() == 1 ? "Listen-only install" : "Out of TX band"; tune(); return 0; }
 	nx_tx = 4;				// the burst only: it ends by itself
