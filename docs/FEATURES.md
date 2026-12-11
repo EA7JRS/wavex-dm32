@@ -25,6 +25,8 @@
 - [b] GO TO: # on an APRS station's card (followed as it moves) or on a waypoint; distance, bearing, turn, time left and closing speed, "You have arrived" within 30 m; *: end
 - [b] Formulas of the APRS LoRa+ project (geo.c): great-circle distance and bearing, Maidenhead locator, WMM2025 declination; same reference values as the app's core
 - [b] Home S-meter as APRS LoRa+: 9 S segments and 6 above S9 (+10 to +60 dB), its colours, scale numbers
+- [b] Tone app: CTCSS (50 tones, a Goertzel bank over one second) and DCS (104 codes, Golay 23,12) found from the flat discriminator audio; every inverted code is given by its name the right way up; #: the audio the other way up (to be settled on a radio); nothing is heard while it listens
+- [b] VFO tone for both ways, transmit only, or its own receive tone (P1 P2 and Up Down in the Tone app); both tones go to the memory
 - [b] CW beacon (Morse app, Down): a text every 1 to 60 min with {CALL}, {LOC} and {VBAT} as the APRS LoRa+ tracker, five texts or the one typed, one-second dashes at high / mid / low power after it; waits for a quiet channel, any key stops it
 - [b] Fox (ARDF): MOE, MOI, MOS, MOH or MO5 in its minute of every five by the clock, ended with the callsign; MO homing beacon
 - [b] Scan: moves on from a digital channel 3 s after the call ends (it never did: upstream issue 37)

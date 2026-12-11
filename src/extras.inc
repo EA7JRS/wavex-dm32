@@ -380,57 +380,93 @@ static void graph_draw(int full)
 	}
 }
 
-// ---- Tone scan: which CTCSS tone the other station sends (a signal must be on); OK keeps it ----
-static int ts_i, ts_run, ts_found, ts_hits;
+// ---- Tone: which CTCSS tone or DCS code the other station sends, and how the VFO uses its tone ----
+// APRS+ (Copyright (C) 2026 Manuel - EA7JRS). It tried the 50 tones one after another with the chip's tone squelch, which
+// seldom got there in a short transmission, and knew no DCS. Now the flat discriminator audio goes to tonefind.c (the
+// detector of the APRS LoRa+ app), which names the tone or the code in a second or two. Nothing is heard meanwhile.
+// And the VFO's tone can be for both ways (as before), for transmit only (you hear everyone: the usual on a repeater),
+// or with another tone on receive. Kept in saved.x[151] (the use), [152..153] (the receive tone), [154] (DCS audio
+// upside down).
+static uint16_t ts_old; static uint8_t ts_old_mode, ts_old_rx[2];
 static uint32_t ts_ms;
-static uint16_t ts_old;
+static int ts_dbm = -160;
+static int tone_rx_index(void) { uint16_t v = (uint16_t)(saved.x[152] | saved.x[153] << 8); for (int i = 0; i <= 50; i++) if (ctcss[i] == v) return i; return 0; }
 static void tone_draw(int full)
 {
-	char t[32], *p;
+	char t[40], *p;
+	static const char *const use[3] = { "TX and RX", "TX only", "TX; RX its own" };
 	if (full) {
-		app_title("Tone scan");
-		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "Have them talk while it listens", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 286, ts_found ? "OK: keep this tone   Back: undo" : "Back: stop", C_DIM, C_BG);
+		app_title("Tone");
+		gfx_round(CARD_X, 52, CARD_W, 124, 14, C_CARD, C_BG);
+		gfx_round(CARD_X, 182, CARD_W, 48, 14, C_CARD, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 238, "OK: keep   Back: undo   *: again", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 254, "P1 P2: use   Up Dn: RX tone", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "#: DCS the other way up", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "Nothing is heard while it listens", C_DIM, C_BG);
 	}
-	gfx_round(CARD_X, 52, CARD_W, 200, 14, C_CARD, C_BG);
+	gfx_fill(12, 56, 198, 116, C_CARD);
 	p = put_freq(t, rv.hz, 4); put_s(p, " MHz");
-	gfx_text_c(&f_small, SAFE_W / 2, 62, t, C_DIM, C_CARD);
-	if (ts_found) {
-		gfx_text_c(&f_small, SAFE_W / 2, 100, "Tone found", C_GREEN, C_CARD);
-		p = put_s(t, v_ctcss[ts_found]); put_s(p, " Hz");
-		gfx_text_c(&f_big, SAFE_W / 2, 130, t, C_TEXT, C_CARD);
-	} else if (rf.noise > 40 && rf.dbm < -100) {
-		gfx_text_c(&f_small, SAFE_W / 2, 120, "Waiting for a signal", C_DIM, C_CARD);
+	gfx_text_c(&f_small, SAFE_W / 2, 58, t, C_DIM, C_CARD);
+	if (tonefind.kind == 1) {
+		gfx_text_c(&f_small, SAFE_W / 2, 84, "CTCSS found", C_GREEN, C_CARD);
+		p = put_s(t, v_ctcss[tonefind.index]); put_s(p, " Hz");
+		gfx_text_c(&f_big, SAFE_W / 2, 106, t, C_TEXT, C_CARD);
+	} else if (tonefind.kind == 2) {
+		gfx_text_c(&f_small, SAFE_W / 2, 84, "DCS found", C_GREEN, C_CARD);
+		p = put_s(t, "D"); *p++ = (char)('0' + (tonefind.value >> 6)); *p++ = (char)('0' + ((tonefind.value >> 3) & 7)); *p++ = (char)('0' + (tonefind.value & 7)); *p++ = tonefind.inverted ? 'I' : 'N'; *p = 0;
+		gfx_text_c(&f_big, SAFE_W / 2, 106, t, C_TEXT, C_CARD);
+	} else if (ts_dbm < -112) {
+		gfx_text_c(&f_small, SAFE_W / 2, 100, "Waiting for a signal", C_DIM, C_CARD);
 	} else {
-		gfx_text_c(&f_small, SAFE_W / 2, 100, "Trying", C_DIM, C_CARD);
-		p = put_s(t, v_ctcss[ts_i]); put_s(p, " Hz");
-		gfx_text_c(&f_big, SAFE_W / 2, 130, t, C_ORANGE, C_CARD);
+		gfx_text_c(&f_small, SAFE_W / 2, 84, "Listening", C_ORANGE, C_CARD);
+		gfx_text_c(&f_small, SAFE_W / 2, 110, tonefind.windows >= 3 ? "No tone or code so far" : "Have them talk", C_DIM, C_CARD);
 	}
-	gfx_fill(20, 200, 180, 6, C_GROUP);
-	gfx_fill(20, 200, (ts_found ? ts_found : ts_i) * 180 / 50, 6, C_CYAN);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 214, "CTCSS, 50 tones", C_DIM, C_CARD);
+	{	// the signal, as a bar from -125 to -65 dBm
+		int w = (ts_dbm + 125) * 3; if (w < 0) w = 0; if (w > 180) w = 180;
+		gfx_fill(20, 150, 180, 5, C_GROUP); gfx_fill(20, 150, w, 5, tonefind.kind ? C_GREEN : C_CYAN);
+		p = put_fix(t, ts_dbm, 0); put_s(p, " dBm");
+		gfx_text_c(&f_tiny, SAFE_W / 2, 158, t, C_DIM, C_CARD);
+	}
+	gfx_fill(12, 186, 198, 40, C_CARD);
+	gfx_text(&f_small, 16, 186, "Use it for", C_DIM, C_CARD); gfx_text_r(&f_small, 204, 186, use[saved.x[151] > 2 ? 0 : saved.x[151]], C_TEXT, C_CARD);
+	gfx_text(&f_small, 16, 206, "RX tone", C_DIM, C_CARD);
+	if (saved.x[151] == 2) { int i = tone_rx_index(); p = put_s(t, v_ctcss[i]); if (i) put_s(p, " Hz"); } else put_s(t, saved.x[151] == 1 ? "none" : "the same");
+	gfx_text_r(&f_small, 204, 206, t, saved.x[151] == 2 ? C_TEXT : C_DIM, C_CARD);
 }
 static void tone_open(void)
 {
 	if (!radio_is_vfo()) radio_vfo(rv.hz);	// the VFO on this frequency: its tone is ours to change
-	ts_old = radio_tone(); ts_i = 1; ts_found = 0; ts_hits = 0; ts_run = 1; ts_ms = 0;
-	radio_set_tone(ctcss[ts_i]);
+	ts_old = radio_tx_tone(); ts_old_mode = saved.x[151]; ts_old_rx[0] = saved.x[152]; ts_old_rx[1] = saved.x[153];
+	ts_ms = 0; ts_dbm = -160;
+	tonefind_dcs_swap = saved.x[154] & 1;
+	radio_tone_find(1);
 }
 static void tone_tick(uint32_t ms)
 {
-	if (!ts_run || ts_found) return;
-	if ((ts_ms += ms) < 180) return;
+	static uint8_t shown; static uint16_t shown_w;
+	if ((ts_ms += ms) < 250) return;
 	ts_ms = 0;
-	if (rf.noise > 40 && rf.dbm < -100) { tone_draw(0); return; }	// no carrier: wait on this tone
-	if (rf.open) { if (++ts_hits >= 2) { ts_found = ts_i; ts_run = 0; tone_draw(1); return; } }	// opened with this tone, twice
-	else { ts_hits = 0; ts_i = ts_i >= 50 ? 1 : ts_i + 1; radio_set_tone(ctcss[ts_i]); }
-	tone_draw(0);
+	int d = rf_level();
+	if (d != ts_dbm || tonefind.kind != shown || tonefind.windows != shown_w) { ts_dbm = d; shown = tonefind.kind; shown_w = tonefind.windows; tone_draw(0); }
 }
 static void tone_leave(int keep)
 {
-	ts_run = 0;
-	if (keep && ts_found) { settings[SET_TONE].v = (uint8_t)ts_found; saved.v[SET_TONE] = (uint8_t)ts_found; settings_dirty(); }
-	else radio_set_tone(ts_old);
+	int kind = tonefind.kind, index = tonefind.index, inv = tonefind.inverted;
+	radio_tone_find(0);
+	if (!keep) { saved.x[151] = ts_old_mode; saved.x[152] = ts_old_rx[0]; saved.x[153] = ts_old_rx[1]; radio_set_tone(ts_old); return; }
+	if (kind == 1) { settings[SET_DCS].v = 0; saved.v[SET_DCS] = 0; settings[SET_TONE].v = (uint8_t)index; saved.v[SET_TONE] = (uint8_t)index; settings_apply(SET_TONE); }
+	else if (kind == 2) { uint8_t v = (uint8_t)(index + 1 + (inv ? 104 : 0)); settings[SET_TONE].v = 0; saved.v[SET_TONE] = 0; settings[SET_DCS].v = v; saved.v[SET_DCS] = v; settings_apply(SET_DCS); }
+	else radio_set_tone(ts_old);		// (nothing found: only the use is kept)
+	settings_dirty();
+}
+static void tone_key(int k)
+{
+	if (k == K_P1 || k == K_P2) saved.x[151] = (uint8_t)((saved.x[151] % 3 + (k == K_P2 ? 1 : 2)) % 3);
+	else if ((k == K_UP || k == K_DOWN) && saved.x[151] == 2) { int i = (tone_rx_index() + (k == K_UP ? 1 : 50)) % 51; saved.x[152] = (uint8_t)ctcss[i]; saved.x[153] = (uint8_t)(ctcss[i] >> 8); }
+	else if (k == K_STAR) tonefind_reset();
+	else if (k == K_HASH) { saved.x[154] ^= 1; tonefind_dcs_swap = saved.x[154] & 1; tonefind_reset(); toast(saved.x[154] & 1 ? "DCS read upside down" : "DCS read as it comes"); }
+	else return;
+	tone_draw(0);
 }
 
 static void cwb_draw(int full); static void cwb_key_in(int k); static uint8_t mo_page;	// (cwb.inc: the CW beacon, the app's second page)

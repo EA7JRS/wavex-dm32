@@ -59,6 +59,7 @@ uint32_t radio_step_hz(void);
 void radio_set_step(uint32_t hz);
 void radio_set_wide(int w);		// VFO bandwidth
 int radio_wide(void);
+void radio_tone_find(int on);		// APRS+: the flat audio to tonefind.c (the Tone app); no voice while it is on
 void radio_set_tone(uint16_t tone);	// VFO tone, both ways (CTCSS 0.1 Hz or DCS 0x8000 | code)
 uint16_t radio_tone(void);		// receive tone of what the radio is on
 uint16_t radio_tx_tone(void);

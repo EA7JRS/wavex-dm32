@@ -29,6 +29,7 @@
 #include "crypt.h"
 #include "aprs.h"
 #include "pocsag.h"
+#include "tonefind.h"
 #include "gps.h"
 #include "dmr.h"
 #include "nxdn.h"
@@ -309,6 +310,7 @@ static int p25_tx;			// 0 off, 1 talking, 2 PTT released: the last frames and th
 static int nx_tx;			// NXDN, the same
 static int on_b;			// dual watch: listening on side B right now
 static uint32_t dual_ms;
+static int tonefind_on;			// APRS+: the Tone app is listening for a CTCSS tone or DCS code on the flat audio (tap 11)
 static int pager_on;			// the Pager app is open: POCSAG from the flat discriminator audio (tap 10)
 static int text_on, text_tx, sms_tx;	// text_on 1: the Text app (raw audio), 2: in the background (Text alerts, normal FM audio)	// the Text app listening (WaveX texts), a text going out, a DMR text going out
 void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx_tg = tg; }
@@ -324,7 +326,13 @@ int radio_is_vfo(void) { return vfo; }
 uint32_t radio_step_hz(void) { return step_hz; }
 void radio_set_step(uint32_t hz) { step_hz = hz; }
 int radio_wide(void) { return vfo ? vfo_wide : zone_chan(zone, idx)->wide; }
-uint16_t radio_tone(void) { return vfo ? vfo_tone : zone_chan(zone, idx)->rx_tone; }
+// APRS+: on the VFO the tone can be for transmit only, or receive can have its own (saved.x[151]: 0 both ways as before,
+// 1 transmit only, 2 the receive tone of saved.x[152..153]); channels already had the two
+uint16_t radio_tone(void)
+{
+	if (!vfo) return zone_chan(zone, idx)->rx_tone;
+	return saved.x[151] == 1 ? 0 : saved.x[151] == 2 ? (uint16_t)(saved.x[152] | saved.x[153] << 8) : vfo_tone;
+}
 uint16_t radio_tx_tone(void) { return vfo ? vfo_tone : zone_chan(zone, idx)->tx_tone; }
 static void tune(void);
 // Repeater helpers: reverse listens on the repeater's input and talks on its output; talkaround talks on the output
@@ -617,6 +625,16 @@ static void tune(void)
 		view();
 		return;
 	}
+	if (tonefind_on && !digital_now()) {	// APRS+: the tone finder: the flat audio, where the tones still are
+		uint32_t hz = rx_now();
+		tap_stop();
+		rf_dmr(1, hz);
+		c7_tap(1);
+		tap_mode = 11;
+		rf.hz = hz;
+		view();
+		return;
+	}
 	if (pager_on && !digital_now()) {	// the Pager app: the flat audio (the speaker's has a 300 Hz high pass)
 		uint32_t hz = rx_now();
 		tap_stop();
@@ -655,7 +673,7 @@ static void tune(void)
 	if (dmr_active()) dmr_stop();
 	// 1.1.3: a channel can receive AM or SSB on any frequency (am 1 / 2), as the VFO's Mode SSB does
 	{ const chan_t *c = vfo ? 0 : zone_chan(zone, idx); rf_ssb(vfo ? vfo_ssb : c->am == 2); rf_am(!vfo && c->am == 1); }
-	if (vfo) tune_to(rx_now(), vfo_wide, vfo_tone);
+	if (vfo) tune_to(rx_now(), vfo_wide, radio_tone());
 	else { const chan_t *c = zone_chan(zone, idx); tune_to(rx_now(), c->wide, c->rx_tone); }
 	view();
 }
@@ -932,7 +950,7 @@ int radio_save_vfo(void)
 	*p++ = (char)('0' + mhz % 10); *p++ = '.';
 	*p++ = (char)('0' + k / 100); *p++ = (char)('0' + k / 10 % 10); *p++ = (char)('0' + k % 10); *p = 0;
 	strcpy(m->name, t);
-	m->rx = vfo_hz; m->tx = radio_tx_hz(); m->rx_tone = m->tx_tone = vfo_tone; m->wide = vfo_wide; m->used = 1;
+	m->rx = vfo_hz; m->tx = radio_tx_hz(); m->rx_tone = radio_tone(); m->tx_tone = vfo_tone; m->wide = vfo_wide; m->used = 1;
 	mem_build();
 	settings_dirty();
 	int n = 0;
@@ -1062,6 +1080,14 @@ void scope_start(uint32_t center, uint32_t step)
 void scope_stop(void) { if (scope_on) { scope_on = 0; rf_mute(hold); tune(); } }
 
 // ---- decoders: the receive audio to APRS and POCSAG while their apps are open (APRS also on 144.390) ----
+void radio_tone_find(int on)		// APRS+: listen for the tone (no voice meanwhile)
+{
+	on = on != 0;
+	if (on == tonefind_on) return;
+	tonefind_on = on;
+	if (on) { rf_decode(0); tonefind_reset(); }
+	tune();
+}
 void radio_decoders(int mask)
 {
 	dec_mask = mask | (sig_dec ? DEC_SIG : 0);
@@ -1167,7 +1193,7 @@ void radio_set_aprs_hz(uint32_t hz) { if (hz >= 144000000 && hz <= 148000000) ap
 uint32_t radio_aprs_hz(void) { return aprs_freq; }
 static void pump(uint32_t ms)
 {
-	if (tap_mode == 10) return;		// the Pager's samples come from the tap (radio_tick)
+	if (tap_mode == 10 || tap_mode == 11) return;		// the Pager's samples come from the tap (radio_tick)
 	int want = dec_mask | (rf.hz == aprs_freq ? DEC_APRS : 0) | (text_on == 2 && !digital_now() ? DEC_TEXT : 0);	// 1.2: Text alerts from the normal FM audio
 	if (want & DEC_TEXT) {			// texts in the background: replies and our messages go out from here
 		static int hushed; int h = wxtext_hush(); if (h != hushed) { hushed = h; rf_mute(h); }
@@ -1388,6 +1414,7 @@ void radio_tick(uint32_t ms)
 		else if (tap_mode == 6) { if (n) ysf_samples(buf, n); ysf_poll(); on = ysf.active; }
 		else if (tap_mode == 8) { if (n) m17_samples(buf, n); m17_poll(); on = m17.active; }
 		else if (tap_mode == 9) { if (n) dstar_samples(buf, n); dstar_poll(); on = dstar.active; }
+		else if (tap_mode == 11) { if (n) tonefind_samples(buf, n); on = 0; }	// APRS+: the tone finder
 		else if (tap_mode == 10) { if (n) pocsag_samples(buf, n); on = (uint8_t)pocsag_busy(); }	// the Pager
 		else if (tap_mode == 7) {
 			if (n) wxtext_samples(buf, n);
