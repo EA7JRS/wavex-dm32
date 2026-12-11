@@ -103,7 +103,7 @@ double wmm_declination(double lat, double lon, double alt_km, double year)
 }
 
 // The sun's altitude, degrees (refraction not added): the low-precision solar coordinates of the Astronomical Almanac
-// (0.01 degree from 1950 to 2050), as the web pages of APRS LoRa+ use to pick the light or the dark theme
+// (0.01 degree from 1950 to 2050), for the automatic theme: light while the sun is up
 double geo_sun_alt(double jd, double lat, double lon)
 {
 	double n = jd - 2451545.0;

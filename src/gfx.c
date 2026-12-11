@@ -16,9 +16,9 @@ void gfx_theme(int t)
 		{ RGB(255, 255, 255), RGB(232, 232, 232), RGB(208, 208, 208), RGB(176, 176, 176), RGB(0, 0, 0), RGB(30, 30, 30) },	// High contrast
 		{ RGB(255, 236, 244), RGB(255, 250, 252), RGB(255, 214, 232), RGB(240, 170, 205), RGB(110, 20, 70), RGB(190, 90, 140) },	// Pink
 		{ RGB(0, 8, 2), RGB(4, 26, 8), RGB(8, 40, 14), RGB(14, 58, 22), RGB(64, 255, 110), RGB(34, 160, 66) },		// 1.2: Green
-		// APRS LoRa+ (Copyright (C) 2026 Manuel - EA7JRS): the themes of the web pages of S.A.T.-APRS+, Navtex and
-		// Wefax: bg, panel, panel2, border, text, dim. Light and dark, and the four night (tactical) ones of
-		// S.A.T.-APRS+, one low-brightness scale each so as not to lose night vision: amber, red, green, night blue
+		// APRS+ themes (Copyright (C) 2026 Manuel - EA7JRS): bg, panel, panel2, border, text, dim. Light and dark,
+		// and four night (tactical) ones, one low-brightness scale each so as not to lose night vision: amber,
+		// red, green, night blue
 		{ RGB(0xF3, 0xF6, 0xF9), RGB(0xFF, 0xFF, 0xFF), RGB(0xE8, 0xED, 0xF2), RGB(0xD5, 0xDD, 0xE6), RGB(0x14, 0x20, 0x2C), RGB(0x56, 0x67, 0x7A) },	// 9 light
 		{ RGB(0x0C, 0x14, 0x1C), RGB(0x14, 0x20, 0x29), RGB(0x1E, 0x2C, 0x38), RGB(0x28, 0x38, 0x46), RGB(0xE6, 0xED, 0xF3), RGB(0x9A, 0xAB, 0xBB) },	// 10 dark
 		{ RGB(0x0B, 0x04, 0x02), RGB(0x14, 0x08, 0x04), RGB(0x1C, 0x0B, 0x05), RGB(0x38, 0x16, 0x0A), RGB(0xEF, 0xD2, 0xC8), RGB(0xC8, 0x65, 0x41) },	// 11 night amber
@@ -31,10 +31,10 @@ void gfx_theme(int t)
 	gfx_out_mode = (uint8_t)(t == 9 ? 1 : t >= 11 ? t - 9 : 0);	// dark keeps the WaveX colours
 	out_in = 1; out_out = 1;			// the last colour converted, for the new theme
 }
-// The APRS+ themes also change what goes to the panel (disp_color, disp_push), as the web pages do with their
-// colour scale: on the light theme the fixed colours become the darker ones of the web page (white text on them
+// The APRS+ themes also change what goes to the panel (disp_color, disp_push), so that every colour fits the
+// theme's scale: on the light theme the fixed colours become darker ones (white text on them
 // stays readable); on the night themes every colour joins the scale: the accent (blue, cyan, green, teal, purple),
-// the warning (orange, yellow) and the danger (red, pink) of S.A.T.-APRS+, the white of the pills in the text
+// the warning (orange, yellow) and the danger (red, pink) of the scale, the white of the pills in the text
 // colour, and anything else (icons, blends, the S-meter) by its brightness from the background to the text
 color_t gfx_out_px(color_t c)
 {

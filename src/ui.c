@@ -60,10 +60,10 @@ static int set_par = -1, set_par_i, set_par_top;	// 1.2.1: a page opened from a 
 static int screen, app_i, set_i, set_top, app_id = A_NONE, tool_i, page_last = -1;
 static uint32_t toast_ms, sw_ms, sw_run, idle_key_ms;
 static int theme_redraw;
-// APRS+ themes (Copyright (C) 2026 Manuel - EA7JRS), as the web pages of S.A.T.-APRS+, Navtex and Wefax: auto, light,
+// APRS+ themes (Copyright (C) 2026 Manuel - EA7JRS): auto, light,
 // dark and night (tactical) in amber, red, green or night blue. Auto is the light one while the sun is up where we are
 // (over -0.833 degrees, with the GPS position or the last one and the GPS time) and the dark one after sunset; with no
-// position or time, light from 8 to 20 h local, as Navtex
+// position or time, light from 8 to 20 h local
 static int sun_up(void)
 {
 	int32_t la = gps.fix || gps.had_fix ? gps.lat_e5 : saved.last_lat, lo = gps.fix || gps.had_fix ? gps.lon_e5 : saved.last_lon;
@@ -140,7 +140,7 @@ static const char *const v_pow[] = { "Low", "Mid", "High" };
 static const char *const v_light[] = { "10 s", "30 s", "1 min", "5 min", "Always" };
 static const char *const v_onoff[] = { "Off", "On" };
 static const char *const v_onrev[] = { "On", "Off" };
-static const char *const v_theme[] = { "WaveX", "Night red", "Black/orange", "Light", "Deep sea", "Graphite", "Contrast", "Pink", "Auto", "Green", "APRS+ auto", "APRS+ light", "APRS+ dark", "APRS+ amber", "APRS+ red", "APRS+ green", "APRS+ blue" };	// 1.2: Green (Discord); APRS+: the themes of the APRS LoRa+ web pages (night in four colours)
+static const char *const v_theme[] = { "WaveX", "Night red", "Black/orange", "Light", "Deep sea", "Graphite", "Contrast", "Pink", "Auto", "Green", "APRS+ auto", "APRS+ light", "APRS+ dark", "APRS+ amber", "APRS+ red", "APRS+ green", "APRS+ blue" };	// 1.2: Green (Discord); APRS+: auto by the sun, light, dark, night in four colours
 static const char *const v_region[] = { "Auto", "IARU R1", "IARU R2", "IARU R3" };	// the band plan for what sends by itself (region.c)
 static const char *const v_apath[] = { "WIDE1,2", "WIDE2-1", "WIDE2-2", "WIDE1-1", "None" };	// 1.2: the APRS path (GitHub #15)
 static const char *const v_led[] = { "Off", "RX / TX", "RX/TX + blink", "All" };	// (All: led.h, Copyright (C) 2026 Manuel - EA7JRS)	// 1.2: the top LED (GitHub #24)
