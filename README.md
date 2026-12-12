@@ -8,8 +8,8 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.3-2EB7FF)
-![Size](https://img.shields.io/badge/size-457%20of%20880%20KB-orange)
+![Version](https://img.shields.io/badge/firmware-1.4-2EB7FF)
+![Size](https://img.shields.io/badge/size-549%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 ![Views](https://komarev.com/ghpvc/?username=uv32-wavex-wavex-dm32&label=views&color=8a2be2)
@@ -30,6 +30,18 @@ Install it from your browser. No software to install. The radio's update mode is
 > **You use this at your own risk.** Transmitting needs the right licence (amateur and/or GMRS). Read [Legal and safety](#legal-and-safety) before you key up.
 
 ---
+
+## New in 1.4
+
+- 🔊 **P25 sounds clean.** A badly hit voice frame is repeated or muted (the P25 vocoder standard's rules) instead of played as a squawk, and receive audio no longer drops out while the screen updates: a timer interrupt collects it now (reported by Kr on Discord). NXDN, YSF and dPMR get the same repeat and mute.
+- 🎙 **Digital transmit keeps up** when the radio is busy: several voice frames are encoded per pass when it falls behind, and P25 builds its next voice unit in the slot interrupt if the queue runs low, so no gaps and no "Transmit stopped (no slots)" in the middle of an over. PTT pressed again while an over is ending starts a new one.
+- 📻 **NXDN ignores noise:** a call starts only with a VCALL that passes its CRC (or a whole SACCH superframe), at 4800 and 9600. A minute of noise used to bring about 30 false calls, now none ([uv32 #115](https://github.com/uv32-wavex/wavex-uv32/issues/115)).
+- 📡 **YSF through hotspots and repeaters:** sent at the standard wide deviation with a lead-in preamble, so MMDVM / WPSD hotspots decode it and your callsign shows (W4PFI, [#63](https://github.com/uv32-wavex/wavex-dm32/pull/63)).
+- 🌍 **Tools > Reflectors** (EA7JRS, [#59](https://github.com/uv32-wavex/wavex-dm32/pull/59)): link and unlink reflectors through Pi-Star / MMDVMHost hotspots and repeater gateways. D-STAR (REF / XRF / DCS from a list; Route: Gateway now sends the repeater header MMDVMHost needs), M17, P25 and NXDN talk groups, the YSF DG-ID, and the DMR parrot and unlink.
+- ✈️ **Air band:** between 108 and 136 MHz the radio always listens in AM, whatever the mode (a VFO left on NXDN ran the NXDN decoder there). **HUNT** picks a signal's mode only from frames it can decode, otherwise FM.
+- 🧰 **Settings > Decoders** no longer stops P25 receive (or NXDN, YSF, M17, D-STAR and dPMR; reported by Kr). The **APRS app** listens in FM on the APRS frequency even when the VFO was on DMR. A channel made from the VFO keeps the VFO's mode.
+- 📶 **DMR is exactly as in 1.3.**
+- 🛠 `tools/build-csky-toolchain.sh` makes its folders and downloads the sources it needs.
 
 ## New in 1.3
 
@@ -127,7 +139,7 @@ You need: a DM-32 (DM-32UV), its USB programming cable (two-pin K-plug), and **C
 
 **Then make it yours:** turn the radio on normally with the cable in and open [My radio](https://wavexradio.com/dm32/radio) for channels, repeaters, satellites and [Studio](https://wavexradio.com/dm32/studio).
 
-Offline: `firmware/wavex-dm32-1.3-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
+Offline: `firmware/wavex-dm32-1.4-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
 
 **The voice codec:** WaveX does not contain Baofeng's voice codec. The installer takes it from Baofeng's own free DM-32 firmware on your computer and writes it to its own slot on the radio.
 
@@ -136,12 +148,12 @@ Offline: `firmware/wavex-dm32-1.3-installer.html` is the same installer as one f
 ```sh
 sh tools/build-csky-toolchain.sh     # C-SKY GCC, installs to ~/tc
 make                                 # -> build/wavex-dm32.bin
-python3 tools/make_flasher.py 1.3    # -> build/wavex-dm32-installer.html
+python3 tools/make_flasher.py 1.4    # -> build/wavex-dm32-installer.html
 make sim                             # desktop simulator
 sh wasm/build.sh                     # the browser emulator on wavexradio.com
 ```
 
-`src/` builds byte-for-byte into `firmware/wavex-dm32-1.3.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
+`src/` builds byte-for-byte into `firmware/wavex-dm32-1.4.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
 
 ## Status
 
@@ -167,11 +179,11 @@ If you try something from the second row, please [open an issue](../../issues/ne
 
 ## Contributors
 
-Thanks to **Manuel EA7JRS** (APRS, GPS, compass, S-meter, scan, distances) and **Jlecouffe** (SSTV, POCSAG, the computer page) for their pull requests, and to everyone who tested and reported on Discord and GitHub.
+Thanks to **Manuel EA7JRS** (APRS, GPS, compass, S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG, the computer page) and **W4PFI** (YSF through hotspots) for their pull requests, and to everyone who tested and reported on Discord and GitHub.
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL), SSTV receive ported from PicoSSTV by Jonathan P Dawson (MIT, notice in `src/sstv.c`). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`).
+GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL), SSTV receive ported from PicoSSTV by Jonathan P Dawson (MIT, notice in `src/sstv.c`). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`). Reflector lists: D-STAR from DStarGateway's DStar_Hosts.json (G4KLX), M17 from the M17 Project's host files (reflector data by DVRef, CC BY 4.0); see `src/dstar_refl.h` and `src/m17_refl.h`. Voice frame repeat and mute follow the P25 vocoder standard (TIA-102.BABA).
 
 <div align="center">
 
