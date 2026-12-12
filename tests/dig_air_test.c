@@ -1,10 +1,12 @@
 // Copyright (C) 2026 Manuel - EA7JRS. SPDX-License-Identifier: GPL-3.0-or-later
-// M17 and NXDN over the air, on the PC: the firmware's own transmitters (m17tx, nxdntx) make the symbols; they are shaped
-// (M17: root raised cosine 0.5; NXDN: root raised cosine 0.2), frequency modulated at 48 kHz (M17 +-2.4 kHz, NXDN 4800
-// +-1.05 kHz, NXDN 9600 +-2.4 kHz at the outer symbols), white noise added at a carrier-to-noise ratio in the channel,
-// then the radio's way: a channel filter, an FM discriminator, 3.4 kHz audio, 8 kHz; into the firmware's receivers.
-// M17: the stream frames whose Viterbi passed (voice); NXDN: the frames whose SACCH or FACCH1 passed its CRC.
-// Usage: dig_air_test m17|nxdn48|nxdn96 [cn_db ...]   or   dig_air_test -c  (make test)
+// M17, NXDN and YSF over the air, on the PC: the firmware's own transmitters (m17tx, nxdntx, ysftx) make the symbols;
+// they are shaped (M17: root raised cosine 0.5; NXDN, YSF: 0.2), frequency modulated at 48 kHz (M17 +-2.4 kHz, NXDN 4800
+// +-1.05 kHz, NXDN 9600 and YSF +-2.4 kHz at the outer symbols), white noise added at a carrier-to-noise ratio in the
+// channel, then the radio's way: a channel filter, an FM discriminator, 3.4 kHz audio, 8 kHz; into the receivers.
+// M17: the stream frames whose Viterbi passed (voice), the LICH; NXDN: the frames whose SACCH or FACCH1 passed its CRC;
+// YSF: the frames whose FICH passed, the callsigns. NXDN and YSF: the voice frames decoded right (the transmitters'
+// codec stub sends bit i = i & 1, or their silence frame), and what the repeat rules let play as it came.
+// Usage: dig_air_test m17|nxdn48|nxdn96|ysf [cn_db ...]   or   dig_air_test -c  (make test)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,17 +15,40 @@
 #include "../src/m17.h"
 #include "../src/nxdn.h"
 #include "../src/nxdntx.h"
+#include "../src/ambe.h"
+#include "../src/ysf.h"
+#include "../src/ysftx.h"
 
 int voice_room(void) { return 1; }
 void voice_out(const int16_t *p) { (void)p; }
+// before the repeat rules: the decoder's own result, right or wrong in its protected bits, and what the rules made of it
+static long raw_n, raw_good, raw_good_kept, raw_bad_kept;
+static int sil_or_pat(const uint8_t *bits)
+{
+	static uint8_t sil[49]; static int have_sil;
+	if (!have_sil) { static const uint8_t sf[9] = { 0xB9, 0xE8, 0x81, 0x52, 0x61, 0x73, 0x00, 0x2A, 0x6B }; ambe_decode(sf, sil); have_sil = 1; }
+	int bad = 0, bs = 0; for (int i = 0; i < 24; i++) { bad += bits[i] != (i & 1); bs += bits[i] != sil[i]; }
+	int z = 0; for (int i = 0; i < 24; i++) z += bits[i] != 0;	// (YSF DN sends zeros for silence)
+	return bad == 0 || bs == 0 || z == 0;
+}
+void nxdn_test_voice(const uint8_t *b, int r, int e0)
+{
+	raw_n++; int g = sil_or_pat(b); raw_good += g;
+	int kept = !(r < 0 || e0 >= 3 || r - e0 >= 3);	// what the repeat rules let through as it is
+	if (kept) { if (g) raw_good_kept++; else raw_bad_kept++; }
+}
 void voice_idle_check(void) {}
 static uint32_t tk; uint32_t board_ticks(void) { return tk; }
 int codec_ready(void) { return 1; }
 void codec_encode(const int16_t *pcm, uint8_t *bits) { (void)pcm; for (int i = 0; i < 49; i++) bits[i] = (uint8_t)(i & 1); }
 void codec_decode(const uint8_t *bits, int16_t *pcm) { (void)bits; memset(pcm, 0, 320); }
 
-
 extern uint32_t nxdn_fec_ok;
+// YSF on the PC: VW (IMBE) isn't sent by ysftx, so its vocoder and code word decoder are stubs here
+void imbe_init(void) {}
+void imbe_decode(int16_t *v, int16_t *pcm) { (void)v; memset(pcm, 0, 320); }
+int p25_codeword_vector(const uint8_t *cw, int16_t *v, int *e0) { (void)cw; (void)v; *e0 = 0; return 0; }
+int p25_codeword_vector_soft(const uint8_t *cw, const uint8_t *r, int16_t *v, int *e0) { (void)cw; (void)r; (void)v; *e0 = 0; return 0; }
 // M17: the frames as sent (their data by frame number), and what the receiver's accepted frames got wrong
 static uint8_t ref[4096][16]; static uint8_t have[4096];
 long m17_bits_bad, m17_frames_seen, m17_frames_wrong;
@@ -89,6 +114,16 @@ static void make(int mode)	// 0 M17, 1 NXDN 4800, 2 NXDN 9600: the symbols at 48
 		for (int k = 0; k < 30; k++) { m17tx_poll(); uint8_t c[36]; while (m17tx_chunk(c)) add_chunk(c); }
 		sent = ns / 192;
 		m17_ref_from(sym, ns);
+	} else if (mode == 3) {
+		ysftx_cfg_t c = { "EA7JRS", 0 };
+		ysftx_start(&c);
+		for (int f = 0; f < 400; f++) {
+			ysftx_pcm(pcm, 160); if (f == 399) ysftx_stop();
+			for (int k = 0; k < 3; k++) ysftx_poll();
+			uint8_t ch[36]; int r; while ((r = ysftx_chunk(ch))) { add_chunk(ch); if (r == 2) break; }
+		}
+		for (int k = 0; k < 40; k++) { ysftx_poll(); uint8_t ch[36]; while (ysftx_chunk(ch)) add_chunk(ch); }
+		sent = (int)ysftx_stats.frames;
 	} else {
 		nxdntx_cfg_t c = { 1234, 31672, 1, 1, (uint8_t)(mode == 2) };
 		nxdntx_start(&c);
@@ -101,32 +136,37 @@ static void make(int mode)	// 0 M17, 1 NXDN 4800, 2 NXDN 9600: the symbols at 48
 		sent = (int)nxdntx_stats.frames;
 	}
 }
-static long last_bits_bad;
+static long last_bits_bad, last_voice_wrong; static double last_voice_good;
 static double run(int mode, double cn_db, int seed, int quiet)
 {
 	srand(seed);
-	const double fs = 48000, rs = 4800, a = mode == 0 ? 0.5 : 0.2, dev = mode == 1 ? 350 : 800, bw = mode == 1 ? 3125 : 6250;
+	const double fs = 48000, rs = 4800, a = mode == 0 ? 0.5 : 0.2, dev = mode == 1 ? 350 : 800, bw = mode == 1 ? 3125 : 6250;	// (YSF as NXDN 9600)
 	double noise = sqrt(pow(10, -cn_db / 10) * fs / (2 * bw) / 2), ph = 0, lr = 1, li = 0;
 	fir_t ch, au; fir_make(&ch, 129, bw, fs); fir_make(&au, 97, 3400, fs);
-	if (mode == 0) m17_start(); else nxdn_start_rate(mode == 2);
+	if (mode == 0) m17_start(); else if (mode == 3) ysf_start(); else nxdn_start_rate(mode == 2);
 	memset(&m17, 0, sizeof m17); nxdn_fec_ok = 0;
 	int16_t out[80]; int on = 0, dec = 0, total = (int)(ns * fs / rs) + 4800;
 	for (int n = 0; n < total; n++) {
 		double t = n * rs / fs, f = 0; int k0 = (int)t;
-		for (int k = k0 - 8; k <= k0 + 8; k++) { if (k < 0 || k >= ns) continue; int d = sym[k]; double v = d == 1 ? 3 : d == 0 ? 1 : d == 2 ? -1 : -3; f += v * rrc(t - k, a); }
+		for (int k = k0 - 8; k <= k0 + 8; k++) { if (k < 0 || k >= ns) continue; int d = sym[k]; double v = d == 1 ? 3 : d == 0 ? 1 : d == 2 ? -1 : -3;
+			f += v * rrc(t - k, a); }
 		ph += 2 * M_PI * f * dev / fs;
 		double re = cos(ph) + noise * gauss(), im = sin(ph) + noise * gauss();
 		fir_run(&ch, &re, &im);
 		double d = atan2(im * lr - re * li, re * lr + im * li) * fs / (2 * M_PI); lr = re; li = im;
 		fir_run(&au, &d, 0);
 		if (++dec == 6) { dec = 0; double v = d * 4; out[on++] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
-			if (on == 80) { if (mode == 0) { m17_samples(out, on); tk += 840000; m17_poll(); } else { nxdn_samples(out, on); tk += 840000; nxdn_poll(); } on = 0; } }
+			if (on == 80) { if (mode == 0) { m17_samples(out, on); tk += 840000; m17_poll(); } else if (mode == 3) { ysf_samples(out, on); tk += 840000; ysf_poll(); } else { nxdn_samples(out, on); tk += 840000; nxdn_poll(); } on = 0; } }
 	}
-	int got = mode == 0 ? (int)m17.voice / 2 : (int)nxdn_fec_ok;	// (M17: two Codec 2 frames a stream frame)
+	int got = mode == 0 ? (int)m17.voice / 2 : mode == 3 ? (int)(ysf.frames - ysf.bad) : (int)nxdn_fec_ok;	// (M17: two Codec 2 frames a stream frame; YSF: FICH decoded)
 	int want = mode == 0 ? sent - 1 : sent;		// (M17: the LSF frame isn't a stream frame)
 	double pct = 100.0 * got / (want > 0 ? want : 1);
-	if (!quiet) printf("  %-7s C/N %5.1f dB: %4d of %4d frames (%5.1f %%)", mode == 0 ? "M17" : mode == 1 ? "NXDN48" : "NXDN96", cn_db, got, want, pct);
-	if (!quiet && mode == 0) printf("  data bits wrong %ld", m17_bits_bad);
+	if (!quiet) printf("  %-7s C/N %5.1f dB: %4d of %4d frames (%5.1f %%)", mode == 0 ? "M17" : mode == 1 ? "NXDN48" : mode == 2 ? "NXDN96" : "YSF", cn_db, got, want, pct);
+	if (!quiet && mode == 3) printf("  callsigns %u", (unsigned)ysf.ids);
+	if (!quiet && mode == 0) printf("  data bits wrong %ld  LICH %u, LSF from it %u", m17_bits_bad, (unsigned)m17.lich_ok, (unsigned)m17.lsf_ok);
+	if (!quiet && mode) printf("\n           voice frames decoded right %ld of %ld (%.1f %%); played as they came: right %ld, WRONG %ld", raw_good, raw_n, 100.0 * raw_good / (raw_n ? raw_n : 1), raw_good_kept, raw_bad_kept);
+	last_voice_good = raw_n ? 100.0 * raw_good / raw_n : 0; last_voice_wrong = raw_bad_kept;
+	raw_n = raw_good = raw_good_kept = raw_bad_kept = 0;
 	if (mode == 0) last_bits_bad = m17_bits_bad;
 	m17_bits_bad = m17_frames_seen = m17_frames_wrong = 0;
 	if (!quiet) printf("\n");
@@ -140,10 +180,14 @@ int main(int argc, char **argv)
 		make(0); double m = run(0, 3, 103, 0); if (m < 70 || last_bits_bad > 12000) { printf("FAIL M17 at C/N 3 dB: %.1f %% (under 70 %%), %ld data bits wrong (over 12000; hard decision about 14000)\n", m, last_bits_bad); fails++; }
 		make(1); double x = run(1, 6, 104, 0); if (x < 75) { printf("FAIL NXDN48 at C/N 6 dB: %.1f %% (under 75 %%)\n", x); fails++; }
 		make(2); double y = run(2, 4, 102, 0); if (y < 55) { printf("FAIL NXDN96 at C/N 4 dB: %.1f %% (under 55 %%; before 28 %%)\n", y); fails++; }
+		// soft Golay of the AMBE voice (NXDN 4800): voice frames decoded right, and few wrong ones played
+		make(1); run(1, 5, 102, 0); if (last_voice_good < 88 || last_voice_wrong > 3) { printf("FAIL NXDN48 voice at C/N 5 dB: %.1f %% decoded right (under 88 %%; hard decision 85 %%), %ld wrong played (over 3)\n", last_voice_good, last_voice_wrong); fails++; }
+		// YSF: soft Viterbi of the FICH, soft majority of the DN voice
+		make(3); double f = run(3, 5, 102, 0); if (f < 80 || last_voice_good < 76) { printf("FAIL YSF at C/N 5 dB: FICH %.1f %% (under 80 %%; hard decision 69 %%), voice %.1f %% right (under 76 %%; hard 72 %%)\n", f, last_voice_good); fails++; }
 		printf("%d failed\n", fails);
 		return fails != 0;
 	}
-	int mode = argc > 1 && !strcmp(argv[1], "nxdn48") ? 1 : argc > 1 && !strcmp(argv[1], "nxdn96") ? 2 : 0;
+	int mode = argc > 1 && !strcmp(argv[1], "nxdn48") ? 1 : argc > 1 && !strcmp(argv[1], "nxdn96") ? 2 : argc > 1 && !strcmp(argv[1], "ysf") ? 3 : 0;
 	make(mode);
 	if (argc <= 2) for (double c = 4; c <= 14; c += 2) run(mode, c, 100 + (int)c, 0);
 	for (int i = 2; i < argc; i++) run(mode, atof(argv[i]), 100 + i, 0);

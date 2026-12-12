@@ -3,6 +3,16 @@
 // Golay matrix) are the specification's. Codec 2 3200 in integer arithmetic (src/c2, LGPL-2.1).
 #include "m17.h"
 #include "fsk4.h"
+#include "golay_soft.h"
+// EA7JRS: a LICH word decoded by soft decision is taken when it changed fewer than M17_LSURE sure bits and no more than
+// M17_LCOST of sureness in all. On the PC (tests/dig_air_test.c) these let fewer damaged LICH through than hard
+// decision did and gave more whole LSF from the LICH at C/N 2-5 dB
+#ifndef M17_LSURE
+#define M17_LSURE 4
+#endif
+#ifndef M17_LCOST
+#define M17_LCOST 10
+#endif
 #include "voice.h"
 #include "board.h"
 #include "mini.h"
@@ -191,7 +201,16 @@ int m17_decode_stream(const int8_t *pld, uint8_t lich[6], uint16_t *fn, uint8_t 
 	memset(lich, 0, 6);
 	for (int w = 0; w < 4; w++) {
 		uint32_t g = 0; for (int i = 0; i < 24; i++) g = g << 1 | t3[24 * w + i];
-		uint16_t v = 0; if (golay_dec(g, &v) < 0) lok = 0;
+		uint16_t v = 0;
+#ifndef M17_HARD
+		if (soft_rel) {		// EA7JRS: the LICH's Golay words by soft decision (golay_soft.h; M17's code is the same (24,12))
+			uint8_t r[24]; int sure, cost;
+			for (int i = 0; i < 24; i++) r[23 - i] = (uint8_t)(w3[24 * w + i] - 1);
+			v = (uint16_t)golay_chase(g, 24, r, &sure, &cost);
+			if (sure >= M17_LSURE || cost > M17_LCOST) lok = 0;	// (damaged: the LICH is then not taken)
+		} else
+#endif
+		if (golay_dec(g, &v) < 0) lok = 0;
 		for (int i = 0; i < 12; i++) pb(lich, 12 * w + i, (v >> (11 - i)) & 1);
 	}
 	memset(d, 0, sizeof d);
