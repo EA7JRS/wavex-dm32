@@ -3471,28 +3471,29 @@ static void about_draw(void)
 	gfx_icon(95, 65, icons[IC_RADIO], ICON_SIZE, C_WHITE, C_BLUE);
 	gfx_text_c(&f_big, SAFE_W / 2, 132, "WaveX", C_TEXT, C_BG);
 	gfx_text_c(&f_small, SAFE_W / 2, 162, "for the Baofeng DM-32", C_DIM, C_BG);
-	gfx_text_c(&f_med, SAFE_W / 2, 196, "Version " VERSION, C_TEXT, C_BG);
-	gfx_text_c(&f_small, SAFE_W / 2, 226, "wavexradio.com", C_CYAN, C_BG);
+	gfx_text_c(&f_med, SAFE_W / 2, 192, "Version " VERSION, C_TEXT, C_BG);
+	gfx_text_c(&f_small, SAFE_W / 2, 218, "wavexradio.com", C_CYAN, C_BG);
 	{	// 1.2: the radio ID (from its factory calibration), to match backup files to radios (GitHub #27)
 		char t[80], *p = put_s(t, "Radio ID ");
 		uint32_t id = cal_radio_id();
 		if (id) { for (int i = 7; i >= 0; i--) *p++ = "0123456789ABCDEF"[(id >> (4 * i)) & 15]; *p = 0; } else put_s(p, "-");
-		gfx_text_c(&f_small, SAFE_W / 2, 244, t, C_DIM, C_BG);
+		gfx_text_c(&f_small, SAFE_W / 2, 236, t, C_DIM, C_BG);
 	}
-	{	// EA7JRS: the processor, its clock and its ID words, to know the core (C-SKY CK803S or a variant with DSP / FPU)
+	{	// EA7JRS: the processor, its clock, whether it runs DSP / FPU instructions (tried on the radio) and its ID words
 		static const char hx[] = "0123456789ABCDEF";
-		uint32_t w[4]; char t[64], *p = put_s(t, "CPU ");
+		uint32_t w[4], ext = board_cpu_ext(); char t[64], *p = put_s(t, "CPU ");
 		board_cpuid(w);
 		if (board_sys_mhz) { p = put_u(p, board_sys_mhz, 1, ' '); p = put_s(p, " MHz  "); }
-		for (int i = 0; i < 4; i++) {
-			if (i == 2) { *p = 0; gfx_text_c(&f_tiny, SAFE_W / 2, 263, t, C_DIM, C_BG); p = t; }
-			else if (i) *p++ = ' ';
-			for (int k = 28; k >= 0; k -= 4) *p++ = hx[(w[i] >> k) & 15];
+		p = put_s(p, ext & 1 ? "DSP yes  " : "DSP no  "); put_s(p, ext & 2 ? "FPU yes" : "FPU no");
+		gfx_text_c(&f_tiny, SAFE_W / 2, 254, t, ext & 3 ? C_GREEN : C_DIM, C_BG);
+		for (int l = 0; l < 2; l++) {
+			p = t;
+			for (int i = 2 * l; i < 2 * l + 2; i++) { if (i & 1) *p++ = ' '; for (int k = 28; k >= 0; k -= 4) *p++ = hx[(w[i] >> k) & 15]; }
+			*p = 0;
+			gfx_text_c(&f_tiny, SAFE_W / 2, 267 + 13 * l, t, C_DIM, C_BG);
 		}
-		*p = 0;
-		gfx_text_c(&f_tiny, SAFE_W / 2, 277, t, C_DIM, C_BG);
 	}
-	gfx_text_c(&f_small, SAFE_W / 2, 291, "Back: Settings", C_DIM, C_BG);
+	gfx_text_c(&f_small, SAFE_W / 2, 292, "Back: Settings", C_DIM, C_BG);
 }
 
 // ---- dispatch ----
