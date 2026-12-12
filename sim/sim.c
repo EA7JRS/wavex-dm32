@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32 simulator: the firmware's screens on a PC. Usage: sim "key key ..." out.rgb565
 // Keys: 0-9 * # ok back up down p1 p2 sk1 sk2. Writes the 240 x 320 panel as RGB565, little endian.
+#include "../src/pcread.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -201,6 +202,39 @@ int main(int argc, char **argv)
 	fwrite(fb, sizeof fb, 1, f);
 	fclose(f);
 #ifndef WASM
+	if (getenv("SIM_CRC")) {	// tests (1.4.1): 'h' as the PC gets it, and the channel area it was taken from
+		static uint8_t w[4096], o[256]; int len = pcread_crcs(0, w, o);
+		printf("crc len=%d n=%d", len, o[1]); for (int s = 0; s < o[1]; s++) printf(" %08x", (unsigned)(o[2 + 4 * s] | o[3 + 4 * s] << 8 | o[4 + 4 * s] << 16 | (unsigned)o[5 + 4 * s] << 24)); printf("\n");
+		FILE *cf = fopen(getenv("SIM_CRC"), "wb"); if (cf) { for (uint32_t s = 0; s < 48; s++) { flash_read(0xF80000u + 4096u * s, w, 4096); fwrite(w, 1, 4096, cf); } fclose(cf); }
+	}
+	if (getenv("SIM_PCREAD")) {	// tests (1.4.1): what the PC reads with 'k' and 'c', page by page as it asks (pcread.c)
+		static uint8_t o[1100]; int first = 0, total = 0, zn[200], nz = 0;
+		do {
+			pcread_zones(first, o); total = o[0]; int k = o[2];
+			for (int j = 0; j < k && nz < 200; j++) {
+				const uint8_t *e = o + 3 + PCR_ZENT * j;
+				printf("zone %d kind=%d flags=%d n=%d name=%s\n", first + j, e[0], e[1], e[2] | e[3] << 8, (const char *)e + 4);
+				zn[nz++] = e[2] | e[3] << 8;
+			}
+			if (!k) break;
+			first += k;
+		} while (first < total);
+		for (int z = 0; z < nz; z++) {
+			int got = 0, bad = 0;
+			for (int i0 = 0; ; ) {
+				pcread_chans(z, i0, o); int k = o[3];
+				if (o[0] != z || (o[1] | o[2] << 8) != i0) bad++;
+				for (int j = 0; j < k; j++) {
+					const uint8_t *r = o + 4 + 40 * j; char nm[15]; memcpy(nm, r, 14); nm[14] = 0;
+					uint32_t rx = (uint32_t)(r[14] | r[15] << 8 | r[16] << 16 | (uint32_t)r[17] << 24);
+					if (atoi(getenv("SIM_PCREAD")) > 1 || got + j < 3 || got + j == zn[z] - 1) printf("  z%d ch%d %s%c%c %u mode=%d skip=%d\n", z, got + j, nm, r[35] ? r[35] : ' ', r[36] ? r[36] : ' ', rx, r[27], r[26] >> 6 & 1);
+				}
+				got += k; if (!k || got >= zn[z]) break;
+				i0 = got;
+			}
+			printf("zone %d channels read=%d of %d%s\n", z, got, zn[z], bad ? " BAD PAGES" : "");
+		}
+	}
 	if (getenv("SIM_DUMP")) {	// tests: the saved bytes named, "x151,x230,v5", one per line
 		char pk[512]; strncpy(pk, getenv("SIM_DUMP"), sizeof pk - 1); pk[sizeof pk - 1] = 0;
 		for (char *t = strtok(pk, ","); t; t = strtok(0, ",")) {
