@@ -82,6 +82,13 @@ void irq_enable(int source, int on)
 	*mask = on ? (*mask & ~bit) : (*mask | bit);
 	irq_restore(psr);
 }
+// Copyright (C) 2026 Manuel - EA7JRS: the CPUID register (cr<13, 0>) gives a word each time it is read (its index in
+// the top bits), as Linux reads it on every C-SKY V2 core: the family and the model say whether the core has the DSP or
+// the FPU extensions the compiler could use (built for plain ck803s now)
+void board_cpuid(uint32_t w[4])
+{
+	for (int i = 0; i < 4; i++) __asm__ volatile ("mfcr %0, cr<13, 0>" : "=r"(w[i]));
+}
 uint32_t irq_off(void) { uint32_t p; __asm__ volatile ("mfcr %0, psr\n\tpsrclr ie" : "=r"(p) :: "memory"); return p; }
 void irq_restore(uint32_t p) { __asm__ volatile ("mtcr %0, psr" :: "r"(p) : "memory"); }
 void irq_on(void) { __asm__ volatile ("psrset ee, ie" ::: "memory"); }

@@ -987,8 +987,10 @@ void ui_demo_setting(int i, int v)	// the website's Studio preview: a Settings r
 }
 #endif
 void ui_demo_tz(int v) { settings[SET_TZ].v = (uint8_t)v; *slot(SET_TZ) = (uint8_t)v; }	// the web demo: New York time
+static void about_draw(void);
 void ui_demo_open(int i)
 {
+	if (i == 999) { screen = S_ABOUT; about_draw(); return; }	// tests: the About screen (EA7JRS)
 	if (i >= 200 && i < 200 + A_NONE) { open_app(i - 200); return; }	// any app by its number (tests)
 	if (i >= 100) {			// a tool: 100 graph, 101 tone scan, 102 Morse, 103 S-meter, 104 waypoints, 105 DTMF, 106 WIRES-X, 107 network, 108 reference, 109 radio check, 110 DMR check
 		static const uint8_t t[] = { A_RSSI, A_TONE, A_MORSE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET, A_REF, A_RADIOCHK, A_DMRCHK };
@@ -3363,9 +3365,22 @@ static void about_draw(void)
 		char t[80], *p = put_s(t, "Radio ID ");
 		uint32_t id = cal_radio_id();
 		if (id) { for (int i = 7; i >= 0; i--) *p++ = "0123456789ABCDEF"[(id >> (4 * i)) & 15]; *p = 0; } else put_s(p, "-");
-		gfx_text_c(&f_small, SAFE_W / 2, 250, t, C_DIM, C_BG);
+		gfx_text_c(&f_small, SAFE_W / 2, 244, t, C_DIM, C_BG);
 	}
-	gfx_text_c(&f_small, SAFE_W / 2, 280, "Back: Settings", C_DIM, C_BG);
+	{	// EA7JRS: the processor, its clock and its ID words, to know the core (C-SKY CK803S or a variant with DSP / FPU)
+		static const char hx[] = "0123456789ABCDEF";
+		uint32_t w[4]; char t[64], *p = put_s(t, "CPU ");
+		board_cpuid(w);
+		if (board_sys_mhz) { p = put_u(p, board_sys_mhz, 1, ' '); p = put_s(p, " MHz  "); }
+		for (int i = 0; i < 4; i++) {
+			if (i == 2) { *p = 0; gfx_text_c(&f_tiny, SAFE_W / 2, 263, t, C_DIM, C_BG); p = t; }
+			else if (i) *p++ = ' ';
+			for (int k = 28; k >= 0; k -= 4) *p++ = hx[(w[i] >> k) & 15];
+		}
+		*p = 0;
+		gfx_text_c(&f_tiny, SAFE_W / 2, 277, t, C_DIM, C_BG);
+	}
+	gfx_text_c(&f_small, SAFE_W / 2, 291, "Back: Settings", C_DIM, C_BG);
 }
 
 // ---- dispatch ----
