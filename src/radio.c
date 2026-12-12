@@ -815,14 +815,14 @@ static void tune(void)
 static int sq_now(void) { if (!vfo) { const chan_t *c = zone_chan(zone, idx); if (c->sq) return c->sq - 1; } return rv.sq; }
 static int power_now(void) { if (!vfo) { const chan_t *c = zone_chan(zone, idx); if (c->power) return c->power - 1; } return power; }
 // EA7JRS: the power going out, estimated in mW (the radio can't measure it): the level in use (the channel's own, else
-// the radio's) by the factory calibration's points as cal_drive uses them: Low about 1 W, Mid about 5 W, High the
-// PA's top (about 9 W on VHF, 8 W on UHF); without calibration about 1-2 W; 1.25 m at most Mid
+// the radio's) by the factory calibration's points as cal_drive uses them: Low about 1 W, Mid about 5 W, High 5 W as
+// rated, or the PA's top if chosen (about 9 W on VHF, 8 W on UHF); without calibration about 1-2 W; 1.25 m at most Mid
 int radio_tx_level(void) { int lv = power_now(); uint32_t hz = radio_tx_hz(); return hz >= 222000000u && hz <= 225000000u && lv > 1 ? 1 : lv; }
 int radio_tx_mw(void)
 {
 	int lv = radio_tx_level(); uint32_t hz = radio_tx_hz();
 	if (!cal_valid()) return lv ? 2000 : 1000;
-	return lv == 0 ? 1000 : lv == 1 ? 5000 : hz > 280000000u ? 8000 : 9000;
+	return lv == 0 ? 1000 : lv == 1 || !cal_high_full() ? 5000 : hz > 280000000u ? 8000 : 9000;
 }
 int radio_sq_now(void) { return sq_now(); }
 void radio_set_dmr(int on, int cc, int ts, uint32_t tg)

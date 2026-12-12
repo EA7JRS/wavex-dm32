@@ -203,6 +203,7 @@ uint32_t cal_page(void) { return 0xA7000; }
 uint32_t cal_radio_id(void) { return 0x3F2A91C0u; }
 uint16_t cal_drive(uint32_t hz, int level) { return (uint16_t)(1400 + 800 * level); }
 int cal_valid(void) { return 1; }	// EA7JRS: the simulator has a calibration
+static int sim_high; void cal_set_high_full(int on) { sim_high = on; } int cal_high_full(void) { return sim_high; }
 #include "../src/nxdn.h"
 nxdn_state_t nxdn;
 void nxdn_start(void) {} void nxdn_samples(const int16_t *x, int n) {} void nxdn_poll(void) {}
