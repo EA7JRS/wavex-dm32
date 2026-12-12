@@ -52,6 +52,7 @@ This fork is WaveX **1.4** plus what Manuel, EA7JRS, has added after it from the
 
   ![eQSL by SSDV from the APRS LoRa+ app and tracker to the DM-32](screenshots/aprsplus-eqsl-ssdv.png)
 
+- **Repeaters with their mode** (Zone > Repeaters): DMR, D-STAR, C4FM, P25, NXDN and M17 repeaters open in their mode, with their tones each way and DMR color code, slot and talk group. Load them with [tools/repeaters.html](tools/repeaters.html) from your own RepeaterBook export (or a CHIRP / Anytone CSV): nearest first, sent over the cable, nothing uploaded.
 - **Time from APRS**: with no GPS time, the clock is set from the UTC stamps of two stations that agree.
 
 `make test` runs the tests on the PC. Details: [docs/FEATURES.md](docs/FEATURES.md).

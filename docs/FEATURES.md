@@ -20,6 +20,11 @@
 - [b] Time with no GPS: from the UTC stamps of APRS stations (two packets within two minutes of each other; no date), or typed as local time and date (Clock, Down)
 - [b] SSDV images (Tools > SSDV images; ssdv.c, rs8.c): the APRS LoRa+ tracker's FSK (4800 Bd +/-1.2 kHz or 2400 Bd, sync 2D D4, the packet without its 0x55, either polarity), Reed-Solomon and CRC-32, decoded straight to pixels an MCU at a time, drawn 220 x 165 as packets come, the last image in flash (112 packets); tests in tests/ssdv_test.c
 
+## Repeaters with their mode (EA7JRS, on 1.4)
+- [b] The Repeaters zone takes 48-byte records too: a channel record as your own channels' (mode FM / DMR / NXDN / P25 / YSF / M17 / D-STAR, receive and transmit tones, DMR color code, slot and talk group) and the position; the 32-byte list still works
+- [b] tools/repeaters.html: your own RepeaterBook export (CSV or JSON), or a CHIRP or Anytone CSV, read in the browser, nearest first from a position, sent over the cable (PC link, 'Q'); tools/test_repeaters.mjs checks it (node)
+- [b] The channel list says which digital mode (DMR, DS, YSF, P25, NXDN, M17) where it showed "D"
+
 ## 1.4
 - [x] P25 receive: damaged voice frames repeated or muted (TIA-102.BABA), no squawks; receive audio collected by a timer interrupt, no drop-outs while the screen updates; same repeat and mute on NXDN, YSF, dPMR
 - [x] Digital transmit (P25, NXDN, YSF, M17, D-STAR) keeps up when the main loop is slow; P25 voice unit built in the slot interrupt when the queue runs low; PTT again while an over ends starts a new one
