@@ -570,17 +570,17 @@ static void eai_tick(void)		// every 100 ms
 	eai_ms += 100; if (eai_id_ms < 600000) eai_id_ms += 100;
 	if (rv.tx && !eai_mic) return;			// (a beacon going out, or you on the PTT)
 	if (eai_id_ms >= 600000 && !eai_mic) {		// who it is, in Morse
-		if (radio_ptt(1)) { char t[24]; eai_id_ms = 0; cwb_expand(t, sizeof t, "SOS DE {CALL}"); if (cwb_wait(300)) cwb_key(t); c7_tone(0); radio_ptt(0); }
+		if ((radio_tx_kind(0, 0), radio_ptt(1))) { char t[24]; eai_id_ms = 0; cwb_expand(t, sizeof t, "SOS DE {CALL}"); if (cwb_wait(300)) cwb_key(t); c7_tone(0); radio_ptt(0); }
 		else eai_id_ms = 590000;		// (refused: a digital channel, or busy; again in 10 s)
 		return;
 	}
 	if (aprs_cfg.eai_local == 1) {			// beeps
 		if (eai_ms < 2500) return;
 		eai_ms = 0;
-		if (radio_ptt(1)) { delay_ms(120); c7_tone(1000); delay_ms(500); c7_tone(0); delay_ms(60); radio_ptt(0); }
+		if ((radio_tx_kind(0, 0), radio_ptt(1))) { delay_ms(120); c7_tone(1000); delay_ms(500); c7_tone(0); delay_ms(60); radio_ptt(0); }
 	} else {					// the microphone open: 50 s on, 10 s to listen (and for the APRS beacon)
 		if (eai_ms >= 60000) eai_ms = 0;
-		if (eai_ms < 50000 && !eai_mic) eai_mic = (uint8_t)(radio_ptt(1) != 0);
+		if (eai_ms < 50000 && !eai_mic) eai_mic = (uint8_t)((radio_tx_kind(0, 0), radio_ptt(1)) != 0);	// (EA7JRS: an emergency: no band plan)
 		else if (eai_ms >= 50000 && eai_mic) { radio_ptt(0); eai_mic = 0; }
 	}
 }

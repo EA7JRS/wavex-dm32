@@ -10,6 +10,7 @@
 #include "geo.h"
 #include "tonefind.h"
 #include "region.h"
+#include "bandplan.h"
 #include "same.h"
 #include "fmath.h"
 #include "fonts.h"

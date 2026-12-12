@@ -17,7 +17,7 @@ hdr = bytearray(16); hdr[0:4] = b'WXC1'; struct.pack_into('<HH', hdr, 4, 1, len(
 for i in range(len(chs)): struct.pack_into('<H', img, 4096 + 2 * i, i); img[3 * 4096 + 40 * i:3 * 4096 + 40 * i + 40] = rec(*chs[i])
 open(sys.argv[1], 'wb').write(img)
 PY
-P="v0=0,v1=4,x254=3,x158=4"
+P="v0=0,v1=4,x254=3,x158=4,x156=1"	# EA7JRS: IARU Region 1 (its 438 MHz repeaters listen 7.6 MHz lower; the R2 plan keeps 430.6 for ATV)
 AT="open:4 down ok ok"			# the zone list: WaveX, AT
 run() { SIM_FLASH=/nonexistent SIM_CODEC=1 SIM_CH=/tmp/roam_test.bin SIM_POKE="$1" $sim "quiet $AT $2" /tmp/roam_test.rgb565 | tr '\n' ' '; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
