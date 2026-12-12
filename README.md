@@ -8,7 +8,7 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.4-2EB7FF)
+![Version](https://img.shields.io/badge/firmware-1.4.1-2EB7FF)
 ![Size](https://img.shields.io/badge/size-549%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -33,6 +33,7 @@ Install it from your browser. No software to install. The radio's update mode is
 
 ## New in 1.4
 
+- 🔄 **Updated to 1.4.1 (December 12):** the [WaveX Channel Manager](https://wavexradio.com/dm32/manager) (1.2 beta) can read back the radio's repeaters, satellites, start-up picture and DMR ID database, list the radio's own zones (the WaveX zone, the old radio's zones) as the ZONES app shows them, and write only what changed: the radio sends a checksum of each part of its channel memory. Nothing else changes; DMR is exactly as in 1.3.
 - 🔊 **P25 sounds clean.** A badly hit voice frame is repeated or muted (the P25 vocoder standard's rules) instead of played as a squawk, and receive audio no longer drops out while the screen updates: a timer interrupt collects it now (reported by Kr on Discord). NXDN, YSF and dPMR get the same repeat and mute.
 - 🎙 **Digital transmit keeps up** when the radio is busy: several voice frames are encoded per pass when it falls behind, and P25 builds its next voice unit in the slot interrupt if the queue runs low, so no gaps and no "Transmit stopped (no slots)" in the middle of an over. PTT pressed again while an over is ending starts a new one.
 - 📻 **NXDN ignores noise:** a call starts only with a VCALL that passes its CRC (or a whole SACCH superframe), at 4800 and 9600. A minute of noise used to bring about 30 false calls, now none ([uv32 #115](https://github.com/uv32-wavex/wavex-uv32/issues/115)).
@@ -148,7 +149,7 @@ Offline: `firmware/wavex-dm32-1.4-installer.html` is the same installer as one f
 ```sh
 sh tools/build-csky-toolchain.sh     # C-SKY GCC, installs to ~/tc
 make                                 # -> build/wavex-dm32.bin
-python3 tools/make_flasher.py 1.4    # -> build/wavex-dm32-installer.html
+python3 tools/make_flasher.py 1.4.1  # -> build/wavex-dm32-installer.html
 make sim                             # desktop simulator
 sh wasm/build.sh                     # the browser emulator on wavexradio.com
 ```
