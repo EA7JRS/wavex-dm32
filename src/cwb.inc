@@ -55,7 +55,7 @@ static void cwb_expand(char *out, int max, const char *in)	// {CALL} {LOC} {VBAT
 static const char *cwb_text(void) { return CWB_TEXT < 5 ? cwb_preset[CWB_TEXT] : mo_n ? mo_txt : cwb_preset[0]; }
 static int cwb_wait(uint32_t ms)		// 0: a key was pressed (stop)
 {
-	while (ms) { uint32_t d = ms > 10 ? 10 : ms; delay_ms(d); ms -= d; cwb_el += d; if (keys_scan() != K_NONE) return 0; }
+	while (ms) { uint32_t d = ms > 10 ? 10 : ms; delay_ms(d); (void)millis(); ms -= d; cwb_el += d; if (keys_scan() != K_NONE) return 0; }	// (millis kept counting: the fox's minute is longer than its 51 s wrap)
 	return 1;
 }
 static int cwb_key(const char *s)		// the text as tone on the air (the radio already transmitting)
@@ -87,7 +87,7 @@ static void cwb_send(void)			// one beacon (or the fox's minute), now
 	if (!saved.call[0]) { cwb_note = "Set your callsign first"; return; }
 	while (keys_scan() != K_NONE) delay_ms(10);	// (the key that asked for it)
 	if (!radio_ham_tx()) { cwb_note = cwb_noham(); return; }	// (radio_ptt lets GMRS voice through; a CW beacon is not for there)
-	if (!radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
+	if (!radio_duty_ok() || !radio_ptt(1)) { cwb_note = radio_tx_why(); return; }	// (EA7JRS: the duty cycle)
 	cwb_el = 0;
 	ok = cwb_wait(300);
 	if (fox && CWB_FOX) {				// its minute: the letters over and over, then who it is
@@ -125,7 +125,7 @@ static void arts_poll(void)
 {
 	while (keys_scan() != K_NONE) delay_ms(10);
 	if (!radio_ham_tx()) { cwb_note = cwb_noham(); return; }
-	if (!radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
+	if (!radio_duty_ok() || !radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
 	if (arts_id_ms >= 600000 && saved.call[0]) {	// who it is, every 10 minutes
 		char t[24]; arts_id_ms = 0;
 		cwb_expand(t, sizeof t, "DE {CALL}");
