@@ -82,7 +82,7 @@ test: sim
 	./build/dstar_gw_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/ssdv_test tests/ssdv_test.c src/ssdv.c src/rs8.c -lm
 	./build/ssdv_test
-	gcc -O1 -w -Isrc -o build/rf_test tests/rf_test.c
+	gcc -O1 -w -Isrc -o build/rf_test tests/rf_test.c src/region.c
 	./build/rf_test
 	gcc -O1 -w -Isrc -o build/m17_loop tests/m17_loop.c src/m17.c src/golay_soft.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/mini.c -lm
 	./build/m17_loop

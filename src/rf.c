@@ -561,12 +561,21 @@ int tx_policy(void) { return txpol.mode <= 2 ? txpol.mode : 1; }	// anything unk
 // EA7JRS: and never in 406.0-406.1 MHz, the Cospas-Sarsat distress beacons' band (ITU RR 5.266 / 5.267; the FCC grant
 // lists 400-406 and 406.1-470 MHz)
 int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u && !(hz >= 406000000u && hz <= 406100000u)) || IN_220(hz); }
+// EA7JRS: with the IARU region known (region.c: GPS, the last position or the time zone), only that region's amateur
+// bands: Region 1 144-146 and 430-440 MHz, Region 2 144-148 and 420-450 (and 222-225), Region 3 144-148 and 430-440.
+// The US ranges below (and GMRS) let the radio send in Europe on 420-430 and 440-450 MHz (PMR446 among them) and on
+// 462 / 467 MHz, none of them amateur there. Every transmission comes through here (FM, DMR, the digital modes'
+// physical layer, the hotspot)
+static int tx_reg;
+void rf_tx_region(int r) { tx_reg = r; }
+int region_ham(int region, uint32_t hz);	// region.c
 int tx_policy_ok(uint32_t hz, int digital)
 {
 	if (!tx_hw_ok(hz)) return 0;	// the hardware
 	int m = tx_policy();
 	if (m == 2) return 1;
 	if (m == 1) return 0;
+	if (tx_reg >= 1 && tx_reg <= 3) return region_ham(tx_reg, hz);
 	if ((hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u) || IN_220(hz)) return 1;		// 2 m, 70 cm (and 1.25 m)
 	if (digital) return 0;
 	return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u);		// GMRS, FM only

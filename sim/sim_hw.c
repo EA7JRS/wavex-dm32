@@ -96,7 +96,9 @@ void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, w
 static int sim_tx;
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if ((hz >= 136000000 && hz <= 174000000) || (hz >= 400000000 && hz <= 480000000)) { sim_tx = 1; return 1; } return 0; }
 int tx_policy(void) { return 0; }
-int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
+static int sim_reg; void rf_tx_region(int r) { sim_reg = r; }	// (as rf.c, EA7JRS: the region's amateur bands)
+int region_ham(int region, uint32_t hz);
+int tx_policy_ok(uint32_t hz, int digital) { if (sim_reg >= 1 && sim_reg <= 3) return region_ham(sim_reg, hz); return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
 void rf_tx_off(void) { sim_tx = 0; }
 int rf_transmitting(void) { return sim_tx; }
 uint16_t rf_tx_drive(void) { return 0; }

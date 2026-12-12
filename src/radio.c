@@ -701,7 +701,7 @@ int radio_call_ready(void) { return digital_now() == 1 && dmr_active() && saved.
 // What sends by itself (the CW beacon, the fox) only does so on a band that is amateur in the IARU region the radio is
 // in (region.c; the interface says which: GPS, the last position, or the time zone chosen). 0: not told, any ham band
 static uint8_t tx_region;
-void radio_set_region(int r) { tx_region = (uint8_t)r; }
+void radio_set_region(int r) { tx_region = (uint8_t)r; rf_tx_region(r); }	// (EA7JRS: and every transmission, rf.c)
 int radio_region(void) { return tx_region; }
 int radio_ham_tx(void) { uint32_t hz = radio_tx_hz(); return tx_region ? region_ham(tx_region, hz) : ham_hz(hz); }
 // EA7JRS: the IARU band plan of the region (bandplan.c): what kind of transmission goes in which segment. The next
@@ -1030,6 +1030,14 @@ int radio_ptt(int down)
 	  next_kind = 0; next_auto = 0; next_free = 0;
 	  if (!fr && !plan_ok(radio_tx_hz(), k, au)) return 0;
 	}	// EA7JRS: the band plan (EAI exempt)
+	// EA7JRS: outside the amateur bands of the region the radio is in, nothing goes out (rf.c); say so, not just "Out of
+	// TX band" (the frequency may be one the radio sends on elsewhere: 440-450 MHz in the Americas, GMRS)
+	if (tx_policy() == 0 && tx_region && !region_ham(tx_region, radio_tx_hz())) {
+		static char t[48]; char *p = t; const char *a = "Not an amateur band in Region ";
+		while (*a) *p++ = *a++;
+		*p++ = (char)('0' + tx_region); *p = 0; why = t;
+		return 0;
+	}
 	uint32_t hz = radio_tx_hz();
 	uint16_t t = radio_tx_tone();
 	int type = t & 0x8000 ? (t & 0x4000 ? 3 : 2) : t ? 1 : 0;

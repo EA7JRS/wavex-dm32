@@ -222,6 +222,15 @@ int main(void)
 	check("transmit range: 145.500, 433.500 and 469.975 MHz yes; 470.025, 479.000, 174.100 and 399.900 MHz no",
 	      tx_hw_ok(145500000u) && tx_hw_ok(433500000u) && tx_hw_ok(469975000u) && !tx_hw_ok(470025000u) && !tx_hw_ok(479000000u) && !tx_hw_ok(174100000u) && !tx_hw_ok(399900000u)
 	      && tx_hw_ok(405900000u) && !tx_hw_ok(406025000u) && !tx_hw_ok(406100000u) && tx_hw_ok(406125000u), "");	// (and 406.0-406.1 MHz: the distress beacons)
+	// EA7JRS: with the region known, only its amateur bands (PMR446 and GMRS are not, anywhere)
+	rf_tx_region(1);
+	check("Region 1: 145.500 and 433.500 yes; 147.000, 425.000, 446.00625 (PMR446) and 462.5625 (GMRS) no",
+	      tx_policy_ok(145500000u, 0) && tx_policy_ok(433500000u, 1) && !tx_policy_ok(147000000u, 0) && !tx_policy_ok(425000000u, 0)
+	      && !tx_policy_ok(446006250u, 0) && !tx_policy_ok(446106250u, 1) && !tx_policy_ok(462562500u, 0), "");
+	rf_tx_region(2);
+	check("Region 2: 147.000 and 446.000 yes; GMRS 462.5625 no", tx_policy_ok(147000000u, 0) && tx_policy_ok(446000000u, 1) && !tx_policy_ok(462562500u, 0), "");
+	rf_tx_region(0);
+	check("region not known: as before (2 m, 420-450, GMRS in FM)", tx_policy_ok(446000000u, 0) && tx_policy_ok(462562500u, 0) && !tx_policy_ok(462562500u, 1), "");
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);
 	return fails != 0;
 }
