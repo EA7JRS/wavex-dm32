@@ -147,6 +147,18 @@ static void aprs_map_draw(void)
 		gfx_text(&f_tiny, tx, y - 6, cs, j == lst_i ? C_TEXT : C_DIM, C_BG);
 		shown++;
 	}
+	for (int i = 0; i < nb406; i++) {		// EA7JRS: the 406 MHz beacons heard, a red (alert) or grey diamond
+		const b406_msg_t *m = &b406_list[i].m;
+		if (!m->has_pos) continue;
+		double dx = (m->lon_e5 - mlo) / 1e5 * kx, dy = (m->lat_e5 - mla) / 1e5 * ky;
+		int x = MAP_CX + (int)(dx * MAP_R / km), y = MAP_CY - (int)(dy * MAP_R / km);
+		if (x < 8 || x > SAFE_W - 8 || y < 48 || y > 262) continue;
+		color_t c = b406_distress(m) ? C_RED : C_DIM;
+		for (int k = -6; k <= 6; k++) { int w = 6 - (k < 0 ? -k : k); gfx_fill(x - w, y + k, 2 * w + 1, 1, c); }
+		char hx[8]; strncpy(hx, m->type[0] ? m->type : "406", 7); hx[7] = 0;
+		gfx_text(&f_tiny, x + 9, y - 6, hx, c, C_BG);
+		shown++;
+	}
 	if (nstations && lst_i < nstations) {
 		const station_t *st = &stations[lst_i];
 		p = put_s(t, st->call);
@@ -901,25 +913,9 @@ static void aprs_banner(void)
 	toast_ms = 5000;
 	if (aprs_cfg.alert) chime();
 }
-static void aprs_emerg_banner(const char *call)	// an emergency heard: a red banner over any screen, two chimes
-{
-	const color_t bg = C_RED;
-	char t[80], *p;
-	const station_t *st = 0;
-	for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, call)) st = &stations[i];
-	gfx_round(2, 2, SAFE_W - 4, 76, 16, bg, C_BG);
-	gfx_text(&f_tiny, 14, 12, "APRS EMERGENCY", C_WHITE, bg);
-	gfx_text(&f_med, 14, 28, call, C_WHITE, bg);
-	t[0] = 0;
-	if (st && st->lat_e5 != 0x7FFFFFFF && gps.fix) { int d = aprs_bearing(st); p = aprs_put_dist(t, st); p = put_s(p, "  "); p = put_u(p, (uint32_t)d, 1, ' '); p = put_s(p, " "); put_s(p, aprs_compass(d)); }
-	else if (st && st->text[0]) { strncpy(t, st->text, 30); t[30] = 0; }
-	gfx_text(&f_small, 14, 54, t, C_WHITE, bg);
-	toast_ms = 8000;
-	chime(); chime();
-}
 static void aprs_ui_tick(void)		// every 100 ms
 {
-	{ char ec[10]; if (aprs_emerg_new(ec)) { aprs_emerg_banner(ec); led_emerg_rx = 1; } }
+	{ char ec[10]; if (aprs_emerg_new(ec)) { alert_aprs(ec); led_emerg_rx = 1; } }	// (EA7JRS: the alert window, alert.inc)
 	{ char tc[10]; int e = aprs_team_event(tc); if (e) aprs_note_banner(e == TEAM_IN ? "IN RANGE" : "OUT OF RANGE", tc, e == TEAM_IN ? RGB(0x1E, 0x8E, 0x3E) : C_ORANGE, e == TEAM_IN ? 1 : 2); }
 	eai_tick();
 	{ static uint8_t gt; if (screen == S_APP && app_id == A_APRS && aprs_v == AV_GROUP && !aprs_map && !toast_ms && ++gt >= 10) { gt = 0; aprs_group_draw(0); } }
