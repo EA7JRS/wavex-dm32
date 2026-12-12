@@ -13,7 +13,7 @@ typedef struct {
 	uint8_t ss;		// status symbols: 2 to a repeater / unknown, 0 talkaround
 } p25tx_cfg_t;
 
-typedef struct { uint32_t units, frames, silence, late; } p25tx_stats_t;
+typedef struct { uint32_t units, frames, silence, late, rescued; } p25tx_stats_t;	// rescued: LDUs the slot interrupt built (1.4)
 extern p25tx_stats_t p25tx_stats;
 
 void p25tx_start(const p25tx_cfg_t *cfg);	// the header goes in the queue

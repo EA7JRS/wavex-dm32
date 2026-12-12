@@ -96,7 +96,7 @@ static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20):
 			memcpy(dstar.my, slow_hdr + 27, 8); dstar.my[8] = ' '; memcpy(dstar.my + 9, slow_hdr + 35, 4);
 			for (int i = 12; i > 0 && dstar.my[i] == ' '; i--) dstar.my[i] = 0;
 			memcpy(dstar.ur, slow_hdr + 19, 8); dstar.ur[8] = 0; memcpy(dstar.rpt1, slow_hdr + 11, 8); dstar.rpt1[8] = 0;
-			memcpy(dstar.rpt2, slow_hdr + 3, 8); dstar.rpt2[8] = 0;
+			memcpy(dstar.rpt2, slow_hdr + 3, 8); dstar.rpt2[8] = 0; dstar.flag1 = slow_hdr[0];
 			dstar.headers++; slow_have = 0;
 		}
 	} else if (type == 4 && n < 4) {	// the text message, 5 characters a block
@@ -162,12 +162,17 @@ static uint8_t hdr_tx[41]; static char txt_tx[21];
 static int seq, tstate, twant_end, cycle;
 static void bit(int b) { b ^= dstar_tx_invert; q[q_head % QN] = (uint8_t)(b ? 1 : 3); q_head++; }	// 1: +3 (dibit 01), 0: -3
 static void bytes_lsb(const uint8_t *p, int nbits) { for (int i = 0; i < nbits; i++) bit(gl(p, i)); }
-void dstartx_start(const char *my, const char *ur, const char *text)
+void dstartx_start(const char *my, const char *ur, const char *text) { dstartx_start_via(my, ur, 0, 0, text); }
+// Through a repeater or a hotspot (Copyright (C) 2026 Manuel - EA7JRS): RPT1 the repeater's callsign and module, RPT2
+// its gateway ("EA7JRS B", "EA7JRS G"), and the repeater flag (0x40) in the first byte: MMDVMHost (Pi-Star) drops a
+// header without it ("non repeater RF header") or for another RPT1. rpt1 0: DIRECT both, no flag (simplex)
+void dstartx_start_via(const char *my, const char *ur, const char *rpt1, const char *rpt2, const char *text)
 {
 	char m[9] = { 0 }, sfx[5] = { 0 }; int i = 0, j = 0;
 	while (my[i] && my[i] != ' ' && i < 8) { m[i] = my[i]; i++; }
 	if (my[i] == ' ') { i++; while (my[i] && j < 4) sfx[j++] = my[i++]; }
-	dstar_header_make(hdr_tx, m, sfx, ur && ur[0] ? ur : "CQCQCQ", "DIRECT", "DIRECT");
+	dstar_header_make(hdr_tx, m, sfx, ur && ur[0] ? ur : "CQCQCQ", rpt1 ? rpt1 : "DIRECT", rpt2 ? rpt2 : "DIRECT");
+	if (rpt1) { hdr_tx[0] = 0x40; uint16_t f = dstar_fcs(hdr_tx, 39); hdr_tx[39] = (uint8_t)f; hdr_tx[40] = (uint8_t)(f >> 8); }
 	memset(txt_tx, 0, sizeof txt_tx); if (text) strncpy(txt_tx, text, 20);
 	q_head = q_tail = q_last = 0; p_head = p_tail = 0; a_head = a_tail = 0; seq = 0; tstate = 0; twant_end = 0; cycle = 0;
 	mbe2400_enc_init(&emem);
@@ -197,7 +202,9 @@ static void slow_tx(uint8_t out[3])	// the slow data of frame seq (1..20): text 
 }
 void dstartx_poll(void)
 {
-	if (tstate == 0 && !twant_end && p_head - p_tail >= MBE_FRAME_LEN && a_head - a_tail < 8) {	// 1.1.3: none after PTT up (as ysftx.c)
+	// 1.4: up to three frames a call when behind (a slow pass of the main loop, e.g. a screen redraw, left the encoder
+	// behind for good at one a call: the queue then sent silence in the middle of the voice)
+	for (int ne = 0; ne < 3 && tstate == 0 && !twant_end && p_head - p_tail >= MBE_FRAME_LEN && a_head - a_tail < 8; ne++) {	// 1.1.3: none after PTT up (as ysftx.c)
 		static int16_t pcm[MBE_FRAME_LEN];
 		for (int i = 0; i < MBE_FRAME_LEN; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
 		p_tail += MBE_FRAME_LEN;

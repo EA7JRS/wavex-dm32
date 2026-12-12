@@ -51,6 +51,7 @@ int p25tx_queued(void) { return (int)(q_head - q_tail); }
 
 static p25tx_cfg_t c;
 static int next_ldu1, want_end, ended;
+static volatile int building;	// 1.4: the main loop is building a unit (the slot interrupt keeps off the shared buffer)
 static uint8_t bits[1728];
 
 static uint16_t air_bit(uint16_t i) { uint16_t k = i >> 1; return (uint16_t)(2 * (k + k / SS_EVERY) + (i & 1)); }
@@ -160,9 +161,9 @@ static volatile uint32_t p_head, p_tail;
 void p25tx_pcm(const int16_t *x, int n)	// from the PCM interrupt
 {
 	p25tx_mic_n += (uint32_t)n;
-	for (int i = 0; i < n; i++) pend[(p_head + (uint32_t)i) & 511] = x[i];
+	for (int i = 0; i < n; i++) pend[(p_head + (uint32_t)i) & 1023] = x[i];	// 1.4: the whole shared buffer (128 ms; was 64)
 	p_head += (uint32_t)n;
-	if (p_head - p_tail > 512) p_tail = p_head - 512;
+	if (p_head - p_tail > 1024) p_tail = p_head - 1024;
 }
 
 void p25tx_start(const p25tx_cfg_t *cfg)
@@ -183,24 +184,28 @@ void p25tx_stop(void) { want_end = 1; }
 
 void p25tx_poll(void)
 {
-	// encode one 20 ms block when it is in (one per call: the rest of the radio keeps running)
-	if (!ended && !want_end) {	// 1.1.3: no new mic blocks after PTT up (the queue must drain for the terminator, as ysftx.c)
-		while (npcm < 160 && p_tail != p_head) { pcm[npcm++] = pend[p_tail & 511]; p_tail++; }
-		if (npcm == 160) {
-			npcm = 0;
-			if (f_head - f_tail < FQ) { uint32_t t0 = board_ticks(); encode20(fq[f_head % FQ], pcm); f_head++;
-				uint32_t us = (board_ticks() - t0) / 84u; if (us > p25tx_enc_us) p25tx_enc_us = us; }
-		}
+	// encode the 20 ms blocks that are in: one a call, up to three when behind (1.4: at one a call a slow pass of the
+	// main loop, e.g. a screen redraw, left the encoder behind for good, and the LDUs went out with silence in the voice)
+	for (int ne = 0; ne < 3 && !ended && !want_end; ne++) {	// 1.1.3: no new mic blocks after PTT up (the queue must drain for the terminator, as ysftx.c)
+		while (npcm < 160 && p_tail != p_head) { pcm[npcm++] = pend[p_tail & 1023]; p_tail++; }
+		if (npcm < 160) break;
+		npcm = 0;
+		if (f_head - f_tail < FQ) { uint32_t t0 = board_ticks(); encode20(fq[f_head % FQ], pcm); f_head++;
+			uint32_t us = (board_ticks() - t0) / 84u; if (us > p25tx_enc_us) p25tx_enc_us = us; }
 	}
 	if (ended) return;
 	uint32_t queued = q_head - q_tail;
 	// the next LDU: when nine frames are ready, or the queue is down to two slots (then silence fills in)
 	if (QN - queued >= 864 && ((f_head - f_tail >= 9) || queued < 2 * 144)) {
 		if (f_head - f_tail < 9 && queued < 2 * 144 && p25tx_stats.units > 1) p25tx_stats.late++;
-		if (!want_end || f_head != f_tail) ldu();
+		building = 1;
+		if (q_head - q_tail == queued && (!want_end || f_head != f_tail)) ldu();	// (unless the interrupt just did)
+		building = 0;
 	}
 	if (want_end && f_head == f_tail && QN - (q_head - q_tail) >= 72 + 144) {
+		building = 1;
 		terminator();
+		building = 0;
 		uint32_t end = q_head;
 		uint32_t pad = (144 - end % 144) % 144;	// to a whole slot: the terminator's last symbols repeat as +1
 		for (uint32_t k = 0; k < pad; k++) q[(q_head + k) % QN] = 0;
@@ -212,6 +217,13 @@ void p25tx_poll(void)
 
 int p25tx_chunk(uint8_t out[36])
 {
+	// 1.4: the queue ran dry in the middle of the voice because the main loop was held up (a screen redraw longer
+	// than the queue's lead): until now the physical layer then sent idle symbols inside the voice, and the receiver
+	// lost whole frames (P25 cut-outs). Now the next LDU is built here, from the frames that are ready (or silence)
+	if (q_head - q_tail < 144 && !building && !want_end && !ended && p25tx_stats.units > 0 && QN - (q_head - q_tail) >= 864) {
+		ldu();
+		p25tx_stats.rescued++;
+	}
 	if (q_head - q_tail < 144) return 0;
 	for (int i = 0; i < 36; i++) {
 		uint8_t b = 0;

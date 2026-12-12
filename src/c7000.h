@@ -13,6 +13,10 @@ void c7_tone_freq(uint32_t hz);
 void c7_fm_rx(int wide);
 void c7_play(int on);
 int c7_audio_half(int16_t *out);
+void c7_audio_pump(void);		// 1.4: the 2 ms timer interrupt takes the receive audio halves (voice.c)
+void c7_audio_flush(void);
+void c7_audio_off(void);			// test4: the pump off now (transmit); it starts again with the next c7_audio_half
+extern volatile uint32_t c7_tap_lost;
 void c7_dmr_init(void);
 void c7_dmr_enter(uint8_t tx_center, uint16_t modcal, int cc, int any);
 void c7_dmr_cc(int cc, int any);	// 1.3: the color code; any 0 = only that code is received (b12 sync threshold on)

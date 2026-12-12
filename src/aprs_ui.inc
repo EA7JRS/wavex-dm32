@@ -457,14 +457,22 @@ static void aprs_draw(void)
 }
 // 1.1.3: the APRS app puts the radio back where it was when it closes (GitHub #67: the VFO stayed on 144.390)
 static int aprs_moved, aprs_pv, aprs_pz, aprs_pi; static uint32_t aprs_ph;
+// 1.4: APRS is FM. The app put the VFO on the APRS frequency in the VFO's own mode, so a VFO left on DMR heard no
+// packets and P2 sent the position as DMR on 144.390: FM while the app has the VFO there, the VFO's own mode after
+static int aprs_pm = -1;
+static void aprs_vfo_mode(int m)	// the VFO's mode (a Settings > Mode value) set without moving the radio
+{
+	settings[SET_MODE].v = (uint8_t)m; *slot(SET_MODE) = (uint8_t)m; settings_dirty();
+	radio_set_dmr(m, settings[SET_CC].v, settings[SET_TS].v + 1, TG_OF(settings[SET_TG].v));
+}
 static void aprs_restore(void)
 {
 	if (aprs_v == AV_SETUP || aprs_v == AV_EDIT) aprs_cfg_dirty();
 	aprs_v = AV_LIST;
 	if (!aprs_moved) return;
 	aprs_moved = 0;
-	if (rf.hz != radio_aprs_hz()) return;		// tuned elsewhere meanwhile: leave it there
-	if (aprs_pv) radio_vfo(aprs_ph); else radio_select(aprs_pz, aprs_pi);
+	if (rf.hz == radio_aprs_hz()) { if (aprs_pv) radio_vfo(aprs_ph); else radio_select(aprs_pz, aprs_pi); }	// (tuned elsewhere meanwhile: left there)
+	if (aprs_pm >= 0) { aprs_vfo_mode(aprs_pm); aprs_pm = -1; }
 }
 static void aprs_open(void)
 {
@@ -472,6 +480,7 @@ static void aprs_open(void)
 	if (rf.hz != radio_aprs_hz()) {			// the APRS frequency (Settings > APRS frequency)
 		if (!aprs_moved) { aprs_moved = 1; aprs_pv = radio_is_vfo(); aprs_pz = radio_zone(); aprs_pi = radio_index(); aprs_ph = rv.hz; }
 		radio_vfo(radio_aprs_hz());
+		if (settings[SET_MODE].v != 0 && aprs_pm < 0) { aprs_pm = settings[SET_MODE].v; aprs_vfo_mode(0); }
 	}
 	radio_decoders(DEC_APRS);
 	aprs_list_set();

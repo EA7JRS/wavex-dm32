@@ -130,6 +130,7 @@ void c7_tx_tone(int type, uint16_t value)	// TX sub-audio: 0 none, 1 CTCSS (0.1 
 
 void c7_fm_tx(int wide)
 {
+	c7_audio_off();				// test4: the audio pump off (see c7_audio_pump)
 	C7(FM_BANDWIDTH) = wide ? 0x5F : 0x50;
 	C7(FM_DEV_COEF) = (uint32_t)(wide ? 0x0F : 0x05) << 16 | (wide ? 0x0A20u : 0x0A25u);
 	uint32_t sv = wide ? SV_NARROW * 2 : SV_NARROW;
@@ -207,16 +208,57 @@ void c7_play(int on)	// the HR_C7000 plays its FM receive audio to the speaker (
 	C7(AUDIO_CONTROL) = on ? (C7(AUDIO_CONTROL) | AUDIO_FM_PLAY) : (C7(AUDIO_CONTROL) & ~AUDIO_FM_PLAY);
 }
 
-int c7_audio_half(int16_t *out)	// a newly filled half (256 samples, 8 kHz), or 0 if none since the last call
+// 1.4: the receive audio's halves are taken by the 2 ms timer interrupt (voice.c) into a ring, and the main loop
+// reads them from there. Read only by the main loop, a half was lost whenever a pass took longer than a half (32 ms:
+// a screen redraw): the P25 / NXDN / YSF receivers slipped and whole frames were lost (cut-outs, "errors" on P25)
+// test4: only while a receiver is taking the audio (c7_audio_half called within the last 400 ms) and never while the
+// radio transmits: reading the HR_C7000's RAM there in the middle of a P25 / NXDN transmission (its TX slots are in the
+// same RAM) went with "Transmit stopped (no slots)". Every way into transmit switches it off at once (c7_audio_off)
+#define TAPN 2048
+static int16_t tap_ring[TAPN];
+static volatile uint32_t tap_w, tap_r;
+static uint32_t tap_last;
+static volatile uint32_t pump_idle = 1000;	// 2 ms ticks since the main loop last asked for audio
+volatile uint32_t c7_tap_lost;			// halves dropped because the ring was full (the main loop held > 250 ms)
+void c7_audio_off(void) { pump_idle = 1000; }
+static volatile int in_dmr;		// the modem is in DMR (c7_dmr_enter .. c7_dmr_leave): the audio read as in 1.3, no pump
+void c7_audio_pump(void)			// interrupt (voice.c's 2 ms timer)
 {
-	static uint32_t last;
+	if (pump_idle >= 200) return;		// nobody reading (or transmitting): the modem's RAM left alone
+	pump_idle++;
 	uint32_t h = C7(FM_ADDR_SW) & 3u;
-	if (h == last || (h != 1 && h != 2)) return 0;
-	last = h;
+	if (h == tap_last || (h != 1 && h != 2)) return;
+	tap_last = h;
 	volatile uint8_t *p = RX_AUDIO + (h == 2 ? 512 : 0);
-	for (int i = 0; i < 256; i++) out[i] = (int16_t)(p[2 * i] << 8 | p[2 * i + 1]);
+	uint32_t w = tap_w;
+	for (int i = 0; i < 256; i++) tap_ring[(w + (uint32_t)i) & (TAPN - 1)] = (int16_t)(p[2 * i] << 8 | p[2 * i + 1]);
+	tap_w = w + 256;
+	if (tap_w - tap_r > TAPN) { tap_r = tap_w - TAPN; c7_tap_lost++; }
+}
+int c7_audio_half(int16_t *out)	// the next 256 samples (8 kHz) the pump took, or 0 if none is waiting
+{
+	if (in_dmr) {				// DMR: exactly as 1.3 read it (a newly filled half, from the main loop)
+		static uint32_t last;
+		uint32_t h = C7(FM_ADDR_SW) & 3u;
+		if (h == last || (h != 1 && h != 2)) return 0;
+		last = h;
+		volatile uint8_t *q = RX_AUDIO + (h == 2 ? 512 : 0);
+		for (int i = 0; i < 256; i++) out[i] = (int16_t)(q[2 * i] << 8 | q[2 * i + 1]);
+		return 256;
+	}
+	uint32_t p = irq_off();
+	if (pump_idle >= 200) {			// the pump was off: start it clean, from the half being filled now
+		tap_r = tap_w; tap_last = C7(FM_ADDR_SW) & 3u;
+	}
+	pump_idle = 0;
+	if (tap_w - tap_r < 256) { irq_restore(p); return 0; }
+	uint32_t r = tap_r;
+	for (int i = 0; i < 256; i++) out[i] = tap_ring[(r + (uint32_t)i) & (TAPN - 1)];
+	tap_r = r + 256;
+	irq_restore(p);
 	return 256;
 }
+void c7_audio_flush(void) { uint32_t p = irq_off(); tap_r = tap_w; irq_restore(p); }	// old audio dropped (a new frequency or mode)
 
 // ---- DMR: the modem's layer-2 set-up (once), entering and leaving DMR ----
 void c7_dmr_init(void)
@@ -251,6 +293,8 @@ void c7_dmr_cc(int cc, int any)
 }
 void c7_dmr_enter(uint8_t tx_center, uint16_t modcal, int cc, int any)
 {
+	c7_audio_off();				// test4: the audio pump off (see c7_audio_pump); DMR as in 1.3
+	in_dmr = 1;
 	C7(FM_PTT) = 0;
 	C7(AUDIO_CONTROL) = C7(AUDIO_CONTROL) & ~AUDIO_FM_PLAY;
 	C7(RF_MOD_BIAS) = ((uint32_t)mod_hi(tx_center)) << 16 | modcal;
@@ -270,6 +314,7 @@ void c7_rf_mode_flip(void) { C7(RF_MODE) ^= 0x00008000u; }
 void c7_rx_way(void) { uint32_t m = C7(RF_MODE), w = rf_dmr_b_af() ? m | 0x00008000u : m & ~0x00008000u; if (w != m) C7(RF_MODE) = w; }
 void c7_dmr_leave(void)
 {
+	in_dmr = 0;
 	C7(0x408) = 0; C7(0x404) = 0; C7(0x400) = 0xC0;
 	C7(WORK_MODE) = 0x80;
 	C7(RF_MODE) = RFM(0x03269860u);
@@ -282,6 +327,8 @@ void c7_dmr_leave(void)
 // (the carrier stays up from slot to slot); LAYER2 0x82 = transmit on our own slot timing. The mic PCM to the CPU.
 void c7_phy_begin(uint8_t tx_center, uint16_t modcal, uint16_t dev_hz, uint8_t idle)
 {
+	c7_audio_off();				// test4: the audio pump off (see c7_audio_pump)
+	in_dmr = 0;
 	uint32_t m2 = ((modcal >> 8) * dev_hz + 910u) / 1820u, m1 = ((modcal & 0xFF) * dev_hz + 910u) / 1820u;
 	if (m2 < 1) m2 = 1;
 	if (m2 > 255) m2 = 255;
@@ -314,6 +361,8 @@ void c7_phy_end(void)
 // The receive tap for software demodulators (NXDN, P25): the discriminator's audio, band-pass off, to the RX RAM
 void c7_tap(int on)
 {
+	in_dmr = 0;				// (out of DMR whichever way it was left)
+	c7_audio_flush();
 	C7(0x408) = 0; C7(0x404) = 0; C7(0x400) = 0xC0;
 	C7(FM_PTT) = 0;
 	C7(AUDIO_CONTROL) = C7(AUDIO_CONTROL) & ~AUDIO_FM_PLAY;
