@@ -124,7 +124,7 @@ def main():
         t += ['1', '6', '2', '5', '5', '0', '0', 't:100', 'rx:15', 't:300', 'PTT', 't:300', 'PTTUP', 't:2600']	# a typed frequency starts clean
         run('VFO with settings ' + poke, t, dict(CH, SIM_POKE='f=1,x254=3,' + poke))
         # 1.3: the jumps that start the VFO clean, each from a VFO with the offset and tone on: Recent, CB, Scope, SSTV, a
-        # talk group from Contacts, the mode button from a channel, and with Auto offset on (x198)
+        # talk group from Contacts, the mode button from a channel, and with ARS on (x198)
         for jump in (['open:6', 'ok'], ['open:20', 'ok'], ['open:1', 't:2500', 'ok'], ['open:21', 't:300', '4', '3', '4', '0', 'ok', 't:300', 'back'], ['open:3'] + ['down'] * 9 + ['ok'],
                      ['open:16', 't:3000', 'ok', 't:4000'], ['open:4', 'ok', 'ok', 't:300', 'sk1'], ['open:0', 'ok', 't:300', 'back'], ['1', '4', '6', '9', '4', '0', '0']):
             run('VFO with settings %s, then %s' % (poke, ' '.join(jump[:2])), ['gps', 'mycall', 't:1500'] + jump + ['t:200', 'rx:15', 't:300', 'PTT', 't:300', 'PTTUP', 't:2600', 'tap:*', 't:300'],

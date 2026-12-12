@@ -319,7 +319,7 @@ static setting_t settings[NSET] = {
 	[SET_TRIM] = { "Freq trim", IC_SCOPE, C_TEAL, 11, v_trim, 0 },
 	[SET_SHAREPOS] = { "Share GPS", IC_GPS, C_GREEN, 2, v_onoff, 0 },
 	[SET_WIDERX] = { "Wide receive", IC_SCOPE, C_PURPLE, 2, v_onoff, 0 },
-	[SET_AUTOOFS] = { "Auto offset", IC_REPEAT, C_ORANGE, 2, v_onoff, 0 },
+	[SET_AUTOOFS] = { "ARS", IC_REPEAT, C_ORANGE, 2, v_onoff, 0 },
 	[SET_CALLCH] = { "Call freq", IC_PHONE, C_GREEN, 4, v_callch, 0 },
 	[SET_BOOTSND] = { "Start-up sound", IC_FM, C_PINK, 2, v_onrev, 0 },	// (kept as 0 = On: a new setting reads 0)
 	[SET_TEXTBG] = { "Text alerts", IC_CHAT, C_PURPLE, 2, v_onoff, 0 },
@@ -3739,7 +3739,7 @@ static void entry_done(void)
 	if (hz >= 16000000 && hz <= rf_rx_max()) {
 		int was = vfo_clean(), o = 0;
 		radio_vfo(hz);
-		if (settings[SET_AUTOOFS].v) {		// the usual repeater split for where it is (the band plan of its region)
+		if (settings[SET_AUTOOFS].v) {		// ARS, the automatic repeater shift: the usual split for where it is (the band plan of its region)
 			o = auto_offs(ui_region(), hz);
 			settings[SET_OFFS].v = (uint8_t)o; settings_apply(SET_OFFS);
 			if (o) toast(v_offs[o]);

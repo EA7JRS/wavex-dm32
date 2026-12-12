@@ -90,7 +90,7 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 | Turn dual watch on or off | The DUAL app, <kbd>OK</kbd>. |
 | Go back to the channels from the VFO | Hold <kbd>SK1</kbd>. |
 | Step through several zones as one | Tick them with <kbd>0</kbd> in ZONES (channel mode, below). |
-| Set a repeater offset and tones | Settings \> Channel \> Offset (or Auto offset); Settings \> FM \> CTCSS or DCS. These set the VFO; a channel keeps its own. |
+| Set a repeater offset and tones | Settings \> Channel \> Offset (or ARS, the automatic repeater shift); Settings \> FM \> CTCSS or DCS. These set the VFO; a channel keeps its own. |
 | Save a VFO frequency as a channel | TOOLS \> Save VFO: it goes into Memories. Or in one of your zones, <kbd>5</kbd> adds what the radio is on. |
 
 <a id="channels"></a>
@@ -169,7 +169,7 @@ A channel can have its own squelch and power; they win over the home screen's. P
 
 <kbd>SK1</kbd> on a channel opens the VFO in FM on the same frequency. Type up to seven digits (<kbd>1</kbd><kbd>4</kbd><kbd>6</kbd><kbd>5</kbd><kbd>2</kbd><kbd>0</kbd><kbd>0</kbd> is 146.5200 MHz); <kbd>&#35;</kbd> or <kbd>OK</kbd> ends it early, <kbd>Back</kbd> deletes. A frequency out of range says "Out of range".
 
-**New in 1.3**: a frequency typed on the VFO, one taken from an app (Recent, Scope, Hunt, CB, Freq counter, SSTV) and the VFO opened from a channel start without the last offset, tone or code. A message says what was turned off, for example "Offset and tone turned off". <kbd>Up</kbd> and <kbd>Down</kbd> keep what you set afterwards. Settings \> Channel \> Auto offset sets the usual US repeater split for a typed frequency (2 m: 600 kHz; 442-445 MHz: +5 MHz).
+**New in 1.3**: a frequency typed on the VFO, one taken from an app (Recent, Scope, Hunt, CB, Freq counter, SSTV) and the VFO opened from a channel start without the last offset, tone or code. A message says what was turned off, for example "Offset and tone turned off". <kbd>Up</kbd> and <kbd>Down</kbd> keep what you set afterwards. Settings \> Channel \> ARS (automatic repeater shift) sets the usual repeater split for a typed frequency, by the band plan of your IARU region: Region 1, 145.600-145.7875 MHz -600 kHz, 438.650-439.425 MHz -7.6 MHz, 430.025-430.375 MHz +1.6 MHz; elsewhere the US plan (2 m: 600 kHz; 442-445 MHz: +5 MHz).
 
 **10, 8, 6 and 4 m (receive)**: the WaveX zone ends with their calling frequencies, receive only and out of scans (<kbd>4</kbd> in the channel list puts one back in): 41 10M SSB 28.500, 42 10M FM 29.600, 43 8M BCN 40.675 (the ZS6WAB beacon), 44 8M FT8 40.680, 45 6M DX 50.110, 46 6M SSB 50.150, 47 6M FM R1 51.510, 48 6M FM R2 52.525 (Region 2), 49 4M SSB 70.200, 50 4M FM 70.450. 8 m and 4 m are open to amateurs only in some countries. <kbd>SK1</kbd> on an SSB one opens the VFO in SSB there, tuned by Settings \> Channel \> SSB step (10 Hz to start) and shown to 10 Hz. SSB shows as USB (LSB below 10 MHz): the usual side, not a filter, so tune until the voice sounds right. Below 100 MHz the radio is far less sensitive than on 2 m and 70 cm: use an outside antenna for the band, and a preamp if signals are weak (then set HF/6m preamp to its gain). To type 28.500, type 0 2 8 5 0 0.
 
@@ -218,7 +218,7 @@ Hold <kbd>PTT</kbd> and talk; let go to listen. The name turns to "TX" in red, w
 
 - **Power**: Settings \> Channel \> TX power (Low, Mid, High); a channel can have its own.
 - **Time limit**: Settings \> Channel \> TX limit (Off, 30 s to 5 min). When it runs out: "Transmit timeout". Settings \> Lock & power \> PTT latch (one press talks, the next stops) works only with a TX limit set.
-- **Repeater offset**: Settings \> Channel \> Offset (+600k, -600k, +5M ... or Custom, typed in kHz), or Auto offset.
+- **Repeater offset**: Settings \> Channel \> Offset (+600k, -600k, +5M ... or Custom, typed in kHz), or ARS (automatic repeater shift).
 - **CTCSS / DCS**: Settings \> FM \> CTCSS or DCS, each a page with Receive and Transmit. <kbd>&#35;</kbd> turns a row off. These set the VFO; a channel keeps its own.
 - **1750 Hz**: press <kbd>SK1</kbd> while transmitting.
 - **DTMF**: on FM, <kbd>0</kbd>-<kbd>9</kbd>, <kbd>&&#35;42;</kbd> and <kbd>&#35;</kbd> while transmitting; or TOOLS \> DTMF dialer.
@@ -529,7 +529,7 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 
 | Group | Rows |
 |---|---||
-| Channel | Mode, Squelch, Step (2.5k to 25k), SSB step (10 Hz, 100 Hz, 1 kHz), Width (Narrow, Wide), Offset, Auto offset, TX power, High power, TX limit, Busy lock, HF/6m preamp (None, 10-25 dB: an external preamp's gain, taken off the signal readings below 100 MHz). |
+| Channel | Mode, Squelch, Step (2.5k to 25k), SSB step (10 Hz, 100 Hz, 1 kHz), Width (Narrow, Wide), Offset, ARS, TX power, High power, TX limit, Busy lock, HF/6m preamp (None, 10-25 dB: an external preamp's gain, taken off the signal readings below 100 MHz). |
 | FM | CTCSS and DCS (pages with Receive and Transmit), Roger (a beep at the end), Mic (0-7), VOX (Off, 1-5), MDC ID (Off, Start, End, Both). |
 | DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming, Talk tone, Digital level (Off, Auto), Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes), Send alias. |
 | Display & sound | Theme, Brightness, Backlight, When idle (Dim, Dim + signal, Dark), LED (Off, RX / TX, RX/TX + blink), Clock (12 h, 24 h), Time zone, Start-up sound, End beep. |
@@ -607,7 +607,7 @@ The keys are locked. Hold <kbd>Back</kbd> for 1.5 s. Settings \> Lock & power \>
 <details>
 <summary>&quot;Offset and tone turned off&quot;</summary>
 
-In 1.3 the VFO starts clean when you type a frequency or come from a channel. Set the offset and tone again, or turn on Settings \> Channel \> Auto offset.
+In 1.3 the VFO starts clean when you type a frequency or come from a channel. Set the offset and tone again, or turn on Settings \> Channel \> ARS.
 
 </details>
 
