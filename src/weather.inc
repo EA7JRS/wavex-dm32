@@ -9,15 +9,31 @@
 // A SAME header for you starts the weather alert screen (wx11.inc) with what it says. Included by ui.c.
 #define WX_FIRST 4
 #define WX_HIST 8
-#define WX_CODES 4			// saved.x[13..24]: 3 bytes each
+#define WX_CODES 4			// 3 bytes each, in their own flash sector (FLASH_WXAREA): saved.x[13..24] are 1.3's P25 scan systems
 enum { WXP_NOAA, WXP_ALERTS, WXP_APRS, WXP_AREA, WXP_N };
 static int16_t wx_dbm[7];
 static uint8_t wx_page, wx_i, wx_peek, wx_detail, wx_edit_n;
 static char wx_edit[7];
 static same_msg_t wx_hist[WX_HIST]; static uint8_t wx_hist_n, wx_hist_mine[WX_HIST];
 static uint32_t wx_cur_age = 0xFFFFFFFFu;	// ms since the newest alert for you
-static uint32_t wx_code(int k) { const uint8_t *b = &saved.x[13 + 3 * k]; uint32_t v = b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16; return v > 999999 ? 0 : v; }
-static void wx_set_code(int k, uint32_t v) { uint8_t *b = &saved.x[13 + 3 * k]; b[0] = (uint8_t)v; b[1] = (uint8_t)(v >> 8); b[2] = (uint8_t)(v >> 16); settings_dirty(); }
+#define WXAREA_MAGIC 0x41525857u	// "WXRA"
+static struct { uint32_t magic; uint8_t c[3 * WX_CODES]; uint32_t sum; } wx_area;	// read once, written when a code changes
+static uint8_t wx_area_read;
+static uint32_t wx_area_sum(void) { uint32_t h = 2166136261u; for (unsigned i = 0; i < sizeof wx_area.c; i++) h = (h ^ wx_area.c[i]) * 16777619u; return h; }
+static void wx_area_load(void)
+{
+	if (wx_area_read) return;
+	wx_area_read = 1;
+	if (!flash_read(FLASH_WXAREA, &wx_area, sizeof wx_area) || wx_area.magic != WXAREA_MAGIC || wx_area.sum != wx_area_sum()) memset(&wx_area, 0, sizeof wx_area);
+}
+static uint32_t wx_code(int k) { wx_area_load(); const uint8_t *b = &wx_area.c[3 * k]; uint32_t v = b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16; return v > 999999 ? 0 : v; }
+static void wx_set_code(int k, uint32_t v)
+{
+	wx_area_load();
+	uint8_t *b = &wx_area.c[3 * k]; b[0] = (uint8_t)v; b[1] = (uint8_t)(v >> 8); b[2] = (uint8_t)(v >> 16);
+	wx_area.magic = WXAREA_MAGIC; wx_area.sum = wx_area_sum();
+	flash_save(FLASH_WXAREA, &wx_area, sizeof wx_area);	// (a code is typed rarely: one sector erase each time)
+}
 static int wx_ncodes(void) { int n = 0; for (int k = 0; k < WX_CODES; k++) n += wx_code(k) != 0; return n; }
 static void wxalert_draw(void);	// (wx11.inc)
 static int sc_seg_of(int d)	// the home S-meter's segment of a level (S9 = -93 dBm, 6 dB an S point, 10 dB over S9); -1 under S1

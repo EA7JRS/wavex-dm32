@@ -19,6 +19,7 @@ uint32_t flash_id(void);
 #define FLASH_APRS2    0xFB9000u
 #define FLASH_APMSG    0xFBA000u	// APRS+: the APRS messages, two sectors used in turn
 #define FLASH_APMSG2   0xFBB000u
+#define FLASH_WXAREA   0xFBC000u	// APRS+: the Weather app's SAME county codes (one sector; were in saved.x[13..24])
 #define FLASH_RPT      0xFC0000u	// repeaters from the website: "WXRP" header sector, then 32-byte records
 #define FLASH_RPT_END  0xFF0000u
 int flash_save(uint32_t addr, const void *buf, uint32_t len);

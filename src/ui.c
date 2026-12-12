@@ -1639,8 +1639,8 @@ static int clock_set_apply(void)	// the local time typed, to UTC
 	if (ck_n != 4 && ck_n != 10) return 0;
 	if (hh > 23 || mi > 59) return 0;
 	int dated = ck_n == 10;
-	int dd = dated ? (ck_dig[4] - '0') * 10 + ck_dig[5] - '0' : saved.x[12], mo = dated ? (ck_dig[6] - '0') * 10 + ck_dig[7] - '0' : saved.x[11];
-	int yy = dated ? (ck_dig[8] - '0') * 10 + ck_dig[9] - '0' : saved.x[10];
+	int dd = dated ? (ck_dig[4] - '0') * 10 + ck_dig[5] - '0' : saved.x[49], mo = dated ? (ck_dig[6] - '0') * 10 + ck_dig[7] - '0' : saved.x[48];
+	int yy = dated ? (ck_dig[8] - '0') * 10 + ck_dig[9] - '0' : saved.x[47];
 	int known = yy >= 24 && yy < 80 && mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31;
 	if (dated && !known) return 0;
 	int y = 2000 + (known ? yy : 26);
@@ -3721,13 +3721,13 @@ static int dst_at(int z, int y, int32_t utc)
 	return dst;
 }
 // The clock is the GPS's time, running by itself (gps.c), or one from APRS or typed. With no date (a time of
-// day from APRS) the date last known (saved.x[10..12]) says whether it is summer time, and no date is shown.
+// day from APRS) the date last known (saved.x[47..49]) says whether it is summer time, and no date is shown.
 static void local_time(void)
 {
 	int z = settings[SET_TZ].v, dated = gps.have_time;
 	int yy = gps.year, mo = gps.month, dd = gps.day;
-	if (dated && (saved.x[12] != dd || saved.x[11] != mo || saved.x[10] != yy)) { saved.x[10] = (uint8_t)yy; saved.x[11] = (uint8_t)mo; saved.x[12] = (uint8_t)dd; settings_dirty(); }
-	if (!dated) { yy = saved.x[10]; mo = saved.x[11]; dd = saved.x[12]; }
+	if (dated && (saved.x[49] != dd || saved.x[48] != mo || saved.x[47] != yy)) { saved.x[47] = (uint8_t)yy; saved.x[48] = (uint8_t)mo; saved.x[49] = (uint8_t)dd; settings_dirty(); }
+	if (!dated) { yy = saved.x[47]; mo = saved.x[48]; dd = saved.x[49]; }
 	int known = yy >= 24 && mo >= 1 && mo <= 12 && dd >= 1;		// (a date to go by, at least for the season)
 	int y = 2000 + (known ? yy : 26);
 	int32_t day = days_from_civil(y, known ? mo : 1, known ? dd : 1);

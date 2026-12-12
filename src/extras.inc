@@ -385,7 +385,7 @@ static void graph_draw(int full)
 // seldom got there in a short transmission, and knew no DCS. Now the flat discriminator audio goes to tonefind.c (the
 // detector of the APRS LoRa+ app), which names the tone or the code in a second or two. Nothing is heard meanwhile.
 // OK keeps what was found as the receive and the transmit tone or code (Settings > FM > CTCSS / DCS for one way only).
-// saved.x[9] bit 0: DCS audio upside down.
+// saved.x[46] bit 0: DCS audio upside down.
 static uint32_t ts_ms;
 static int ts_dbm = -160;
 static void tone_draw(int full)
@@ -427,7 +427,7 @@ static void tone_open(void)
 {
 	if (!radio_is_vfo()) radio_vfo(rv.hz);	// the VFO on this frequency: its tone is ours to change
 	ts_ms = 0; ts_dbm = -160;
-	tonefind_dcs_swap = saved.x[9] & 1;
+	tonefind_dcs_swap = saved.x[46] & 1;
 	radio_tone_find(1);
 }
 static void tone_tick(uint32_t ms)
@@ -451,7 +451,7 @@ static void tone_leave(int keep)
 static void tone_key(int k)
 {
 	if (k == K_STAR) tonefind_reset();
-	else if (k == K_HASH) { saved.x[9] ^= 1; tonefind_dcs_swap = saved.x[9] & 1; settings_dirty(); tonefind_reset(); toast(saved.x[9] & 1 ? "DCS read upside down" : "DCS read as it comes"); }
+	else if (k == K_HASH) { saved.x[46] ^= 1; tonefind_dcs_swap = saved.x[46] & 1; settings_dirty(); tonefind_reset(); toast(saved.x[46] & 1 ? "DCS read upside down" : "DCS read as it comes"); }
 	else return;
 	tone_draw(0);
 }

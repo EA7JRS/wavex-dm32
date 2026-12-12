@@ -9,14 +9,14 @@
 //  - Fox: MOE, MOI, MOS, MOH or MO5 for its minute of every five (by the clock), ended with your callsign; MO is the
 //    homing beacon, sent every so many minutes.
 // It waits for a quiet channel, only sends from the home screen or the Morse app, and any key stops it.
-// A fourth mode is ARTS (further down). Kept in saved.x[4..7]: mode, interval, text, and dashes (low half) with
-// the fox (high half); [8]: the ARTS interval. Included by ui.c.
+// A fourth mode is ARTS (further down). Kept in saved.x[41..44]: mode, interval, text, and dashes (low half) with
+// the fox (high half); [45]: the ARTS interval. Included by ui.c.
 
-#define CWB_MODE  saved.x[4]		// 0 off, 1 beacon, 2 fox, 3 ARTS	(saved.x[4..7]: free in 1.3)
-#define CWB_EVERY saved.x[5]		// index into cwb_min
-#define CWB_TEXT  saved.x[6]		// 0..4 the texts below, 5 the one typed in the Morse app
-#define CWB_DASH  (saved.x[7] & 15)	// 0 none, 2 high + low, 3 high + mid + low
-#define CWB_FOX   (saved.x[7] >> 4)	// 0 MO (homing), 1..5 MOE MOI MOS MOH MO5
+#define CWB_MODE  saved.x[41]		// 0 off, 1 beacon, 2 fox, 3 ARTS	(x[41..44]; x[4..24] are 1.3's P25 scan systems and zone skip bits)
+#define CWB_EVERY saved.x[42]		// index into cwb_min
+#define CWB_TEXT  saved.x[43]		// 0..4 the texts below, 5 the one typed in the Morse app
+#define CWB_DASH  (saved.x[44] & 15)	// 0 none, 2 high + low, 3 high + mid + low
+#define CWB_FOX   (saved.x[44] >> 4)	// 0 MO (homing), 1..5 MOE MOI MOS MOH MO5
 static const uint8_t cwb_min[8] = { 1, 2, 3, 5, 10, 15, 30, 60 };
 static const char *const cwb_preset[5] = { "VVV DE {CALL} {LOC}", "DE {CALL}/B {LOC} V{VBAT}", "CQ CQ DE {CALL} {CALL} K", "TEST DE {CALL}", "QRZ DE {CALL} K" };
 static const char *const cwb_fox[6] = { "MO", "MOE", "MOI", "MOS", "MOH", "MO5" };
@@ -116,7 +116,7 @@ static void cwb_draw(int full);
 // is OUT OF RANGE; the callsign in Morse every 10 minutes. The code is the channel's or the VFO's DCS (both ways).
 // Which way up this radio sends DCS against a Yaesu has to be tried with one: if they do not hear each other, the other
 // name of the code will do (023 on one is 047 on the other).
-#define ARTS_EVERY saved.x[8]		// index into arts_s
+#define ARTS_EVERY saved.x[45]		// index into arts_s
 static const uint8_t arts_s[3] = { 25, 15, 30 };
 static uint8_t arts_in, arts_any; static uint32_t arts_poll_ms, arts_heard_ms, arts_id_ms;
 static void aprs_note_banner(const char *head, const char *text, color_t bg, int chimes);	// (aprs_ui.inc)
@@ -241,11 +241,11 @@ static void cwb_key_in(int k)
 		int d = k == K_P1 ? -1 : 1, fox = CWB_MODE == 2;
 		if (cwb_row == 0) { CWB_MODE = (uint8_t)((CWB_MODE + 4 + d) % 4); cwb_since = 0xFFFFFFFFu; cwb_last_min = 255; cwb_note = ""; arts_in = 0; arts_any = 0; arts_poll_ms = 0xFFFFFF; arts_id_ms = 600000; }
 		else if (CWB_MODE == 3) { if (cwb_row == 1) ARTS_EVERY = (uint8_t)((ARTS_EVERY % 3 + 3 + d) % 3); }
-		else if (cwb_row == 1 && fox && k == K_OK) saved.x[7] = (uint8_t)(CWB_DASH | ((CWB_FOX + 1) % 6) << 4);	// OK: the fox; P1 P2: MO's minutes
+		else if (cwb_row == 1 && fox && k == K_OK) saved.x[44] = (uint8_t)(CWB_DASH | ((CWB_FOX + 1) % 6) << 4);	// OK: the fox; P1 P2: MO's minutes
 		else if (cwb_row == 1) { CWB_EVERY = (uint8_t)(((CWB_EVERY & 7) + 8 + d) % 8); cwb_since = 0xFFFFFFFFu; }
 		else if (cwb_row == 2 && !fox) CWB_TEXT = (uint8_t)((CWB_TEXT + 6 + d) % 6);
 		else if (cwb_row == 3) mo_wpm = mo_wpm + d < 5 ? 5 : mo_wpm + d > 30 ? 30 : mo_wpm + d;
-		else if (cwb_row == 4 && !fox) saved.x[7] = (uint8_t)((CWB_FOX << 4) | (CWB_DASH == 0 ? 2 : CWB_DASH == 2 ? 3 : 0));
+		else if (cwb_row == 4 && !fox) saved.x[44] = (uint8_t)((CWB_FOX << 4) | (CWB_DASH == 0 ? 2 : CWB_DASH == 2 ? 3 : 0));
 		settings_dirty();
 	}
 	cwb_draw(0);
