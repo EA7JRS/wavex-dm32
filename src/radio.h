@@ -66,6 +66,7 @@ void radio_codeplug_hide(int on);	// 1.1.3: Settings > Old radio zones
 void radio_step(int dir);		// Up / Down: next channel, or the VFO by the step
 void radio_toggle_vfo(void);		// SK1: VFO <-> channel
 uint32_t radio_step_hz(void);
+void radio_ssb_step(uint32_t hz);	// EA7JRS: the VFO's step in SSB (10, 100 or 1000 Hz)
 void radio_set_step(uint32_t hz);
 void radio_set_wide(int w);		// VFO bandwidth
 int radio_wide(void);

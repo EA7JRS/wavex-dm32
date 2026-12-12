@@ -191,6 +191,8 @@ A channel can have its own squelch and power; they win over the home screen's. P
 
 **New in 1.3**: a frequency typed on the VFO, one taken from an app (Recent, Scope, Hunt, CB, Freq counter, SSTV) and the VFO opened from a channel start without the last offset, tone or code. A message says what was turned off, for example "Offset and tone turned off". <kbd>Up</kbd> and <kbd>Down</kbd> keep what you set afterwards. Settings \> Channel \> Auto offset sets the usual US repeater split for a typed frequency (2 m: 600 kHz; 442-445 MHz: +5 MHz).
 
+**10, 8, 6 and 4 m (receive)**: the WaveX zone ends with their calling frequencies, receive only and out of scans (<kbd>4</kbd> in the channel list puts one back in): 41 10M SSB 28.500, 42 10M FM 29.600, 43 8M BCN 40.675 (the ZS6WAB beacon), 44 8M FT8 40.680, 45 6M DX 50.110, 46 6M SSB 50.150, 47 6M FM R1 51.510, 48 6M FM R2 52.525 (Region 2), 49 4M SSB 70.200, 50 4M FM 70.450. 8 m and 4 m are open to amateurs only in some countries. <kbd>SK1</kbd> on an SSB one opens the VFO in SSB there, tuned by Settings \> Channel \> SSB step (10 Hz to start) and shown to 10 Hz. SSB shows as USB (LSB below 10 MHz): the usual side, not a filter, so tune until the voice sounds right. Below 100 MHz the radio is far less sensitive than on 2 m and 70 cm: use an outside antenna for the band, and a preamp if signals are weak (then set HF/6m preamp to its gain). To type 28.500, type 0 2 8 5 0 0.
+
 Settings \> Scan & more \> Wide receive lets the VFO receive up to 1300 MHz (receive only); then <kbd>&#42;</kbd> while typing allows four MHz digits.
 
 ### Channels from the PC
@@ -556,7 +558,7 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 
 | Group | Rows |
 |---|---||
-| Channel | Mode (FM, DMR, NXDN, P25, NXDN96, dPMR (RX), YSF, M17, D-STAR, SSB (RX), AM (RX)), Squelch, Step (2.5k to 25k), Width (Narrow, Wide), Offset, Auto offset, TX power, High power (Full, 5 W), TX limit, Busy lock. |
+| Channel | Mode (FM, DMR, NXDN, P25, NXDN96, dPMR (RX), YSF, M17, D-STAR, SSB (RX), AM (RX)), Squelch, Step (2.5k to 25k), SSB step (10 Hz, 100 Hz, 1 kHz), Width (Narrow, Wide), Offset, Auto offset, TX power, High power (Full, 5 W), TX limit, Busy lock, HF/6m preamp (None, 10-25 dB: an external preamp's gain, taken off the signal readings below 100 MHz). |
 | FM | CTCSS and DCS (pages with Receive and Transmit), Roger (Off, On, Long, Low, Melody), Roger level (High, Mid, Low), Mic TX (0-7), RX gain (-6 to +6 dB), MDC ID (Off, Start, End, Both), DTMF lead-in. |
 | DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming (Off, On, Keep TG), Roam below, Roam after, Talk tone, Mic TX (As FM or 0-7), RX AGC (Off, Auto), RX gain, Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes), Send alias, DMR replies (On, Off), Text format (Standard, ETSI, Motorola). |
 | Display & sound | Theme (with Outdoor), Brightness, Backlight, When idle (Dim, Dim + signal, Dark), LED (Off, RX / TX, RX/TX + blink, All), Clock (12 h, 24 h), Time zone (<kbd>&#35;</kbd>: the UTC offset), Start-up sound, End beep, Pager mode (POCSAG + FLEX, POCSAG only, FLEX only), Page alert. |
