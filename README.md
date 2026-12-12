@@ -49,6 +49,9 @@ This fork is WaveX **1.4** plus what Manuel, EA7JRS, has added after it from the
 - **LED** (Settings > LED > All): emergencies flash red, a signal muted by the tone or code shows orange, two orange blinks while a message, text or page is unread, a short blink while scanning, and a red blink on low battery; the other three settings as before.
 - **Themes** (Settings > Theme > APRS+ …): the colours of the S.A.T.-APRS+, Navtex and Wefax web pages. Auto (light while the sun is up at your GPS position, dark after sunset; with no position, 8 to 20 h), light, dark, and the night (tactical) theme in its four low-brightness colours: amber, red, green or night blue. On the night themes every colour on the screen joins that one scale, so nothing bright or off-colour spoils night vision.
 - **SSDV images** (Tools > SSDV images): pictures sent in FSK by the APRS LoRa+ tracker and app (4800 Bd ±1.2 kHz or 2400 Bd, sync 2D D4, Reed-Solomon), drawn as the packets arrive and kept in flash; 434.000 MHz or the channel you are on.
+
+  ![eQSL by SSDV from the APRS LoRa+ app and tracker to the DM-32](screenshots/aprsplus-eqsl-ssdv.png)
+
 - **Time from APRS**: with no GPS time, the clock is set from the UTC stamps of two stations that agree.
 
 `make test` runs the tests on the PC. Details: [docs/FEATURES.md](docs/FEATURES.md).
