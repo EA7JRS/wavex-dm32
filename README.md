@@ -57,6 +57,8 @@ This fork is WaveX **1.4.1** plus what Manuel, EA7JRS, has added after it from t
 - **DMR roaming that works** (Settings > DMR & digital): Off / On / Keep TG (your talk group and slot go with you from repeater to repeater), Roam below / Roam after, 6 dB margin, a repeater that does not answer is skipped for 5 min, SK2: Roam now. Also Settings > FM > DTMF lead-in, and no more "TG 0" after a call.
 - **Audio settings that say RX or TX**: Settings > FM > Mic TX; DMR & digital > Mic TX (its own mic gain for the digital modes), RX AGC and RX gain; transmitting FM, the meter shows your microphone.
 - **Time from APRS**: with no GPS time, the clock is set from the UTC stamps of two stations that agree.
+- **No flicker** ([#74](https://github.com/uv32-wavex/wavex-dm32/issues/74)): the screens that update by themselves (home, status bar, Radio check, GPS, P25, Clock, DMR check) are drawn in one pass, never cleared first; the panel has no frame buffer, so a cleared part showed as a blink once a second.
+- **Faster signal path**: the demodulators, FEC and vocoders (P25, NXDN, DMR, YSF, M17, D-STAR, dPMR, AFSK, Codec 2, AMBE) and the drawing are built for speed (`-O2`), the rest for size; +16 KB of flash, of which there are 220 KB to spare. Settings > About shows the CPU (C-SKY, its clock) and its four ID words, to learn which CK803 variant the radio has (DSP / FPU). Not yet measured on a radio: Radio check's DSP % shows the gain.
 
 `make test` runs the tests on the PC. Details: [docs/FEATURES.md](docs/FEATURES.md).
 
