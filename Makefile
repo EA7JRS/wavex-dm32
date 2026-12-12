@@ -97,6 +97,8 @@ test: sim
 	sh tests/chmode_test.sh
 	sh tests/roam_test.sh
 	sh tests/flicker_test.sh
+	gcc -O2 -w -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
+	./build/p25_air_test -c
 	python3 tests/asan_ui.py quick
 
 build:

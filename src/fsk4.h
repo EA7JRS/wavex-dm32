@@ -21,3 +21,4 @@ void fsk4_resync(void);
 extern uint32_t fsk4_syncs, fsk4_lost;
 extern int fsk4_next_ok;
 extern int fsk4_pol;
+const uint8_t *fsk4_rel_of(const int8_t *s);	// EA7JRS: each symbol's sureness (sign bit high nibble, size bit low)

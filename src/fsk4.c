@@ -21,6 +21,17 @@ static int misses;
 static int cur_len, head_done;
 static int start_ok;			// this frame began with a sync really found (not counted on through a miss)		// this frame's length (symbols), its head handed over
 static int8_t syms[1024];
+// EA7JRS: how sure each symbol is, for decoders that use it (P25): high nibble the sign bit (the symbol's distance
+// from the centre), low nibble the size bit (its distance from the +-2 level), 0..15 with 5 = a clean symbol's
+static uint8_t rel[1024];
+const uint8_t *fsk4_rel_of(const int8_t *s) { return rel + (s - syms); }
+static int8_t decide(int32_t v, int32_t g, uint8_t *r)
+{
+	int32_t a = v < 0 ? -v : v, m = a - 2 * g; if (m < 0) m = -m;
+	int32_t rs = a * 5 / g, rm = m * 5 / g;
+	*r = (uint8_t)((rs > 15 ? 15 : rs) << 4 | (rm > 15 ? 15 : rm));
+	return (int8_t)(v > 2 * g ? 3 : v > 0 ? 1 : v > -2 * g ? -1 : -3);
+}
 static int32_t s1, s2;			// the sync's sum and sum of squares
 uint32_t fsk4_syncs, fsk4_lost;
 int fsk4_next_ok;			// the frame being handed over was followed by a sync exactly where its length says
@@ -128,7 +139,7 @@ static void slice(uint32_t nx, int32_t nf)	// the frame between this sync and th
 		uint32_t p = base + (uint32_t)(off >> 8);
 		int32_t f = (int32_t)(off & 255);
 		int32_t v = (val(p, f) - dc) * pol;
-		syms[j] = (int8_t)(v > 2 * g ? 3 : v > 0 ? 1 : v > -2 * g ? -1 : -3);
+		syms[j] = decide(v, g, &rel[j]);
 	}
 	c->frame(syms, fsyms);
 }
@@ -142,7 +153,7 @@ static void head_slice(void)	// the frame's first head_syms symbols at the nomin
 	level(base, sync_fr, &dc, &g, &pol);
 	for (int j = 0; j < c->head_syms && j < (int)sizeof syms; j++) {
 		int32_t v = (val(base + (uint32_t)(j * sps), sync_fr) - dc) * pol;
-		syms[j] = (int8_t)(v > 2 * g ? 3 : v > 0 ? 1 : v > -2 * g ? -1 : -3);
+		syms[j] = decide(v, g, &rel[j]);
 	}
 	head_done = 1;
 	int len = c->head(syms, c->head_syms);
