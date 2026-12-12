@@ -18,6 +18,7 @@
 - [b] Themes APRS+ auto / light / dark / amber / red / green / blue (gfx.c, the palettes of the S.A.T.-APRS+, Navtex and Wefax web pages): auto by the sun's altitude at the GPS or last position (geo_sun_alt; no position: 8-20 h); light maps the fixed colours to the page's darker ones; night maps every colour to its scale (accent, warning, danger, the rest by brightness)
 - [b] ARTS as Yaesu's: with the channel's or the VFO's DCS code, a poll of about a second every 25 s (15 / 30), IN RANGE / OUT OF RANGE (four polls unheard) with a banner and chimes, callsign in Morse every 10 min (Morse app > CW beacon > Mode: ARTS); not tried against a Yaesu
 - [b] Time with no GPS: from the UTC stamps of APRS stations (two packets within two minutes of each other; no date), or typed as local time and date (Clock, Down)
+- [b] SSDV images (Tools > SSDV images; ssdv.c, rs8.c): the APRS LoRa+ tracker's FSK (4800 Bd +/-1.2 kHz or 2400 Bd, sync 2D D4, the packet without its 0x55, either polarity), Reed-Solomon and CRC-32, decoded straight to pixels an MCU at a time, drawn 220 x 165 as packets come, the last image in flash (112 packets); tests in tests/ssdv_test.c
 
 ## 1.4
 - [x] P25 receive: damaged voice frames repeated or muted (TIA-102.BABA), no squawks; receive audio collected by a timer interrupt, no drop-outs while the screen updates; same repeat and mute on NXDN, YSF, dPMR

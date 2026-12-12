@@ -30,6 +30,7 @@
 #include "aprs.h"
 #include "pocsag.h"
 #include "same.h"
+#include "ssdv.h"		// APRS+ (EA7JRS): SSDV images in FSK (tap 12)
 #include "sstv.h"
 #include "tonefind.h"
 #include "region.h"
@@ -360,6 +361,7 @@ static int on_b;			// dual watch: listening on side B right now
 static uint32_t dual_ms;
 static int tonefind_on;			// the Tone app is listening for a CTCSS tone or DCS code on the flat audio (tap 11)
 static int pager_on;			// the Pager app is open: POCSAG from the flat discriminator audio (tap 10)
+static int ssdv_baud;			// APRS+ (EA7JRS): the SSDV app is open: FSK images from the flat audio (tap 12), 4800 or 2400 Bd
 static int text_on, text_tx, sms_tx;	// text_on 1: the Text app (raw audio), 2: in the background (Text alerts, normal FM audio)	// the Text app listening (WaveX texts), a text going out, a DMR text going out
 void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx_tg = tg; }
 uint16_t radio_p25_nac(void) { return p25_tx_nac; }
@@ -711,6 +713,17 @@ static void tune(void)
 		rf_dmr(1, hz);
 		c7_tap(1);
 		tap_mode = 7;
+		rf.hz = hz;
+		view();
+		return;
+	}
+	if (ssdv_baud && !digital_now()) {	// the SSDV app: the flat audio, as the 4FSK modes have it (EA7JRS)
+		uint32_t hz = rx_now();
+		tap_stop();
+		rf_dmr(1, hz);
+		c7_tap(1);
+		tap_mode = 12;
+		ssdvrx_start(ssdv_baud);
 		rf.hz = hz;
 		view();
 		return;
@@ -1230,6 +1243,7 @@ void radio_tone_find(int on)		// listen for the tone (no voice meanwhile)
 	if (on) { rf_decode(0); tonefind_reset(); }
 	tune();
 }
+void radio_ssdv(int baud) { if (baud != ssdv_baud) { ssdv_baud = baud; if (baud) rf_decode(0); tune(); } }	// 0 off; 4800 / 2400 (EA7JRS)
 void radio_decoders(int mask)
 {
 	dec_mask = mask | (sig_dec ? DEC_SIG : 0);
@@ -1619,6 +1633,7 @@ void radio_tick(uint32_t ms)
 		for (int more = 0; n && more < 3; more++) {
 			if (tap_mode == 3) p25_samples(buf, n); else if (tap_mode == 5) dpmr_samples(buf, n); else if (tap_mode == 6) ysf_samples(buf, n);
 			else if (tap_mode == 8) m17_samples(buf, n); else if (tap_mode == 9) dstar_samples(buf, n); else if (tap_mode == 10) pocsag_samples(buf, n);
+			else if (tap_mode == 12) ssdvrx_samples(buf, n);
 			else if (tap_mode == 7) wxtext_samples(buf, n); else nxdn_samples(buf, n);
 			n = c7_audio_half(buf);
 		}
@@ -1630,6 +1645,7 @@ void radio_tick(uint32_t ms)
 		else if (tap_mode == 9) { if (n) dstar_samples(buf, n); dstar_poll(); on = dstar.active; }
 		else if (tap_mode == 10) { if (n) pocsag_samples(buf, n); on = (uint8_t)pocsag_busy(); }	// the Pager
 		else if (tap_mode == 11) { if (n) tonefind_samples(buf, n); on = 0; }	// the tone finder
+		else if (tap_mode == 12) { if (n) ssdvrx_samples(buf, n); on = 0; }	// SSDV (EA7JRS)
 		else if (tap_mode == 7) {
 			if (n) wxtext_samples(buf, n);
 			{ static int hushed; int h = wxtext_hush(); if (h != hushed) { hushed = h; rf_mute(h); } }	// no warble on the speaker
@@ -1645,7 +1661,7 @@ void radio_tick(uint32_t ms)
 		span_ms += ms;
 		if (span_ms >= 1000) { dsp_load = (uint8_t)(busy / (84000u * span_ms / 100u)); busy = 0; span_ms = 0; }
 		if (on != rv.rx) { rv.rx = on; rv.level = rv.rx ? 9 : 0; changed = 1; }
-		if (tap_mode != 7 && tap_mode != 10 && scan_digital(ms, on)) changed = 1;	// (the Text and Pager taps have no "call")
+		if (tap_mode != 7 && tap_mode != 10 && tap_mode != 12 && scan_digital(ms, on)) changed = 1;	// (the Text, Pager and SSDV taps have no "call")
 		return;
 	}
 	if (dmr_active()) {			// DMR: the modem does the work; show the call
