@@ -82,6 +82,7 @@ test: sim
 	sh tests/rows_test.sh
 	sh tests/scan_test.sh
 	sh tests/chmode_test.sh
+	sh tests/roam_test.sh
 	python3 tests/asan_ui.py quick
 
 build:

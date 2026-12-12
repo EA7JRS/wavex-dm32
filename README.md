@@ -54,6 +54,7 @@ This fork is WaveX **1.4** plus what Manuel, EA7JRS, has added after it from the
 
 - **Repeaters with their mode** (Zone > Repeaters): DMR, D-STAR, C4FM, P25, NXDN and M17 repeaters open in their mode, with their tones each way and DMR color code, slot and talk group. Load them with [tools/repeaters.html](tools/repeaters.html) from your own RepeaterBook export (or a CHIRP / Anytone CSV): nearest first, sent over the cable, nothing uploaded.
 - **APRS QSY**: a station or object that announces its voice frequency (`146.940MHz T100 -060 R25k`, or an object named `146.94-R`) shows it on its card; `0` tunes the VFO there with the offset and tones, as the APRS LoRa+ tracker does.
+- **DMR roaming that works** (Settings > DMR & digital): Off / On / Keep TG (your talk group and slot go with you from repeater to repeater), Roam below / Roam after, 6 dB margin, a repeater that does not answer is skipped for 5 min, SK2: Roam now. Also Settings > FM > DTMF lead-in, and no more "TG 0" after a call.
 - **Time from APRS**: with no GPS time, the clock is set from the UTC stamps of two stations that agree.
 
 `make test` runs the tests on the PC. Details: [docs/FEATURES.md](docs/FEATURES.md).
