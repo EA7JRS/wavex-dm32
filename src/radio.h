@@ -169,7 +169,8 @@ int radio_ysf_wx(int cmd, uint32_t room);
 int radio_digital(void);			// the channel's digital mode: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
 int radio_dstar_via(char rpt1[9], char rpt2[9]);	// D-STAR through a gateway: its RPT1 / RPT2 (0: direct)
 int radio_gw_send(const char *s, uint32_t n);	// a gateway command: PTT with s (D-STAR UR, M17 destination) or n (TG / ID)
-int radio_repeaters_web(void);		// repeaters loaded from the website (count), 0: WaveX's own list
+int radio_repeaters_web(void);
+int radio_repeaters_rec(void);		// EA7JRS: its record size, 32 or 48 bytes		// repeaters loaded from the website (count), 0: WaveX's own list
 void radio_repeaters_reload(void);	// WIRES-X on a YSF channel: 1 search, 2 connect, 3 disconnect		// DMR: our position to the TG / ID just called (1 if it went)
 void radio_call_target(uint32_t dst);
 void radio_call_channel(uint32_t hz, int cc, int ts, uint32_t tg);	// the radio to the call channel (DMR), what it was on kept

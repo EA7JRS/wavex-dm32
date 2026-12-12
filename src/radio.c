@@ -215,6 +215,7 @@ int radio_repeaters_web(void)		// repeaters loaded from the website (0: WaveX's 
 	}
 	return rdb_n;
 }
+int radio_repeaters_rec(void) { radio_repeaters_web(); return rdb_size; }	// EA7JRS: the list's record size, 32 or 48 (the PC's read-back)
 void radio_repeaters_reload(void) { rdb_n = -1; radio_sort_repeaters(saved.last_lat != 0x7FFFFFFF ? saved.last_lat : 0, saved.last_lon != 0x7FFFFFFF ? saved.last_lon : 0); }
 static int rpt_get(int i, rpt_t *o)
 {

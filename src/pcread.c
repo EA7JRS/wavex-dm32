@@ -35,7 +35,7 @@ uint32_t pcread_area_used(int a)	// the header sector and the records after it (
 {
 	if (a == PCR_BOOT) return 38;	// 16 + 240 x 320 x 2 bytes
 	if (a == PCR_IDS) return 1 + (iddb_count() * 24u + 4095u) / 4096u;
-	if (a == PCR_RPT) { int n = radio_repeaters_web(); return 1 + ((uint32_t)(n > 0 ? n : 0) * 32u + 4095u) / 4096u; }
+	if (a == PCR_RPT) { int n = radio_repeaters_web(); return 1 + ((uint32_t)(n > 0 ? n : 0) * (uint32_t)radio_repeaters_rec() + 4095u) / 4096u; }	// (32 or 48 bytes a record, EA7JRS)
 	return 1;
 }
 // 'h': a CRC-32 (the zip one) of each 4 KB sector of the channel area, so the PC sees what differs from what it would
