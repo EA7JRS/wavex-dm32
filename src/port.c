@@ -21,6 +21,7 @@
 #include "wxtext.h"
 #include "net.h"
 #include "sats.h"
+#include "pcread.h"
 void net_out(const uint8_t *p, int n) { if (port_mode() == PORT_NET) port_write(p, n); }
 
 #define IRQ_UART0 12
@@ -354,7 +355,35 @@ static void pc_frame(uint8_t cmd, const uint8_t *p, int n)
 		uint32_t ids = iddb_count(); int rp = radio_repeaters_web();
 		memcpy(o, &ids, 4); memcpy(o + 4, &rp, 4); o[8] = (uint8_t)nsats; o[9] = (uint8_t)sats_from_web(); { uint8_t h[4]; o[10] = flash_read(BOOT_IMG_ADDR, h, 4) && !memcmp(h, "WXBI", 4); }
 		{ extern int chans_zones(void); o[11] = (uint8_t)chans_zones(); o[12] = 1; }	// your channel zones; o[12]: knows 'H'/'L'/'Y' (1.1)
+		o[13] = 7;			// 1.4.1: bit 0 knows 'r' (read back), bit 1 'k' / 'c' (every zone), bit 2 'h' (sector checksums)
 		reply(cmd, o, 16);
+		return;
+	}
+	case 'r': {					// 1.4.1: read back what the PC wrote: area (pcread.h), sector (2), part 0-3 -> 1024 bytes
+		if (n != 4) break;
+		uint32_t sc = (uint32_t)(p[1] | p[2] << 8);
+		if (!pcread_area(p[0], sc, p[3], sect)) break;
+		reply(cmd, sect, 1024);
+		if (p[3] == 0) ui_pc_note(pcread_area_name(p[0]), sc + 1, pcread_area_used(p[0]), 0);
+		return;
+	}
+	case 'h': {					// 1.4.1: a CRC-32 of each channel-area sector: area 0 -> 0, 48, 48 x u32
+		if (n != 1) break;
+		int len = pcread_crcs(p[0], sect, sect);
+		if (!len) break;
+		reply(cmd, sect, len);
+		return;
+	}
+	case 'k': {					// 1.4.1: the zones as the radio lists them: first -> count, first, n, n x 22 bytes
+		if (n != 1) break;
+		reply(cmd, sect, pcread_zones(p[0], sect));
+		return;
+	}
+	case 'c': {					// 1.4.1: a zone's channels: zone, first (2) -> zone, first (2), n, n x 40-byte records
+		if (n != 3) break;
+		int z = p[0], i0 = p[1] | p[2] << 8;
+		reply(cmd, sect, pcread_chans(z, i0, sect));
+		if (i0 == 0) ui_pc_note("reading zones", (uint32_t)z + 1, (uint32_t)zone_count(), 0);
 		return;
 	}
 	case 'E': {					// no boot screen
@@ -414,7 +443,7 @@ static void pc_byte(int c)
 {
 	if (fr_n == 0 && c != 0xAB) return;
 	if (fr_n == 1 && c != 0xCD) { fr_n = c == 0xAB; return; }
-	if (fr_n == 2 && (c < 'A' || c > 'Z')) { fr_n = c == 0xAB; return; }	// 1.1.2: commands are letters, answers not
+	if (fr_n == 2 && !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) { fr_n = c == 0xAB; return; }	// 1.1.2: commands are letters, answers not (1.4.1: lowercase too)
 	fr[fr_n++] = (uint8_t)c;
 	if (fr_n == 5) { fr_len = fr[3] | fr[4] << 8; if (fr_len > 1090) { fr_n = 0; return; } }
 	if (fr_n >= 5 && fr_n == 6 + fr_len) {

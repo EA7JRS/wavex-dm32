@@ -41,6 +41,7 @@ int chans_set(int z, int i, const chan_t *c);	// change a channel (every zone th
 int chans_remove(int z, int i);		// take it out of the zone; the record is freed when no zone holds it
 int chans_move(int z, int i, int to);		// reorder within the zone
 int chans_new_zone(const char *name);		// a new empty zone, its number (-1 if full)
+void chans_encode(const chan_t *c, uint8_t *r);	// 1.4.1: a channel as a 40-byte record (the PC reads any zone)
 int chans_total(void);				// records in use
 int chans_delete_zone(int z);			// 1.1.3: the zone and every channel only it held
 int chans_remove_where(int z, int (*drop)(const chan_t *c));	// 1.3: every channel of the zone that drop() names; how many went (-1: a write failed)

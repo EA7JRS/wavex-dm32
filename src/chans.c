@@ -96,6 +96,7 @@ static void encode(const chan_t *c, uint8_t *r)
 	wr32(r + 30, c->tg);
 	r[34] = c->rxg <= CH_RXG ? c->rxg : 0;
 }
+void chans_encode(const chan_t *c, uint8_t *r) { encode(c, r); }	// 1.4.1: any zone's channel as a record (pcread.c)
 static chan_t blank = { "-", 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0 };
 const chan_t *chans_get(int z, int i)
 {
