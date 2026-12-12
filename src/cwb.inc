@@ -74,6 +74,7 @@ static int cwb_key(const char *s)		// the text as tone on the air (the radio alr
 	}
 	return 1;
 }
+static uint8_t cwb_auto;			// EA7JRS: the next cwb_send comes from the timer (the band plan's unattended rule)
 static void cwb_send(void)			// one beacon (or the fox's minute), now
 {
 	char t[72];
@@ -81,6 +82,7 @@ static void cwb_send(void)			// one beacon (or the fox's minute), now
 	if (!saved.call[0]) { cwb_note = "Set your callsign first"; return; }
 	while (keys_scan() != K_NONE) delay_ms(10);	// (the key that asked for it)
 	if (!radio_ham_tx()) { static const char *const n[4] = { "Ham bands only", "Not a ham band in Region 1", "Not a ham band in Region 2", "Not a ham band in Region 3" }; cwb_note = n[radio_region() & 3]; return; }	// (radio_ptt lets GMRS voice through; a CW beacon is not for there)
+	radio_tx_kind(BP_TONE, cwb_auto);		// (EA7JRS: an FM tone, for the band plan)
 	if (!radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
 	cwb_el = 0;
 	ok = cwb_wait(300);
@@ -93,6 +95,7 @@ static void cwb_send(void)			// one beacon (or the fox's minute), now
 		for (int i = 0; ok && !fox && i < CWB_DASH; i++) {	// dashes at stepped power: high, (mid,) low
 			radio_ptt(0);
 			radio_set_power(CWB_DASH == 2 ? (i ? 0 : 2) : 2 - i);
+			radio_tx_kind(BP_TONE, cwb_auto);
 			ok = cwb_wait(150) && radio_ptt(1) && cwb_wait(250);
 			if (ok) { c7_tone(700); ok = cwb_wait(1000); c7_tone(0); }
 		}
@@ -120,7 +123,7 @@ static void cwb_tick(uint32_t ms)
 	} else due = cwb_since >= every;
 	if (!due || !here || cwb_quiet < (CWB_MODE == 2 && CWB_FOX ? 500u : 2000u)) return;	// (a busy channel: it waits)
 	cwb_since = 0;
-	cwb_send();
+	cwb_auto = 1; cwb_send(); cwb_auto = 0;
 	if (screen == S_APP && app_id == A_MORSE && mo_page) cwb_draw(0);
 }
 static void cwb_draw(int full)

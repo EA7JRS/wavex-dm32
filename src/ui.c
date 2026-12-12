@@ -9,6 +9,7 @@
 #include "gps.h"
 #include "geo.h"
 #include "region.h"
+#include "bandplan.h"
 #include "fmath.h"
 #include "fonts.h"
 #include "icons.h"
