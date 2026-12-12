@@ -1839,6 +1839,7 @@ static void ch_row(int i, char *a, char *b)
 // channels in them (GitHub #18: the zones that come with WaveX should go), old radio zones unless hidden (radio.c)
 static uint8_t zmap[200]; static int zmap_n;
 static int zone_shown(int z) { if (z == 0) return !settings[SET_ZWX].v; if (z == 1 || z == 2) return zone_len(z) > 0; return 1; }
+int ui_zone_shown(int z) { return zone_shown(z); }	// 1.4.1: the PC lists the zones as the ZONES app does
 static void zmap_build(void) { zmap_n = 0; for (int z = 0; z < zone_count() && zmap_n < 200; z++) if (zone_shown(z)) zmap[zmap_n++] = (uint8_t)z; if (!zmap_n) zmap[zmap_n++] = 0; }
 static int zmap_pos(int z) { for (int i = 0; i < zmap_n; i++) if (zmap[i] == z) return i; return 0; }
 static int zmap_step(int z, int d) { zmap_build(); int p = zmap_pos(z); return zmap[(p + d + zmap_n) % zmap_n]; }
