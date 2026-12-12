@@ -51,6 +51,10 @@ sim: | build
 
 APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
+# EA7JRS: the WA8LMF TNC Test CD through the APRS receiver (tests/tnc_cd_test.c says how to make its tracks)
+tnccd: | build
+	gcc -O2 -Wall -Wextra -Isrc -o build/tnc_cd_test tests/tnc_cd_test.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c
+
 test: sim
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/aprs_test tests/aprs_test.c tests/aprs_fmt_test.c $(APRS_TEST) -lm
 	./build/aprs_test
@@ -118,7 +122,7 @@ build:
 
 clean:
 	rm -rf build
-.PHONY: all sim test asan clean
+.PHONY: all sim test asan clean tnccd
 
 # the whole interface under the sanitizers, in full (a few minutes); "make test" runs the short form
 asan:
