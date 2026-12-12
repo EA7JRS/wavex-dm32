@@ -223,6 +223,7 @@ dmr_ev_t dmr_ev; uint32_t dmr_my_id;
 void dmr_set_my_id(uint32_t id) { dmr_my_id = id; } void dmr_text_format(int f) { (void)f; }
 int dmr_reply_poll(uint32_t tx_hz, int power, int allowed) { (void)tx_hz; (void)power; (void)allowed; return 0; }
 int sim_checks; int dmr_send_check(uint32_t tx_hz, int power, uint32_t dst, int alert) { (void)tx_hz; (void)power; (void)dst; (void)alert; sim_checks++; return 1; }
+int cal_valid(void) { return 1; }	// EA7JRS: the simulator has a calibration
 #include "../src/nxdn.h"
 nxdn_state_t nxdn;
 void nxdn_start(void) {} void nxdn_samples(const int16_t *x, int n) {} void nxdn_poll(void) {}

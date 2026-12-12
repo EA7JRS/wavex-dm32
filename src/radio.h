@@ -87,6 +87,8 @@ void radio_repeater_mode(int m);	// 0 normal, 1 reverse, 2 talkaround
 int radio_repeater_mode_get(void);
 int radio_has_split(void);		// receive and transmit differ (a repeater channel)
 // Transmit
+int radio_tx_level(void);		// EA7JRS: the power level in use (0 Low, 1 Mid, 2 High): the channel's own, else the radio's
+int radio_tx_mw(void);			// EA7JRS: the power going out (estimated from the level and the calibration), mW
 int radio_ptt(int down);
 void radio_mic(uint8_t fm_db, uint8_t dig_db);	// EA7JRS (#76): mic gain for FM, and for the digital modes (0xFF: as FM)		// 1 transmitting; 0 refused (see radio_tx_why)
 const char *radio_tx_why(void);
