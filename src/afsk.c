@@ -16,11 +16,13 @@ static const int16_t sintab[64] = { 0,1606,3196,4756,6270,7723,9102,10393,11585,
 
 static int32_t mi[WIN], mq[WIN], si[WIN], sq[WIN];
 static int32_t smi, smq, ssi, ssq, lp, hi, lo;
+static int32_t mpk, spk, lp2, hi2, lo2;	// EA7JRS: each tone against its own level (the third slicer)
 static uint32_t pm, ps, now;
 static int widx;
 
 typedef struct { uint32_t clk; int last; ax25_rx_t rx; } slicer_t;
-static const int8_t off[2] = { 0, 2 };	// the slicers' thresholds, in eighths of the mark-space gap
+static const int8_t off[3] = { 0, 2, 0 };	// the slicers' thresholds, in eighths of the mark-space gap
+static const uint8_t by_tone[3] = { 0, 0, 1 };	// EA7JRS: the third reads the tones each against its own level
 static slicer_t sl[AFSK_SLICERS];
 static ax25_fec_t fec0;			// FX.25 and IL2P on the first slicer; the other plain AX.25 (RAM)
 
@@ -65,6 +67,7 @@ void afsk_init(afsk_frame_fn cb)
 	pk_until = pk_at = now; pk_gap = 999; pk_sh = pk_run = pk_prev = 0; pk_done = 1;
 	memset(mi, 0, sizeof mi); memset(mq, 0, sizeof mq); memset(si, 0, sizeof si); memset(sq, 0, sizeof sq);
 	smi = smq = ssi = ssq = lp = hi = lo = 0; pm = ps = 0; widx = 0;
+	mpk = spk = lp2 = hi2 = lo2 = 0;
 	memset(seen, 0, sizeof seen);
 	for (int i = 0; i < AFSK_SLICERS; i++) { memset(&sl[i], 0, sizeof sl[i]); ax25_rx_init(&sl[i].rx, i ? 0 : &fec0, got, 0); }
 }
@@ -86,9 +89,20 @@ void afsk_samples(const int16_t *x, int n)
 		lp += (m - s - lp) >> 1;
 		int32_t mid = (hi + lo) / 2, q = (hi - lo) / 8;
 		if (lp > mid) hi += (lp - hi) >> 5; else lo += (lp - lo) >> 5;
+		// EA7JRS: each tone against its own recent peak (a quarter of the way up at once, down by 1/512 a sample:
+		// about 64 ms), as Dire Wolf does. Audio with de-emphasis (a speaker output, or a receiver that rolls off the
+		// treble) brings 2200 Hz in several dB below 1200 Hz, and the plain difference then reads spaces as marks. On
+		// the WA8LMF TNC Test CD at 8 kHz, its de-emphasised track: 520 frames with the first two slicers, 751 with this
+		// one too (flat track 1: 951, 954)
+		if (m > mpk) mpk += (m - mpk) >> 2; else mpk -= mpk >> 9;
+		if (s > spk) spk += (s - spk) >> 2; else spk -= spk >> 9;
+		int32_t mn = mpk > 16 ? (m << 12) / mpk : 0, sn = spk > 16 ? (s << 12) / spk : 0;	// (m, s < 2^16: fits)
+		lp2 += (mn - sn - lp2) >> 1;
+		int32_t mid2 = (hi2 + lo2) / 2;
+		if (lp2 > mid2) hi2 += (lp2 - hi2) >> 5; else lo2 += (lp2 - lo2) >> 5;
 		for (int j = 0; j < AFSK_SLICERS; j++) {
 			slicer_t *z = &sl[j];
-			int sym = lp > mid + q * off[j];	// 1 = mark
+			int sym = by_tone[j] ? lp2 > mid2 : lp > mid + q * off[j];	// 1 = mark
 			// the bit clock: a turn per bit, read as it wraps; a transition should come half a turn later, and
 			// each one pulls the clock a quarter of the way there
 			uint32_t before = z->clk;

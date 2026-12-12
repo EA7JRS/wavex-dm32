@@ -4,15 +4,16 @@
 // space correlators, now followed by two slicers, each with its own bit clock and decoder (ax25.h): one with the
 // threshold halfway between the mark and space levels (AX.25, FX.25 and IL2P), one with it a quarter of the gap higher
 // (plain AX.25), which reads audio where the 2200 Hz tone comes out louder than the 1200 Hz one (little or no
-// de-emphasis): in the tests it took 44 frames of 60 there against 6. A third, lower slicer found nothing more, and the
-// radio's RAM is short. A frame found by both is handed over once.
+// de-emphasis): in the tests it took 44 frames of 60 there against 6. A lower one found nothing more. EA7JRS: a third
+// (plain AX.25) reads each tone against its own level, for audio with de-emphasis, where 2200 Hz comes out weaker (WA8LMF
+// TNC Test CD, its de-emphasised track at 8 kHz: 520 frames -> 751). A frame found by more than one is handed over once.
 // Pure C: the tests feed it synthetic audio on the PC.
 #pragma once
 #include <stdint.h>
 #include "ax25.h"
 
 #ifndef AFSK_SLICERS
-#define AFSK_SLICERS 2		// (at most 2: the offsets in afsk.c)
+#define AFSK_SLICERS 3		// (at most 3: the offsets in afsk.c)
 #endif
 typedef void (*afsk_frame_fn)(const uint8_t *frame, int len, int kind, int fixed);
 void afsk_init(afsk_frame_fn cb);
