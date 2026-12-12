@@ -9,6 +9,7 @@
 #include "rf.h"
 #include "radio.h"
 #include "led.h"
+#include "dlog.h"
 #include "port.h"
 #include "version.h"
 #include "cal.h"
@@ -115,6 +116,7 @@ int main(void)
 		if (up_ms < 10000 && (up_ms += dt) >= 10000) wd_up_10s();
 		gps_tick(dt);
 		radio_tick(dt);
+		dlog_tick();			// EA7JRS: the debug log (dlog.h)
 		ui_tick(dt);
 		batt_ms += dt;
 		if (batt_ms >= 5000) { batt_ms = 0; read_battery(); }

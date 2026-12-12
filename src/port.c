@@ -22,12 +22,13 @@
 #include "net.h"
 #include "sats.h"
 #include "pcread.h"
+#include "dlog.h"
 void net_out(const uint8_t *p, int n) { if (port_mode() == PORT_NET) port_write(p, n); }
 
 #define IRQ_UART0 12
 #define U_IER(b)  REG((b) + 0x04)
 #define U_IIR(b)  REG((b) + 0x08)
-const char *const port_names[PORT_N] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network" };
+const char *const port_names[PORT_N] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network", "Debug log" };
 
 #define RXN 2048
 static uint8_t rx[RXN];
@@ -63,6 +64,8 @@ static void rx_watch(void)
 }
 int port_getc(void) { if (rx_t == rx_h) return -1; return rx[rx_t++ & (RXN - 1)]; }
 uint32_t port_rx_count(void) { return rx_n; }
+static uint32_t log_pos, log_pc;	// the Debug log (below): where the cable is in it
+static int log_on;
 static uint32_t pc_ok, pc_bad;		// 1.1.2: PC frames taken, and refused for their checksum
 uint32_t port_frames_ok(void) { return pc_ok; }
 uint32_t port_errors(void) { return pc_bad + rx_err; }
@@ -73,7 +76,7 @@ int port_ptt_masked(void) { rx_watch(); return traffic; }
 // the computer is sending right now (port_write would wait for the line to be quiet first)
 int port_line_busy(void) { rx_watch(); return traffic && board_ticks() - seen_t < 3u * TICK_MS; }
 int port_mode(void) { return saved.x[101] < PORT_N ? saved.x[101] : 0; }
-void port_set_mode(int m) { if (m != port_mode()) net_reset(); saved.x[101] = (uint8_t)m; settings_dirty(); hotspot_enable(m == PORT_HOTSPOT); }
+void port_set_mode(int m) { if (m != port_mode()) { net_reset(); log_on = 0; } saved.x[101] = (uint8_t)m; settings_dirty(); hotspot_enable(m == PORT_HOTSPOT); }
 
 void port_init(void)
 {
@@ -454,6 +457,32 @@ static void pc_byte(int c)
 	}
 }
 
+// ---- Debug log (EA7JRS): the log's new text out, never waiting: only as much as the UART's FIFO takes now, so the
+// main loop is not held up. Not while the PC is sending (the line is the PTT line too) nor for 200 ms after a PC-link
+// frame (its answer goes out whole anyway: it is sent at once, waiting; the page finds it among the text). On choosing this
+// mode the log kept so far goes out first. A cable that joins its two lines hears the text back as PC traffic: there
+// PTT is ignored while text flows (port_ptt_masked), as with any program talking on such a cable
+static void log_out(uint32_t now)
+{
+	static uint32_t pc_seen, quiet_from;
+	if (!log_on) { log_on = 1; log_pos = dlog_fix(0); }
+	if (pc_ok != pc_seen) { pc_seen = pc_ok; quiet_from = now; log_pc = 1; }
+	if (log_pc && now - quiet_from < 200u * TICK_MS) return;	// (the tick wraps in 51 s: checked again long before)
+	log_pc = 0;
+	if (fr_n || port_line_busy()) return;
+	if (log_pos < dlog_oldest()) {		// fell behind (a slow terminal can't hold this up, but a PC frame can)
+		static const char m[] = "... (log overwritten)\r\n";
+		log_pos = dlog_fix(log_pos);
+		for (int i = 0; i < (int)sizeof m - 1 && (U_USR(UART0) & 2u); i++) U_THR(UART0) = (uint8_t)m[i];
+	}
+	char b[32];
+	while (U_USR(UART0) & 2u) {		// transmit FIFO not full
+		int n = dlog_read(log_pos, b, 1);
+		if (n <= 0) break;
+		U_THR(UART0) = (uint8_t)b[0]; log_pos++;
+	}
+}
+
 void port_poll(void)
 {
 	static uint32_t last;
@@ -474,8 +503,9 @@ void port_poll(void)
 	for (int c, g = 0; g < 256 && (c = port_getc()) >= 0; g++) {
 		if (m == PORT_CAT && !(fr_n || c == 0xAB)) cat_byte(c);
 		else if (m == PORT_KISS && !(fr_n || c == 0xAB)) kiss_byte(c);
-		else pc_byte(c);			// the PC page works in KISS mode too
+		else pc_byte(c);			// the PC page works in KISS and Debug log modes too
 	}
+	if (m == PORT_LOG) log_out(now);
 	if (m == PORT_KISS && kq_h != kq_t) {
 		static uint8_t o[256]; int n = 0;
 		while (kq_t != kq_h && n < (int)sizeof o) o[n++] = kq[kq_t++ % sizeof kq];
@@ -528,8 +558,11 @@ const char *port_clone(void)
 	if (n < 26) return "No radio on the cable";
 	if ((a[24] | a[25] << 8) != sizeof(saved_t)) return "Other radio: other version";
 	if (clone_cmd('O', 0, 0, a, 800) < 1) return "Other radio didn't answer";
-	static uint8_t keep[sizeof(saved_t)];		// 1: the other radio keeps its own byte
-	memset(keep, 0, sizeof keep);
+	// 1: the other radio keeps its own byte. EA7JRS: in port_sect (no PC frames nor channel writes while cloning), not
+	// a buffer of its own: the RAM went to the debug log
+	_Static_assert(sizeof(saved_t) <= sizeof port_sect, "keep");
+	uint8_t *keep = port_sect;
+	memset(keep, 0, sizeof(saved_t));
 	const uint8_t *base = (const uint8_t *)&saved;
 	memset(keep + ((const uint8_t *)saved.call - base), 1, sizeof saved.call);
 	memset(keep + ((uint8_t *)&saved.ssid - base), 1, 1);

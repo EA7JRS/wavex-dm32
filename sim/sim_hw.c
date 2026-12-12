@@ -266,7 +266,7 @@ dmr_sig_t dmr_sig;
 int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { return 1; }
 void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3136001; dmr_sig.src = 3187654; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = k; dmr_sig.seq++; }
 int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { return 1; }
-const char *const port_names[6] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network" };	// (as src/port.c: PORT_N of them)
+const char *const port_names[7] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network", "Debug log" };	// (as src/port.c: PORT_N of them)
 void port_set_mode(int m) { (void)m; }
 int port_mode(void) { return 0; }
 void port_kiss_ax25(const uint8_t *f, int n) { (void)f; (void)n; }
@@ -283,7 +283,7 @@ void dstartx_start(const char *a, const char *b, const char *c) { (void)a; (void
 char sim_dstar_ur[9], sim_dstar_rpt1[9];	// APRS+: what the last D-STAR transmission would have carried (gateway tests)
 void dstartx_start_via(const char *a, const char *b, const char *r1, const char *r2, const char *c) { (void)a; (void)r2; (void)c; strncpy(sim_dstar_ur, b ? b : "", 8); strncpy(sim_dstar_rpt1, r1 ? r1 : "DIRECT", 8); } void dstartx_pcm(const int16_t *x, int n) { (void)x; (void)n; }
 void dstartx_poll(void) {} void dstartx_stop(void) {} int dstartx_chunk(uint8_t o[36]) { (void)o; return 0; }
-static int sim_wide; void rf_wide_rx(int on) { sim_wide = on; } uint32_t rf_rx_max(void) { return sim_wide ? 1300000000u : 740000000u; }
+static int sim_wide; void rf_wide_rx(int on) { sim_wide = on; } void rf_hf_preamp(int db) { (void)db; } uint32_t rf_rx_max(void) { return sim_wide ? 1300000000u : 740000000u; }
 int rf_is_am(uint32_t hz) { return (hz >= 108000000u && hz < 136000000u) || (hz >= 26960000u && hz <= 27410000u); }
 int rf_is_air(uint32_t hz) { return hz >= 108000000u && hz < 136000000u; }
 dmr_pos_t dmr_pos[DMR_NPOS]; uint32_t dmr_pos_seq;

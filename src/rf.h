@@ -65,6 +65,7 @@ const char *bcast_call(void);		// the station's call letters from its RDS PI cod
 uint16_t bcast_pi(void);		// 1.3: the PI code itself, 0 until known
 uint32_t rf_rx_max(void);		// the top of receive: 740 MHz, or 1300 MHz with Wide receive on (experimental)
 void rf_wide_rx(int on);
+void rf_hf_preamp(int db);		// EA7JRS: an external preamp's gain, taken off the readings below 100 MHz
 void rf_trim_ppm(int ppm);		// the reference trim, -5..+5 ppm (receive and FM transmit tuning)
 void rf_cb_fm(int on);			// 1.1.3: CB in FM instead of AM
 int rf_is_air(uint32_t hz);		// 1.3.1: 108-136 MHz

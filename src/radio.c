@@ -48,6 +48,9 @@ static int plan_ok(uint32_t hz, int kind, int automatic);	// EA7JRS: the band pl
 #define W 1
 #define NW 0
 #define CH(n, hz, w) { n, hz, hz, 0, 0, 0, w, 0, 1, 1, 0, 0, 0, 0, 0, 0 }
+#define RXS(n, hz) { n, hz, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 2, 0, 1 }	// EA7JRS: SSB, receive only (out of scans,
+						// as the NOAA channels: 4 in the channel list puts one back in)
+#define RXF(n, hz) { n, hz, 0, 0, 0, 0, W, 0, 1, 1, 0, 0, 0, 0, 0, 1 }	// EA7JRS: FM, receive only (out of scans)
 static const chan_t builtin[] = {
 	CH("2M CALL", 146520000, W), CH("70CM CALL", 446000000, W), CH("APRS", 144390000, W), CH("ISS VOICE", 145800000, W),
 	CH("NOAA 1", 162550000, W), CH("NOAA 2", 162400000, W), CH("NOAA 3", 162475000, W), CH("NOAA 4", 162425000, W),
@@ -61,6 +64,13 @@ static const chan_t builtin[] = {
 	CH("MURS 1", 151820000, NW), CH("MURS 2", 151880000, NW), CH("MURS 3", 151940000, NW),
 	CH("MURS 4", 154570000, W), CH("MURS 5", 154600000, W),
 	CH("MARINE 16", 156800000, W), CH("AIR GUARD", 121500000, W),
+	// EA7JRS: the 10, 8, 6 and 4 m calling frequencies, receive only (the radio can't send below 136 MHz). At the
+	// end, so the channels before keep their numbers (41..50). USB: the radio's SSB (no sideband of its own: see rf.c).
+	// 8 m: 40.675 the ZS6WAB beacon (an opening), 40.680 where FT8 is (heard, not decoded); 4 m: 70.200 the Region 1
+	// SSB / CW calling frequency, 70.450 FM calling
+	RXS("10M SSB", 28500000), RXF("10M FM", 29600000), RXS("8M BCN", 40675000), RXS("8M FT8", 40680000),
+	RXS("6M DX", 50110000), RXS("6M SSB", 50150000), RXF("6M FM R1", 51510000), RXF("6M FM R2", 52525000),
+	RXS("4M SSB", 70200000), RXF("4M FM", 70450000),
 };
 #define NBUILTIN ((int)(sizeof builtin / sizeof builtin[0]))
 
@@ -401,6 +411,8 @@ static void tune(void);
 // Repeater helpers: reverse listens on the repeater's input and talks on its output; talkaround talks on the output
 // frequency itself (direct, past the repeater). Both only on a channel or VFO with a split
 static int rpt_mode;			// 0 normal, 1 reverse, 2 talkaround
+static uint32_t ssb_step = 10;		// EA7JRS: the VFO's step in SSB (Settings > SSB step)
+void radio_ssb_step(uint32_t hz) { ssb_step = hz ? hz : 10; }
 static int vfo_ssb;			// the VFO receives SSB (Mode = SSB): receive only, the FD6818's baseband output
 static int vfo_am;			// 1.3: the VFO receives AM wherever it is (Mode = AM): receive only
 static uint32_t base_rx(void) { return vfo ? vfo_hz : zone_chan(zone, idx)->rx; }
@@ -867,7 +879,7 @@ void radio_toggle_vfo(void)
 void radio_step(int dir)
 {
 	if (vfo) {
-		uint32_t s = vfo_ssb ? 100 : step_hz;	// SSB tunes 100 Hz a click
+		uint32_t s = vfo_ssb ? ssb_step : step_hz;	// SSB by its own step (EA7JRS: Settings > SSB step, 10 Hz to start)
 		vfo_hz = dir > 0 ? vfo_hz + s : vfo_hz - s;
 		if (vfo_hz < 16000000) vfo_hz = 16000000;
 		if (vfo_hz > rf_rx_max()) vfo_hz = rf_rx_max();
@@ -1246,6 +1258,7 @@ static const uint8_t wx_skip0[5] = { 0xF0, 0x07, 0, 0, 0 };
 int radio_chan_skip(int z, int i)
 {
 	if (i < 0 || i >= zone_len(z)) return 0;
+	if (z == 0 && i >= 40) return i < 56 && !(saved.x[187 - ((i - 40) >> 3)] >> ((i - 40) & 7) & 1);	// EA7JRS: 41..48 in x[187], 49..56 in x[186]; 1 = put back in
 	if (z == 0) return i < 40 && ((saved.x[20 + (i >> 3)] ^ wx_skip0[i >> 3]) >> (i & 7) & 1);
 	if (z == ZONE_MEM) return (saved.mem[mem_slot[i]].used & 2) != 0;
 	if (zone_is_mine(z)) return zone_chan(z, i)->skip;
@@ -1254,6 +1267,10 @@ int radio_chan_skip(int z, int i)
 int radio_chan_skip_set(int z, int i, int on)
 {
 	if (i < 0 || i >= zone_len(z)) return 0;
+	if (z == 0 && i >= 40 && i < 56) {		// EA7JRS: the 10 / 8 / 6 / 4 m calling channels, out of scans to start
+		if (radio_chan_skip(z, i) != (on != 0)) { saved.x[187 - ((i - 40) >> 3)] ^= (uint8_t)(1u << ((i - 40) & 7)); settings_dirty(); }
+		return 1;
+	}
 	if (z == 0 && i < 40) {
 		if (radio_chan_skip(z, i) != (on != 0)) { saved.x[20 + (i >> 3)] ^= (uint8_t)(1u << (i & 7)); settings_dirty(); }
 		return 1;

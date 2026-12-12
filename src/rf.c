@@ -123,6 +123,12 @@ static const struct { uint16_t w; int8_t db; } am_gain[] = {
 };
 #define AM_TOP ((int)(sizeof am_gain / sizeof am_gain[0]) - 1)
 
+// EA7JRS: an external preamplifier for HF / 6 m (Settings > HF/6m preamp): its gain taken off the readings below
+// 100 MHz, so the meter, the squelch and the logs give what reaches the antenna. Only a number: the radio can't tell
+// whether one is fitted, nor power it
+static int hf_pre;
+void rf_hf_preamp(int db) { hf_pre = db; }
+static int pre_db(uint32_t hz) { return hz && hz < 100000000u ? hf_pre : 0; }
 static char section = '-';	// 'A', 'B' or '-' (no lock)
 static uint32_t cur_hz;
 static int cur_am, cur_wide, open_now, forced_mute;
@@ -419,6 +425,7 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 	int noise = r65 & 0xFF;
 	int dbm = (int)((r67 & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0);
 	if (cur_am || cur_ssb) { dbm -= am_gain[am_i].db; am_step(r67); }
+	dbm -= pre_db(cur_hz);
 	rf.rssi_raw = r67 & 0x1FF;
 	rf.noise = (uint8_t)noise;
 	rf.dbm = (int16_t)dbm;
@@ -478,7 +485,7 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 int rf_level(void)		// one quick signal reading at the current frequency (scope, scan): dBm
 {
 	if (section == '-') return -160;
-	return (int)((fd_rd(0x67) & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0) - (cur_am ? am_gain[am_i].db : 0);
+	return (int)((fd_rd(0x67) & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0) - (cur_am ? am_gain[am_i].db : 0) - pre_db(cur_hz);
 }
 
 void rf_quick_tune(uint32_t hz)	// retune without touching the audio or the tone (scope sweeps)

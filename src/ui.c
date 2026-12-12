@@ -98,6 +98,9 @@ static char *put_u(char *p, uint32_t v, int digits, char pad)
 	return p;
 }
 static char *put_s(char *p, const char *s) { while (*s) *p++ = *s++; *p = 0; return p; }
+// EA7JRS: the sideband amateurs use there: LSB below 10 MHz, USB above (all the radio reaches on its own is USB). The
+// radio's SSB has no sideband filter (rf.c), so this is the name of what to tune for, not a switch
+static const char *ssb_side(uint32_t hz) { return hz < 10000000u ? "LSB" : "USB"; }
 static char *put_freq(char *p, uint32_t hz, int decimals)	// 146520000 -> "146.5200"
 {
 	p = put_u(p, hz / 1000000, 1, ' ');
@@ -140,6 +143,10 @@ static const char *const v_ctcss[] = { "Off", "67.0", "69.3", "71.9", "74.4", "7
 	"233.6", "241.8", "250.3", "254.1" };
 static const char *const v_pow[] = { "Low", "Mid", "High" };
 static const char *const v_hipow[] = { "5 W", "8-9 W" };	// EA7JRS: what High gives
+static const char *const v_ssbstep[] = { "10 Hz", "100 Hz", "1 kHz" };	// EA7JRS: the VFO's step in SSB (x[163])
+static const uint16_t ssbstep_hz[] = { 10, 100, 1000 };
+static const char *const v_hfpre[] = { "None", "10 dB", "15 dB", "20 dB", "25 dB" };	// EA7JRS: an external preamp below 100 MHz (x[164])
+static const uint8_t hfpre_db[] = { 0, 10, 15, 20, 25 };
 static const char *const v_light[] = { "10 s", "30 s", "1 min", "5 min", "Always" };
 static const char *const v_onoff[] = { "Off", "On" };
 static const char *const v_onrev[] = { "On", "Off" };
@@ -248,7 +255,7 @@ static const uint32_t tg_ids[] = { 91, 93, 3100, 92, 95, 8, 9, 2, 310, 311, 9990
 enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, SET_TS, SET_TG, SET_POWER, SET_TOT, SET_ROGER, SET_BUSY, SET_MIC,
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
-       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_MICD, SET_DRXG, SET_HIPOW, SET_ABOUT, NSET };	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_MICD, SET_DRXG, SET_HIPOW, SET_SSBSTEP, SET_HFPRE, SET_ABOUT, NSET };	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 static setting_t settings[NSET] = {
 	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 11, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 4 },	// 1.1.3: 4 to start (2 before)
@@ -273,7 +280,9 @@ static setting_t settings[NSET] = {
 	[SET_MIC] = { "Mic TX", IC_CONTACTS, C_BLUE, 8, v_mic, 3 },	// EA7JRS (#76): RX or TX in the name (the digital ones are in DMR & digital)
 	[SET_MICD] = { "Mic TX", IC_CONTACTS, C_BLUE, 9, v_micd, 0 },
 	[SET_DRXG] = { "RX gain", IC_P25, C_BLUE, 7, v_drxg, 0 },
-	[SET_HIPOW] = { "High power", IC_REPEAT, C_RED, 2, v_hipow, 0 },	// EA7JRS: 5 W as rated, or the PA's top (x[162])
+	[SET_HIPOW] = { "High power", IC_REPEAT, C_RED, 2, v_hipow, 0 },
+	[SET_SSBSTEP] = { "SSB step", IC_DUAL, C_GREEN, 3, v_ssbstep, 0 },	// EA7JRS (x[163])
+	[SET_HFPRE] = { "HF/6m preamp", IC_SCOPE, C_PURPLE, 5, v_hfpre, 0 },	// EA7JRS (x[164])	// EA7JRS: 5 W as rated, or the PA's top (x[162])
 	[SET_LIGHT] = { "Backlight", IC_WEATHER, C_PURPLE, 5, v_light, 1 },
 	[SET_GPS] = { "GPS", IC_GPS, C_BLUE, 2, v_onoff, 1 },
 	[SET_TZ] = { "Time zone", IC_RECENT, C_ORANGE, NTZ, v_tz, 2 },
@@ -348,7 +357,7 @@ static void region_update(void) { radio_set_region(ui_region()); }
 static void toast(const char *s);
 static int vfo_clean(void); static void vfo_clean_note(int was);
 static int restoring;
-_Static_assert(NSET <= 102, "no room for another Settings row: x[151..187] is full");
+_Static_assert(NSET <= 100, "no room for another Settings row: x[151..185] is full (x[186..187]: radio.c's WaveX zone skips 41..56)");
 static uint8_t *slot(int i) { return i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
 static void analog_apply(void)
 {
@@ -406,6 +415,8 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 		break;
 	case SET_POWER: radio_set_power(v); break;
 	case SET_HIPOW: cal_set_high_full(v); break;	// EA7JRS
+	case SET_SSBSTEP: radio_ssb_step(ssbstep_hz[v < 3 ? v : 0]); break;	// EA7JRS
+	case SET_HFPRE: rf_hf_preamp(hfpre_db[v < 5 ? v : 0]); if (!restoring && v) toast("Readings below 100 MHz less its gain"); break;	// EA7JRS
 	case SET_TOT: radio_set_tot(tot_s[v]); break;
 	case SET_ROGER: radio_set_roger(v); break;
 	case SET_BUSY: radio_set_busylock(v); break;
@@ -425,7 +436,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 			else toast(v ? "Trunking: following calls from this control channel" : "Trunking off");
 		}
 		break;
-	case SET_PORT: port_set_mode(v); if (!restoring) toast(v == PORT_HOTSPOT ? "Hotspot: start MMDVMHost / Pi-Star on the cable" : v == PORT_KISS ? "KISS TNC: APRS heard goes to the PC" : v == PORT_CAT ? "CAT on: hamlib model 2014" : v == PORT_NMEA ? "GPS sentences out of the cable" : "PC link: the WaveX PC page can connect"); break;
+	case SET_PORT: port_set_mode(v); if (!restoring) toast(v == PORT_HOTSPOT ? "Hotspot: start MMDVMHost / Pi-Star on the cable" : v == PORT_KISS ? "KISS TNC: APRS heard goes to the PC" : v == PORT_CAT ? "CAT on: hamlib model 2014" : v == PORT_NMEA ? "GPS sentences out of the cable" : v == PORT_LOG ? "Debug log: 115200 8N1, any terminal" : "PC link: the WaveX PC page can connect"); break;
 	case SET_VOX: case SET_DECODE: case SET_MDC: case SET_PERMIT: analog_apply(); break;
 	case SET_THEME: gfx_theme(v == 8 ? (rv.hour >= 7 && rv.hour < 19 ? 3 : 0) : v == 9 ? 8 : v >= 10 ? aprs_theme(v) : v); if (!restoring) theme_redraw = 1; break;	// Auto: Light by day, WaveX at night	// the whole screen in the new colours
 	case SET_DLEVEL: voice_agc(v); break;
@@ -746,7 +757,7 @@ static void home_freq(void)
 		int n = (int)strlen(entry);
 		for (int i = 0; i < 7; i++) { if (i == (entry_big ? 4 : 3)) *p++ = '.'; *p++ = i < n ? entry[i] : '-'; }
 		*p = 0;
-	} else put_freq(t, rv.tx ? rv.tx_hz : rv.dual == 2 ? rv.b_hz : rv.hz, 4);
+	} else put_freq(t, rv.tx ? rv.tx_hz : rv.dual == 2 ? rv.b_hz : rv.hz, rv.mode == 9 && rv.dual != 2 ? 5 : 4);	// EA7JRS: SSB to 10 Hz
 	int x = 12 + gfx_text_w(&f_freq, t);
 	gfx_item_t it[2] = { { &f_freq, 12, FREQ_Y, rv.tx ? C_RED : entry[0] ? C_CYAN : C_TEXT, t }, { &f_small, (int16_t)(x + 5), FREQ_Y + 19, C_DIM, "MHz" } };
 	gfx_text_panel(10, FREQ_Y, 206, 46, C_CARD, it, x + 5 + gfx_text_w(&f_small, "MHz") <= 214 ? 2 : 1);	// (typing: the dashes are wide)
@@ -773,7 +784,7 @@ static void home_pills(void)
 	else if (rv.ch) put_u(ch, rv.ch, 3, '0'); else put_s(ch, "VFO");
 	if (radio_monitoring()) { put_s(sq, "MON"); put_s(sq2, "MON"); }
 	else { p = put_s(sq, "SQ "); put_u(p, (uint32_t)radio_sq_now(), 1, '0'); p = put_s(sq2, "SQ"); put_u(p, (uint32_t)radio_sq_now(), 1, '0'); }	// the channel's own squelch
-	const char *lab[4] = { side_b_now() ? "B" : "A", ch, sq, rv.am ? "AM" : mode_name(rv.mode) };
+	const char *lab[4] = { side_b_now() ? "B" : "A", ch, sq, rv.am ? "AM" : rv.mode == 9 ? ssb_side(rv.hz) : mode_name(rv.mode) };
 	const color_t col[4] = { C_RED, rv.scan ? C_RED : C_BLUE, C_ORANGE, rv.am ? C_YELLOW : mode_color(rv.mode) };
 	static const struct { uint8_t small, mode_small, pad, gap, brief; } lay[] = {
 		{ 0, 0, 8, 5, 0 }, { 0, 0, 6, 4, 0 }, { 0, 1, 6, 4, 0 }, { 1, 1, 5, 4, 0 }, { 1, 1, 4, 3, 0 }, { 1, 1, 4, 3, 1 } };
@@ -856,7 +867,7 @@ static void home_info(void)
 	else if (rv.mode == 6) { p = put_s(p, "YSF  DG-ID "); put_u(p, ysf.dgid, 1, ' '); }
 	else if (rv.mode == 7) put_s(p, "M17 4800");
 	else if (rv.mode == 8) put_s(p, "D-STAR DV");
-	else if (rv.mode == 9) put_s(p, "SSB  RX only");
+	else if (rv.mode == 9) { p = put_s(p, ssb_side(rv.hz)); put_s(p, "  RX only"); }	// EA7JRS: USB / LSB by the usual side of the band
 	else {
 		if (rv.blocked) p = put_s(p, rv.tone & 0x8000 ? "no code" : "no tone");	// 1.3: a signal muted for want of this tone or code
 		else {
@@ -2208,10 +2219,12 @@ static void mode_button(void)
 	if (rv.scan) radio_scan(0);
 	if (!radio_is_vfo()) {				// a channel: the VFO in FM on its frequency, clean (1.3)
 		entered = 1;
+		// EA7JRS: an SSB channel (the 10 m and 6 m calling channels) goes to the VFO in SSB, to tune it by the SSB step
+		int ssb = zone_len(radio_zone()) && zone_chan(radio_zone(), radio_index())->am == 2;
 		was = vfo_clean();
-		settings[SET_MODE].v = 0;
-		radio_set_dmr(0, settings[SET_CC].v, settings[SET_TS].v + 1, TG_OF(settings[SET_TG].v));	// (on a channel: no retune)
-		saved.v[SET_MODE] = 0; settings_dirty();
+		settings[SET_MODE].v = (uint8_t)(ssb ? 9 : 0);
+		radio_set_dmr(ssb ? 9 : 0, settings[SET_CC].v, settings[SET_TS].v + 1, TG_OF(settings[SET_TG].v));	// (on a channel: no retune)
+		saved.v[SET_MODE] = (uint8_t)(ssb ? 9 : 0); settings_dirty();
 		radio_toggle_vfo();
 	} else {
 		// 1.1.3: every mode again, as in 1.1.1 (1.1.2's short cycle hid YSF, M17, D-STAR, dPMR and SSB: GitHub #12):
@@ -3422,7 +3435,7 @@ static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Displ
 static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_RADIO };
 static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_GRAY };
 static const int8_t grp_rows[][16] = {
-	{ SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, -1 },
+	{ SET_MODE, SET_SQ, SET_STEP, SET_SSBSTEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, SET_HFPRE, -1 },
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_MIC, SET_VOX, SET_MDC, SET_DTMFLEAD, -1 },
 	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, -1 },
 	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, -1 },
