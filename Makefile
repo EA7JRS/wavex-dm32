@@ -105,6 +105,7 @@ test: sim
 	sh tests/rows_test.sh
 	sh tests/scan_test.sh
 	sh tests/chmode_test.sh
+	sh tests/autooffs_test.sh
 	sh tests/roam_test.sh
 	sh tests/flicker_test.sh
 	gcc -O2 -Wall -Wextra -Isrc -o build/bandplan_test tests/bandplan_test.c src/bandplan.c
