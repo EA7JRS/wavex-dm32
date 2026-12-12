@@ -183,6 +183,8 @@ void radio_ssdv(int baud);		// the SSDV app: FSK images from the flat audio at 4
 int radio_repeaters_web(void);		// repeaters loaded from the website (count), 0: WaveX's own list
 int radio_repeaters_rec(void);		// EA7JRS: its record size, 32 or 48 bytes
 void radio_tx_kind(int kind, int automatic);	// EA7JRS: the next radio_ptt's kind (bandplan.h BP_*) and if the radio sends it by itself; 0: exempt (EAI)
+int radio_tx_level(void);		// EA7JRS: the power level in use (0 Low, 1 Mid, 2 High): the channel's own, else the radio's
+int radio_tx_mw(void);			// EA7JRS: the power going out (estimated from the level and the calibration), mW
 int radio_duty_ok(void);		// EA7JRS: under 50 % on the air in the last 6 minutes (else why says so)
 uint32_t radio_duty_ms(void);		// ms on the air in the last 6 minutes
 void radio_repeaters_reload(void);	// WIRES-X on a YSF channel: 1 search, 2 connect, 3 disconnect		// DMR: our position to the TG / ID just called (1 if it went)

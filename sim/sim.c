@@ -269,6 +269,8 @@ int main(int argc, char **argv)
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }
 				continue;
 			}
+			if (!strncmp(t, "pow:", 4)) { void radio_set_power(int); radio_set_power(atoi(t + 4)); continue; }	// EA7JRS: pictures: the TX power level (0-2)
+			if (!strncmp(t, "batt:", 5)) { rv.battery = (uint8_t)atoi(t + 5); rv.battery_mv = 6600 + rv.battery * 18; ui_tick(60000); ui_redraw(); continue; }	// EA7JRS: pictures: the battery at a percentage
 			if (!strncmp(t, "rx:", 3)) { rv.rx = 1; rv.level = (uint8_t)atoi(t + 3); ui_redraw(); continue; }
 			int k = key_of(t);
 			if (k) ui_key(k);
