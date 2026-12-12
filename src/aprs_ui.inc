@@ -82,6 +82,47 @@ static const uint16_t map_km[] = { 0, 1, 2, 5, 10, 20, 50, 100, 200, 500 };
 #define MAP_CX (SAFE_W / 2)
 #define MAP_CY 166
 #define MAP_R 96
+// EA7JRS (issue #88, maps): the coastline under the stations, Natural Earth 1:50m simplified to about 4 km
+// (coast_tab.h, tools/gen_coast.py): the lines whose box reaches the map, each step clipped to it
+#include "coast_tab.h"
+#define MAP_X0 4
+#define MAP_X1 (SAFE_W - 4)
+#define MAP_Y0 44
+#define MAP_Y1 266
+static int clip_code(int x, int y) { return (x < MAP_X0) | (x > MAP_X1) << 1 | (y < MAP_Y0) << 2 | (y > MAP_Y1) << 3; }
+static void clip_line(int x0, int y0, int x1, int y1, color_t c)	// Cohen-Sutherland to the map's box
+{
+	int c0 = clip_code(x0, y0), c1 = clip_code(x1, y1);
+	for (int it = 0; it < 6; it++) {
+		if (!(c0 | c1)) { line(x0, y0, x1, y1, 1, c); return; }
+		if (c0 & c1) return;
+		int co = c0 ? c0 : c1, x, y;
+		if (co & 8) { x = x0 + (int)((int64_t)(x1 - x0) * (MAP_Y1 - y0) / (y1 - y0)); y = MAP_Y1; }
+		else if (co & 4) { x = x0 + (int)((int64_t)(x1 - x0) * (MAP_Y0 - y0) / (y1 - y0)); y = MAP_Y0; }
+		else if (co & 2) { y = y0 + (int)((int64_t)(y1 - y0) * (MAP_X1 - x0) / (x1 - x0)); x = MAP_X1; }
+		else { y = y0 + (int)((int64_t)(y1 - y0) * (MAP_X0 - x0) / (x1 - x0)); x = MAP_X0; }
+		if (co == c0) { x0 = x; y0 = y; c0 = clip_code(x0, y0); } else { x1 = x; y1 = y; c1 = clip_code(x1, y1); }
+	}
+}
+static void coast_draw(int32_t mla, int32_t mlo, double kx, double ky, int km)
+{
+	int32_t cla = mla / 1000, clo = mlo / 1000;		// 0.01 degree
+	int64_t sx = (int64_t)(kx * 0.01 * MAP_R / km * 65536.0), sy = (int64_t)(ky * 0.01 * MAP_R / km * 65536.0);
+	int32_t hla = (int32_t)(km * 1.25 / ky * 100) + 1, hlo = (int32_t)(km * 1.25 / (kx > 1 ? kx : 1) * 100) + 1;	// the view, 0.01 degree
+	const color_t c = RGB(0x3C, 0x78, 0x9A);
+	for (int i = 0; i < NCOAST; i++) {
+		const coast_line_t *L = &coast_lines[i];
+		if (L->la_max < cla - hla || L->la_min > cla + hla || L->lo_max < clo - hlo || L->lo_min > clo + hlo) continue;
+		int32_t la = L->la0, lo = L->lo0;
+		int px = MAP_CX + (int)(((lo - clo) * sx) >> 16), py = MAP_CY - (int)(((la - cla) * sy) >> 16);
+		const int8_t *d = coast_steps + 2 * L->off;
+		for (int k = 0; k < L->n; k++) {
+			la += d[2 * k]; lo += d[2 * k + 1];
+			int x = MAP_CX + (int)(((lo - clo) * sx) >> 16), y = MAP_CY - (int)(((la - cla) * sy) >> 16);
+			if (x != px || y != py) { clip_line(px, py, x, y, c); px = x; py = y; }
+		}
+	}
+}
 static void aprs_map_draw(void)
 {
 	char t[80], *p;
@@ -102,6 +143,7 @@ static void aprs_map_draw(void)
 		km = 500;
 		for (int i = 1; i < (int)(sizeof map_km / sizeof map_km[0]); i++) if (map_km[i] >= far) { km = map_km[i]; break; }
 	}
+	coast_draw(mla, mlo, kx, ky, km);
 	for (int r = 1; r <= 2; r++) {		// the rings: full range and half; a cross through you
 		int rad = MAP_R * r / 2, px = MAP_CX + rad, py = MAP_CY;
 		for (int k = 1; k <= 32; k++) {
@@ -136,6 +178,18 @@ static void aprs_map_draw(void)
 		char cs[80]; strncpy(cs, st->call, 7); cs[7] = 0;
 		int w = gfx_text_w(&f_tiny, cs), tx = x + h + 2 + w > SAFE_W ? x - h - 2 - w : x + h + 2;	// the call beside it, on the side with room
 		gfx_text(&f_tiny, tx, y - 6, cs, j == lst_i ? C_TEXT : C_DIM, C_BG);
+		shown++;
+	}
+	for (int i = 0; i < nb406; i++) {		// EA7JRS: the 406 MHz beacons heard, a red (alert) or grey diamond
+		const b406_msg_t *m = &b406_list[i].m;
+		if (!m->has_pos) continue;
+		double dx = (m->lon_e5 - mlo) / 1e5 * kx, dy = (m->lat_e5 - mla) / 1e5 * ky;
+		int x = MAP_CX + (int)(dx * MAP_R / km), y = MAP_CY - (int)(dy * MAP_R / km);
+		if (x < 8 || x > SAFE_W - 8 || y < 48 || y > 262) continue;
+		color_t c = b406_distress(m) ? C_RED : C_DIM;
+		for (int k = -6; k <= 6; k++) { int w = 6 - (k < 0 ? -k : k); gfx_fill(x - w, y + k, 2 * w + 1, 1, c); }
+		char hx[8]; strncpy(hx, m->type[0] ? m->type : "406", 7); hx[7] = 0;
+		gfx_text(&f_tiny, x + 9, y - 6, hx, c, C_BG);
 		shown++;
 	}
 	if (nstations && lst_i < nstations) {
@@ -826,25 +880,9 @@ static void aprs_banner(void)
 	toast_ms = 5000;
 	if (aprs_cfg.alert) chime();
 }
-static void aprs_emerg_banner(const char *call)	// an emergency heard: a red banner over any screen, two chimes
-{
-	const color_t bg = C_RED;
-	char t[80], *p;
-	const station_t *st = 0;
-	for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, call)) st = &stations[i];
-	gfx_round(2, 2, SAFE_W - 4, 76, 16, bg, C_BG);
-	gfx_text(&f_tiny, 14, 12, "APRS EMERGENCY", C_WHITE, bg);
-	gfx_text(&f_med, 14, 28, call, C_WHITE, bg);
-	t[0] = 0;
-	if (st && st->lat_e5 != 0x7FFFFFFF && gps.fix) { int d = aprs_bearing(st); p = aprs_put_dist(t, st); p = put_s(p, "  "); p = put_u(p, (uint32_t)d, 1, ' '); p = put_s(p, " "); put_s(p, aprs_compass(d)); }
-	else if (st && st->text[0]) { strncpy(t, st->text, 30); t[30] = 0; }
-	gfx_text(&f_small, 14, 54, t, C_WHITE, bg);
-	toast_ms = 8000;
-	chime(); chime();
-}
 static void aprs_ui_tick(void)		// every 100 ms
 {
-	{ char ec[10]; if (aprs_emerg_new(ec)) { aprs_emerg_banner(ec); led_emerg_rx = 1; } }
+	{ char ec[10]; if (aprs_emerg_new(ec)) { alert_aprs(ec); led_emerg_rx = 1; } }	// (EA7JRS: the alert window, alert.inc)
 	{ char tc[10]; int e = aprs_team_event(tc); if (e) aprs_note_banner(e == TEAM_IN ? "IN RANGE" : "OUT OF RANGE", tc, e == TEAM_IN ? RGB(0x1E, 0x8E, 0x3E) : C_ORANGE, e == TEAM_IN ? 1 : 2); }
 	eai_tick();
 	{ static uint8_t gt; if (screen == S_APP && app_id == A_APRS && aprs_v == AV_GROUP && !aprs_map && !toast_ms && ++gt >= 10) { gt = 0; aprs_group_draw(0); } }

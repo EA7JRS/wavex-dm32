@@ -109,12 +109,14 @@ static void ssdv_open(void)
 {
 	if (!sv_moved) { sv_moved = 1; sv_pv = radio_is_vfo(); sv_pz = radio_zone(); sv_pi = radio_index(); sv_ph = rv.hz; }
 	radio_vfo(sv_freq());
+	radio_force_fm(1);			// (FM whatever the VFO's mode, no dual watch or scan)
 	radio_ssdv(sv_baud);
 	sv_draw();
 }
 static void ssdv_leave(void)
 {
 	radio_ssdv(0);
+	radio_force_fm(0);
 	if (!sv_moved) return;
 	sv_moved = 0;
 	if (rf.hz != sv_freq()) return;		// tuned elsewhere meanwhile: leave it there

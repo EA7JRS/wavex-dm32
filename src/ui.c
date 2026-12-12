@@ -10,6 +10,7 @@
 #include "geo.h"
 #include "tonefind.h"
 #include "region.h"
+#include "b406.h"
 #include "bandplan.h"
 #include "same.h"
 #include "fmath.h"
@@ -52,10 +53,10 @@
 
 radio_view_t rv;
 
-enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
+enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC, S_ALERT };	// S_ALERT (EA7JRS): the alert window (alert.inc)	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_SAR, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
 static int set_par = -1, set_par_i, set_par_top;	// 1.2.1: a page opened from a row of a group (CTCSS, DCS): where to go back to
 static int screen, app_i, set_i, set_top, app_id = A_NONE, tool_i, page_last = -1;
@@ -588,6 +589,7 @@ static void status_icons(void)
 	}
 }
 
+static uint8_t toast_low;		// EA7JRS: the message up is a toast (low), not a banner over the status bar
 static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode button: the mode's own)
 {
 	// 1.3: a message too long for one line of the small type goes on two lines of the tiny one (it was cut off at both ends)
@@ -606,6 +608,7 @@ static void toast_c(const char *s, color_t c)	// a toast in a colour (the mode b
 	}
 	color_t fg = c == C_GROUP ? C_TEXT : C_WHITE;
 	toast_ms = l2[0] ? 2500 : 1500;		// two lines take longer to read
+	toast_low = 1;				// (EA7JRS: a toast is low on the screen; the banners are at the top)
 	if (home) {			// home: the message takes the place of the GPS card for a moment
 		gfx_round(4, 274, 212, 32, 12, c, C_BG);
 		if (l2[0]) { gfx_text_c(f, SAFE_W / 2, 275, l1, fg, c); gfx_text_c(f, SAFE_W / 2, 290, l2, fg, c); }
@@ -2414,6 +2417,7 @@ static uint32_t miles10(int32_t la, int32_t lo)	// APRS+: on the great circle (g
 }
 
 // ---- APRS: stations heard, a station's card, messages, the map, Setup (APRS+: aprs_ui.inc) ----
+static void alert_aprs(const char *call);	// (alert.inc, EA7JRS)
 #include "aprs_ui.inc"
 #include "nav.inc"
 
@@ -2773,6 +2777,8 @@ static void dmrchk_key(int k)
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
 #include "ssdv.h"
 #include "ssdv.inc"		// APRS+: SSDV pictures in FSK (Copyright (C) 2026 Manuel - EA7JRS)
+#include "sar.inc"		// EA7JRS: Distress beacons, 406 MHz and 121.5 MHz homing
+#include "alert.inc"		// EA7JRS: the alert window, as the APRS LoRa+ ecosystem's
 
 // ---- SSTV. The picture (sstv.c) is drawn line by line as it comes, 220 x 176 below the title; it isn't kept
 // in RAM (there is no room), so it stays only while this app is open. Its frequency is kept in saved.x[60..63]
@@ -2828,6 +2834,7 @@ static void sstv_open(void)
 	sstv_typing = 0; sstv_fresh = 1;
 	vfo_clean();
 	radio_vfo(sstv_hz());
+	radio_force_fm(1);			// (EA7JRS: FM whatever the VFO's mode, no dual watch or scan)
 	sstv_reset();
 	radio_decoders(DEC_SSTV);
 }
@@ -2875,6 +2882,7 @@ static void app_draw(void)
 	case A_WIRESX: wiresx_draw(1); return;
 	case A_GW: gw_open(); return;
 	case A_SSDV: ssdv_open(); return;
+	case A_SAR: if (!sar_moved) sar_open(); else sar_draw(); return;
 	case A_NET: net_draw(1); return;
 	case A_LIGHT: light_draw(); return;
 	case A_KEYTEST: keytest_draw(); return;
@@ -2915,6 +2923,8 @@ static void open_app(int id)
 	fm_from_key = 0;
 	if (screen == S_APP && app_id == A_GW && id != A_GW) gw_leave();
 	if (screen == S_APP && app_id == A_SSDV && id != A_SSDV) ssdv_leave();
+	if (screen == S_APP && app_id == A_SAR && id != A_SAR) sar_leave();	// (EA7JRS)
+	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); }
 	screen = S_APP;
 	app_id = id;
 	if (id == A_CHANNELS) channels_open(radio_zone());
@@ -2963,6 +2973,8 @@ static void app_leave(void)
 	if (app_id == A_APRS) aprs_restore();	// 1.1.3
 	if (app_id == A_PAGER) pager_restore();	// 1.2
 	if (app_id == A_SSDV) ssdv_leave();	// APRS+ (EA7JRS)
+	if (app_id == A_SAR) sar_leave();
+	if (app_id == A_SSTV) radio_force_fm(0);	// (EA7JRS)
 	if (app_id == A_SCOPE || app_id == A_HUNT) scope_stop();
 	if (app_id == A_TEXT) radio_text_listen(0);
 	screen = S_APPS; apps_draw();
@@ -3020,6 +3032,7 @@ static void app_key(int k)
 		if (app_id == A_WIRESX) { if (!wiresx_back()) open_app(A_TOOLS); return; }
 		if (app_id == A_GW) { if (!gw_back()) open_app(A_TOOLS); return; }
 		if (app_id == A_SSDV) { open_app(A_TOOLS); return; }
+		if (app_id == A_SAR) { if (sar_back()) return; open_app(A_TOOLS); return; }
 		if (app_id == A_NET) { open_app(A_TOOLS); return; }
 		if (app_id == A_CHANNELS && zone_count() > 1) { open_app(A_ZONES); return; }
 		app_leave(); return;
@@ -3071,6 +3084,7 @@ static void app_key(int k)
 		case T_WIRESX: open_app(A_WIRESX); return;
 		case T_GW: open_app(A_GW); return;
 		case T_SSDV: open_app(A_SSDV); return;
+		case T_SAR: open_app(A_SAR); return;
 		case T_NET: open_app(A_NET); return;
 		case T_TRACK: open_app(A_TRACKAPP); return;
 		case T_FCOUNT: open_app(A_FCOUNT); return;
@@ -3113,6 +3127,7 @@ static void app_key(int k)
 	case A_WIRESX: wiresx_key(k); return;
 	case A_GW: gw_key(k); return;
 	case A_SSDV: ssdv_key(k); return;
+	case A_SAR: sar_key(k); return;
 	case A_NET: net_key(k); return;
 	case A_FIND: find_key(k); return;
 	case A_TRACKAPP: trackapp_key(k); return;
@@ -3587,6 +3602,7 @@ void ui_redraw(void)
 	case S_APP: app_draw(); break;
 	case S_PIN: pin_draw(); break;
 	case S_PC: pc_draw(0, 0); break;
+	case S_ALERT: alert_draw(); break;
 	}
 }
 
@@ -3850,6 +3866,7 @@ void ui_key(int k)
 	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }
 	if (screen == S_PC) { if (pc_fin) pc_leave(); return; }	// 1.3.1: a key while the PC works does nothing; after, back
+	if (screen == S_ALERT) { alert_key(k); return; }	// EA7JRS: the alert window
 	ui_key2(k);
 	if (theme_redraw) { theme_redraw = 0; ui_redraw(); }
 }
@@ -4066,6 +4083,7 @@ void ui_tick(uint32_t ms)
 	}
 	if (toast_ms) {
 		toast_ms = toast_ms > ms ? toast_ms - ms : 0;
+		if (!toast_ms || toast_ms > 2500) toast_low = 0;	// (a banner stays up longer than any toast)
 		if (!toast_ms) ui_redraw();
 	}
 	sec_acc += ms;
@@ -4089,8 +4107,14 @@ void ui_tick(uint32_t ms)
 	{ static uint32_t sb_acc; static uint8_t sb_unread, sb_b = 255;	// EA7JRS: the envelope, and the signal bars as they
 	  if ((sb_acc += ms) >= 100) {		// change, 10 times a second (a message up at the bottom doesn't hide the top)
 		sb_acc = 0; int b = sb_bars();
-		if (((led_unread != 0) != sb_unread || b != sb_b) && screen != S_ABOUT) { sb_unread = led_unread != 0; sb_b = (uint8_t)b; status_icons(); }
+		if (((led_unread != 0) != sb_unread || b != sb_b) && screen != S_ABOUT && (!toast_ms || toast_low)) {	// (not over a banner)
+		 sb_unread = led_unread != 0; sb_b = (uint8_t)b; status_icons(); }
 	  } }
+	{ static uint32_t sa; if ((sa += ms) >= 100) {		// EA7JRS: 406 MHz beacons; an alert is announced wherever you are
+		int f = sar_tick(sa); sa = 0;
+		if (f >= 0 && b406_distress(&b406_list[f].m)) { led_emerg_rx = 1; alert_406(&b406_list[f].m); }
+		alert_tick(100);
+	} }
 	if (live_acc >= 100 && !toast_ms) {
 		live_acc = 0;
 		{ int m = mic_seg_now(); if (m != mic_seg) { mic_seg = m; if (screen == S_HOME && !entry[0] && !chn_entry[0]) home_meter(); } }	// EA7JRS (#76): the mic, 10 times a second

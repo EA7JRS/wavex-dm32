@@ -269,6 +269,15 @@ int main(int argc, char **argv)
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }
 				continue;
 			}
+			if (!strcmp(t, "b406demo")) {	// EA7JRS: pictures: two 406 MHz beacons heard (an EPIRB off New York, a self-test)
+				void b406_build_mmsi(uint8_t *, int, uint32_t, int32_t, int32_t, int, int); void b406_inject(const uint8_t *, int);
+				static uint8_t b[144];
+				b406_build_mmsi(b, 366, 123456, 4052000, -7385000, 1, 1); b406_inject(b, 144);
+				for (int k = 0; k < 10; k++) ui_tick(1000);
+				b406_build_mmsi(b, 224, 765432, 4062300, -7392100, 1, 0); b406_inject(b, 144); b406_inject(b, 144);
+				for (int k = 0; k < 3; k++) ui_tick(100);
+				continue;
+			}
 			if (!strncmp(t, "pow:", 4)) { void radio_set_power(int); radio_set_power(atoi(t + 4)); continue; }	// EA7JRS: pictures: the TX power level (0-2)
 			if (!strncmp(t, "batt:", 5)) { rv.battery = (uint8_t)atoi(t + 5); rv.battery_mv = 6600 + rv.battery * 18; ui_tick(60000); ui_redraw(); continue; }	// EA7JRS: pictures: the battery at a percentage
 			if (!strncmp(t, "rx:", 3)) { rv.rx = 1; rv.level = (uint8_t)atoi(t + 3); ui_redraw(); continue; }

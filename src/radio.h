@@ -183,6 +183,8 @@ void radio_ssdv(int baud);		// the SSDV app: FSK images from the flat audio at 4
 int radio_repeaters_web(void);		// repeaters loaded from the website (count), 0: WaveX's own list
 int radio_repeaters_rec(void);		// EA7JRS: its record size, 32 or 48 bytes
 void radio_tx_kind(int kind, int automatic);	// EA7JRS: the next radio_ptt's kind (bandplan.h BP_*) and if the radio sends it by itself; 0: exempt (EAI)
+void radio_force_fm(int on);		// EA7JRS: FM on the frequency while an app decodes its audio (no digital mode, dual watch, scan)
+void radio_b406(int on);		// EA7JRS: Distress beacons: 406 MHz beacons from the tap (b406.c)
 int radio_tx_level(void);		// EA7JRS: the power level in use (0 Low, 1 Mid, 2 High): the channel's own, else the radio's
 int radio_tx_mw(void);			// EA7JRS: the power going out (estimated from the level and the calibration), mW
 int radio_duty_ok(void);		// EA7JRS: under 50 % on the air in the last 6 minutes (else why says so)
