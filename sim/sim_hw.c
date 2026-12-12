@@ -6,6 +6,7 @@
 #include "../src/rf.h"
 #include "../src/flash.h"
 #include "../src/settings.h"
+#include "../src/ui.h"
 
 rf_status_t rf = { 'A', 0, 0, 0, 55, 0, -128, 0, 0, 0, 0 };
 static uint32_t at;
@@ -56,6 +57,18 @@ int flash_read(uint32_t addr, void *buf, uint32_t len)
 	{ int demo_flash(uint32_t, void *, uint32_t); if (demo_flash(addr, buf, len)) return 1; }
 #endif
 	{ int sim_ch_hit(uint32_t, uint32_t); extern unsigned char *sim_ch_mem(void); if (sim_ch_hit(addr, len)) { memcpy(buf, sim_ch_mem() + (addr - 0xF80000u), len); return 1; } }
+	{ int sim_ssdv_read(uint32_t, void *, uint32_t); if (sim_ssdv_read(addr, buf, len)) return 1; }	// APRS+ (EA7JRS)
+#ifndef WASM
+	{	// EA7JRS: pictures and tests: a repeater list (SIM_RPT, a file as the website or tools/repeaters.html writes it)
+		static unsigned char *rp; static long rn = -1;
+		if (rn < 0) { rn = 0; extern void *sim_load(const char *, long *); if (getenv("SIM_RPT")) rp = sim_load(getenv("SIM_RPT"), &rn); }
+		if (rp && addr >= 0xFC0000u && addr + len <= 0xFF0000u) {
+			uint32_t o = addr - 0xFC0000u;
+			for (uint32_t i = 0; i < len; i++) ((unsigned char *)buf)[i] = o + i < (uint32_t)rn ? rp[o + i] : 0xFF;
+			return 1;
+		}
+	}
+#endif
 	if (n < 0) { n = 0; extern void *sim_load(const char *, long *); img = sim_load(
 #ifndef WASM
 		getenv("SIM_FLASH") ? getenv("SIM_FLASH") :
@@ -66,6 +79,7 @@ int flash_read(uint32_t addr, void *buf, uint32_t len)
 	return 1;
 }
 void delay_ms(uint32_t ms) {}
+int keys_scan(void) { return 0; }	// (K_NONE: no key held)
 #ifdef WASM
 void *sim_load(const char *path, long *n) { (void)path; *n = 0; return 0; }	// the web emulator: no codeplug (WaveX's own channels only)
 #else
@@ -138,7 +152,11 @@ uint32_t dmr_phase_now(void) { return dmr_diag.phase; }
 uint32_t fsk4_syncs, fsk4_lost;
 static int sim_dmr;
 extern int sim_codec;
-void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; dmr_diag.any = (uint8_t)(dmr_cc_mode == 2 || (dmr_cc_mode != 1 && rf.section != 'B')); if (sim_codec) return; dmr_call.active = 1; dmr_call.src = 3106789;
+void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; at = hz;	/* EA7JRS: the receiver on it (its level for roaming) */ dmr_diag.any = (uint8_t)(dmr_cc_mode == 2 || (dmr_cc_mode != 1 && rf.section != 'B')); if (sim_codec) return;
+#ifndef WASM
+	if (getenv("SIM_CODEC")) return;	// (EA7JRS: before the first poll has read it too: no made-up call)
+#endif
+	dmr_call.active = 1; dmr_call.src = 3106789;
 #ifndef WASM
 	if (getenv("SIM_DMRID")) dmr_call.src = (uint32_t)atol(getenv("SIM_DMRID"));	// pictures: a made-up caller ID
 #endif
@@ -147,7 +165,11 @@ void dmr_stop(void) { sim_dmr = 0; }
 int dmr_active(void) { return sim_dmr; }
 static int sim_dmrtx;
 uint32_t sim_gw_dst; int sim_gw_grp;	// APRS+: the last destination sent (gateway tests)
-int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { sim_dmrtx = on; if (on) { sim_gw_dst = c; sim_gw_grp = d; } return on; }
+int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { sim_dmrtx = on; if (on) { sim_gw_dst = c; sim_gw_grp = d; }
+#ifndef WASM
+	if (on && getenv("SIM_DMRFAIL")) sim_dmrtx = 0;	// EA7JRS: tests: the repeater doesn't answer the wake-up
+#endif
+	return on; }
 int dmr_transmitting(void) { return sim_dmrtx; }
 void dmr_poll(void)
 {
@@ -199,7 +221,11 @@ void rf_ssb(int on) { (void)on; }
 void rf_am(int on) { (void)on; }			// 1.1.3
 void rf_cb_fm(int on) { (void)on; }
 void rf_vox_listen(int on) { (void)on; }
-int rf_mic_level(void) { return -1; }
+int rf_mic_level(void) {	// (EA7JRS: SIM_MIC, a made-up mic amplitude while transmitting, for the meter's pictures)
+#ifndef WASM
+	if (getenv("SIM_MIC") && rv.tx) return atoi(getenv("SIM_MIC"));
+#endif
+	return -1; }
 int rf_quiet_dbm(void) { return 0; }
 void dmr_rx_groups(const uint32_t *tg, int n) { (void)tg; (void)n; }
 
@@ -216,6 +242,7 @@ void c7_dtmf(uint16_t l, uint16_t h) {} void c7_mic_pcm(int on) {}
 void voice_out(const int16_t *p) {}
 int voice_room(void) { return 1; }
 void voice_agc(int on) { (void)on; }
+void voice_gain_db(int db) { (void)db; }	// EA7JRS (#76)
 void irq_set(int n, void (*f)(void)) {} void irq_enable(int n, int on) {}
 int dmr_emergency;
 void backlight(int on) {}
@@ -225,7 +252,12 @@ dpmr_state_t dpmr; void dpmr_start(void) {} void dpmr_samples(const int16_t *x, 
 ysf_state_t ysf; void ysf_start(void) {} void ysf_samples(const int16_t *x, int n) {} void ysf_poll(void) {}
 #include "../src/ysftx.h"
 ysftx_stats_t ysftx_stats; void ysftx_start(const ysftx_cfg_t *c) {} void ysftx_pcm(const int16_t *x, int n) {} void ysftx_poll(void) {} void ysftx_stop(void) { sim_tx = 0; } int ysftx_chunk(uint8_t o[36]) { return 0; }
-void dmr_set_repeater(int on) {} int dmr_tx_failed(void) { return 0; } void dmr_tx_cleanup(void) {}
+void dmr_set_repeater(int on) {}
+int dmr_tx_failed(void) {
+#ifndef WASM
+	if (getenv("SIM_DMRFAIL")) return 1;
+#endif
+	return 0; } void dmr_tx_cleanup(void) {}
 dmr_msg_t dmr_msgs[DMR_NMSG]; int dmr_nmsg; uint32_t dmr_msg_seq;
 int dmr_send_text(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *t) { return 1; }
 dmr_sig_t dmr_sig;
@@ -267,10 +299,16 @@ void net_sstv_row(const uint16_t *px, int y0, int y1) { (void)px; (void)y0; (voi
 int net_audio_on(void) { return 0; } void net_audio(const int16_t *s, int n) { (void)s; (void)n; }
 void dmr_set_alias(const char *t) { (void)t; }
 uint8_t port_sect[4096];
+void board_cpuid(uint32_t w[4]) { w[0] = 0x0A240000u; w[1] = 0x10000000u; w[2] = 0x20000000u; w[3] = 0x30000000u; }	// (made up, for the picture)
 uint32_t board_stack_free(void) { return 0; } crash_t crash_log; void wd_start(void) {} void wd_stop(void) {} void wd_feed(void) {} void wd_up_10s(void) {}
 void rf_counter(int on) { (void)on; } int rf_counter_read(uint32_t *a, uint32_t *b) { *a = 0x8000; *b = 0; return 0; }
 static int sim_nap; void rf_sleep(int on) { sim_nap = on; } int rf_napping(void) { return sim_nap; }
-int flash_erase(uint32_t a) { (void)a; return 1; } int flash_program(uint32_t a, const void *b, uint32_t n) { (void)a; (void)b; (void)n; return 1; }
+// APRS+ (EA7JRS): the SSDV picture's sectors (FLASH_SSDV) kept in memory, so the app finds its packets again
+static unsigned char sim_ssdv[0x7000]; static int sim_ssdv_init;
+static int sim_ssdv_hit(uint32_t a, uint32_t n) { if (!sim_ssdv_init) { memset(sim_ssdv, 0xFF, sizeof sim_ssdv); sim_ssdv_init = 1; } return a >= 0xFB1000u && a + n <= 0xFB8000u; }
+int flash_erase(uint32_t a) { if (sim_ssdv_hit(a, 4096)) memset(sim_ssdv + (a - 0xFB1000u), 0xFF, 4096); return 1; }
+int flash_program(uint32_t a, const void *b, uint32_t n) { if (sim_ssdv_hit(a, n)) memcpy(sim_ssdv + (a - 0xFB1000u), b, n); return 1; }
+int sim_ssdv_read(uint32_t a, void *b, uint32_t n) { if (!sim_ssdv_hit(a, n)) return 0; memcpy(b, sim_ssdv + (a - 0xFB1000u), n); return 1; }
 uint32_t board_sys_mhz = 168, board_uart_div = 45;
 uint32_t port_rx_count(void) { return 0; }
 uint8_t cal_tx_center(void) { return 0x80; }

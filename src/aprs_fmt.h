@@ -26,6 +26,7 @@ typedef struct {
 	char sym_t, sym_c;	// symbol table ('/', '\\' or an overlay) and code
 	uint8_t msg_cap;	// the sender takes messages ('=', '@', Mic-E)
 	uint8_t ts;		// had a time stamp
+	uint8_t ts_h, ts_m, ts_s;	// its UTC time when it says one (DDHHMMz: no seconds, ts_s 0xFF; HHMMSSh); ts_h 0xFF: none or local time
 	uint8_t amb;		// position ambiguity (digits blanked)
 	uint8_t mice;		// MICE_* (Mic-E only)
 	uint8_t killed;		// an object or item taken off
@@ -78,3 +79,18 @@ const char *aprs_device(const char *tocall);
 const char *aprs_sym_name(char t, char c);
 // a symbol for an SSID, as aprs.org/aprs11/SSIDs.txt suggests (-9 a car, -7 a handheld, -8 a boat, ...)
 void aprs_sym_for_ssid(int ssid, char *t, char *c);
+
+// APRS QSY (EA7JRS, as the APRS LoRa+ tracker): the voice frequency a station or object announces (APRS 1.2 FREQSPEC):
+// "146.940MHz T100 -060 R25k" at the start of the comment, or an object named "146.94-R". Tone: Tnnn to send, Cnnn
+// both ways, Dnnn a DCS code (lower case: narrow), Toff none and simplex; offset +nnn / -nnn in 10 kHz (-000 simplex),
+// with none given the usual one for the band; Rnnk / Rnnm the range.
+typedef struct {
+	uint32_t hz;		// 0: none
+	int32_t offset;		// transmit = hz + offset
+	uint8_t said_offset;	// the beacon says it (else the band's usual one)
+	uint16_t tone;		// to send: CTCSS 0.1 Hz, DCS 0x8000 | code; 0 none
+	uint16_t rtone;		// to listen for (Cnnn, or DCS): as tone
+	uint8_t narrow, burst;	// narrow FM; 1750 Hz tone burst
+	uint16_t range_km;	// 0: not said
+} aprs_qsy_t;
+int aprs_qsy(const char *name, const char *comment, aprs_qsy_t *q);	// 1 if there is one

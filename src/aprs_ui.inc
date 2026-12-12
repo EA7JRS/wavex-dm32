@@ -11,8 +11,9 @@
 static const char *const v_beacon[] = { "Off", "5 min", "10 min", "30 min", "After TX", "Smart" };
 static int call_edit, call_len, tap_key, tap_n;
 static uint32_t tap_ms;
-enum { AV_LIST, AV_INFO, AV_MSGS, AV_SETUP, AV_EDIT, AV_SYM };
+enum { AV_LIST, AV_INFO, AV_MSGS, AV_SETUP, AV_EDIT, AV_SYM, AV_GROUP };
 static int aprs_v, aprs_back = AV_LIST;	// the view; where AV_EDIT goes back to
+static int aprs_map_team;		// the map with only the group's stations: the GM radar
 static int aprs_map, aprs_range;	// 1.1.3: the map (0); aprs_range: index into map_km (0: automatic)
 static int aprs_info_i;			// the station on the card
 static char aprs_to[10], aprs_comp[68];
@@ -84,7 +85,7 @@ static const uint16_t map_km[] = { 0, 1, 2, 5, 10, 20, 50, 100, 200, 500 };
 static void aprs_map_draw(void)
 {
 	char t[80], *p;
-	app_title("APRS map");
+	app_title(aprs_map_team ? "Group radar" : "APRS map");
 	gfx_fill(0, 52, SAFE_W, 268, C_BG);
 	int have = gps.fix || saved.last_lat != 0x7FFFFFFF;
 	int32_t mla = gps.fix ? gps.lat_e5 : saved.last_lat, mlo = gps.fix ? gps.lon_e5 : saved.last_lon;
@@ -94,7 +95,7 @@ static void aprs_map_draw(void)
 	if (!km) {				// automatic: the farthest station with a position, rounded up
 		double far = 0;
 		for (int i = 0; i < nstations; i++) {
-			if (stations[i].lat_e5 == 0x7FFFFFFF) continue;
+			if (stations[i].lat_e5 == 0x7FFFFFFF || (aprs_map_team && aprs_team_slot(stations[i].call) < 0)) continue;
 			double dx = (stations[i].lon_e5 - mlo) / 1e5 * kx, dy = (stations[i].lat_e5 - mla) / 1e5 * ky, d = m_sqrt(dx * dx + dy * dy);
 			if (d > far) far = d;
 		}
@@ -120,7 +121,7 @@ static void aprs_map_draw(void)
 	for (int i = nstations - 1; i >= 0; i--) {	// the selected one last, on top
 		int j = i == 0 ? lst_i : (i == lst_i ? 0 : i);
 		const station_t *st = &stations[j];
-		if (st->lat_e5 == 0x7FFFFFFF) continue;
+		if (st->lat_e5 == 0x7FFFFFFF || (aprs_map_team && aprs_team_slot(st->call) < 0)) continue;
 		double dx = (st->lon_e5 - mlo) / 1e5 * kx, dy = (st->lat_e5 - mla) / 1e5 * ky;
 		int x = MAP_CX + (int)(dx * MAP_R / km), y = MAP_CY - (int)(dy * MAP_R / km);
 		if (x < 4 || x > SAFE_W - 4 || y < 44 || y > 266) continue;
@@ -152,6 +153,37 @@ static void aprs_info_line(int *y, const char *a, const char *b)
 	gfx_text(&f_tiny, 14, *y, a, C_DIM, C_CARD);
 	text_fit(&f_small, 74, *y - 2, b, C_TEXT, C_CARD, 208);
 	*y += 22;
+}
+// APRS QSY (EA7JRS): the voice frequency a station or object announces ("146.940MHz T100 -060"); 0 on its card tunes
+// the VFO there in FM, with the offset and tones as Settings rows (so they stay and show), as the APRS LoRa+ tracker does
+static int aprs_qsy_of(const station_t *st, aprs_qsy_t *q) { return aprs_qsy(st->flags & ST_OBJ ? st->call : 0, st->text, q); }
+static char *aprs_put_qsy(char *p, const aprs_qsy_t *q)	// "146.940 -0.6 T100.0"
+{
+	p = put_freq(p, q->hz, 3);
+	if (q->offset) { int32_t o = q->offset < 0 ? -q->offset : q->offset; p = put_s(p, q->offset < 0 ? " -" : " +"); p = put_u(p, (uint32_t)o / 1000000u, 1, ' '); if (o % 1000000) { *p++ = '.'; p = put_u(p, (uint32_t)o / 100000u % 10, 1, ' '); } }
+	if (q->tone & 0x8000) { p = put_s(p, " D"); p = put_u(p, (uint32_t)((q->tone >> 6 & 7) * 100 + (q->tone >> 3 & 7) * 10 + (q->tone & 7)), 3, '0'); }
+	else if (q->tone) { p = put_s(p, q->rtone ? " C" : " T"); p = put_u(p, q->tone / 10u, 1, ' '); }	// (as the beacon writes it: T100, C141)
+	if (q->burst) p = put_s(p, " 1750");
+	if (q->narrow) p = put_s(p, " N");
+	*p = 0; return p;
+}
+static void qsy_row(int i, int v) { settings[i].v = (uint8_t)v; *slot(i) = (uint8_t)v; settings_apply(i); }
+static int qsy_dcs_row(uint16_t t) { if (!(t & 0x8000)) return 0; for (int i = 0; i < 104; i++) if (dcs_codes[i] == (t & 0x1FF)) return i + 1 + (t & 0x4000 ? 104 : 0); return 0; }
+static int qsy_ctcss_row(uint16_t t) { if (!t || (t & 0x8000)) return 0; for (int i = 1; i < (int)(sizeof ctcss / sizeof ctcss[0]); i++) if (ctcss[i] == t) return i; return 0; }
+static void aprs_qsy_tune(const aprs_qsy_t *q)
+{
+	if (rv.scan) radio_scan(0);
+	settings[SET_MODE].v = 0; settings_apply(SET_MODE);	// FM
+	radio_vfo(q->hz);
+	int o = OFFS_CUSTOM;
+	for (int i = 0; i < OFFS_CUSTOM; i++) if (offs_hz[i] == q->offset) { o = i; break; }
+	if (o == OFFS_CUSTOM) memcpy(&saved.x[126], &q->offset, 4);	// (the typed offset's bytes)
+	settings[SET_OFFS].v = (uint8_t)o; *slot(SET_OFFS) = (uint8_t)o; radio_set_offset(q->offset);
+	qsy_row(SET_DCS, 0); qsy_row(SET_TONE, qsy_ctcss_row(q->tone)); if (q->tone & 0x8000) qsy_row(SET_DCS, qsy_dcs_row(q->tone));
+	qsy_row(SET_RDCS, 0); qsy_row(SET_RTONE, qsy_ctcss_row(q->rtone)); if (q->rtone & 0x8000) qsy_row(SET_RDCS, qsy_dcs_row(q->rtone));
+	qsy_row(SET_BW, !q->narrow);
+	settings_dirty();
+	char t[40]; aprs_put_qsy(put_s(t, "QSY "), q); toast(t);
 }
 static void aprs_info_draw(void)
 {
@@ -209,6 +241,11 @@ static void aprs_info_draw(void)
 		{ int u = ui_units(); p = put_u(p, (uint32_t)(u == 2 ? (km * 621 + 500) / 1000 : u == 1 ? (km * 540 + 500) / 1000 : km), 1, ' '); put_s(p, unit_dist[u]); }
 		aprs_info_line(&y, "Range", t);
 	}
+	{ aprs_qsy_t q;
+	  if (aprs_qsy_of(st, &q)) {
+		aprs_put_qsy(t, &q); aprs_info_line(&y, "QSY", t);
+		if (q.range_km && !st->phg_km) { int u = ui_units(), km = q.range_km; p = put_s(t, "about "); p = put_u(p, (uint32_t)(u == 2 ? (km * 621 + 500) / 1000 : u == 1 ? (km * 540 + 500) / 1000 : km), 1, ' '); put_s(p, unit_dist[u]); aprs_info_line(&y, "Range", t); }
+	  } }
 	p = put_s(t, st->via[0] ? st->via : "direct"); p = put_s(p, "  "); put_s(p, st->kind == RXK_FX25 ? "FX.25" : st->kind == RXK_IL2P ? "IL2P" : "AX.25");
 	aprs_info_line(&y, "Heard", t);
 	p = aprs_put_hm(t, st->hour, st->minute); p = put_s(p, "  x"); put_u(p, st->count, 1, ' ');
@@ -219,7 +256,9 @@ static void aprs_info_draw(void)
 		int n = text_wrap(st->text, ln);
 		for (int l = 0; l < n && y < 262; l++) { gfx_text(&f_tiny, 14, y, ln[l], C_TEXT, C_CARD); y += 16; }
 	}
-	gfx_text_c(&f_tiny, SAFE_W / 2, 288, st->flags & ST_OBJ ? "#: GO TO   Up Dn: next   Back" : "OK: message  #: GO TO  Up Dn", C_DIM, C_BG);
+	aprs_qsy_t qq; int qsy = aprs_qsy_of(st, &qq), grp = aprs_team_slot(st->call) >= 0;
+	gfx_text_c(&f_tiny, SAFE_W / 2, 288, st->flags & ST_OBJ ? (qsy ? "0: QSY  #: GO TO  Up Dn: next" : "#: GO TO   Up Dn: next   Back")
+		: qsy ? (grp ? "OK msg  0 QSY  # GO TO  * out" : "OK msg  0 QSY  # GO TO  * group") : grp ? "OK: msg  #: GO TO  *: out of group" : "OK: msg  #: GO TO  *: to the group", C_DIM, C_BG);
 }
 
 // ---- messages ----
@@ -326,10 +365,11 @@ static int aprs_type(int k, char *buf, int *len, int max, int call)	// 1 if the 
 
 // ---- Setup ----
 enum { ASU_BEACON, ASU_SB, ASU_FMT, ASU_FEC, ASU_SYM, ASU_ALT, ASU_DAO, ASU_MICE, ASU_DIGI, ASU_STATUS, ASU_QUERY, ASU_CHIME, ASU_TXD,
-       ASU_COMMENT, ASU_STATTXT, ASU_CALL, ASU_EMERG, N_ASU };
+       ASU_COMMENT, ASU_STATTXT, ASU_CALL, ASU_EMERG, ASU_EAISIG, ASU_MANDOWN, ASU_EAI, ASU_EAICODE, ASU_EAIMIN, ASU_TOUT, ASU_TKM, ASU_TPOLL, N_ASU };
 static const char *const asu_name[N_ASU] = { "Beacon", "Smart profile", "Format", "FEC", "Symbol", "Altitude",
 	"DAO precision", "Mic-E status", "Digipeater", "Status beacon", "Answer queries", "Message chime", "TX delay",
-	"Comment", "Status text", "Callsign", "Emergency" };
+	"Comment", "Status text", "Callsign", "Emergency", "Emerg. signal", "Man down", "EAI by message", "EAI code", "EAI lasts",
+	"Group: OUT after", "Group: max dist.", "Group: poll" };
 static const char *const aprs_fmt_names[FMT_N] = { "Plain", "Compressed", "Mic-E" };
 static void asu_row(int i, char *a, char *b)
 {
@@ -359,7 +399,19 @@ static void asu_row(int i, char *a, char *b)
 		break;
 	}
 	case ASU_CALL: aprs_my_call(b); if (!b[0]) strcpy(b, "(none)"); break;
-	case ASU_EMERG: strcpy(b, aprs_emergency_on() ? "SENDING" : "Off"); break;
+	case ASU_EMERG:
+		if (!aprs_emergency_on()) strcpy(b, "Off");
+		else if (aprs_emergency_left_s()) { uint32_t l = aprs_emergency_left_s(); p = put_s(b, "ON "); p = put_u(p, l / 60, 1, ' '); *p++ = ':'; *put_u(p, l % 60, 2, '0') = 0; }
+		else strcpy(b, "SENDING");
+		break;
+	case ASU_EAISIG: { static const char *const n[3] = { "Off", "Beeps", "Open mic" }; strcpy(b, n[aprs_cfg.eai_local % 3]); break; }
+	case ASU_MANDOWN: if (aprs_cfg.mandown % N_MANDOWN) { p = put_u(b, aprs_mandown_min[aprs_cfg.mandown % N_MANDOWN], 1, ' '); put_s(p, " min"); } else strcpy(b, "Off"); break;
+	case ASU_EAI: strcpy(b, aprs_cfg.eai ? "On" : "Off"); break;
+	case ASU_EAICODE: strcpy(b, strlen(aprs_cfg.eai_code) >= 4 ? "(set)" : "(none)"); break;
+	case ASU_EAIMIN: p = put_u(b, aprs_eai_min[aprs_cfg.eai_min % N_EAI_MIN], 1, ' '); put_s(p, " min"); break;
+	case ASU_TOUT: p = put_u(b, aprs_team_out_min[aprs_cfg.team_out % N_TEAM_OUT], 1, ' '); put_s(p, " min"); break;
+	case ASU_TKM: if (aprs_cfg.team_km % N_TEAM_KM) { p = put_u(b, aprs_team_km[aprs_cfg.team_km % N_TEAM_KM], 1, ' '); put_s(p, " km"); } else strcpy(b, "Any"); break;
+	case ASU_TPOLL: if (aprs_cfg.team_poll % N_TEAM_POLL) { p = put_u(b, aprs_team_poll_min[aprs_cfg.team_poll % N_TEAM_POLL], 1, ' '); put_s(p, " min"); } else strcpy(b, "Off"); break;
 	}
 }
 static uint32_t emerg_arm;		// ms left for the second OK on Emergency (Setup)
@@ -416,9 +468,121 @@ static void asu_change(int dir)
 	case ASU_QUERY: aprs_cfg.queries = !aprs_cfg.queries; break;
 	case ASU_CHIME: aprs_cfg.alert = !aprs_cfg.alert; break;
 	case ASU_TXD: CYC(aprs_cfg.txd, N_TXD); break;
+	case ASU_EAISIG: CYC(aprs_cfg.eai_local, 3); break;
+	case ASU_MANDOWN: CYC(aprs_cfg.mandown, N_MANDOWN); break;
+	case ASU_EAI: aprs_cfg.eai = !aprs_cfg.eai; break;
+	case ASU_EAIMIN: CYC(aprs_cfg.eai_min, N_EAI_MIN); break;
+	case ASU_TOUT: CYC(aprs_cfg.team_out, N_TEAM_OUT); break;
+	case ASU_TKM: CYC(aprs_cfg.team_km, N_TEAM_KM); break;
+	case ASU_TPOLL: CYC(aprs_cfg.team_poll, N_TEAM_POLL); break;
 	}
 	#undef CYC
 	aprs_cfg_dirty();
+}
+
+// ---- the group: who is in range (as the tracker's GROUP page, after Yaesu's ARTS and GM) ----
+static int grp_i, grp_q;
+static void aprs_draw(void);
+static const char *const grp_quick[5] = { "QSL", "73", "TNX", "QRX", "WHERE ARE YOU?" };
+static const station_t *grp_station(int i) { for (int k = 0; k < nstations; k++) if (aprs_team_slot(stations[k].call) == i) return &stations[k]; return 0; }
+static void aprs_group_draw(int full)
+{
+	char t[48], *p;
+	if (full) { app_title("Group"); gfx_fill(0, 50, SAFE_W, 270, C_BG); }
+	for (int i = 0; i < APRS_TEAM; i++) {
+		int y = 52 + i * 42;
+		color_t bg = i == grp_i ? C_GROUP : C_CARD;
+		const aprs_team_t *m = &aprs_team[i];
+		const station_t *st = grp_station(i);
+		gfx_round(CARD_X, y, CARD_W, 39, 10, bg, C_BG);
+		if (!aprs_cfg.team[i][0]) { gfx_text(&f_small, 16, y + 10, "(free)", C_DIM, bg); continue; }
+		t[0] = (char)('1' + i); t[1] = 0;
+		circle(22, y + 19, 18, m->state == TEAM_IN ? C_GREEN : C_SEP, bg); gfx_text_c(&f_tiny, 22, y + 13, t, m->state == TEAM_IN ? C_BG : C_TEXT, m->state == TEAM_IN ? C_GREEN : C_SEP);
+		gfx_text(&f_small, 38, y + 2, st ? st->call : aprs_cfg.team[i], C_TEXT, bg);
+		gfx_text_r(&f_small, 206, y + 2, m->state == TEAM_IN ? "IN" : m->state == TEAM_OUT ? "OUT" : "--", m->state == TEAM_IN ? C_GREEN : m->state == TEAM_OUT ? C_RED : C_DIM, bg);
+		p = t;
+		if (!m->ever) p = put_s(p, "not heard yet");
+		else {
+			if (st && st->lat_e5 != 0x7FFFFFFF && gps.fix) { int d = aprs_bearing(st); p = aprs_put_dist(p, st); p = put_s(p, " "); p = put_u(p, (uint32_t)d, 1, ' '); p = put_s(p, " "); p = put_s(p, aprs_compass(d)); p = put_s(p, "  "); }
+			if (m->heard_s < 90) { p = put_u(p, m->heard_s, 1, ' '); p = put_s(p, " s"); } else { p = put_u(p, m->heard_s / 60, 1, ' '); p = put_s(p, " min"); }
+		}
+		*p = 0;
+		gfx_text(&f_tiny, 38, y + 22, t, C_DIM, bg);
+	}
+	gfx_fill(0, 264, SAFE_W, 50, C_BG);
+	if (aprs_emergency_on()) { p = put_s(t, "EMERGENCY ON"); if (aprs_eai_by[0]) { p = put_s(p, " by "); p = put_s(p, aprs_eai_by); } *p = 0; gfx_text_c(&f_tiny, SAFE_W / 2, 264, t, C_RED, C_BG); }
+	else { p = put_s(t, "1: \""); p = put_s(p, grp_quick[grp_q]); put_s(p, "\" to all IN  (P1 P2)"); gfx_text_c(&f_tiny, SAFE_W / 2, 264, t, C_CYAN, C_BG); }
+	gfx_text_c(&f_tiny, SAFE_W / 2, 280, "OK card  # radar  * ping  0 ping all", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 296, "Add or remove: * on a station's card", C_DIM, C_BG);
+}
+static void aprs_group_key(int k)
+{
+	char t[40], *p;
+	if (k == K_UP || k == K_DOWN) grp_i = (grp_i + (k == K_DOWN ? 1 : APRS_TEAM - 1)) % APRS_TEAM;
+	else if (k == K_P1 || k == K_P2) grp_q = (grp_q + (k == K_P2 ? 1 : 4)) % 5;
+	else if (k == K_HASH) { aprs_map_team = 1; aprs_map = 1; aprs_draw(); return; }
+	else if (k == K_OK) {
+		const station_t *st = grp_station(grp_i);
+		if (!st) { toast(aprs_cfg.team[grp_i][0] ? "Not heard yet" : "Free: add from a station's card"); return; }
+		aprs_info_i = (int)(st - stations); aprs_v = AV_INFO; aprs_draw(); return;
+	}
+	else if (k == K_STAR || k == K_0 || k == K_1) {
+		if (!saved.call[0]) { toast("Set your callsign first (9: Setup)"); return; }
+		int n = k == K_1 ? aprs_team_say(grp_quick[grp_q]) : aprs_team_ping(k == K_0 ? -1 : grp_i);
+		p = put_s(t, k == K_1 ? "Sent to " : "Ping to "); p = put_u(p, (uint32_t)n, 1, ' '); *p = 0;
+		toast(n ? t : k == K_1 ? "Nobody in range" : "Nobody to ping");
+		return;
+	}
+	else return;
+	aprs_group_draw(0);
+}
+
+// ---- your emergency on the channel, and the man down (as the tracker's EAI, after Yaesu's) ----
+// While your emergency is on (Setup, "EAI <code>" by message, or man down) the APRS beacons go out as before, and, if
+// "Emerg. signal" says so, the channel you are on gets a half-second beep every 2.5 s, or the microphone open for 50 s
+// of every 60; and your callsign in Morse at the start and every 10 minutes. Man down: no key for the time set starts
+// the emergency for "EAI lasts", with a warning 30 s before; any key cancels the warning.
+static int cwb_wait(uint32_t ms); static int cwb_key(const char *s); static void cwb_expand(char *out, int max, const char *in);	// (cwb.inc)
+static uint32_t eai_ms, eai_id_ms; static uint8_t eai_was, eai_mic, md_warned, md_fired;
+static void aprs_note_banner(const char *head, const char *text, color_t bg, int chimes)
+{
+	gfx_round(2, 2, SAFE_W - 4, 76, 16, bg, C_BG);
+	gfx_text(&f_tiny, 14, 12, head, C_WHITE, bg);
+	text_fit(&f_med, 14, 32, text, C_WHITE, bg, SAFE_W - 14);
+	toast_ms = 6000;
+	while (chimes-- > 0) chime();
+}
+static void eai_tick(void)		// every 100 ms
+{
+	int on = aprs_emergency_on();
+	// man down
+	uint32_t lim = (uint32_t)aprs_mandown_min[aprs_cfg.mandown % N_MANDOWN] * 60000u;
+	if (idle_key_ms < 2000) { md_warned = 0; md_fired = 0; }
+	if (lim && !on && !md_fired && saved.call[0]) {
+		if (idle_key_ms >= lim) { md_fired = 1; aprs_emergency_for(aprs_eai_min[aprs_cfg.eai_min % N_EAI_MIN], ""); aprs_note_banner("MAN DOWN", "Emergency on", C_RED, 2); on = 1; }
+		else if (idle_key_ms + 30000 >= lim && !md_warned) { md_warned = 1; aprs_note_banner("MAN DOWN in 30 s", "Press any key", C_ORANGE, 3); }
+	}
+	// the signal on the channel
+	if (on && !eai_was) { eai_ms = 0; eai_id_ms = 600000; }
+	if (!on && eai_was && eai_mic) { radio_ptt(0); eai_mic = 0; }
+	eai_was = (uint8_t)on;
+	if (!on || !aprs_cfg.eai_local) return;
+	eai_ms += 100; if (eai_id_ms < 600000) eai_id_ms += 100;
+	if (rv.tx && !eai_mic) return;			// (a beacon going out, or you on the PTT)
+	if (eai_id_ms >= 600000 && !eai_mic) {		// who it is, in Morse
+		if (radio_ptt(1)) { char t[24]; eai_id_ms = 0; cwb_expand(t, sizeof t, "SOS DE {CALL}"); if (cwb_wait(300)) cwb_key(t); c7_tone(0); radio_ptt(0); }
+		else eai_id_ms = 590000;		// (refused: a digital channel, or busy; again in 10 s)
+		return;
+	}
+	if (aprs_cfg.eai_local == 1) {			// beeps
+		if (eai_ms < 2500) return;
+		eai_ms = 0;
+		if (radio_ptt(1)) { delay_ms(120); c7_tone(1000); delay_ms(500); c7_tone(0); delay_ms(60); radio_ptt(0); }
+	} else {					// the microphone open: 50 s on, 10 s to listen (and for the APRS beacon)
+		if (eai_ms >= 60000) eai_ms = 0;
+		if (eai_ms < 50000 && !eai_mic) eai_mic = (uint8_t)(radio_ptt(1) != 0);
+		else if (eai_ms >= 50000 && eai_mic) { radio_ptt(0); eai_mic = 0; }
+	}
 }
 
 // ---- the app ----
@@ -443,6 +607,7 @@ static void aprs_draw(void)
 	if (aprs_v == AV_SETUP) { aprs_setup_draw(); return; }
 	if (aprs_v == AV_EDIT) { aprs_edit_draw(); return; }
 	if (aprs_v == AV_SYM) { aprs_symgrid_draw(); return; }
+	if (aprs_v == AV_GROUP) { aprs_group_draw(1); return; }
 	list_draw("APRS", "");
 	lst_small = 1;
 	if (!nstations) { char lt[80], *q = put_s(lt, "Listening on "); put_freq(q, radio_aprs_hz(), 3); empty_card(IC_APRS, C_GREEN, lt, "Stations show here when heard"); }
@@ -453,7 +618,7 @@ static void aprs_draw(void)
 	if (aprs_digi_by[0]) { p = put_s(t, "Digi "); p = put_s(p, aprs_digi_by); p = put_s(p, " at "); aprs_put_hm(p, aprs_digi_h, aprs_digi_m); }	// APRS+: your beacon repeated
 	if (aprs_emergency_on()) gfx_text_c(&f_tiny, SAFE_W / 2, 270, "EMERGENCY ON   9: Setup stops it", C_RED, C_BG);
 	else gfx_text_c(&f_tiny, SAFE_W / 2, 270, t, C_CYAN, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 288, "OK info  1 msg  9 setup  0 map  P2 TX", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 288, "OK info 1 msg 5 group 9 setup 0 map", C_DIM, C_BG);
 }
 // 1.1.3: the APRS app puts the radio back where it was when it closes (GitHub #67: the VFO stayed on 144.390)
 static int aprs_moved, aprs_pv, aprs_pz, aprs_pi; static uint32_t aprs_ph;
@@ -473,6 +638,12 @@ static void aprs_restore(void)
 	aprs_moved = 0;
 	if (rf.hz == radio_aprs_hz()) { if (aprs_pv) radio_vfo(aprs_ph); else radio_select(aprs_pz, aprs_pi); }	// (tuned elsewhere meanwhile: left there)
 	if (aprs_pm >= 0) { aprs_vfo_mode(aprs_pm); aprs_pm = -1; }
+}
+static void aprs_show_card(int i)	// a station's card, from elsewhere (the Weather app)
+{
+	open_app(A_APRS);
+	if (i < 0 || i >= nstations) return;
+	aprs_info_i = i; aprs_map = 0; aprs_v = AV_INFO; aprs_draw();
 }
 static void aprs_open(void)
 {
@@ -509,6 +680,7 @@ static int aprs_back_key(void)		// Back inside the app: 1 if it stayed in the ap
 	}
 	if (aprs_v == AV_SYM) { aprs_v = AV_SETUP; list_set(N_ASU, ASU_SYM, asu_row); lst_small = 1; aprs_draw(); return 1; }
 	if (aprs_v == AV_SETUP) { aprs_cfg_dirty(); aprs_v = AV_LIST; aprs_list_set(); aprs_draw(); return 1; }
+	if (aprs_map && aprs_map_team) { aprs_map = 0; aprs_map_team = 0; aprs_v = AV_GROUP; aprs_draw(); return 1; }
 	if (aprs_v != AV_LIST || aprs_map) { aprs_v = AV_LIST; aprs_map = 0; aprs_list_set(); aprs_draw(); return 1; }
 	return 0;
 }
@@ -534,17 +706,31 @@ static void aprs_key(int k)
 		return;
 	}
 	if (aprs_map) {
-		if (k == K_0 || k == K_BACK) { aprs_map = 0; aprs_list_set(); aprs_draw(); return; }
+		if (k == K_0 || k == K_BACK) { aprs_map = 0; if (aprs_map_team) { aprs_map_team = 0; aprs_v = AV_GROUP; } else aprs_list_set(); aprs_draw(); return; }
 		if (k == K_UP || k == K_DOWN) { int n = (int)(sizeof map_km / sizeof map_km[0]); aprs_range = (aprs_range + (k == K_UP ? 1 : n - 1)) % n; aprs_draw(); return; }
 		if ((k == K_P1 || k == K_P2) && nstations) { lst_i = (lst_i + (k == K_P2 ? 1 : nstations - 1)) % nstations; aprs_draw(); return; }
-		if (k == K_OK && nstations) { aprs_info_i = lst_i; aprs_map = 0; aprs_v = AV_INFO; aprs_draw(); }
+		if (k == K_OK && nstations) { aprs_info_i = lst_i; aprs_map = 0; aprs_map_team = 0; aprs_v = AV_INFO; aprs_draw(); }
 		return;
 	}
+	if (aprs_v == AV_GROUP) { aprs_group_key(k); return; }
 	if (aprs_v == AV_INFO) {
 		if ((k == K_UP || k == K_DOWN) && nstations) { aprs_info_i = (aprs_info_i + (k == K_DOWN ? 1 : nstations - 1)) % nstations; aprs_info_draw(); return; }
 		if (k == K_HASH && aprs_info_i < nstations) {		// GO TO: the compass, pointing at this station
 			const station_t *st = &stations[aprs_info_i];
 			if (st->lat_e5 == 0x7FFFFFFF) toast("Station has no position"); else nav_goto(1, st->call, st->lat_e5, st->lon_e5);
+			return;
+		}
+		if (k == K_STAR && aprs_info_i < nstations && !(stations[aprs_info_i].flags & ST_OBJ)) {	// into the group, or out of it
+			int was = aprs_team_slot(stations[aprs_info_i].call) >= 0, n = aprs_team_toggle(stations[aprs_info_i].call);
+			aprs_info_draw();
+			toast(n < 0 ? "The group is full (5)" : was ? "Out of the group" : "In the group: 5 on the list shows it");
+			return;
+		}
+		if (k == K_0 && aprs_info_i < nstations) {		// QSY: to the frequency it announces
+			aprs_qsy_t q;
+			if (!aprs_qsy_of(&stations[aprs_info_i], &q)) toast("No frequency announced");
+			else if (q.hz < 16000000 || q.hz > rf_rx_max()) toast("Out of this radio's range");
+			else aprs_qsy_tune(&q);
 			return;
 		}
 		if ((k == K_OK || k == K_1) && aprs_info_i < nstations && !(stations[aprs_info_i].flags & ST_OBJ)) {
@@ -597,6 +783,8 @@ static void aprs_key(int k)
 				list_row(lst_i);
 				return;
 			}
+			if (lst_i == ASU_EAICODE) { aprs_edit_open("EAI code (4 to 12)", aprs_cfg.eai_code, 12, 0, AV_SETUP); return; }
+			if (lst_i == ASU_EAI && !aprs_cfg.eai && strlen(aprs_cfg.eai_code) < 4) { toast("Set the EAI code first"); return; }
 			if (lst_i == ASU_COMMENT) { aprs_edit_open("Comment", aprs_cfg.comment, 40, 0, AV_SETUP); return; }
 			if (lst_i == ASU_STATTXT) { aprs_edit_open("Status text", aprs_cfg.status, 40, 0, AV_SETUP); return; }
 			if (lst_i == ASU_CALL) { call_edit = 1; call_len = (int)strlen(saved.call); tap_key = 0; aprs_draw(); return; }
@@ -612,6 +800,7 @@ static void aprs_key(int k)
 	if (k == K_0) { aprs_map = 1; aprs_draw(); return; }	// 1.1.3: the map
 	if (k == K_1) { if (!aprs_to[0]) aprs_next_to(1); aprs_v = AV_MSGS; aprs_msgs_draw(1); return; }
 	if (k == K_9) { aprs_v = AV_SETUP; list_set(N_ASU, 0, asu_row); lst_small = 1; aprs_setup_draw(); return; }
+	if (k == K_5) { aprs_v = AV_GROUP; aprs_group_draw(1); return; }		// the group (GM)
 	if (k == K_STAR) { call_edit = 1; call_len = (int)strlen(saved.call); tap_key = 0; aprs_draw(); return; }
 	if (k == K_HASH) { saved.beacon = (uint8_t)((saved.beacon + 1) % 6); settings_dirty(); aprs_draw(); return; }
 	if (k == K_P2) { const char *w = radio_beacon(); aprs_draw(); toast(w); return; }
@@ -655,7 +844,10 @@ static void aprs_emerg_banner(const char *call)	// an emergency heard: a red ban
 }
 static void aprs_ui_tick(void)		// every 100 ms
 {
-	{ char ec[10]; if (aprs_emerg_new(ec)) aprs_emerg_banner(ec); }
+	{ char ec[10]; if (aprs_emerg_new(ec)) { aprs_emerg_banner(ec); led_emerg_rx = 1; } }
+	{ char tc[10]; int e = aprs_team_event(tc); if (e) aprs_note_banner(e == TEAM_IN ? "IN RANGE" : "OUT OF RANGE", tc, e == TEAM_IN ? RGB(0x1E, 0x8E, 0x3E) : C_ORANGE, e == TEAM_IN ? 1 : 2); }
+	eai_tick();
+	{ static uint8_t gt; if (screen == S_APP && app_id == A_APRS && aprs_v == AV_GROUP && !aprs_map && !toast_ms && ++gt >= 10) { gt = 0; aprs_group_draw(0); } }
 	emerg_arm = emerg_arm > 100 ? emerg_arm - 100 : 0;
 	int nm = aprs_msg_new(), ch = aprs_new();
 	int here = screen == S_APP && app_id == A_APRS && !call_edit;
@@ -665,6 +857,7 @@ static void aprs_ui_tick(void)		// every 100 ms
 		else if (aprs_v == AV_MSGS) aprs_msgs_draw(0);
 	}
 	if (nm) {
+		if (!(here && aprs_v == AV_MSGS)) led_unread |= 1;
 		if (here && aprs_v == AV_MSGS) { if (aprs_cfg.alert) chime(); }
 		else { if (!aprs_to[0] && aprs_nmsgs) strcpy(aprs_to, aprs_msgs[aprs_nmsgs - 1].call); aprs_banner(); }
 	}

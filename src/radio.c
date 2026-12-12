@@ -29,7 +29,11 @@
 #include "crypt.h"
 #include "aprs.h"
 #include "pocsag.h"
+#include "same.h"
+#include "ssdv.h"		// APRS+ (EA7JRS): SSDV images in FSK (tap 12)
 #include "sstv.h"
+#include "tonefind.h"
+#include "region.h"
 #include "net.h"
 #include "gps.h"
 #include "dmr.h"
@@ -180,6 +184,9 @@ static const chan_t empty_mem = { "(empty)", 146520000, 146520000, 0, 0, 0, 1, 0
 // Zone 2: the repeaters, nearest first once GPS has a fix. From the website's list in the data flash (FLASH_RPT: "WXRP",
 // count, record size 32; records: rx, tx (u32 Hz), tone (u16, CTCSS 0.1 Hz or DCS 0x8000|octal), lat, lon (i32, 1e-5 deg),
 // name 13, wide) when there is one, else the built-in list (empty in the public build). The NRPT nearest are kept here.
+// EA7JRS: record size 48 as well: a channel record as your own channels' (chans.h: name 14, rx, tx, receive and transmit
+// tones, flags, the mode (FM, DMR, NXDN, P25, YSF, M17, D-STAR), DMR color code, timeslot and talk group), then lat, lon
+// (i32, 1e-5 deg). A DMR, D-STAR or C4FM repeater then opens in its mode, with its own tones each way.
 // 1.2: 250 of them (32 before: a user who loaded his 300 nearest saw 32), kept as list positions and distances; a
 // channel is read from the list when it's asked for, into a small ring of copies
 #define NRPT 250
@@ -198,22 +205,32 @@ static const chan_t *rnear_chan(int k)	// the k-th nearest
 	rnear_ci[j] = (uint16_t)(li + 1u);
 	return &rnear_c[j].c;
 }
-static int rnear_n, rdb_n = -1;
+static int rnear_n, rdb_n = -1, rdb_size = 32;
 static int32_t isq(int64_t v) { int64_t r = 0, b = (int64_t)1 << 40; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return (int32_t)r; }
 int radio_repeaters_web(void)		// repeaters loaded from the website (0: WaveX's own list)
 {
 	if (rdb_n < 0) {
 		uint8_t h[12]; rdb_n = 0;
-		if (flash_read(FLASH_RPT, h, sizeof h) && !memcmp(h, "WXRP", 4) && h[8] == 32) {
+		if (flash_read(FLASH_RPT, h, sizeof h) && !memcmp(h, "WXRP", 4) && (h[8] == 32 || h[8] == 48)) {
 			uint32_t n = (uint32_t)(h[4] | h[5] << 8 | h[6] << 16);
-			if (n <= (FLASH_RPT_END - FLASH_RPT - 4096u) / 32u) rdb_n = (int)n;
+			rdb_size = h[8];
+			if (n <= (FLASH_RPT_END - FLASH_RPT - 4096u) / (uint32_t)rdb_size) rdb_n = (int)n;
 		}
 	}
 	return rdb_n;
 }
+int radio_repeaters_rec(void) { radio_repeaters_web(); return rdb_size; }	// EA7JRS: the list's record size, 32 or 48 (the PC's read-back)
 void radio_repeaters_reload(void) { rdb_n = -1; radio_sort_repeaters(saved.last_lat != 0x7FFFFFFF ? saved.last_lat : 0, saved.last_lon != 0x7FFFFFFF ? saved.last_lon : 0); }
 static int rpt_get(int i, rpt_t *o)
 {
+	if (rdb_n > 0 && rdb_size == 48) {			// EA7JRS: a channel record and the position
+		uint8_t r[48];
+		if (!flash_read(FLASH_RPT + 4096u + 48u * (uint32_t)i, r, sizeof r)) return 0;
+		memset(o, 0, sizeof *o);
+		chans_decode(r, &o->c); o->c.skip = 0;
+		memcpy(&o->lat_e5, r + 40, 4); memcpy(&o->lon_e5, r + 44, 4);
+		return o->c.rx >= 16000000;
+	}
 	if (rdb_n > 0) {
 		uint8_t r[32];
 		if (!flash_read(FLASH_RPT + 4096u + 32u * (uint32_t)i, r, sizeof r)) return 0;
@@ -355,7 +372,9 @@ static int ptt_again;			// test4: PTT pressed again while an over was ending
 static int nx_tx;			// NXDN, the same
 static int on_b;			// dual watch: listening on side B right now
 static uint32_t dual_ms;
+static int tonefind_on;			// the Tone app is listening for a CTCSS tone or DCS code on the flat audio (tap 11)
 static int pager_on;			// the Pager app is open: POCSAG from the flat discriminator audio (tap 10)
+static int ssdv_baud;			// APRS+ (EA7JRS): the SSDV app is open: FSK images from the flat audio (tap 12), 4800 or 2400 Bd
 static int text_on, text_tx, sms_tx;	// text_on 1: the Text app (raw audio), 2: in the background (Text alerts, normal FM audio)	// the Text app listening (WaveX texts), a text going out, a DMR text going out
 void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx_tg = tg; }
 uint16_t radio_p25_nac(void) { return p25_tx_nac; }
@@ -410,6 +429,12 @@ int radio_scanning(void) { return scanning; }
 int radio_dual_on(void) { return dual; }
 int radio_changed(void) { int c = changed; changed = 0; return c; }
 
+// EA7JRS (#66): with Roaming: Keep TG, the talk group, slot and call type in use on a repeater reached by roaming are
+// the ones you brought (roam_keep); a channel picked by hand, or the VFO, ends it
+static uint8_t roam_keep, roam_k_ts, roam_k_grp; static uint32_t roam_k_tg;
+static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : zone_chan(zone, idx)->tg; }
+static int ch_ts(void) { if (vfo) return vfo_ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
+static int ch_group(void) { if (vfo) return 1; return roam_keep ? roam_k_grp : zone_chan(zone, idx)->group; }
 static void view(void)		// the home card
 {
 	if (vfo) {
@@ -424,7 +449,7 @@ static void view(void)		// the home card
 		int d = c->digital;
 		rv.hz = rx_now(); rv.ch = (uint16_t)(idx + 1); rv.mode = (uint8_t)(d == 2 ? 3 : d == 3 ? 2 : d >= 4 ? d : d ? 1 : 0);
 		if (!d && c->am == 2) rv.mode = 9;	// 1.1.3: an SSB channel
-		rv.ts = c->ts; rv.cc = c->cc; rv.tg = c->tg;
+		rv.ts = (uint8_t)ch_ts(); rv.cc = c->cc; rv.tg = ch_tg();
 	}
 	if (rf_is_air(rv.hz)) rv.mode = 10;	// 1.4: the air band is AM in any mode: the card shows it so (not a digital mode's lines)
 	rv.tone = radio_tone();
@@ -636,8 +661,8 @@ int radio_text_send(const char *t)
 	if (txing) return 0;
 	if (digital_now() == 1 && dmr_active()) {	// DMR: an ETSI IP text to the talk group (or the private ID)
 		if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
-		uint32_t tg = vfo ? vfo_tg : zone_chan(zone, idx)->tg;
-		int grp = vfo ? 1 : zone_chan(zone, idx)->group;
+		uint32_t tg = ch_tg();
+		int grp = ch_group();
 		if (!dmr_send_text(radio_tx_hz(), power_now(), tg ? tg : 9, grp, saved.dmr_id, t)) { why = "Can't send now"; return 0; }
 		sms_tx = 1; txing = 1; rv.tx = 1; changed = 1;
 		return 1;
@@ -652,6 +677,12 @@ void radio_call_target(uint32_t dst) { call_dst = dst; }
 static int ham_hz(uint32_t hz) { return (hz >= 144000000u && hz <= 148000000u) || (hz >= 222000000u && hz <= 225000000u) || (hz >= 420000000u && hz <= 450000000u); }	// 1.2.1: and 1.25 m
 static int gmrs_hz(uint32_t hz) { return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u); }	// 1.2.1
 int radio_call_ready(void) { return digital_now() == 1 && dmr_active() && saved.dmr_id; }
+// What sends by itself (the CW beacon, the fox) only does so on a band that is amateur in the IARU region the radio is
+// in (region.c; the interface says which: GPS, the last position, or the time zone chosen). 0: not told, any ham band
+static uint8_t tx_region;
+void radio_set_region(int r) { tx_region = (uint8_t)r; }
+int radio_region(void) { return tx_region; }
+int radio_ham_tx(void) { uint32_t hz = radio_tx_hz(); return tx_region ? region_ham(tx_region, hz) : ham_hz(hz); }
 int radio_call_secure(void) { return crypt_tx_on() && !ham_hz(radio_tx_hz()) && !gmrs_hz(radio_tx_hz()); }	// the voice is encrypted (never on ham bands or GMRS)
 int radio_call_signal(uint32_t dst, char kind)
 {
@@ -685,12 +716,33 @@ static void tune(void)
 	// background did too (since 0.9.11), so with Settings > Text alerts on, an FM channel or the VFO played no voice
 	// on the home screen, while dual watch, scan, AM, the apps and broadcast FM still worked (GitHub #1 and #11).
 	// In the background the texts come from the normal FM audio now (pump, DEC_TEXT), and voice plays as always
+	if (tonefind_on && !digital_now()) {	// the tone finder: the flat audio, where the tones still are
+		uint32_t hz = rx_now();
+		tap_stop();
+		rf_dmr(1, hz);
+		c7_tap(1);
+		tap_mode = 11;
+		rf.hz = hz;
+		view();
+		return;
+	}
 	if (text_on == 1 && !digital_now()) {	// WaveX texts: the flat discriminator audio, as the 4FSK modes have it
 		uint32_t hz = rx_now();
 		tap_stop();
 		rf_dmr(1, hz);
 		c7_tap(1);
 		tap_mode = 7;
+		rf.hz = hz;
+		view();
+		return;
+	}
+	if (ssdv_baud && !digital_now()) {	// the SSDV app: the flat audio, as the 4FSK modes have it (EA7JRS)
+		uint32_t hz = rx_now();
+		tap_stop();
+		rf_dmr(1, hz);
+		c7_tap(1);
+		tap_mode = 12;
+		ssdvrx_start(ssdv_baud);
 		rf.hz = hz;
 		view();
 		return;
@@ -722,7 +774,7 @@ static void tune(void)
 	tap_stop();
 	if (digital_now()) {			// DMR: the modem takes the receiver
 		uint32_t hz = rx_now();
-		int cc = vfo ? vfo_cc : zone_chan(zone, idx)->cc, ts = vfo ? vfo_ts : zone_chan(zone, idx)->ts;
+		int cc = vfo ? vfo_cc : zone_chan(zone, idx)->cc, ts = ch_ts();
 		if (dmr_active()) dmr_stop();
 		dmr_start(hz, cc, ts);
 		{ uint32_t g[12]; int n = vfo ? 0 : zone_chan(zone, idx)->rxg ? chans_rxg(zone_chan(zone, idx)->rxg, 0, g) : 0; dmr_rx_groups(g, n); }	// 1.1.3
@@ -752,19 +804,19 @@ void radio_set_dmr(int on, int cc, int ts, uint32_t tg)
 void radio_select(int z, int i)
 {
 	if (z < 0 || z >= zone_count() || !zone_len(z)) return;
-	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0;
+	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0; roam_keep = 0;
 	tune(); remember();
 }
 void radio_vfo(uint32_t hz)
 {
 	if (hz < 16000000 || hz > rf_rx_max()) return;
-	vfo = 1; vfo_hz = hz; rpt_mode = 0;
+	vfo = 1; vfo_hz = hz; rpt_mode = 0; roam_keep = 0;
 	tune(); remember();
 }
 void radio_toggle_vfo(void)
 {
 	if (!vfo) vfo_hz = zone_chan(zone, idx)->rx;
-	vfo = !vfo;
+	vfo = !vfo; roam_keep = 0;
 	tune(); remember();
 }
 void radio_step(int dir)
@@ -777,6 +829,7 @@ void radio_step(int dir)
 	} else {
 		int n = zone_len(zone);
 		if (n < 1) return;
+		roam_keep = 0;				// EA7JRS: a channel picked by hand
 		// 1.3: past the end of a zone in channel mode: on into the next ticked zone (its first channel going up, its
 		// last going down). Alone in the ring, or not in it (a zone opened by hand), the zone goes round as before
 		if ((dir > 0 ? idx + 1 >= n : idx == 0) && ch_ring(zone)) {
@@ -877,11 +930,15 @@ static void permit_tone(void)		// two short beeps on the speaker before a digita
 	for (uint32_t t0 = board_ticks(); board_ticks() - t0 < 110u * 84000u;) {}
 }
 
+// EA7JRS (#76): the mic gain for FM and, when set apart, for the digital modes (Settings > FM > Mic gain TX / Mic digital TX)
+static uint8_t mic_fm_db = 10, mic_dig_db = 0xFF;
+void radio_mic(uint8_t fm_db, uint8_t dig_db) { mic_fm_db = fm_db; mic_dig_db = dig_db; if (!txing) c7_mic_gain(fm_db); }
 int radio_ptt(int down)
 {
-	if (down && !txing) why = "";	// a new transmission: no leftover message (e.g. "Call update sent") when it ends
+	if (down && !txing) { why = ""; c7_mic_gain(digital_now() && mic_dig_db != 0xFF ? mic_dig_db : mic_fm_db); }	// a new transmission: no leftover message (e.g. "Call update sent") when it ends
 	if (!down) {
 		ptt_again = 0;
+		if (mic_dig_db != 0xFF) c7_mic_gain(mic_fm_db);	// (back to FM's: VOX listens with it)
 		if (!txing) return 0;
 		if (p25_tx == 1) { p25tx_stop(); p25_tx = 2; return 0; }	// the radio_tick finishes it
 		if (p25_tx) return 0;
@@ -985,8 +1042,8 @@ int radio_ptt(int down)
 		return 1;
 	}
 	if (digital_now()) {
-		uint32_t tg = vfo ? vfo_tg : zone_chan(zone, idx)->tg;
-		int grp = vfo ? 1 : zone_chan(zone, idx)->group;
+		uint32_t tg = ch_tg();
+		int grp = ch_group();
 		if (call_dst) { tg = call_dst; grp = 0; }	// in a call: to that radio only
 		if (gw_once && gw_tg) { tg = gw_tg; grp = 0; }	// a gateway command: a private call (4000 unlinks)
 		gw_once = 0;
@@ -1202,6 +1259,15 @@ void scope_start(uint32_t center, uint32_t step)
 void scope_stop(void) { if (scope_on) { scope_on = 0; rf_mute(hold); tune(); } }
 
 // ---- decoders: the receive audio to APRS and POCSAG while their apps are open (APRS also on 144.390) ----
+void radio_tone_find(int on)		// listen for the tone (no voice meanwhile)
+{
+	on = on != 0;
+	if (on == tonefind_on) return;
+	tonefind_on = on;
+	if (on) { rf_decode(0); tonefind_reset(); }
+	tune();
+}
+void radio_ssdv(int baud) { if (baud != ssdv_baud) { ssdv_baud = baud; if (baud) rf_decode(0); tune(); } }	// 0 off; 4800 / 2400 (EA7JRS)
 void radio_decoders(int mask)
 {
 	dec_mask = mask | (sig_dec ? DEC_SIG : 0);
@@ -1231,12 +1297,28 @@ void radio_set_prio(int z, int i)
 int radio_prio(int *z, int *i) { if (prio_z < 0 || prio_z >= zone_count() || prio_i >= zone_len(prio_z)) return 0; if (z) *z = prio_z; if (i) *i = prio_i; return 1; }
 void radio_set_saver(int on) { saver_on = on; if (!on && rf_napping()) { rf_sleep(0); tune(); } }
 void radio_set_wxalert(int on) { wxa_on = on; wxa_ms = 0; }
+// SAME (same.c, Copyright (C) 2026 Manuel - EA7JRS): a header for you starts the alert as the 1050 Hz tone does; one
+// for somewhere else keeps the tone after it quiet
+static uint32_t wxa_quiet;
+void radio_wx_quiet(uint32_t ms) { wxa_quiet = ms; }
+static int noaa_ch(uint32_t hz) { return hz >= 162400000 && hz <= 162550000 && (hz - 162400000) % 25000 == 0; }
+int radio_peek(uint32_t hz)
+{
+	if (rf.open || txing || scanning || dual || digital_now()) return -200;
+	rf_quick_tune(hz); delay_ms(30); int d = rf_level(); tune();
+	return d;
+}
 int radio_wx_alert(void) { return wxa_alert; }
 #ifdef WASM
 void radio_demo_wx_alert(int hz) { wxa_hz = hz; wxa_alert = 1; wxa_prev_vfo = vfo; wxa_prev_hz = vfo_hz; vfo = 1; vfo_hz = (uint32_t)hz; vfo_dmr = 0; tune(); view(); changed = 1; }
 #endif
 uint32_t radio_wx_alert_hz(void) { return (uint32_t)wxa_hz; }
 void radio_wx_alert_dismiss(void) { if (!wxa_alert) return; wxa_alert = 0; mon = 0; an_1050_ms = 0; dec_mask = (dec_mask & ~DEC_SIG) | (sig_dec ? DEC_SIG : 0); vfo = wxa_prev_vfo; vfo_hz = wxa_prev_hz; wxa_ms = 0; tune(); view(); changed = 1; }
+void radio_wx_alert_start(uint32_t hz)
+{
+	if (wxa_alert || !noaa_ch(hz)) return;
+	wxa_look = 0; wxa_alert = 1; wxa_hz = (int)hz; mon = 1; wxa_prev_vfo = vfo; wxa_prev_hz = vfo_hz; vfo = 1; vfo_hz = hz; vfo_dmr = 0; tune(); view(); changed = 1;
+}
 void radio_wake(void)			// a key: awake now, and the idle timer starts again
 {
 	idle_ms = 0;
@@ -1273,6 +1355,7 @@ static void scan_step_channel(void)
 // what an idle tick does first (1: this tick is spent): naps, weather looks, priority looks
 static int idle_extra(uint32_t dt)
 {
+	wxa_quiet = wxa_quiet > dt ? wxa_quiet - dt : 0;
 	if (rf_napping()) {			// battery saver: asleep 300 ms, then a look
 		nap_ms += dt;
 		if (nap_ms < 300) return 1;
@@ -1281,8 +1364,9 @@ static int idle_extra(uint32_t dt)
 	}
 	if (wxa_look) {				// a weather look: 400 ms on the strongest NOAA channel, the tone detector listening
 		wxa_ms += dt;
-		if (an_1050_ms >= 200) { wxa_look = 0; wxa_alert = 1; mon = 1; wxa_prev_vfo = vfo; wxa_prev_hz = vfo_hz; vfo = 1; vfo_hz = (uint32_t)wxa_hz; vfo_dmr = 0; tune(); view(); changed = 1; return 1; }
-		if (wxa_ms >= 400) { wxa_look = 0; wxa_ms = 0; dec_mask = (dec_mask & ~DEC_SIG) | (sig_dec ? DEC_SIG : 0); tune(); }
+		if (an_1050_ms >= 200 && !wxa_quiet) { wxa_look = 0; wxa_alert = 1; mon = 1; wxa_prev_vfo = vfo; wxa_prev_hz = vfo_hz; vfo = 1; vfo_hz = (uint32_t)wxa_hz; vfo_dmr = 0; tune(); view(); changed = 1; return 1; }
+		if (wxa_ms >= 400 && !(same_busy() && wxa_ms < 20000)) { wxa_look = 0; wxa_ms = 0;	// (a SAME header coming in: listen on, up to 20 s)
+			 dec_mask = (dec_mask & ~DEC_SIG) | (sig_dec ? DEC_SIG : 0); tune(); }
 		return 1;
 	}
 	if (prio_look) {			// a priority look: the channel tuned last tick, heard or not
@@ -1327,7 +1411,8 @@ static void pump(uint32_t ms)
 	// HR_C7000 back to FM receive), so P25 heard nothing and found no control channel (Discord, Kr). DMR has no tap
 	if (tap_mode) return;
 	int want = dec_mask | (rf.hz == aprs_freq ? DEC_APRS : 0) | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
-		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0);	// someone listens on the computer
+		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
+		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0);	// SAME on the NOAA channels
 	if (want & DEC_TEXT) {			// texts in the background: replies and our messages go out from here
 		static int hushed; int h = wxtext_hush(); if (h != hushed) { hushed = h; rf_mute(h); }
 		if (wxtext_poll(ms, rf.open && !h)) { text_send_now(); return; }
@@ -1343,6 +1428,7 @@ static void pump(uint32_t ms)
 	if (want & DEC_SSTV) sstv_samples(buf, n);
 	if ((want & DEC_AUDIO) && rf.open) net_audio(buf, n);	// only while the squelch is open
 	if (want & DEC_SIG) an_samples(buf, n);
+	if (want & DEC_SAME) same_samples(buf, n);
 	if (want & DEC_TEXT) wxtext_samples_hp(buf, n);
 	}
 }
@@ -1383,7 +1469,7 @@ int radio_ysf_wx(int cmd, uint32_t room)
 int radio_share_position(void)
 {
 	if (txing || !gps.fix || !saved.dmr_id || digital_now() != 1 || !dmr_active()) return 0;
-	uint32_t tg = call_dst ? call_dst : vfo ? vfo_tg : zone_chan(zone, idx)->tg;
+	uint32_t tg = call_dst ? call_dst : ch_tg();
 	if (!tg) return 0;
 	if (!dmr_send_position(radio_tx_hz(), power_now(), tg, saved.dmr_id, gps.lat_e5, gps.lon_e5)) return 0;
 	sms_tx = 4; txing = 1; rv.tx = 1; changed = 1;
@@ -1410,19 +1496,52 @@ const char *radio_beacon(void)
 	return "Beacon sent";
 }
 
-// DMR roaming: on a repeater channel heard from nowhere for 20 s (or a wake-up the repeater didn't answer), each DMR
-// repeater channel of the zone is sampled for 150 ms and the strongest above -115 dBm is taken
-static int roam_scan = -1, roam_best = -1, roam_best_dbm;
-static uint32_t roam_quiet, roam_t;
-void radio_roam_now(void) { roam_quiet = 99999; }
+// DMR roaming: on a repeater channel heard from nowhere for a while (Settings > DMR > Roam after, 20 s; anything over
+// Roam below, -105 dBm, counts as heard), or a wake-up the repeater didn't answer, or the Roam now key: the zone's DMR
+// repeater channels (the first ROAM_MAX of them; the Repeaters zone is nearest first) are each sampled for 150 ms, and
+// the strongest over -115 dBm is taken if it is ROAM_MARGIN dB better than this one (or this one wasn't heard).
+// EA7JRS (#66): with Roaming: Keep TG the talk group, slot and call type you were on go with you from repeater to
+// repeater (a channel picked by hand ends it); a repeater that didn't answer a wake-up is left out for 5 minutes.
+#define ROAM_MAX 32
+#define ROAM_MARGIN 6
+#define ROAM_BAD 4
+static int roam_scan = -1, roam_best = -1, roam_best_dbm, roam_cur_dbm, roam_seen, roam_force;
+static uint32_t roam_quiet, roam_t, roam_after = 20000;
+static int roam_below = -105;
+static uint32_t roam_bad_hz[ROAM_BAD], roam_bad_ms[ROAM_BAD];			// repeaters that didn't answer, and for how long more
+static char roam_note[32];
+void radio_roam_set(int mode, int below_dbm, uint32_t after_ms)
+{
+	roam_on = mode; saved.x[113] = (uint8_t)mode;
+	roam_below = below_dbm; roam_after = after_ms;
+	if (mode != 2) roam_keep = 0;
+}
+int radio_roam_mode(void) { return roam_on; }
+int radio_roam_kept(void) { return roam_keep && !vfo; }	// on a repeater reached by roaming, with your talk group
+static int roam_ok(const chan_t *c) { return c->digital == 1 && c->rx != c->tx; }	// a DMR repeater channel
+int radio_roam_now(void)		// start a look now (the SK2 key, or a wake-up not answered); 0 if not on a DMR repeater
+{
+	if (vfo || !roam_ok(zone_chan(zone, idx)) || txing) return 0;
+	roam_quiet = 0x7FFFFFFF; roam_force = 1;
+	return 1;
+}
+static void roam_bad_add(uint32_t hz) { int k = 0; for (int i = 1; i < ROAM_BAD; i++) if (roam_bad_ms[i] < roam_bad_ms[k]) k = i; roam_bad_hz[k] = hz; roam_bad_ms[k] = 300000; }
+static int roam_bad_is(uint32_t hz) { for (int i = 0; i < ROAM_BAD; i++) if (roam_bad_ms[i] && roam_bad_hz[i] == hz) return 1; return 0; }
 static void roam_tick(uint32_t ms)
 {
+
+	for (int i = 0; i < ROAM_BAD; i++) roam_bad_ms[i] = roam_bad_ms[i] > ms ? roam_bad_ms[i] - ms : 0;
 	const chan_t *c = zone_chan(zone, idx);
 	if (roam_scan < 0) {
-		if (dmr_call.active || rf.dbm > -105) { roam_quiet = 0; return; }
-		roam_quiet += ms;
-		if (roam_quiet < 20000 || c->rx == c->tx) return;
-		roam_scan = 0; roam_best = -1; roam_best_dbm = -115; roam_t = 0; roam_quiet = 0;
+		if (dmr_call.active) { roam_quiet = 0; return; }
+		// the repeater's level, read here: on DMR the receiver isn't polled (rf.dbm kept the last FM reading, so the
+		// look started only after a wake-up wasn't answered)
+		static uint32_t lvl_ms; static int lvl = -128;
+		if ((lvl_ms += ms) >= 500) { lvl_ms = 0; lvl = rf_level(); }
+		if (!roam_force && lvl > roam_below) { roam_quiet = 0; return; }
+		if (roam_quiet < 0x7FFFFFFF) roam_quiet += ms;
+		if (roam_quiet < roam_after || !roam_ok(c)) { if (!roam_ok(c)) roam_force = 0; return; }
+		roam_scan = 0; roam_best = -1; roam_best_dbm = -115; roam_cur_dbm = -999; roam_seen = 0; roam_t = 0; roam_quiet = 0;
 	}
 	int n = zone_len(zone);
 	roam_t += ms;
@@ -1431,12 +1550,19 @@ static void roam_tick(uint32_t ms)
 	if (roam_scan > 0) {				// read the one tuned last time
 		int i = roam_scan - 1; const chan_t *s = zone_chan(zone, i);
 		int d = rf_level();
-		if (s->digital == 1 && s->rx != s->tx && d > roam_best_dbm) { roam_best_dbm = d; roam_best = i; }
+		if (i == idx) roam_cur_dbm = roam_bad_is(s->rx) ? -999 : d;	// (one that didn't answer counts as not heard)
+		else if (roam_ok(s) && !roam_bad_is(s->rx) && d > roam_best_dbm) { roam_best_dbm = d; roam_best = i; }
 	}
-	while (roam_scan < n && !(zone_chan(zone, roam_scan)->digital == 1 && zone_chan(zone, roam_scan)->rx != zone_chan(zone, roam_scan)->tx)) roam_scan++;
-	if (roam_scan < n) { rf_quick_tune(zone_chan(zone, roam_scan)->rx); roam_scan++; return; }
+	while (roam_scan < n && !(roam_ok(zone_chan(zone, roam_scan)) && roam_seen < ROAM_MAX)) roam_scan++;
+	if (roam_scan < n) { rf_quick_tune(zone_chan(zone, roam_scan)->rx); roam_scan++; roam_seen++; return; }
 	roam_scan = -1;
-	if (roam_best >= 0 && roam_best != idx) { idx = roam_best; why = "Roamed to a stronger repeater"; }
+	int forced = roam_force; roam_force = 0;
+	if (roam_best >= 0 && (roam_cur_dbm < -115 || roam_best_dbm >= roam_cur_dbm + ROAM_MARGIN)) {
+		if (roam_on == 2 && !roam_keep) { roam_keep = 1; roam_k_tg = c->tg; roam_k_ts = c->ts; roam_k_grp = c->group; }	// what you were on goes with you
+		idx = roam_best;
+		strcpy(roam_note, "Roamed: "); strncpy(roam_note + 8, zone_chan(zone, idx)->name, 14); roam_note[22] = 0;
+		why = roam_note;
+	} else if (forced) why = roam_best >= 0 ? "This repeater is the best one" : "No other repeater heard";
 	tune(); changed = 1;
 }
 
@@ -1571,6 +1697,7 @@ void radio_tick(uint32_t ms)
 		for (int more = 0; n && more < 3; more++) {
 			if (tap_mode == 3) p25_samples(buf, n); else if (tap_mode == 5) dpmr_samples(buf, n); else if (tap_mode == 6) ysf_samples(buf, n);
 			else if (tap_mode == 8) m17_samples(buf, n); else if (tap_mode == 9) dstar_samples(buf, n); else if (tap_mode == 10) pocsag_samples(buf, n);
+			else if (tap_mode == 12) ssdvrx_samples(buf, n);
 			else if (tap_mode == 7) wxtext_samples(buf, n); else nxdn_samples(buf, n);
 			n = c7_audio_half(buf);
 		}
@@ -1581,6 +1708,8 @@ void radio_tick(uint32_t ms)
 		else if (tap_mode == 8) { if (n) m17_samples(buf, n); m17_poll(); on = m17.active; }
 		else if (tap_mode == 9) { if (n) dstar_samples(buf, n); dstar_poll(); on = dstar.active; }
 		else if (tap_mode == 10) { if (n) pocsag_samples(buf, n); on = (uint8_t)pocsag_busy(); }	// the Pager
+		else if (tap_mode == 11) { if (n) tonefind_samples(buf, n); on = 0; }	// the tone finder
+		else if (tap_mode == 12) { if (n) ssdvrx_samples(buf, n); on = 0; }	// SSDV (EA7JRS)
 		else if (tap_mode == 7) {
 			if (n) wxtext_samples(buf, n);
 			{ static int hushed; int h = wxtext_hush(); if (h != hushed) { hushed = h; rf_mute(h); } }	// no warble on the speaker
@@ -1596,7 +1725,7 @@ void radio_tick(uint32_t ms)
 		span_ms += ms;
 		if (span_ms >= 1000) { dsp_load = (uint8_t)(busy / (84000u * span_ms / 100u)); busy = 0; span_ms = 0; }
 		if (on != rv.rx) { rv.rx = on; rv.level = rv.rx ? 9 : 0; changed = 1; }
-		if (tap_mode != 7 && tap_mode != 10 && scan_digital(ms, on)) changed = 1;	// (the Text and Pager taps have no "call")
+		if (tap_mode != 7 && tap_mode != 10 && tap_mode != 12 && scan_digital(ms, on)) changed = 1;	// (the Text, Pager and SSDV taps have no "call")
 		return;
 	}
 	if (dmr_active()) {			// DMR: the modem does the work; show the call
@@ -1605,7 +1734,7 @@ void radio_tick(uint32_t ms)
 		if (txing && !dmr_transmitting()) {	// it ended by itself: the repeater didn't wake
 			dmr_tx_cleanup();
 			txing = 0; rv.tx = 0; changed = 1;
-			if (dmr_tx_failed() && roam_on) radio_roam_now();
+			if (dmr_tx_failed() && roam_on && !vfo) { roam_bad_add(zone_chan(zone, idx)->rx); radio_roam_now(); }	// EA7JRS: left out for 5 min
 			why = dmr_tx_failed() ? "Repeater didn't answer" : sms_tx == 2 ? "Position sent" : sms_tx == 4 ? "" : sms_tx == 3 ? "Call update sent" : sms_tx ? "Message sent" : "Transmission ended";
 			sms_tx = 0;
 			return;
@@ -1618,13 +1747,15 @@ void radio_tick(uint32_t ms)
 				int cc = vfo ? vfo_cc : zone_chan(zone, idx)->cc;
 				dmr_stop(); dmr_start(hz, cc, ts); dmr_set_repeater(0); rf.hz = hz; changed = 1;
 			}
-		} else if (roam_on && !vfo && !hot_on) roam_tick(ms);
+		} else if ((roam_on || roam_force) && !vfo && !hot_on) roam_tick(ms);
 		static uint32_t seq;
 		uint8_t on = dmr_call.active && !dmr_call.filtered;	// 1.1.3: a group the receive list leaves out isn't shown
 		if (on != rv.rx || dmr_call.seq != seq) {
 			seq = dmr_call.seq;
 			rv.rx = on; rv.level = on ? 9 : 0;
-			rv.src = dmr_call.src; rv.tg = dmr_call.dst; rv.group = dmr_call.group;
+			// EA7JRS (#66, "TG 0 instead of the programmed talk group"): when the call ends the card goes back to the
+			// channel's own talk group; it kept the last call's destination, 0 when the frame had none, until a retune
+			rv.src = dmr_call.src; rv.tg = on || dmr_call.dst ? dmr_call.dst : ch_tg(); rv.group = on ? dmr_call.group : (uint8_t)ch_group();
 			if (on) {			// the Recent list gets the caller
 				memmove(&recent[1], &recent[0], sizeof recent[0] * (NRECENT - 1));
 				recent_t *rc = &recent[0];

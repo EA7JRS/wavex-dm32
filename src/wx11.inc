@@ -361,6 +361,18 @@ static int find_back(void) { int n = (int)strlen(fd_q); if (!n) return 0; fd_q[n
 static uint32_t wxa_chime;
 static void wxalert_draw(void)
 {
+	const same_msg_t *m = wx_alert_msg();	// what its SAME header said (weather.inc), when one came
+	if (m) {
+		color_t c = wx_level_col(same_event_level(m->ev)); if (c == C_DIM) c = C_ORANGE;
+		gfx_clear(C_BG);
+		gfx_round(CARD_X, 40, CARD_W, 222, 18, c, C_BG);
+		gfx_icon(SAFE_W / 2 - 15, 50, icons[IC_WEATHER], ICON_SIZE, C_WHITE, c);
+		wx_alert_body(m, wx_hist_mine[0], 92, C_WHITE, c);
+		char t[48], *p = put_s(t, "NOAA "); p = put_freq(p, radio_wx_alert_hz(), 3);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 242, t, C_WHITE, c);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "Listening now. Any key: back", C_DIM, C_BG);
+		return;
+	}
 	gfx_clear(C_BG);
 	gfx_round(CARD_X, 40, CARD_W, 210, 18, C_ORANGE, C_BG);
 	gfx_icon(SAFE_W / 2 - 15, 56, icons[IC_WEATHER], ICON_SIZE, C_WHITE, C_ORANGE);
@@ -453,24 +465,7 @@ static void fcount_draw(int full)
 	gfx_text_c(&f_tiny, SAFE_W / 2, 160, t, C_DIM, C_CARD);
 }
 
-// ---- Tools > VOR ident: tune a VOR (108-118 MHz) on the home screen; its Morse identifier, decoded ----
-static uint32_t vor_seq;
-static void vor_draw(int full)
-{
-	char t[80], *p;
-	if (full) { app_title("VOR ident"); vor_seq = 0xFFFFFFFF; gfx_text_c(&f_tiny, SAFE_W / 2, 246, "Tune 108.00-117.95 MHz on home", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 262, "The station's 3-letter Morse ID", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "shows here (the radial needs gear", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 294, "this radio's audio can't sample)", C_DIM, C_BG); }
-	if (!full && an_heard.seq == vor_seq) return;
-	vor_seq = an_heard.seq;
-	gfx_round(CARD_X, 56, CARD_W, 170, 14, C_CARD, C_BG);
-	p = put_freq(t, rv.hz, 3); put_s(p, " MHz");
-	int in = rv.hz >= 108000000 && rv.hz < 118000000;
-	gfx_text(&f_med, 16, 66, t, in ? C_TEXT : C_ORANGE, C_CARD);
-	gfx_text(&f_small, 16, 96, in ? (rv.rx ? "Signal" : "No signal") : "Not a VOR frequency", in && rv.rx ? C_GREEN : C_DIM, C_CARD);
-	gfx_text(&f_tiny, 16, 126, "IDENT HEARD", C_DIM, C_CARD);
-	int n = (int)strlen(an_heard.cw); const char *s = n > 14 ? an_heard.cw + n - 14 : an_heard.cw;
-	gfx_text(&f_big, 16, 146, s[0] ? s : "-", C_CYAN, C_CARD);
-}
+#include "vor.inc"	// Tools > VOR
 
 // ---- 1.1: typing a custom repeater offset (kHz, # for + / -) or a custom DMR talk group, from Settings ----
 static int ne_kind; static uint32_t ne_val; static int ne_neg;

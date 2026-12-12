@@ -3,6 +3,47 @@
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
 
+## APRS group watch, Group page and EAI (EA7JRS, on 1.4)
+- [b] Group watch (ARTS-like, by APRS): five callsigns (* on a station's card), IN / OUT by time unheard (5 to 60 min) and by distance (5 to 100 km), a banner and chimes on the change; poll: "ping" to the silent ones; "ping" answered "pong, 73!" (as the tracker)
+- [b] Group page (5 in the list; after Yaesu's GM): members with distance, bearing and age; # radar (the map with the group only); OK the card (GO TO, message); * ping, 0 ping all, 1 a quick text to all IN
+- [b] EAI by message: "EAI <code>" from a member starts your emergency for 1 to 50 min, "EAI STOP <code>" ends it; answers "EAI ON nmin" / "EAI OFF"; no answer to a wrong code or sender; off by default
+- [b] Emergency signal on the channel: half-second beeps every 2.5 s, or the microphone open 50 s of every 60; "SOS DE call" in Morse at the start and every 10 min
+- [b] Man down: no key for 5 to 30 min starts the emergency, with a warning 30 s before
+- [b] IARU region for what sends by itself (CW beacon, fox, ARTS): Region 1 144-146 / 430-440 MHz, Region 2 144-148 / 222-225 / 420-450, Region 3 144-148 / 430-440; Auto by GPS, last position or time zone, or by hand; the narrower plan where the border is not a line
+- [b] APRS by satellite: 145.825 MHz with the path ARISS,WIDE2-1; 144.660 (Japan, 1200 baud) and 144.620 (South Korea) in the list
+- [b] Scope: the width on the label (+/-250 kHz, it showed the 12.5k step); frequency scale; a marker (* #, knob) with frequency and S level, OK listens there; P1 P2 signal to signal; S units in the S-meter colours, peak hold, noise floor; waterfall scaled to the noise; widths +/-100 kHz to +/-2 MHz with +/-1 MHz added (1 3), 5 centres on the marker, 0 pauses
+- [b] VOR: the 20 nearest of 3651 (OurAirports, public domain, 40 kB, no names) with distance, bearing and radio horizon; OK tunes (AM) with the Morse decoder; the ident heard against the one expected (dots and dashes); radial (magnetic, WMM) and bearing from the GPS, not measured; Up/Down next VOR, # GO TO
+- [b] Weather: SAME decoded (520.83 baud AFSK, 2 of 3 or majority) on the NOAA channels and during the background look (kept listening up to 20 s); the alert screen with event, originator, time, duration, areas, sender; county codes (up to 4, in their own flash sector): others kept dimmed and their 1050 Hz tone ignored; tests kept silent; pages NOAA (S-meters), alerts, APRS weather (nearest first, pressure), area; no NOAA heard: the radio stays and the APRS page opens
+- [b] LED "All" (led.c): TX red; emergency (yours, received until a key, weather alert) red 0.25 s on/off as the tracker's alarm; RX green; muted by tone or code orange; unread APRS message / text / page orange 1 s every 5 s as the tracker's message LED; scanning a green blink a second; screen dim: low battery red blink every 5 s, idle green blink
+- [b] Themes APRS+ auto / light / dark / amber / red / green / blue (gfx.c, the palettes of the S.A.T.-APRS+, Navtex and Wefax web pages): auto by the sun's altitude at the GPS or last position (geo_sun_alt; no position: 8-20 h); light maps the fixed colours to the page's darker ones; night maps every colour to its scale (accent, warning, danger, the rest by brightness)
+- [b] ARTS as Yaesu's: with the channel's or the VFO's DCS code, a poll of about a second every 25 s (15 / 30), IN RANGE / OUT OF RANGE (four polls unheard) with a banner and chimes, callsign in Morse every 10 min (Morse app > CW beacon > Mode: ARTS); not tried against a Yaesu
+- [b] Time with no GPS: from the UTC stamps of APRS stations (two packets within two minutes of each other; no date), or typed as local time and date (Clock, Down)
+- [b] SSDV images (Tools > SSDV images; ssdv.c, rs8.c): the APRS LoRa+ tracker's FSK (4800 Bd +/-1.2 kHz or 2400 Bd, sync 2D D4, the packet without its 0x55, either polarity), Reed-Solomon and CRC-32, decoded straight to pixels an MCU at a time, drawn 220 x 165 as packets come, the last image in flash (112 packets); tests in tests/ssdv_test.c
+
+## Repeaters with their mode (EA7JRS, on 1.4)
+- [b] The Repeaters zone takes 48-byte records too: a channel record as your own channels' (mode FM / DMR / NXDN / P25 / YSF / M17 / D-STAR, receive and transmit tones, DMR color code, slot and talk group) and the position; the 32-byte list still works
+- [b] tools/repeaters.html: your own RepeaterBook export (CSV or JSON), or a CHIRP or Anytone CSV, read in the browser, nearest first from a position, sent over the cable (PC link, 'Q'); tools/test_repeaters.mjs checks it (node)
+- [b] The channel list says which digital mode (DMR, DS, YSF, P25, NXDN, M17) where it showed "D"
+
+## APRS QSY (EA7JRS, on 1.4)
+- [b] A station's or object's card shows the voice frequency it announces (APRS 1.2 FREQSPEC: "146.940MHz T100 -060 R25k", or an object named "146.94-R"): frequency, offset (the band's usual one when not said), tone (T to send, C both ways, D a DCS code, lower case narrow, Toff), range; 0 tunes the VFO there in FM with those as Settings rows (as the APRS LoRa+ tracker's QSY)
+
+## DMR roaming (EA7JRS, on 1.4; issue #66)
+- [b] Roaming now works from Settings: it used to start only after Trunking had been used, and on DMR it judged the repeater by the last FM reading (so a look began only after a wake-up wasn't answered)
+- [b] Settings > DMR > Roaming: Off / On / Keep TG: with Keep TG the talk group, slot and call type you were on go with you from repeater to repeater (the card says "TALKGROUP (roaming)"); a channel picked by hand ends it
+- [b] Roam below (-90 to -115 dBm) and Roam after (5 s to 2 min); a change only for a repeater 6 dB better (or when this one isn't heard); at most 32 repeaters looked at (the Repeaters zone is nearest first)
+- [b] A repeater that didn't answer a wake-up is left out for 5 minutes and the next best is taken
+- [b] SK2 key: Roam now
+- [b] The card goes back to the channel's talk group when a call ends with no destination (it showed TG 0)
+- [b] Settings > FM > DTMF lead-in: 0.3 to 2 s of carrier before the dialer's first digit (repeaters, EchoLink)
+- tests/roam_test.sh (needs build/sim): 10 checks
+
+## Audio settings that say RX or TX (EA7JRS, on 1.4; issue #76)
+- [b] Settings > FM > "Mic TX" (it was "Mic"): the microphone gain, for FM and, unless set apart, the digital modes
+- [b] Settings > DMR & digital > "Mic TX": the digital modes' own microphone gain (As FM, or 0-7), set when you key up in a digital mode
+- [b] Settings > DMR & digital > "RX AGC" (it was "Digital level"), and "RX gain": the decoded voice's fixed gain when the AGC is off (-6 to +12 dB)
+- [b] Transmitting FM, the home meter shows the microphone (the FD6818's mic amplitude, 6 dB a segment) in the S-meter's colours instead of the power level in red
+
 ## 1.4
 - [x] P25 receive: damaged voice frames repeated or muted (TIA-102.BABA), no squawks; receive audio collected by a timer interrupt, no drop-outs while the screen updates; same repeat and mute on NXDN, YSF, dPMR
 - [x] Digital transmit (P25, NXDN, YSF, M17, D-STAR) keeps up when the main loop is slow; P25 voice unit built in the slot interrupt when the queue runs low; PTT again while an over ends starts a new one
@@ -62,6 +103,10 @@
 
 ## Apps
 - [b] APRS (decode, distances, beacons, callsign), Pager (POCSAG), Satellites (own SGP4, passes, Doppler tuning), Recent, Contacts, Tools (key test, radio check, save VFO)
+- [b] Satellites, the list: sorted by the next pass (the ones up first), a countdown under 100 min, passes under 10 degrees dimmed; a warning when the orbit data is over 14 days old
+- [b] Satellites, the pass: rise and set to 2 s and the peak to 30 s (it was 2-minute steps), azimuth at the rise, the peak and the set, the length, the two passes after it, the age of the orbit data; the GPS altitude in the look angles
+- [b] Satellites, pages (Up / Down): figures; sky (north up, rings at 30 and 60 degrees, the path from green to red, the satellite in amber); pointing (the APRS LoRa+ dial, course up while moving, "47 right", an elevation bar with the peak marked)
+- [b] Satellites, Doppler: either link 400 Hz off tunes the radio again (it looked at the downlink only), on every page; the shift beside RX and TX; * # trim the downlink in 500 Hz steps to +-5 kHz; 0: the 74.4 Hz tone (arms SO-50)
 
 ## Compared with stock DM32_NRF_049 (FD6818)
 - Receive set-up on section A matches stock, including the 0x09 table

@@ -8,6 +8,10 @@
 #include "../src/gfx.h"
 #include "../src/ui.h"
 #include "../src/gps.h"
+#include "../src/tonefind.h"
+#include "../src/fmath.h"
+#include "../src/analog.h"
+#include "../src/same.h"
 #include "../src/radio.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
@@ -19,13 +23,32 @@ static int wx, wy, ww, wh, cx, cy;
 
 void disp_init(void) { memset(fb, 0, sizeof fb); }
 void disp_window(int x, int y, int w, int h) { wx = x; wy = y; ww = w; wh = h; cx = x; cy = y; }
+// Tests (SIM_FLICKER, issue #74): a pixel that a redraw sets to a colour it had neither before nor after (a clear
+// before the text) is one the real panel shows blinking
+static color_t fl_before[LCD_H][LCD_W], fl_first[LCD_H][LCD_W];
+static uint8_t fl_n[LCD_H][LCD_W];
+static int fl_on; static long fl_px, fl_ticks;
+static void fl_begin(void) { if (fl_on) { memcpy(fl_before, fb, sizeof fb); memset(fl_n, 0, sizeof fl_n); } }
+static void fl_end(void)
+{
+	if (!fl_on) return;
+	long n = 0; int x0 = LCD_W, y0 = LCD_H, x1 = -1, y1 = -1;
+	for (int y = 0; y < LCD_H; y++) for (int x = 0; x < LCD_W; x++)
+		if (fl_n[y][x] > 1 && fl_first[y][x] != fl_before[y][x] && fl_first[y][x] != fb[y][x]) {
+			n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+		}
+	if (n) { fl_px += n; fl_ticks++; if (fl_on > 1) printf("flicker at x %d-%d y %d-%d: %ld\n", x0 - SAFE_X, x1 - SAFE_X, y0 - SAFE_Y, y1 - SAFE_Y, n); }
+}
 static void put(color_t c)
 {
-	if (cx >= 0 && cx < LCD_W && cy >= 0 && cy < LCD_H) fb[cy][cx] = c;
+	if (cx >= 0 && cx < LCD_W && cy >= 0 && cy < LCD_H) {
+		if (fl_on) { if (!fl_n[cy][cx]) fl_first[cy][cx] = c; if (fl_n[cy][cx] < 2 && (fl_n[cy][cx] == 0 || c != fl_first[cy][cx])) fl_n[cy][cx]++; }
+		fb[cy][cx] = c;
+	}
 	if (++cx >= wx + ww) { cx = wx; cy++; }
 }
-void disp_color(color_t c, uint32_t n) { while (n--) put(c); }
-void disp_push(const color_t *px, uint32_t n) { while (n--) put(*px++); }
+void disp_color(color_t c, uint32_t n) { c = gfx_out(c); while (n--) put(c); }
+void disp_push(const color_t *px, uint32_t n) { while (n--) put(gfx_out(*px++)); }
 
 static int key_of(const char *s)
 {
@@ -40,6 +63,7 @@ int main(int argc, char **argv)
 	disp_init();
 	settings_load();
 #ifndef WASM
+	fl_on = getenv("SIM_FLICKER") ? atoi(getenv("SIM_FLICKER")) : 0;
 	if (getenv("SIM_POKE")) {	// tests: saved bytes before the first screen, "v0=0,x254=1,x230=3,f=1"
 		char pk[512]; strncpy(pk, getenv("SIM_POKE"), sizeof pk - 1); pk[sizeof pk - 1] = 0;
 		for (char *t = strtok(pk, ","); t; t = strtok(0, ",")) {
@@ -120,6 +144,36 @@ int main(int argc, char **argv)
 				const char *l = "$GNRMC,083016.00,V,,,,,,,061226,,,N*6E\r\n"; for (const char *q = l; *q; q++) gps_byte(*q);
 				gps_tick((uint32_t)atoi(t + 8) * 1000u); ui_tick(1000); ui_redraw(); continue;
 			}
+			if (!strncmp(t, "tone:", 5) || !strncmp(t, "dcs:", 4)) {	// what the Tone app would hear: tone:885 (0.1 Hz), dcs:023
+				static int16_t b[256]; int c = t[0] == 't'; double hz = atoi(t + 5) / 10.0; uint32_t w = tonefind_dcs_word((uint16_t)strtol(t + 4, 0, 8));
+				for (int i = 0; i < 8000 * 5 / 2; i++) {
+					b[i & 255] = (int16_t)(c ? 1200 * m_sin(6.283185307 * hz * i / 8000.0) + rand() % 4000 - 2000 : ((w >> ((int)(i * 134.4 / 8000.0) % 23) & 1) ? 1200 : -1200) + rand() % 800 - 400);
+					if ((i & 255) == 255) tonefind_samples(b, 256);
+				}
+				ui_tick(300); ui_redraw(); continue;
+			}
+			if (!strcmp(t, "aprstime")) {	// two stations with a UTC time stamp: the clock takes it when the GPS gave none
+				void aprs_inject(const char *, int);
+				aprs_inject("EA7AAA-9>APRS:@110923z3631.80N/00617.00W>one", 0); aprs_inject("EA7BBB-7>APRS:/092315h3632.10N/00616.50W[two", 0);
+				for (int ms = 0; ms < 2000; ms += 10) { gps_tick(10); radio_tick(10); ui_tick(10); }
+				ui_redraw(); continue;
+			}
+			if (!strncmp(t, "run:", 4)) { gps_tick((uint32_t)atoi(t + 4) * 1000u); ui_tick(1000); ui_redraw(); continue; }	// so many seconds pass (the clock runs by itself)
+			if (!strcmp(t, "vfodcs")) { radio_vfo(146520000); radio_set_tone(0x8000 | 023); radio_set_rtone(0x8000 | 023); ui_redraw(); continue; }	// the VFO with DCS 023, for ARTS
+			if (!strncmp(t, "utc:", 4) && strlen(t) == 16) {	// utc:YYMMDDhhmmss, the clock set (satellites)
+				int v[6]; for (int i = 0; i < 6; i++) v[i] = (t[4 + 2 * i] - '0') * 10 + t[5 + 2 * i] - '0';
+				gps_set_time(GPS_TIME_GPS, 2000 + v[0], v[1], v[2], v[3], v[4], v[5]); ui_tick(1000); ui_redraw(); continue;
+			}
+			if (!strncmp(t, "ticks:", 6)) { for (int n = atoi(t + 6); n > 0; n--) ui_tick(1); ui_tick(1000); ui_redraw(); continue; }	// so many turns of the main loop (the pass search)
+			if (!strncmp(t, "vfo:", 4)) { radio_vfo((uint32_t)atol(t + 4)); ui_redraw(); continue; }	// tests: the VFO on a frequency, Hz
+			if (!strncmp(t, "heard:", 6)) { extern an_heard_t an_heard; strncpy(an_heard.cw, t + 6, sizeof an_heard.cw - 1); for (char *q = an_heard.cw; *q; q++) if (*q == '_') *q = ' '; an_heard.seq++; ui_tick(400); ui_redraw(); continue; }	// tests: what the Morse decoder heard (_ for a space)
+			if (!strncmp(t, "same:", 5)) {	// tests: a SAME header heard three times on NOAA WX1 (_ for a space)
+				static char h[260]; static int16_t au[8000 * 6]; strncpy(h, t + 5, sizeof h - 1); for (char *q = h; *q; q++) if (*q == '_') *q = ' ';
+				radio_select(0, 4); for (int ms = 0; ms < 300; ms += 10) { radio_tick(10); ui_tick(10); }
+				for (int c = 0; c < 3; c++) { int n = same_modulate(h, 8000, au, 8000 * 5); for (int i = n; i < n + 8000; i++) au[i] = 0; same_samples(au, n + 8000); }
+				for (int ms = 0; ms < 500; ms += 10) { radio_tick(10); ui_tick(10); }
+				ui_redraw(); continue;
+			}
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
 			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
@@ -171,6 +225,24 @@ int main(int argc, char **argv)
 				rv.rx = 1; ui_redraw(); for (int ms = 0; ms < 300; ms += 10) ui_tick(10);
 				continue;
 			}
+			if (!strncmp(t, "theme:", 6)) { void ui_demo_theme(int); ui_demo_theme(atoi(t + 6)); continue; }	// pictures: a theme by its number
+			if (!strncmp(t, "ssdvair:", 8)) {	// APRS+ (EA7JRS): SSDV packets (a file of 256-byte ones) sent as the APRS LoRa+
+				// tracker sends them in FSK (preamble, 2D D4, the packet without its 0x55; 4800 Bd, ramps of about a bit),
+				// as the discriminator's 8 kHz audio into the receiver, the app taking them as they come
+				void sim_ssdv_air(const char *f); sim_ssdv_air(t + 8); continue;
+			}
+			if (!strncmp(t, "zone:", 5)) { radio_select(atoi(t + 5), 0); ui_redraw(); continue; }	// EA7JRS: tests: a zone, its first channel
+			if (!strncmp(t, "gpsat:", 6)) {	// EA7JRS: a fix at lat,lon (degrees): gpsat:36.53,-6.29
+				double la = atof(t + 6), lo = atof(strchr(t, ',') ? strchr(t, ',') + 1 : "0"); char g[120], b[130]; unsigned char x = 0;
+				double ala = la < 0 ? -la : la, alo = lo < 0 ? -lo : lo;
+				sprintf(g, "GNRMC,083016.00,A,%02d%07.4f,%c,%03d%07.4f,%c,0.0,0.0,061226,,,A", (int)ala, (ala - (int)ala) * 60, la < 0 ? 'S' : 'N', (int)alo, (alo - (int)alo) * 60, lo < 0 ? 'W' : 'E');
+				for (char *q = g; *q; q++) x ^= (unsigned char)*q;
+				sprintf(b, "$%s*%02X\r\n", g, x); for (char *q = b; *q; q++) gps_byte(*q);
+				x = 0; sprintf(g, "GNGGA,083016.00,%02d%07.4f,%c,%03d%07.4f,%c,1,10,0.9,20.0,M,,,,", (int)ala, (ala - (int)ala) * 60, la < 0 ? 'S' : 'N', (int)alo, (alo - (int)alo) * 60, lo < 0 ? 'W' : 'E');
+				for (char *q = g; *q; q++) x ^= (unsigned char)*q;
+				sprintf(b, "$%s*%02X\r\n", g, x); for (char *q = b; *q; q++) gps_byte(*q);
+				ui_tick(1000); radio_tick(10); ui_redraw(); continue;
+			}
 			if (!strncmp(t, "tz:", 3)) { void ui_demo_tz(int); ui_demo_tz(atoi(t + 3)); continue; }	// pictures: a time zone by its number (6 Eastern)
 			if (!strcmp(t, "crash")) { void ui_crash_screen(uint32_t, uint32_t); ui_crash_screen(2, 0x0301ABCDu); continue; }	// what a crash shows
 			if (!strcmp(t, "quiet")) { void sim_stations(int n); sim_stations(0); continue; }	// tests: nothing on the air
@@ -184,10 +256,17 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "dstartx")) { extern char sim_dstar_ur[9], sim_dstar_rpt1[9]; printf("%s|%s|", sim_dstar_rpt1, sim_dstar_ur); continue; }
 			if (!strcmp(t, "gwtx")) { extern char sim_m17_dst[10]; extern uint32_t sim_gw_dst; extern int sim_gw_grp; printf("%s|%u%s|", sim_m17_dst, sim_gw_dst, sim_gw_grp ? "" : "p"); continue; }	// tests: the last M17 / TG destination	// tests: the last D-STAR header sent (EA7JRS)
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
+			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use
+			if (!strncmp(t, "st:", 3)) {	// EA7JRS: tests: a signal on the air, st:<slot 0-11>,<Hz>,<dBm> (slots past the last are added)
+				void sim_station(int, uint32_t, int); void sim_stations(int); static int nst_used;
+				int i = atoi(t + 3); const char *c1 = strchr(t, ','); const char *c2 = c1 ? strchr(c1 + 1, ',') : 0;
+				if (c1 && c2) { sim_station(i, (uint32_t)atol(c1 + 1), atoi(c2 + 1)); if (i + 1 > nst_used) nst_used = i + 1; sim_stations(nst_used); }
+				continue;
+			}
 			if (!strcmp(t, "PTT")) { ui_ptt(1); continue; }
 			if (!strcmp(t, "PTTUP")) { ui_ptt(0); continue; }
 			if (!strncmp(t, "t:", 2)) {	// let time pass: t:500 = half a second
-				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { radio_tick(10); ui_tick(10); }
+				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }
 				continue;
 			}
 			if (!strncmp(t, "rx:", 3)) { rv.rx = 1; rv.level = (uint8_t)atoi(t + 3); ui_redraw(); continue; }
@@ -243,6 +322,38 @@ int main(int argc, char **argv)
 			if (t[0] == 'x' && i >= 0 && i < 255) printf("x%d=%d\n", i, saved.x[i]);
 		}
 	}
+	if (fl_on) printf("flicker: %ld pixels in %ld redraws\n", fl_px, fl_ticks);
 #endif
 	return 0;
+}
+
+// APRS+ (EA7JRS): the FSK of the ssdvair: token. 96 kHz NRZ, three one-bit moving averages (close to the Gaussian
+// BT 0.5 shaping), every 12th sample (8 kHz) into the receiver; the UI runs every 10 ms of audio
+#include "../src/ssdv.h"
+void sim_ssdv_air(const char *fn)
+{
+	FILE *f = fopen(fn, "rb"); if (!f) return;
+	static uint8_t pk[112 * 256]; int np = (int)(fread(pk, 256, 112, f)); fclose(f);
+	static uint8_t bits[112 * 300 * 8]; int nb = 0;
+	for (int i = 0; i < 200; i++) bits[nb++] = (uint8_t)(i & 1);
+	for (int k = 0; k < np; k++) {
+		uint8_t fr[5 + 2 + 255]; memset(fr, 0xAA, 5); fr[5] = 0x2D; fr[6] = 0xD4; memcpy(fr + 7, pk + 256 * k + 1, 255);
+		for (int i = 0; i < (int)sizeof fr; i++) for (int b = 7; b >= 0; b--) bits[nb++] = (fr[i] >> b) & 1;
+		for (int i = 0; i < 40; i++) bits[nb++] = (uint8_t)(i & 1);
+	}
+	int up = 20, n96 = nb * up;
+	static float a[112 * 300 * 8 * 20], c[112 * 300 * 8 * 20];
+	for (int i = 0; i < n96; i++) a[i] = bits[i / up] ? 4000.0f : -4000.0f;
+	for (int pass = 0; pass < 3; pass++) {
+		float acc = 0;
+		for (int i = 0; i < n96; i++) { acc += a[i]; if (i >= up) acc -= a[i - up]; c[i] = acc / up; }
+		memcpy(a, c, sizeof(float) * (size_t)n96);
+	}
+	int16_t blk[80]; int nblk = 0;
+	for (int i = 0; i < n96; i += 12) {
+		blk[nblk++] = (int16_t)a[i];
+		if (nblk == 80) { ssdvrx_samples(blk, nblk); nblk = 0; ui_tick(10); }
+	}
+	if (nblk) ssdvrx_samples(blk, nblk);
+	ui_tick(10); ui_redraw();
 }
