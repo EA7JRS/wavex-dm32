@@ -95,6 +95,25 @@ void irq_on(void) { __asm__ volatile ("psrset ee, ie" ::: "memory"); }
 
 // Traps: every exception lands here; the red LED says something went wrong
 static uint32_t vectors[256] __attribute__((aligned(1024)));
+// EA7JRS: whether the core runs the DSP (bit 0) and FPU (bit 1) instructions, tried once each (cpuprobe.S): with the
+// interrupts off, every exception vector points at a handler that notes the exception and steps over the instruction;
+// then the vectors are put back. Bits 8-15 / 16-23: the exception the DSP / FPU instruction raised (+1, 0: none)
+void cpu_try_dsp(void); void cpu_try_fpu(void); void cpu_probe_entry(void);
+volatile uint32_t cpu_probe_vec;
+uint32_t board_cpu_ext(void)
+{
+	static uint32_t done, ext;
+	if (done) return ext;
+	uint32_t keep[32], psr = irq_off();
+	for (int i = 1; i < 32; i++) { keep[i] = vectors[i]; vectors[i] = (uint32_t)cpu_probe_entry; }
+	cpu_probe_vec = 0; cpu_try_dsp(); uint32_t vd = cpu_probe_vec;
+	cpu_probe_vec = 0; cpu_try_fpu(); uint32_t vf = cpu_probe_vec;
+	for (int i = 1; i < 32; i++) vectors[i] = keep[i];
+	irq_restore(psr);
+	ext = (vd ? 0 : 1u) | (vf ? 0 : 2u) | (vd & 0xFF) << 8 | (vf & 0xFF) << 16;
+	done = 1;
+	return ext;
+}
 // 1.1: the crash log and the watchdog. A trap writes what happened (the exception and where) to RAM that a reset
 // keeps, then restarts the radio; the next start shows it (Tools > Radio check). Three crashes within a few seconds
 // of starting: the radio stops with the red LED on, as before, instead of restarting over and over.
