@@ -1,6 +1,6 @@
 # Using WaveX on the DM-32
 
-For WaveX 1.3 on the Baofeng DM-32. What each key does, how to switch between channels, the VFO, zones, sides A and B and the modes, DMR and the other digital modes, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/dm32/try) first. This guide is also on the website: [wavexradio.com/dm32/guide](https://wavexradio.com/dm32/guide).
+For WaveX 1.4 on the Baofeng DM-32. What each key does, how to switch between channels, the VFO, zones, sides A and B and the modes, DMR and the other digital modes, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/dm32/try) first. This guide is also on the website: [wavexradio.com/dm32/guide](https://wavexradio.com/dm32/guide).
 
 **Contents:** [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Zones, channels and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [DMR and the digital modes](#digital) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble) · [Going back to stock](#stock)
 
@@ -428,7 +428,7 @@ What the FM decoders heard: DTMF, MDC-1200 and Morse. Turn on Settings \> DMR & 
 <tr><td align="center" valign="top" width="220"><img src="guide/hunt.png" width="200" alt="HUNT, waiting."><br><sub>HUNT, waiting.</sub></td></tr>
 </table>
 
-Finds a nearby transmitter: it sweeps VHF and UHF and shows the strongest. <kbd>OK</kbd>: listen there. <kbd>&#35;</kbd>: fox mode (one frequency, strength only).
+Finds a nearby transmitter: it sweeps VHF and UHF and shows the strongest. <kbd>OK</kbd>: listen there; the radio then finds the signal's mode (DMR, P25, NXDN, YSF, M17 or D-STAR) from frames it can decode, or stays on FM. <kbd>&#35;</kbd>: fox mode (one frequency, strength only).
 
 ### GAMES
 
