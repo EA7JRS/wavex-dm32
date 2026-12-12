@@ -529,6 +529,7 @@ static void eai_tick(void)		// every 100 ms
 	if (!on && eai_was && eai_mic) { radio_ptt(0); eai_mic = 0; }
 	eai_was = (uint8_t)on;
 	if (!on || !aprs_cfg.eai_local) return;
+	if (!radio_ham_tx()) { if (eai_mic) { radio_ptt(0); eai_mic = 0; } return; }	// on an amateur band only (as the CW beacon)
 	eai_ms += 100; if (eai_id_ms < 600000) eai_id_ms += 100;
 	if (rv.tx && !eai_mic) return;			// (a beacon going out, or you on the PTT)
 	if (eai_id_ms >= 600000 && !eai_mic) {		// who it is, in Morse
