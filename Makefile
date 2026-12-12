@@ -99,6 +99,8 @@ test: sim
 	./build/txpace_test
 	gcc -O1 -w -Isrc -o build/nxdn_loop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c src/ambe.c src/conceal.c src/mini.c -lm
 	./build/nxdn_loop
+	gcc -O2 -w -DM17_TEST -Isrc -o build/dig_air_test tests/dig_air_test.c src/m17.c src/fsk4.c src/c2/codec2_fixed_3200.c src/c2/codec2_hifi_3200_dec.c src/c2/pack.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/ambe.c src/conceal.c -lm
+	./build/dig_air_test -c
 	sh tests/rows_test.sh
 	sh tests/scan_test.sh
 	sh tests/chmode_test.sh
