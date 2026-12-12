@@ -1,10 +1,22 @@
 #!/bin/bash
 # Builds the csky-elf cross compiler for the DM-32 (HR_C7000, C-SKY CK803S) from GitHub copies of the sources.
+# Everything goes in ~/tc (the sources in ~/tc/src, the compiler in ~/tc/csky-elf); then build the firmware with
+#   make TC=$HOME/tc/csky-elf/bin/csky-elf-
+# It needs (Debian / Ubuntu / WSL): sudo apt install build-essential git curl xz-utils m4 bison autoconf automake libtool
+# About an hour on a laptop; it picks up where it stopped if it is run again.
 set -ex
 T=$HOME/tc; S=$T/src; P=$T/csky-elf; H=$T/host
 export PATH=$P/bin:$H/bin:$PATH MAKEINFO=true
-J=2
+J=${J:-2}
+mkdir -p $S $P $H
 cd $S
+# 1.4: the sources that are not git clones are fetched when missing (the script stopped here before: no ~/tc/src,
+# no flex tarball, no GMP / MPFR / MPC)
+[ -e flex-2.6.4.tar.gz ] || curl -fL --retry 3 -o flex-2.6.4.tar.gz https://github.com/westes/flex/releases/download/v2.6.4/flex-2.6.4.tar.gz
+src() { [ -d $1 ] || { f=${2##*/}; [ -e $f ] || curl -fL --retry 3 -o $f $2; mkdir -p $1 && tar xf $f -C $1 --strip-components=1; }; }
+src GMP https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz
+src mpfr https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.1.tar.xz
+src mpc https://ftp.gnu.org/gnu/mpc/mpc-1.3.1.tar.gz
 # flex (binutils from git needs it), from flex's own release tarball
 if [ ! -x $H/bin/flex ]; then
   rm -rf flex-2.6.4 && tar xf flex-2.6.4.tar.gz && cd flex-2.6.4
