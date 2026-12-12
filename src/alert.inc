@@ -47,7 +47,8 @@ static void alert_draw(void)
 	}
 	gfx_text(&f_small, 58, 38, a->title, C_WHITE, c);
 	char t[40], *p;
-	p = put_u(t, a->hour, 2, '0'); *p++ = ':'; p = put_u(p, a->minute, 2, '0');
+	{ int h = a->hour; if (!settings[SET_HOURS].v) h = h % 12 ? h % 12 : 12;	// as the clock shows it (12 / 24 h)
+	  p = put_u(t, (uint32_t)h, 1, ' '); *p++ = ':'; p = put_u(p, a->minute, 2, '0'); }
 	if (al_n > 1) { p = put_s(p, "   1 of "); put_u(p, (uint32_t)al_n, 1, ' '); }
 	gfx_text(&f_tiny, 58, 64, t, C_WHITE, c);
 	// the body
