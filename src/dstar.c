@@ -202,7 +202,9 @@ static void slow_tx(uint8_t out[3])	// the slow data of frame seq (1..20): text 
 }
 void dstartx_poll(void)
 {
-	if (tstate == 0 && !twant_end && p_head - p_tail >= MBE_FRAME_LEN && a_head - a_tail < 8) {	// 1.1.3: none after PTT up (as ysftx.c)
+	// 1.4: up to three frames a call when behind (a slow pass of the main loop, e.g. a screen redraw, left the encoder
+	// behind for good at one a call: the queue then sent silence in the middle of the voice)
+	for (int ne = 0; ne < 3 && tstate == 0 && !twant_end && p_head - p_tail >= MBE_FRAME_LEN && a_head - a_tail < 8; ne++) {	// 1.1.3: none after PTT up (as ysftx.c)
 		static int16_t pcm[MBE_FRAME_LEN];
 		for (int i = 0; i < MBE_FRAME_LEN; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
 		p_tail += MBE_FRAME_LEN;

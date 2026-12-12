@@ -3,6 +3,8 @@
 // Everything after the FSW is scrambled on each dibit's high bit (X^9 + X^4 + 1). A VCH is the DMR AMBE+2 frame
 // bit for bit. The LICH: RF channel type (2), functional channel (2), steal option (2), direction (1), even parity
 // over the first four; each bit an outer symbol (0 = +3, 1 = -3).
+#include "conceal.h"
+static conceal_t nxdn_conceal;	// 1.4: frame repeat and mute (conceal.c)
 #include "nxdn.h"
 #include "fsk4.h"
 #include "ambe.h"
@@ -21,15 +23,23 @@ static uint8_t dibit(int8_t s) { return s == 3 ? 1 : s == 1 ? 0 : s == -1 ? 2 : 
 static uint8_t vf[NVF][9];
 static volatile uint32_t vf_head, vf_tail;
 
+// 1.4: a call is on from a frame that proves itself (its LICH and a SACCH or FACCH1 with a good CRC) until TX_REL or
+// two frames in a row that don't: noise frames that slipped through the sync search no longer play (the hiss after
+// PTT up, and the stray RAN / talk group / ID shown with nothing on the air: GitHub video IMG_0036)
+static int call_on, call_bad, released, vcall_now;
+static uint8_t ran_heard;	// shown once a call is on (a RAN from a lone SACCH of noise was shown before)
 static void call_msg(const uint8_t *m)	// VCALL (0x01) or TX_REL (0x08): source and destination
 {
 	int t = m[0] & 0x3F;
 	if (t != 0x01 && t != 0x08) return;
+	if (t == 0x08 && !call_on) return;	// (a release with no call: nothing to end, nothing to show)
+	if (t == 0x01) vcall_now = 1;
 	nxdn.src = (uint16_t)(m[3] << 8 | m[4]);
 	nxdn.dst = (uint16_t)(m[5] << 8 | m[6]);
 	nxdn.group = (m[2] >> 5) == 1;
 	nxdn.ids++;
-	if (t == 0x08) nxdn.active = 0;
+	if (t == 0x08) { nxdn.active = 0; call_on = 0; released = 1; }
+	else released = 0;
 }
 static void frame(const int8_t *s, int n)
 {
@@ -42,9 +52,22 @@ static void frame(const int8_t *s, int n)
 		bits[2 * k] = hi; bits[2 * k + 1] = lo;
 	}
 	uint8_t l[8];
-	for (int k = 0; k < 8; k++) l[k] = bits[2 * (10 + k)];	// the high bit of each LICH symbol
+	int inner = 0;
+	for (int k = 0; k < 8; k++) { l[k] = bits[2 * (10 + k)]; inner += !bits[2 * (10 + k) + 1]; }	// the high bit of each LICH symbol
 	int par = (l[0] + l[1] + l[2] + l[3]) & 1;
-	if (par != l[7]) { nxdn.bad_lich++; return; }
+	// 1.4: the LICH's symbols are all outer ones (+3 or -3: the low bit 1; one may slip on a weak signal); with the
+	// parity alone half of all noise passed. In a call, one damaged LICH doesn't end it: the frame is taken as the
+	// call's frames are (voice in all four VCH), and the voice FEC and the frame repeat rules deal with it
+	static uint8_t last_l[8];
+	if (par != l[7] || inner > 1) {
+		nxdn.bad_lich++;
+		if (!call_on || ++call_bad >= 2) { if (call_on) { call_on = 0; nxdn.active = 0; } return; }
+		memcpy(l, last_l, 8);
+		goto voice;
+	}
+	if (call_on) memcpy(last_l, l, 8);
+	int proven = 0;			// this frame's SACCH or a FACCH1 passed its CRC
+	vcall_now = 0;
 	// who is calling: the VCALL in FACCH1 (a call's first frame) or across a superframe's four SACCH parts
 	{
 		static uint8_t fr[192];
@@ -53,12 +76,14 @@ static void frame(const int8_t *s, int n)
 		uint8_t m[10];
 		for (int h = 0; h < 2; h++) {
 			int is_facch = h == 0 ? !(opt0 & 2) : !(opt0 & 1);
-			if (is_facch && nx_facch1_get(fr, h, m) == 0) call_msg(m);
+			if (is_facch && nx_facch1_get(fr, h, m) == 0) { proven = 1; call_msg(m); }
 		}
 		uint8_t sa[4];
+		if ((usc0 == 0 || usc0 == 3) && nx_sacch_get(fr, sa) == 0) { proven = 1; ran_heard = sa[0] & 0x3F; }	// (a single SACCH: the RAN)
 		if (usc0 == 2 && nx_sacch_get(fr, sa) == 0) {
 			int part = 3 - (sa[0] >> 6);
-			nxdn.ran = sa[0] & 0x3F;
+			proven = 1;
+			ran_heard = sa[0] & 0x3F;
 			static uint8_t sm[10]; static int have;
 			if (part == 0) { memset(sm, 0, sizeof sm); have = 0; }
 			for (int i = 0; i < 18; i++) {
@@ -86,7 +111,15 @@ static void frame(const int8_t *s, int n)
 		return;
 	}
 	if (rf != 2 || usc == 1) return;	// conventional voice (RDCH), not data
-	nxdn.active = 1;
+	// a call starts with its VCALL (FACCH1, CRC 12, or all four SACCH parts); it goes on with any frame whose CRC passes
+	if (vcall_now) { call_on = 1; call_bad = 0; released = 0; }
+	else if (proven && call_on) call_bad = 0;
+	else if (call_on && ++call_bad >= 2) call_on = 0;
+	nxdn.active = (uint8_t)call_on;
+	if (call_on) { nxdn.ran = ran_heard; memcpy(last_l, l, 8); }
+	if (!call_on) return;			// (noise, or what follows a TX_REL)
+voice:
+	rf = l[0] << 1 | l[1]; usc = l[2] << 1 | l[3]; opt = l[4] << 1 | l[5];
 	for (int v = 0; v < 4; v++) {
 		int voice = v < 2 ? (opt & 2) : (opt & 1);
 		if (!voice || usc == 0) continue;	// a FACCH1 in this half, or a call's first / last frame
@@ -113,7 +146,7 @@ void nxdn_start(void)
 		for (int k = 8; k > 0; k--) st[k] = st[k - 1];
 		st[0] = fb;
 	}
-	vf_head = vf_tail = 0;
+	vf_head = vf_tail = 0; conceal_reset(&nxdn_conceal); call_on = call_bad = released = vcall_now = 0; ran_heard = 0;
 	memset(&nxdn, 0, sizeof nxdn);
 	fsk4_start(&cfg);
 }
@@ -124,8 +157,9 @@ void nxdn_poll(void)
 	while (vf_head != vf_tail && voice_room()) {
 		static uint8_t b[49];
 		static int16_t pcm[CODEC_FRAME];
-		if (ambe_decode(vf[vf_tail % NVF], b) < 0) nxdn.bad_frames++;
-		codec_decode(b, pcm);
+		int e0 = 0, r = ambe_decode_e0(vf[vf_tail % NVF], b, &e0);
+		if (r < 0) nxdn.bad_frames++;
+		if (conceal_ambe(&nxdn_conceal, b, r, e0) == CONCEAL_MUTE) memset(pcm, 0, sizeof pcm); else codec_decode(b, pcm);	// 1.4
 		voice_out(pcm);
 		vf_tail++;
 	}

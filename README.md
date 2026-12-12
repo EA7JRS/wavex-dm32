@@ -8,8 +8,8 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.3-2EB7FF)
-![Size](https://img.shields.io/badge/size-457%20of%20880%20KB-orange)
+![Version](https://img.shields.io/badge/firmware-1.4-2EB7FF)
+![Size](https://img.shields.io/badge/size-549%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 ![Views](https://komarev.com/ghpvc/?username=uv32-wavex-wavex-dm32&label=views&color=8a2be2)
@@ -33,7 +33,7 @@ Install it from your browser. No software to install. The radio's update mode is
 
 ## APRS+ in this fork (EA7JRS)
 
-This fork is WaveX **1.3** plus what Manuel, EA7JRS, has added after it from the [APRS LoRa+](https://github.com/EA7JRS/APRS-LoRa-Plus) project. The APRS rebuild (FX.25, IL2P, messages, symbols, digipeater), the GPS screen, the compass with GO TO, the great-circle formulas, the S-meter and the scan fix that began here **are in WaveX 1.3 itself**. What follows is only in this fork so far (sent upstream as pull requests 44 to 48, and the region, satellite APRS, scope, VOR, weather and LED after them). **Built and checked on the PC (tests and simulator); not yet tried on a radio.** Firmware: `firmware/wavex-dm32-1.3-aprsplus.bin` and its installer.
+This fork is WaveX **1.4** plus what Manuel, EA7JRS, has added after it from the [APRS LoRa+](https://github.com/EA7JRS/APRS-LoRa-Plus) project. The APRS rebuild (FX.25, IL2P, messages, symbols, digipeater), the GPS screen, the compass with GO TO, the great-circle formulas, the S-meter and the scan fix that began here **are in WaveX 1.3 itself**. What follows is only in this fork so far (sent upstream as pull requests 44 to 48, and the region, satellite APRS, scope, VOR, weather and LED after them). **Built and checked on the PC (tests and simulator); not yet tried on a radio.** Firmware: `firmware/wavex-dm32-1.4-aprsplus.bin` and its installer.
 
 - **Group watch, GM and EAI** (as the APRS LoRa+ tracker): up to five callsigns IN or OUT of range by APRS, with an alert, an optional `ping` (answered `pong, 73!`), a Group page (`5`) with distance and bearing, a radar, GO TO and a quick text to all in range. `EAI <code>` in a message from a member starts your emergency; while it is on, beeps or an open microphone on the channel besides the APRS beacons; man down after minutes with no key.
 - **Satellites** (as the SAT tab of APRS LoRa+): the list sorted by the next pass with a countdown, low passes dimmed; the pass to the second (it was searched in 2-minute steps), where it rises, peaks and sets, the two passes after it and the age of the orbit data; a **sky** page with the path of the pass and a **pointing** page with the APRS LoRa+ dial (course up while you walk). **Doppler**: each link followed on its own (the 70 cm one moves three times as fast as the 2 m one) on every page, the shift shown, a trim of ±5 kHz (`*` `#`) and the 74.4 Hz tone that arms SO-50 (`0`).
@@ -48,12 +48,23 @@ This fork is WaveX **1.3** plus what Manuel, EA7JRS, has added after it from the
 - **Weather**: SAME headers decoded on the NOAA channels (what, who, when, how long, where) on the alert screen; your county codes (up to four) so only your alerts sound; an alerts page; an S-meter per NOAA channel; and the APRS weather stations nearest first, which works anywhere.
 - **LED** (Settings > LED > All): emergencies flash red, a signal muted by the tone or code shows orange, two orange blinks while a message, text or page is unread, a short blink while scanning, and a red blink on low battery; the other three settings as before.
 - **Themes** (Settings > Theme > APRS+ …): the colours of the S.A.T.-APRS+, Navtex and Wefax web pages. Auto (light while the sun is up at your GPS position, dark after sunset; with no position, 8 to 20 h), light, dark, and the night (tactical) theme in its four low-brightness colours: amber, red, green or night blue. On the night themes every colour on the screen joins that one scale, so nothing bright or off-colour spoils night vision.
-- **Reflectors** (Tools > Reflectors): talk through a Pi-Star hotspot or a repeater gateway. D-STAR now works through Pi-Star (Route: Gateway sends RPT1 / RPT2 and the repeater flag MMDVMHost wants); link a reflector from the list (REF, XRF, DCS) and module, unlink, link status, echo test. M17: link a reflector from the list (M17-, URF and VEX, from the M17 Project's host files, data by [DVRef](https://dvref.com/), CC BY 4.0) or a typed one, unlink, info, echo (WPSD-M17, since Pi-Star and WPSD dropped M17). P25 / NXDN: link a talk group, 9999 unlinks, TG 10 parrot. YSF: the DG-ID sent and WIRES-X. DMR: 4000 unlinks, 9990 parrot.
 - **Time from APRS**: with no GPS time, the clock is set from the UTC stamps of two stations that agree.
 
 `make test` runs the tests on the PC. Details: [docs/FEATURES.md](docs/FEATURES.md).
 
 [![PayPal](https://img.shields.io/badge/PayPal-donate-00457C?logo=paypal&logoColor=white)](https://paypal.me/ea7jrs) APRS+ is free; a donation to EA7JRS helps with test radios.
+
+## New in 1.4
+
+- 🔊 **P25 sounds clean.** A badly hit voice frame is repeated or muted (the P25 vocoder standard's rules) instead of played as a squawk, and receive audio no longer drops out while the screen updates: a timer interrupt collects it now (reported by Kr on Discord). NXDN, YSF and dPMR get the same repeat and mute.
+- 🎙 **Digital transmit keeps up** when the radio is busy: several voice frames are encoded per pass when it falls behind, and P25 builds its next voice unit in the slot interrupt if the queue runs low, so no gaps and no "Transmit stopped (no slots)" in the middle of an over. PTT pressed again while an over is ending starts a new one.
+- 📻 **NXDN ignores noise:** a call starts only with a VCALL that passes its CRC (or a whole SACCH superframe), at 4800 and 9600. A minute of noise used to bring about 30 false calls, now none ([uv32 #115](https://github.com/uv32-wavex/wavex-uv32/issues/115)).
+- 📡 **YSF through hotspots and repeaters:** sent at the standard wide deviation with a lead-in preamble, so MMDVM / WPSD hotspots decode it and your callsign shows (W4PFI, [#63](https://github.com/uv32-wavex/wavex-dm32/pull/63)).
+- 🌍 **Tools > Reflectors** (EA7JRS, [#59](https://github.com/uv32-wavex/wavex-dm32/pull/59)): link and unlink reflectors through Pi-Star / MMDVMHost hotspots and repeater gateways. D-STAR (REF / XRF / DCS from a list; Route: Gateway now sends the repeater header MMDVMHost needs), M17, P25 and NXDN talk groups, the YSF DG-ID, and the DMR parrot and unlink.
+- ✈️ **Air band:** between 108 and 136 MHz the radio always listens in AM, whatever the mode (a VFO left on NXDN ran the NXDN decoder there). **HUNT** picks a signal's mode only from frames it can decode, otherwise FM.
+- 🧰 **Settings > Decoders** no longer stops P25 receive (or NXDN, YSF, M17, D-STAR and dPMR; reported by Kr). The **APRS app** listens in FM on the APRS frequency even when the VFO was on DMR. A channel made from the VFO keeps the VFO's mode.
+- 📶 **DMR is exactly as in 1.3.**
+- 🛠 `tools/build-csky-toolchain.sh` makes its folders and downloads the sources it needs.
 
 ## New in 1.3
 
@@ -151,7 +162,7 @@ You need: a DM-32 (DM-32UV), its USB programming cable (two-pin K-plug), and **C
 
 **Then make it yours:** turn the radio on normally with the cable in and open [My radio](https://wavexradio.com/dm32/radio) for channels, repeaters, satellites and [Studio](https://wavexradio.com/dm32/studio).
 
-Offline: `firmware/wavex-dm32-1.3-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
+Offline: `firmware/wavex-dm32-1.4-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
 
 **The voice codec:** WaveX does not contain Baofeng's voice codec. The installer takes it from Baofeng's own free DM-32 firmware on your computer and writes it to its own slot on the radio.
 
@@ -160,12 +171,12 @@ Offline: `firmware/wavex-dm32-1.3-installer.html` is the same installer as one f
 ```sh
 sh tools/build-csky-toolchain.sh     # C-SKY GCC, installs to ~/tc
 make                                 # -> build/wavex-dm32.bin
-python3 tools/make_flasher.py 1.3    # -> build/wavex-dm32-installer.html
+python3 tools/make_flasher.py 1.4    # -> build/wavex-dm32-installer.html
 make sim                             # desktop simulator
 sh wasm/build.sh                     # the browser emulator on wavexradio.com
 ```
 
-`src/` builds byte-for-byte into `firmware/wavex-dm32-1.3.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
+`src/` builds byte-for-byte into `firmware/wavex-dm32-1.4.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
 
 ## Status
 
@@ -191,11 +202,11 @@ If you try something from the second row, please [open an issue](../../issues/ne
 
 ## Contributors
 
-Thanks to **Manuel EA7JRS** (APRS, GPS, compass, S-meter, scan, distances) and **Jlecouffe** (SSTV, POCSAG, the computer page) for their pull requests, and to everyone who tested and reported on Discord and GitHub.
+Thanks to **Manuel EA7JRS** (APRS, GPS, compass, S-meter, scan, distances, reflectors), **Jlecouffe** (SSTV, POCSAG, the computer page) and **W4PFI** (YSF through hotspots) for their pull requests, and to everyone who tested and reported on Discord and GitHub.
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL), SSTV receive ported from PicoSSTV by Jonathan P Dawson (MIT, notice in `src/sstv.c`). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`).
+GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL), SSTV receive ported from PicoSSTV by Jonathan P Dawson (MIT, notice in `src/sstv.c`). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`). Reflector lists: D-STAR from DStarGateway's DStar_Hosts.json (G4KLX), M17 from the M17 Project's host files (reflector data by DVRef, CC BY 4.0); see `src/dstar_refl.h` and `src/m17_refl.h`. Voice frame repeat and mute follow the P25 vocoder standard (TIA-102.BABA).
 
 <div align="center">
 

@@ -353,6 +353,8 @@ static const char *why = "";
 // P25 transmit: the NAC and talk group the radio sends (Settings' spare bytes keep them), and the state
 static uint16_t p25_tx_nac = 0x293, p25_tx_tg = 1;
 static int p25_tx;			// 0 off, 1 talking, 2 PTT released: the last frames and the terminator still going
+static int p25_rekeys;			// test4: times this over was keyed up again after the physical layer stalled
+static int ptt_again;			// test4: PTT pressed again while an over was ending
 static int nx_tx;			// NXDN, the same
 static int on_b;			// dual watch: listening on side B right now
 static uint32_t dual_ms;
@@ -428,6 +430,7 @@ static void view(void)		// the home card
 		if (!d && c->am == 2) rv.mode = 9;	// 1.1.3: an SSB channel
 		rv.ts = c->ts; rv.cc = c->cc; rv.tg = c->tg;
 	}
+	if (rf_is_air(rv.hz)) rv.mode = 10;	// 1.4: the air band is AM in any mode: the card shows it so (not a digital mode's lines)
 	rv.tone = radio_tone();
 	rv.tx_hz = radio_tx_hz();
 	rv.wide = (uint8_t)radio_wide();
@@ -441,7 +444,13 @@ static void tune_to(uint32_t hz, int wide, uint16_t tone)
 	if (tone & 0x8000) rf_tune_tone(hz, wide, 0, (uint16_t)((tone & 0x1FF) | (tone & 0x4000 ? 0x8000 : 0)));
 	else rf_tune_tone(hz, wide, tone, 0);
 }
-static int digital_now(void) { return vfo ? vfo_dmr : zone_chan(zone, idx)->digital; }	// 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600
+// 1.4 (GitHub uv32 #115): the air band (108-136 MHz) is AM only, the radio hears it as AM in any mode: no digital
+// decoder runs there (a VFO left on NXDN and typed to 111.1111 showed NXDN calls and popped on the noise)
+static int digital_now(void)	// 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600
+{
+	if (rf_is_air(vfo ? vfo_hz : zone_chan(zone, idx)->rx)) return 0;
+	return vfo ? vfo_dmr : zone_chan(zone, idx)->digital;
+}
 int radio_digital(void) { return digital_now(); }	// 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
 
 // ---- Gateways: hotspots and repeaters with Pi-Star / MMDVMHost and G4KLX's gateways (Copyright (C) 2026 Manuel -
@@ -719,6 +728,7 @@ static void tune(void)
 	if (digital_now() >= 2) {		// NXDN: the discriminator's audio to the 4FSK demodulator
 		uint32_t hz = rx_now();
 		if (dmr_active()) dmr_stop();
+		rf_decode(0);			// 1.4: the analog decoders' route off (Settings > Decoders): the tap has the HR_C7000
 		rf_dmr(1, hz);			// the FD6818's DMR set-up: flat audio for 4FSK
 		c7_tap(1);
 		voice_init();
@@ -891,6 +901,7 @@ int radio_ptt(int down)
 {
 	if (down && !txing) why = "";	// a new transmission: no leftover message (e.g. "Call update sent") when it ends
 	if (!down) {
+		ptt_again = 0;
 		if (!txing) return 0;
 		if (p25_tx == 1) { p25tx_stop(); p25_tx = 2; return 0; }	// the radio_tick finishes it
 		if (p25_tx) return 0;
@@ -911,6 +922,9 @@ int radio_ptt(int down)
 		tune();
 		return 0;
 	}
+	// test4: PTT pressed again while the last digital over still sends its end: a new over follows it (until now the
+	// press was lost and the radio went back to receive with PTT held)
+	if (txing && (p25_tx == 2 || nx_tx == 2 || nx_tx == 4 || nx_tx == 6 || nx_tx == 8)) { ptt_again = 1; return 1; }
 	if (txing) { if (vox_tx) { vox_tx = 0; rv.vox = 0; vox_hold = 1; changed = 1; } return 1; }	// 1.1.3: PTT takes over a VOX transmission
 	if (scanning) radio_scan(0);
 	if (busylock && (rf.open || rf.carrier)) { why = "Channel busy"; return 0; }	// 1.2.1: a carrier with another tone is busy too
@@ -935,7 +949,7 @@ int radio_ptt(int down)
 			tune();
 			return 0;
 		}
-		p25_tx = 1;
+		p25_tx = 1; p25_rekeys = 0;
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 		return 1;
 	}
@@ -957,7 +971,7 @@ int radio_ptt(int down)
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 		return 1;
 	}
-	if (digital_now() == 6) {			// YSF DN: AMBE+2 voice, the physical layer (narrow, 1350 Hz)
+	if (digital_now() == 6) {			// YSF DN: AMBE+2 voice, the physical layer (C4FM wide, outer dev 2700 Hz)
 		if (!codec_ready()) { why = "No voice codec installed"; return 0; }
 		if (!saved.call[0]) { why = "Set your callsign (APRS app)"; return 0; }
 		voice_stop();
@@ -965,7 +979,7 @@ int radio_ptt(int down)
 		for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
 		c.dgid = gw_dgid();
 		ysftx_start(&c);
-		if (!phy_tx_begin(hz, power_now(), 1350, 0x5F, ysftx_chunk, ysftx_pcm)) {
+		if (!phy_tx_begin(hz, power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) {
 			why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
 			tune();
 			return 0;
@@ -1354,7 +1368,10 @@ void radio_set_aprs_hz(uint32_t hz) { if (hz >= 144000000 && hz <= 148000000) ap
 uint32_t radio_aprs_hz(void) { return aprs_freq; }
 static void pump(uint32_t ms)
 {
-	if (tap_mode == 10 || tap_mode == 11) return;	// the Pager's and the tone finder's samples come from the tap (radio_tick)
+	// the Pager's samples come from the tap (radio_tick). 1.4: and every other tap's (P25, NXDN, dPMR, YSF, M17, D-STAR,
+	// Text): with Settings > Decoders on, the decoders here took the tap's audio halves (and turned on in P25, set the
+	// HR_C7000 back to FM receive), so P25 heard nothing and found no control channel (Discord, Kr). DMR has no tap
+	if (tap_mode) return;
 	int want = dec_mask | (rf.hz == aprs_freq ? DEC_APRS : 0) | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
 		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
 		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0);	// SAME on the NOAA channels
@@ -1365,6 +1382,7 @@ static void pump(uint32_t ms)
 	rf_decode(want != 0 && !scanning && !dual);
 	if (!want) return;
 	static int16_t buf[256];
+	for (int k = 0; k < 4; k++) {		// 1.4: every half waiting (the interrupt takes them: c7000.c)
 	int n = c7_audio_half(buf);
 	if (!n) return;
 	if (want & DEC_APRS) aprs_samples(buf, n);
@@ -1374,6 +1392,7 @@ static void pump(uint32_t ms)
 	if (want & DEC_SIG) an_samples(buf, n);
 	if (want & DEC_SAME) same_samples(buf, n);
 	if (want & DEC_TEXT) wxtext_samples_hp(buf, n);
+	}
 }
 
 // ---- APRS beacon: on the APRS frequency, then back ----
@@ -1404,7 +1423,7 @@ int radio_ysf_wx(int cmd, uint32_t room)
 	for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
 	c.dgid = gw_dgid();
 	ysftx_wx(&c, unit);
-	if (!phy_tx_begin(radio_tx_hz(), power_now(), 1350, 0x5F, ysftx_chunk, ysftx_pcm)) { why = tx_policy() == 1 ? "Listen-only install" : "Out of TX band"; tune(); return 0; }
+	if (!phy_tx_begin(radio_tx_hz(), power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) { why = tx_policy() == 1 ? "Listen-only install" : "Out of TX band"; tune(); return 0; }
 	nx_tx = 4;				// the burst only: it ends by itself
 	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 	return 1;
@@ -1552,6 +1571,7 @@ void radio_tick(uint32_t ms)
 			if (talking) why = "Transmit stopped (no slots)";
 			nx_end = 0; nx_tx = 0; txing = 0; rv.tx = 0; changed = 1;
 			tune();
+			if (ptt_again && !talking) { ptt_again = 0; radio_ptt(1); }	// test4: PTT held again meanwhile
 		}
 		return;
 	}
@@ -1574,8 +1594,17 @@ void radio_tick(uint32_t ms)
 				end_ms = 0;
 				p25_tx = 0; txing = 0; rv.tx = 0; changed = 1;
 				tune();
+				if (ptt_again) { ptt_again = 0; radio_ptt(1); }	// test4: PTT held again meanwhile
 			}
 		} else if (p25_tx == 1 && !phy_busy()) {	// the watchdog stopped it
+			// test4: PTT is still held: key up again (a new header, the voice goes on after a short gap), up to three
+			// times in an over; only then give up with the message
+			p25tx_cfg_t c = { p25_tx_nac, p25_tx_tg, saved.dmr_id, 1, 2 };
+			if (p25_rekeys < 3) {
+				p25_rekeys++;
+				p25tx_start(&c);
+				if (phy_tx_begin(radio_tx_hz(), power_now(), 1800, 0x5F, p25tx_chunk, p25tx_pcm)) return;
+			}
 			p25_tx = 0; txing = 0; rv.tx = 0; changed = 1; why = "Transmit stopped (no slots)";
 			tune();
 		}
@@ -1585,7 +1614,14 @@ void radio_tick(uint32_t ms)
 		static int16_t buf[256];
 		static uint32_t busy, span_ms;
 		uint32_t t0 = board_ticks();
+		// 1.4: every half the interrupt took (after a long pass several wait), up to four a pass
 		int n = c7_audio_half(buf);
+		for (int more = 0; n && more < 3; more++) {
+			if (tap_mode == 3) p25_samples(buf, n); else if (tap_mode == 5) dpmr_samples(buf, n); else if (tap_mode == 6) ysf_samples(buf, n);
+			else if (tap_mode == 8) m17_samples(buf, n); else if (tap_mode == 9) dstar_samples(buf, n); else if (tap_mode == 10) pocsag_samples(buf, n);
+			else if (tap_mode == 7) wxtext_samples(buf, n); else nxdn_samples(buf, n);
+			n = c7_audio_half(buf);
+		}
 		uint8_t on;
 		if (tap_mode == 3) { if (n) p25_samples(buf, n); p25_poll(); on = p25.active; rv.nac = p25.nac; if (trunk_on) trunk_tick(ms); }
 		else if (tap_mode == 5) { if (n) dpmr_samples(buf, n); dpmr_poll(); on = dpmr.active; }

@@ -254,7 +254,13 @@ static int channels_key11(int k)	// 1: handled
 	if (k == K_HASH && lst_n) { ched_open(ch_zone, lst_i, zone_chan(ch_zone, lst_i)); return 1; }
 	if (k == K_5) {				// a new channel after this one: what the radio is on now
 		chan_t c; memset(&c, 0, sizeof c);
-		if (radio_is_vfo()) { c.rx = rv.hz; c.tx = radio_tx_hz(); c.rx_tone = radio_tone(); c.tx_tone = radio_tx_tone(); c.wide = (uint8_t)radio_wide(); c.digital = rv.mode == 1 ? 1 : 0; strcpy(c.name, "New"); }
+		if (radio_is_vfo()) {
+			static const uint8_t rec[9] = { 0, 1, 3, 2, 4, 5, 6, 7, 8 };	// the card's modes (FM DMR P25 NXDN NXDN96 dPMR YSF M17 D-STAR) as the record's
+			c.rx = rv.hz; c.tx = radio_tx_hz(); c.rx_tone = radio_tone(); c.tx_tone = radio_tx_tone(); c.wide = (uint8_t)radio_wide();
+			c.digital = rv.mode <= 8 ? rec[rv.mode] : 0;	// 1.4: the VFO's mode (only DMR was kept: a P25 or NXDN frequency became an FM channel)
+			if (!c.digital && (rv.mode == 9 || rv.am)) c.am = rv.mode == 9 ? 2 : 1;	// SSB / AM (the air band): receive only
+			strcpy(c.name, "New");
+		}
 		else c = *zone_chan(radio_zone(), radio_index());
 		c.cc = c.cc ? c.cc : 1; c.ts = c.ts ? c.ts : 1;
 		ed_back_app = lst_n ? lst_i + 1 : 0;

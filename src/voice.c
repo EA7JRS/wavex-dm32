@@ -5,6 +5,7 @@
 #include "voice.h"
 #include "hw.h"
 #include "board.h"
+#include "c7000.h"
 
 #define C7(o)	REG(0x11000000u + (o))
 #define FIFO	((volatile uint8_t *)0x16000980u)
@@ -17,6 +18,7 @@ static volatile int playing, ready;
 static void t2_isr(void)
 {
 	(void)T2(0x0C);
+	c7_audio_pump();			// 1.4: the receive audio's halves, taken here so none is lost (c7000.c)
 	if (!playing || head - tail < 32 || (C7(0x080) & (1u << 31))) return;
 	uint32_t t0 = board_ticks();
 	while (board_ticks() - t0 < 84u * 200u) {}

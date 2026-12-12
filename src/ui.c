@@ -119,7 +119,7 @@ static color_t mode_color(int m) { static const color_t c[] = { C_GREEN, C_BLUE,
 static uint8_t lt_day, lt_month, lt_year, lt_dst, time_known;
 static char last_name[17];
 static uint32_t last_hz;
-static uint8_t last_scan, last_dual, last_tx;
+static uint8_t last_scan, last_dual, last_tx, last_mode;
 static uint32_t last_src, last_tg;	// local date from the GPS (see local_time)
 
 // ---- settings (declared early: other screens read them) ----
@@ -3418,18 +3418,34 @@ static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter
 // ---- which mode a signal is (after Hunt finds it): each digital mode tried for 0.8 s while the signal is on, the
 // first whose frames are found is kept; none: FM ----
 static const uint8_t det_modes[] = { 1, 3, 2, 6, 7, 8, 4 };	// Settings' Mode values: DMR, P25, NXDN, YSF, M17, D-STAR, NXDN96
-static int det_i = -1; static uint32_t det_ms, det_syncs, det_bursts;
+static int det_i = -1; static uint32_t det_ms, det_proof0, det_bursts;
+// 1.4 (GitHub uv32 #115): frames that passed their own check (an NID, a CRC, the FEC), not syncs: two syncs in 0.8 s
+// were the test, and noise finds NXDN's short one that often, so Hunt landed on NXDN on an empty frequency
+static uint32_t det_proof(int m)
+{
+	switch (m) {
+	case 3: return p25.ldus;				// P25: LDUs whose NID decoded
+	case 2: case 4: return nxdn.ids + nxdn.voice;		// NXDN: a VCALL (CRC) and the voice of a proven call
+	case 6: return ysf.frames - ysf.bad;			// YSF: frames whose FICH passed its CRC
+	case 7: return m17.lsf_ok * 2 + m17.voice / 8;		// M17: the LSF (CRC) or a run of voice (0.8 s holds 40)
+	case 8: return dstar.headers * 2 + dstar.voice / 4;	// D-STAR: a header (FCS) or a run of voice (0.8 s holds 40)
+	default: return 0;
+	}
+}
 static void detect_try(void)
 {
 	settings[SET_MODE].v = det_modes[det_i]; settings_apply(SET_MODE);
-	det_ms = 0; det_syncs = fsk4_syncs; det_bursts = dmr_stats.bursts;
+	det_ms = 0; det_proof0 = det_proof(det_modes[det_i]); det_bursts = dmr_stats.bursts;
 	if (screen == S_HOME) home_live();
 }
 static void detect_start(void) { det_i = 0; toast("Finding the mode..."); detect_try(); }
 static void detect_tick(uint32_t ms)
 {
-	if (det_i < 0 || (det_ms += ms) < 800) return;
-	int got = det_modes[det_i] == 1 ? dmr_stats.bursts - det_bursts >= 4 || dmr_call.active : fsk4_syncs - det_syncs >= 2;
+	if (det_i < 0) return;
+	uint32_t pr = det_proof(det_modes[det_i]);
+	if (pr < det_proof0) det_proof0 = pr;		// the decoder started over after the mode change: its counts from 0
+	if ((det_ms += ms) < 800) return;
+	int got = det_modes[det_i] == 1 ? dmr_stats.bursts - det_bursts >= 4 || dmr_call.active : pr - det_proof0 >= 2;
 	if (got) { char t[80], *p = put_s(t, "Found: "); put_s(p, v_mode[det_modes[det_i]]); toast(t); det_i = -1; return; }
 	if (++det_i < (int)sizeof det_modes) { detect_try(); return; }
 	det_i = -1; settings[SET_MODE].v = 0; settings_apply(SET_MODE); if (screen == S_HOME) home_live(); toast("No digital mode found: FM");
@@ -3867,8 +3883,8 @@ void ui_tick(uint32_t ms)
 			if (screen == S_HOME && !entry[0] && !chn_entry[0]) {
 				if (rv.level != last_level || rv.rx != last_rx) { home_meter(); home_info(); home_name(); }
 				{ static uint32_t dseq; if (rv.mode == 1 && (rv.src != last_src || rv.tg != last_tg || rv.rx != last_rx || dmr_call.seq != dseq)) { dseq = dmr_call.seq; home_side_b(); } }
-				if (strcmp(rv.name, last_name) || rv.hz != last_hz || rv.scan != last_scan || rv.dual != last_dual) {
-					home_live(); if (rv.dual != last_dual) home_side_b();
+				if (strcmp(rv.name, last_name) || rv.hz != last_hz || rv.scan != last_scan || rv.dual != last_dual || rv.mode != last_mode) {
+					home_live(); if (rv.dual != last_dual || rv.mode != last_mode) home_side_b();	// 1.4: and the lower card when the mode changes (the air band: AM)
 				}
 			}
 			if (screen == S_APP && app_id == A_SCAN) scan_draw_part(0);
@@ -3877,7 +3893,7 @@ void ui_tick(uint32_t ms)
 				last_tx = rv.tx;
 			}
 			last_level = rv.level; last_rx = rv.rx; last_src = rv.src; last_tg = rv.tg; strcpy(last_name, rv.name); last_hz = rv.hz;
-			last_scan = rv.scan; last_dual = rv.dual;
+			last_scan = rv.scan; last_dual = rv.dual; last_mode = rv.mode;
 		}
 		tap_ms += 100;
 		aprs_ui_tick();		// APRS+: stations, messages and the message banner (aprs_ui.inc)

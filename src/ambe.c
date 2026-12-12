@@ -67,3 +67,22 @@ void ambe_encode(const uint8_t bits[49], uint8_t frame[9])
 	int n = 0;
 	for (int w = 0; w < 4; w++) for (int b = len[w] - 1; b >= 0; b--, n++) if ((c[w] >> b) & 1) { int p = air(n); frame[p >> 3] |= (uint8_t)(0x80 >> (p & 7)); }
 }
+
+// 1.4: the same decode, also giving the errors corrected in C0 (e0; -1 beyond correction), for the frame repeat rules
+// of NXDN, YSF and dPMR (conceal.c). A copy, so that ambe_decode (DMR's) stays as it was in 1.3
+int ambe_decode_e0(const uint8_t frame[9], uint8_t bits[49], int *e0_out)
+{
+	uint32_t c[4];
+	int n = 0;
+	for (int w = 0; w < 4; w++) { uint32_t v = 0; for (int b = 0; b < len[w]; b++, n++) v = v << 1 | (uint32_t)bit(frame, air(n)); c[w] = v; }
+	uint32_t d0, d1;
+	int e0 = fixup((c[0] >> 12) & 0xFFF, (c[0] & 0xFFF) ^ (g24((c[0] >> 12) & 0xFFF) & 0xFFF), 1, &d0);
+	uint32_t c1 = c[1] ^ mask(d0);
+	int e1 = fixup((c1 >> 11) & 0xFFF, (c1 & 0x7FF) ^ par23((c1 >> 11) & 0xFFF), 0, &d1);
+	for (int i = 0; i < 12; i++) { bits[i] = (uint8_t)((d0 >> (11 - i)) & 1); bits[12 + i] = (uint8_t)((d1 >> (11 - i)) & 1); }
+	for (int i = 0; i < 11; i++) bits[24 + i] = (uint8_t)((c[2] >> (10 - i)) & 1);
+	for (int i = 0; i < 14; i++) bits[35 + i] = (uint8_t)((c[3] >> (13 - i)) & 1);
+	*e0_out = e0;
+	if (e0 < 0) return -1;
+	return e0 + (e1 < 0 ? 4 : e1);
+}

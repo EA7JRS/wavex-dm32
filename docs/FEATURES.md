@@ -3,7 +3,7 @@
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
 
-## APRS group watch, Group page and EAI (EA7JRS, on 1.3)
+## APRS group watch, Group page and EAI (EA7JRS, on 1.4)
 - [b] Group watch (ARTS-like, by APRS): five callsigns (* on a station's card), IN / OUT by time unheard (5 to 60 min) and by distance (5 to 100 km), a banner and chimes on the change; poll: "ping" to the silent ones; "ping" answered "pong, 73!" (as the tracker)
 - [b] Group page (5 in the list; after Yaesu's GM): members with distance, bearing and age; # radar (the map with the group only); OK the card (GO TO, message); * ping, 0 ping all, 1 a quick text to all IN
 - [b] EAI by message: "EAI <code>" from a member starts your emergency for 1 to 50 min, "EAI STOP <code>" ends it; answers "EAI ON nmin" / "EAI OFF"; no answer to a wrong code or sender; off by default
@@ -16,9 +16,18 @@
 - [b] Weather: SAME decoded (520.83 baud AFSK, 2 of 3 or majority) on the NOAA channels and during the background look (kept listening up to 20 s); the alert screen with event, originator, time, duration, areas, sender; county codes (up to 4, saved.x[13..24]): others kept dimmed and their 1050 Hz tone ignored; tests kept silent; pages NOAA (S-meters), alerts, APRS weather (nearest first, pressure), area; no NOAA heard: the radio stays and the APRS page opens
 - [b] LED "All" (led.c): TX red; emergency (yours, received until a key, weather alert) red 0.25 s on/off as the tracker's alarm; RX green; muted by tone or code orange; unread APRS message / text / page orange 1 s every 5 s as the tracker's message LED; scanning a green blink a second; screen dim: low battery red blink every 5 s, idle green blink
 - [b] Themes APRS+ auto / light / dark / amber / red / green / blue (gfx.c, the palettes of the S.A.T.-APRS+, Navtex and Wefax web pages): auto by the sun's altitude at the GPS or last position (geo_sun_alt; no position: 8-20 h); light maps the fixed colours to the page's darker ones; night maps every colour to its scale (accent, warning, danger, the rest by brightness)
-- [b] Reflectors (gw.inc): what G4KLX's gateways listen for, as a ~1 s command transmission. D-STAR via a gateway: RPT1 call + module, RPT2 call + G, repeater flag 0x40 (MMDVMHost dropped DIRECT headers); URCALL xxxxxxML link (1060 REF/XRF/DCS from DStarGateway's DStar_Hosts.json), "       U", "       I", "       E". M17Gateway (the M17 Project's fork, WPSD-M17): destination = reflector padded to 8 + module ("M17-USA C", "URF097  B"), 243 names from github.com/M17-Project/hostfiles (DVRef, CC BY 4.0), UNLINK, INFO, ECHO. P25Gateway / NXDNGateway: TG, 9999, parrot 10. YSF DG-ID sent (as heard or fixed). DMR private call 4000 / 9990. Settings x[28..40]; tests/dstar_gw_test.c
 - [b] ARTS as Yaesu's: with the channel's or the VFO's DCS code, a poll of about a second every 25 s (15 / 30), IN RANGE / OUT OF RANGE (four polls unheard) with a banner and chimes, callsign in Morse every 10 min (Morse app > CW beacon > Mode: ARTS); not tried against a Yaesu
 - [b] Time with no GPS: from the UTC stamps of APRS stations (two packets within two minutes of each other; no date), or typed as local time and date (Clock, Down)
+
+## 1.4
+- [x] P25 receive: damaged voice frames repeated or muted (TIA-102.BABA), no squawks; receive audio collected by a timer interrupt, no drop-outs while the screen updates; same repeat and mute on NXDN, YSF, dPMR
+- [x] Digital transmit (P25, NXDN, YSF, M17, D-STAR) keeps up when the main loop is slow; P25 voice unit built in the slot interrupt when the queue runs low; PTT again while an over ends starts a new one
+- [x] NXDN: a call needs a VCALL with a good CRC (or a whole SACCH superframe), 4800 and 9600; no false calls on noise
+- [x] YSF: standard wide deviation and a lead-in preamble (hotspots and repeaters decode it) (W4PFI, #63)
+- [x] Tools > Reflectors: D-STAR / M17 / P25 / NXDN / YSF / DMR gateway commands; D-STAR Route: Gateway header for MMDVMHost (EA7JRS, #59)
+- [x] Air band always AM; HUNT finds the mode from decoded frames; a channel made from the VFO keeps the mode
+- [b] Settings > Decoders no longer stops P25 / NXDN / YSF / M17 / D-STAR / dPMR receive; the APRS app listens in FM on the APRS frequency
+- [x] DMR unchanged from 1.3
 
 ## 1.2
 - [b] FM receive plays with Text alerts on (it was silent unless dual watch, scan or an app was open)

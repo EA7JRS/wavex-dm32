@@ -4,6 +4,8 @@
 // 80 ms traffic frames. Each 192-symbol frame: 12 symbols (the sync, or the colour code in the second frame), the CCH
 // (72 bits: six Hamming (12,8) words, column interleaved, PN9 whitened, CRC-7), then four AMBE+2 voice frames of 72
 // bits, the same frames the DMR side decodes.
+#include "conceal.h"
+static conceal_t dpmr_conceal;	// 1.4: frame repeat and mute (conceal.c)
 #include "dpmr.h"
 #include "fsk4.h"
 #include "ambe.h"
@@ -64,15 +66,15 @@ static void frame(const int8_t *s, int n)
 }
 
 static const fsk4_cfg_t cfg = { 10, fs2, 12, 384, frame, 0, 0, 0 };
-void dpmr_start(void) { vf_head = vf_tail = 0; memset(&dpmr, 0, sizeof dpmr); fsk4_start(&cfg); }
+void dpmr_start(void) { vf_head = vf_tail = 0; conceal_reset(&dpmr_conceal); memset(&dpmr, 0, sizeof dpmr); fsk4_start(&cfg); }
 void dpmr_samples(const int16_t *x, int n) { fsk4_samples(x, n); }
 void dpmr_poll(void)
 {
 	for (int k = 0; k < 2 && vf_head != vf_tail && voice_room(); k++) {
 		static uint8_t bits[49];
 		static int16_t pcm[CODEC_FRAME];
-		ambe_decode(vf[vf_tail % NVF], bits);
-		codec_decode(bits, pcm);
+		int e0 = 0, r = ambe_decode_e0(vf[vf_tail % NVF], bits, &e0);
+		if (conceal_ambe(&dpmr_conceal, bits, r, e0) == CONCEAL_MUTE) memset(pcm, 0, sizeof pcm); else codec_decode(bits, pcm);	// 1.4
 		voice_out(pcm);
 		vf_tail++;
 	}

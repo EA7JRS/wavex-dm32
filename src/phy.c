@@ -25,9 +25,10 @@
 phy_stats_t phy_stats;
 enum { P_OFF, P_START, P_RUN, P_LAST, P_TAIL };
 static volatile int st;
-static int half, lead, pa, tick_any, last_due;
+static int half, lead, last_due;
+static volatile int pa, tick_any;
 static uint8_t idle_b, last_byte, last_half;
-static uint32_t t_tick, t_begin;
+static volatile uint32_t t_tick, t_begin;
 static phy_source_t source;
 static phy_mic_t mic;
 
@@ -136,11 +137,19 @@ static void irqs_off(void)
 void phy_poll(void)
 {
 	if (st == P_OFF) return;
-	uint32_t now = board_ticks();
+	// test4: the time and the slot interrupt's stamps read together, with interrupts off. Read one after the other, a
+	// slot interrupt in between left its stamp later than "now": the difference wrapped to a huge number and the
+	// watchdog stopped a transmission that was running fine ("Transmit stopped (no slots)")
+	uint32_t p = irq_off();
+	uint32_t now = board_ticks(), tt = t_tick, tb = t_begin;
+	int any = tick_any, keyed = pa;
+	irq_restore(p);
 	// the watchdog: no slot for 200 ms, or no RF TX interrupt 200 ms after the start
-	if ((tick_any && now - t_tick > 200u * TICK_MS) || (!tick_any && now - t_begin > 200u * TICK_MS) ||
-	    (!pa && now - t_begin > 200u * TICK_MS)) {
-		uint32_t p = irq_off(); phy_stats.stalls++; stop_now(); irq_restore(p);
+	if ((any && now - tt > 200u * TICK_MS) || (!any && now - tb > 200u * TICK_MS) ||
+	    (!keyed && now - tb > 200u * TICK_MS)) {
+		p = irq_off();
+		if (st != P_OFF) { phy_stats.stalls++; stop_now(); }
+		irq_restore(p);
 	}
 	if (st == P_OFF) irqs_off();
 }

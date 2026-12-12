@@ -11,6 +11,7 @@
 //  - DN voice: 13 bytes a block after the DCH2: interleaved 26 x 4, whitened; the first 27 parameters three times,
 //    then 22 once.
 //  - VW voice: 18 bytes a block, the IMBE code words (P25's 144 bits) under a fixed interleave.
+#include "conceal.h"
 #include "ysf.h"
 #include "fsk4.h"
 #include "ambe.h"
@@ -150,13 +151,15 @@ static const uint8_t vw_il[144] = {
 	4, 11, 16, 23, 28, 35, 40, 47, 52, 59, 64, 71, 76, 83, 88, 95, 100, 107, 112, 119, 124, 131, 136, 143,
 	5, 10, 17, 22, 29, 34, 41, 46, 53, 58, 65, 70, 77, 82, 89, 94, 101, 106, 113, 118, 125, 130, 137, 142,
 };
-void p25_codeword_vector(const uint8_t *cw, int16_t *v);	// p25.c: one IMBE code word (144 bits, in order) to u0..u7
+int p25_codeword_vector(const uint8_t *cw, int16_t *v, int *e0);	// p25.c: one IMBE code word (144 bits, in order) to u0..u7; the errors
+static uint8_t iq_e0[NQ], iq_et[NQ];
+static conceal_t ysf_cv, ysf_ca;	// 1.4: frame repeat and mute (conceal.c), VW and DN
 static void vw_voice(const uint8_t *field)
 {
 	static uint8_t cw[144];
 	for (int k = 0; k < 144; k++) cw[k] = (uint8_t)gb(field, vw_il[k]);
 	if (iq_h - iq_t >= NQ) return;
-	p25_codeword_vector(cw, iq[iq_h % NQ]);
+	{ int e0 = 0, et = p25_codeword_vector(cw, iq[iq_h % NQ], &e0); iq_e0[iq_h % NQ] = (uint8_t)e0; iq_et[iq_h % NQ] = (uint8_t)et; }
 	iq_h++;
 	ysf.voice++;
 }
@@ -229,7 +232,7 @@ static void wx_frame(const uint8_t *pl)
 	if (ysf.fn == ysf.ft) { wx_next = 0; wx_reply(wx_buf, at + 40); }
 }
 static const fsk4_cfg_t cfg = { 5, sync, 20, 480, frame, 0, 0, 0 };
-void ysf_start(void) { memset(&ysf, 0, sizeof ysf); aq_h = aq_t = iq_h = iq_t = 0; imbe_init(); fsk4_start(&cfg); }
+void ysf_start(void) { memset(&ysf, 0, sizeof ysf); aq_h = aq_t = iq_h = iq_t = 0; conceal_reset(&ysf_cv); conceal_reset(&ysf_ca); imbe_init(); fsk4_start(&cfg); }
 void ysf_samples(const int16_t *x, int n) { fsk4_samples(x, n); }
 void ysf_poll(void)
 {
@@ -237,12 +240,13 @@ void ysf_poll(void)
 		static int16_t pcm[160];
 		if (aq_h != aq_t) {
 			static uint8_t bits[49];
-			ambe_decode(aq[aq_t % NQ], bits);
-			codec_decode(bits, pcm);
+			int e0 = 0, r = ambe_decode_e0(aq[aq_t % NQ], bits, &e0);
+			if (conceal_ambe(&ysf_ca, bits, r, e0) == CONCEAL_MUTE) memset(pcm, 0, sizeof pcm); else codec_decode(bits, pcm);
 			voice_out(pcm);
 			aq_t++;
 		} else if (iq_h != iq_t) {
-			imbe_decode(iq[iq_t % NQ], pcm);
+			int16_t *f = iq[iq_t % NQ];
+			if (conceal_imbe(&ysf_cv, f, iq_e0[iq_t % NQ], iq_et[iq_t % NQ]) == CONCEAL_MUTE) memset(pcm, 0, sizeof pcm); else imbe_decode(f, pcm);
 			voice_out(pcm);
 			iq_t++;
 		} else break;

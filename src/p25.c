@@ -12,13 +12,15 @@
 #include "imbe/imbe_state.h"
 #include "mini.h"
 #include "p25fec.h"
+#include "conceal.h"
 
 p25_state_t p25;
 static const int8_t fs[24] = { 3,3,3,3,3,-3,3,3,-3,-3,3,3,-3,-3,-3,-3,3,-3,3,-3,-3,-3,-3,-3 };	// 5575F5FF77FF
 
 #define NVF 27			// three LDUs
 static int16_t vf[NVF][8];
-static uint8_t vf_bad[NVF];	// 1.1.2: the frame had a Golay word beyond correction
+static uint8_t vf_e0[NVF], vf_et[NVF];	// 1.4: the errors corrected in u0, and in the whole code word
+conceal_t p25_conceal;
 uint32_t p25_vf_drop, p25_dec_us;	// 1.1.2 diag: frames dropped (decoder behind), slowest decode in us		// IMBE parameter vectors waiting for the decoder
 static volatile uint32_t vf_head, vf_tail;
 
@@ -29,15 +31,20 @@ static uint32_t par23(uint32_t d)
 	return r & 0x7FF;
 }
 static int ones(uint32_t v) { int n = 0; while (v) { v &= v - 1; n++; } return n; }
-static uint32_t golay23(uint32_t cw, int *bad)	// up to three errors; the data (12 bits)
+// 1.4: Golay (23,12) is a perfect code: every word is within three bits of one code word, so a word with four or more
+// errors "decodes" to a wrong one without a sign. What tells a damaged frame is how many bits were corrected (ne gets
+// them): the frame repeat rules (conceal.c) work on those counts, as the standard's decoders do
+static int g3;		// Golay words corrected by three bits in the code word being decoded (see cw_decode)
+static uint32_t golay23(uint32_t cw, int *ne)	// up to three errors corrected; the data (12 bits)
 {
 	uint32_t d = (cw >> 11) & 0xFFF, syn = (cw & 0x7FF) ^ par23(d);
-	if (ones(syn) <= 3) return d;
-	for (int i = 0; i < 12; i++) { uint32_t s = syn ^ par23(1u << i); if (ones(s) <= 2) return d ^ (1u << i); }
-	for (int i = 0; i < 12; i++) for (int j = i + 1; j < 12; j++) { uint32_t s = syn ^ par23(1u << i) ^ par23(1u << j); if (ones(s) <= 1) return d ^ (1u << i) ^ (1u << j); }
+	int w = ones(syn);
+	if (w <= 3) { *ne += w; if (w == 3) g3++; return d; }
+	for (int i = 0; i < 12; i++) { uint32_t s = syn ^ par23(1u << i); if (ones(s) <= 2) { *ne += 1 + ones(s); if (ones(s) == 2) g3++; return d ^ (1u << i); } }
+	for (int i = 0; i < 12; i++) for (int j = i + 1; j < 12; j++) { uint32_t s = syn ^ par23(1u << i) ^ par23(1u << j); if (ones(s) <= 1) { *ne += 2 + ones(s); if (ones(s) == 1) g3++; return d ^ (1u << i) ^ (1u << j); } }
 	for (int i = 0; i < 12; i++) for (int j = i + 1; j < 12; j++) for (int k = j + 1; k < 12; k++)
-		if (!(syn ^ par23(1u << i) ^ par23(1u << j) ^ par23(1u << k))) return d ^ (1u << i) ^ (1u << j) ^ (1u << k);
-	(*bad)++;
+		if (!(syn ^ par23(1u << i) ^ par23(1u << j) ^ par23(1u << k))) { *ne += 3; g3++; return d ^ (1u << i) ^ (1u << j) ^ (1u << k); }
+	*ne += 4;				// (not reached: the code is perfect)
 	return d;
 }
 static uint32_t pn(uint32_t *p, int n)	// the scrambling sequence, n bits
@@ -55,9 +62,10 @@ static uint32_t ham_syn(uint32_t w)
 	for (int r = 0; r < 4; r++) s = s << 1 | (uint32_t)(ones(w & hgen[r]) & 1);
 	return s;
 }
-static uint32_t ham_fix(uint32_t w)	// one bit corrected: the bit whose column matches the syndrome
+static uint32_t ham_fix(uint32_t w, int *ne)	// one bit corrected: the bit whose column matches the syndrome
 {
 	uint32_t s = ham_syn(w);
+	if (s) (*ne)++;
 	if (!s || ham_votes <= 0) return w >> 4;
 	for (int b = 0; b < 15; b++) {
 		uint32_t col = 0;
@@ -69,42 +77,49 @@ static uint32_t ham_fix(uint32_t w)	// one bit corrected: the bit whose column m
 static uint32_t take(const uint8_t *cw, int a, int b) { uint32_t v = 0; for (int i = a; i < b; i++) v = v << 1 | cw[i]; return v; }
 
 // One IMBE code word (144 bits in order: u0 Golay, u1-u3 Golay scrambled, u4-u6 Hamming scrambled, u7 plain) to the
-// vocoder's u0..u7; bad counts the words beyond correction. YSF VW (ysf.c) uses it too.
-static void cw_decode(const uint8_t *cw, int16_t *v, int *bad)
+// vocoder's u0..u7; e0 gets the errors corrected in u0, et all of them. YSF VW (ysf.c) uses it too.
+static void cw_decode(const uint8_t *cw, int16_t *v, int *e0, int *et)
 {
-	uint32_t u0 = golay23(take(cw, 0, 23), bad);
+	int n0 = 0, n = 0;
+	g3 = 0;
+	uint32_t u0 = golay23(take(cw, 0, 23), &n0);
 	uint32_t p = u0 << 4;
-	uint32_t u1 = golay23(take(cw, 23, 46) ^ pn(&p, 23), bad);
-	uint32_t u2 = golay23(take(cw, 46, 69) ^ pn(&p, 23), bad);
-	uint32_t u3 = golay23(take(cw, 69, 92) ^ pn(&p, 23), bad);
+	uint32_t u1 = golay23(take(cw, 23, 46) ^ pn(&p, 23), &n);
+	uint32_t u2 = golay23(take(cw, 46, 69) ^ pn(&p, 23), &n);
+	uint32_t u3 = golay23(take(cw, 69, 92) ^ pn(&p, 23), &n);
 	uint32_t h4 = take(cw, 92, 107) ^ pn(&p, 15), h5 = take(cw, 107, 122) ^ pn(&p, 15), h6 = take(cw, 122, 137) ^ pn(&p, 15);
 	// A safety net for the parity table: on code words whose Golay words were clean (a good signal), the Hamming
 	// syndromes should be zero too. If they mostly aren't, the table doesn't match the air and correcting would add
 	// errors, so it stays off; votes go up and down with what clean code words show.
-	if (!*bad) {
+	if (!n0 && !n) {
 		int z = !ham_syn(h4) + !ham_syn(h5) + !ham_syn(h6);
 		if (z == 3 && ham_votes < 20) ham_votes++;
 		else if (z == 0 && ham_votes > -20) ham_votes -= 2;
 	}
+	int nh = 0;
 	v[0] = (int16_t)u0; v[1] = (int16_t)u1; v[2] = (int16_t)u2; v[3] = (int16_t)u3;
-	v[4] = (int16_t)ham_fix(h4); v[5] = (int16_t)ham_fix(h5); v[6] = (int16_t)ham_fix(h6);
+	v[4] = (int16_t)ham_fix(h4, &nh); v[5] = (int16_t)ham_fix(h5, &nh); v[6] = (int16_t)ham_fix(h6, &nh);
 	v[7] = (int16_t)take(cw, 137, 144);
+	if (ham_votes <= 0) nh = 0;		// (the table unproven: its syndromes say nothing)
+	// 1.4: four or more errors in a Golay word come out as a wrong word "corrected" by three (or fewer) bits; a word
+	// corrected by three is taken as damaged, so the frame repeats (with a good signal that is rare: ~1 frame in 30 at
+	// 2 % bit errors). Reported as e0 2, the standard's repeat test
+	*e0 = g3 && n0 < 2 ? 2 : n0; *et = n0 + n + nh;
 }
-void p25_codeword_vector(const uint8_t *cw, int16_t *v) { int bad = 0; cw_decode(cw, v, &bad); }
+int p25_codeword_vector(const uint8_t *cw, int16_t *v, int *e0) { int a = 0, t = 0; cw_decode(cw, v, &a, &t); if (e0) *e0 = a; return t; }
 static void codeword(const uint8_t *cw)
 {
-	int bad = 0;
+	int e0 = 0, et = 0;
 	int16_t t[8];
-	cw_decode(cw, t, &bad);
-	if (bad) p25.bad++;
+	cw_decode(cw, t, &e0, &et);
+	if (e0 >= 2 || et >= 10) p25.bad++;
 	if (vf_head - vf_tail >= NVF) { p25_vf_drop++; return; }	// diag: the decoder fell behind
 	memcpy(vf[vf_head % NVF], t, sizeof t);
-	vf_bad[vf_head % NVF] = (uint8_t)(bad != 0);
+	vf_e0[vf_head % NVF] = (uint8_t)e0; vf_et[vf_head % NVF] = (uint8_t)et;
 	vf_head++;
 	p25.voice++;
 }
 
-// ---- link control (LDU1: talkgroup, caller) and encryption sync (LDU2: algorithm, key) ----
 // The LDU bits that are neither the sync / NID, status symbols nor voice: 240 bits of 24 hex words (each a Hamming
 // (10,6) word: 6 data bits, then 4 parity), then 32 bits of low-speed data. The hex words are an RS (24,12,13) code
 // (LDU1) or RS (24,16,9) (LDU2) over GF(64). Only clean blocks are taken: the RS syndromes must all be zero (data bits
@@ -319,23 +334,20 @@ static int head(const int8_t *sy, int n)
 }
 
 static const fsk4_cfg_t cfg = { 5, fs, 24, 864, frame, head, 360, 0 };
-void p25_start(void) { memset(&p25, 0, sizeof p25); fec_init(); p25.alg = 0x80; ham_votes = 0; lc_init(); vf_head = vf_tail = 0; imbe_init(); fsk4_start(&cfg); }
-void p25_rx_reset(void) { fsk4_start(&cfg); p25.active = 0; p25.alg = 0x80; vf_tail = vf_head; }	// (the last call's encryption forgotten)	// a new frequency
+void p25_start(void) { memset(&p25, 0, sizeof p25); fec_init(); p25.alg = 0x80; ham_votes = 0; lc_init(); vf_head = vf_tail = 0; conceal_reset(&p25_conceal); imbe_init(); fsk4_start(&cfg); }
+void p25_rx_reset(void) { fsk4_start(&cfg); p25.active = 0; p25.alg = 0x80; vf_tail = vf_head; conceal_reset(&p25_conceal); }	// (the last call's encryption forgotten)	// a new frequency
 void p25_samples(const int16_t *x, int n) { fsk4_samples(x, n); }
 void p25_poll(void)
 {
 	for (int k = 0; k < 2 && vf_head != vf_tail && voice_room(); k++) {	// at most two 20 ms frames a call
 		static int16_t pcm[160];
 		uint32_t t0 = board_ticks();
-		// 1.1.2: a damaged frame is not decoded (it clicks): the last good one is repeated, up to 3 in a row, then
-		// the voice mutes until a good frame comes (frame repeat, as the standard's decoders do)
-		static int16_t last[8]; static uint8_t have_last, reps;
+		// 1.4: a damaged frame is not decoded (it squawks): the last good one plays again, up to three in a row, then
+		// the voice mutes until good frames come (TIA-102.BABA's frame repeat and mute, conceal.c). Until 1.3.1 this
+		// looked for Golay words "beyond correction", which a perfect code never shows, so bad frames played as noise
 		int16_t *f = vf[vf_tail % NVF];
-		int mute = 0;
-		if (vf_bad[vf_tail % NVF]) {
-			if (have_last && reps < 3) { f = last; reps++; } else mute = 1;
-		} else { memcpy(last, f, sizeof last); have_last = 1; reps = 0; }
-		if (mute) memset(pcm, 0, sizeof pcm); else imbe_decode(f, pcm);
+		int what = conceal_imbe(&p25_conceal, f, vf_e0[vf_tail % NVF], vf_et[vf_tail % NVF]);
+		if (what == CONCEAL_MUTE) memset(pcm, 0, sizeof pcm); else imbe_decode(f, pcm);
 		{ uint32_t us = (board_ticks() - t0) / 84u; if (us > p25_dec_us) p25_dec_us = us; }
 		voice_out(pcm);
 		vf_tail++;
