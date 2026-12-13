@@ -9,3 +9,7 @@ enum { BP_FM = 1, BP_DV = 2, BP_DATA = 4, BP_TONE = 8 };	// FM voice, digital vo
 // itself (beacons, digipeating). Outside the region's plan (or region 0, not known) only the ITU band is checked
 // elsewhere: this answers 1.
 int bandplan_ok(int region, uint32_t hz, int kind, int wide, int automatic, const char **why);
+// A note instead of a refusal (for the interface): where the band plan says this kind does not go, two lines, the
+// segment and what it is not for ("CW / SSB / beacons segment\nNot for FM voice in Region 1"); 0 when it goes
+// there or the frequency is outside the plan. Nothing is stopped by it: band plans are voluntary in most countries
+const char *bandplan_note(int region, uint32_t hz, int kind, int wide);

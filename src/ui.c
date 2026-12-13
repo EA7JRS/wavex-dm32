@@ -376,7 +376,9 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	switch (i) {
 	case SET_SQ: rv.sq = v; break;
 	case SET_TZ: if (v == TZ_CUSTOM && !restoring) nument_want = 3; region_update(); break;	// 1.3: type the offset
-	case SET_APRSF: radio_set_aprs_hz(aprs_hz_of[v < 11 ? v : 0]); break;	// 1.1.3
+	case SET_APRSF: radio_set_aprs_hz(aprs_hz_of[v < 11 ? v : 0]);	// 1.1.3
+		if (!restoring) { const char *n = bandplan_note(ui_region(), aprs_hz_of[v < 11 ? v : 0], BP_DATA, 0); if (n) toast(n); }	// EA7JRS: a note
+		break;
 	case SET_APATH: aprs_set_path(v); break;	// 1.2
 	case SET_REGION: region_update(); break;
 	case SET_CBREG: rf_cb_fm(v == 1 || v == 3); break;
@@ -3658,7 +3660,24 @@ static void blocked_note(void)
 	put_s(p, "\nHold * to hear it");
 	toast(t);
 }
-static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter(); home_info(); blocked_note(); }
+// EA7JRS: the band plan of the region as a note: once each time the transmit frequency comes into a segment that is not
+// for this mode (FM voice, or digital voice on a digital channel), on the home screen (bandplan.c)
+static const char *plan_note_of(void)
+{
+	if (!rv.tx_hz || rv.am || rv.mode == 9) return 0;		// receive only, AM, SSB
+	return bandplan_note(ui_region(), rv.tx_hz, radio_digital() ? BP_DV : BP_FM, radio_digital() ? 0 : rv.wide);
+}
+static void plan_note(void)
+{
+	static char told[96];
+	if (rv.scan || rv.tx || screen != S_HOME || toast_ms) return;
+	const char *n = plan_note_of();
+	if (!n) { told[0] = 0; return; }
+	if (!strcmp(n, told)) return;
+	strcpy(told, n);
+	toast(n);
+}
+static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter(); home_info(); blocked_note(); plan_note(); }
 
 // ---- which mode a signal is (after Hunt finds it): each digital mode tried for 0.8 s while the signal is on, the
 // first whose frames are found is kept; none: FM ----

@@ -100,3 +100,28 @@ int bandplan_ok(int region, uint32_t hz, int kind, int wide, int automatic, cons
 	}
 	return 1;					// outside the plan's 2 m / 70 cm: not this plan's
 }
+
+const char *bandplan_note(int region, uint32_t hz, int kind, int wide)
+{
+	if (region < 1 || region > 3) return 0;
+	const seg_t *t = region == 1 ? r1 : region == 2 ? r2 : r3; int nt = region == 1 ? NR1 : region == 2 ? NR2 : NR3;
+	for (int i = 0; i < nt; i++) {
+		const seg_t *s = &t[i];
+		if (hz < s->lo || hz >= s->hi) continue;
+		static char o[96];
+		const char *l1 = 0, *l2 = 0;
+		if (!(s->kinds & kind)) {
+			l1 = s->what;
+			l2 = kind & BP_DATA ? "Not a data frequency in Region " : kind & BP_DV ? "Not for digital voice in Region "
+				: kind & BP_TONE ? "Not for FM tones in Region " : "Not for FM voice in Region ";
+		} else if (wide && (kind & (BP_FM | BP_TONE)) && s->bw_khz && s->bw_khz < 16) { l1 = "FM wide (25 kHz)"; l2 = "12 kHz channels here in Region "; }
+		if (!l1) return 0;
+		char *p = o;
+		while (*l1 && p < o + 60) *p++ = *l1++;
+		*p++ = '\n';
+		while (*l2) *p++ = *l2++;
+		*p++ = (char)('0' + region); *p = 0;
+		return o;
+	}
+	return 0;
+}

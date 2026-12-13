@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Manuel - EA7JRS. SPDX-License-Identifier: GPL-3.0-or-later
 // The IARU Region 1 band plan checks (bandplan.c) against VHF Handbook 10.03 sections 7.4 and 7.5
 #include <stdio.h>
+#include <string.h>
 #include "bandplan.h"
 static int fails, n;
 static void ok(int c, const char *what) { n++; if (c) printf("ok   %s\n", what); else { fails++; printf("FAIL %s\n", what); } }
@@ -47,6 +48,23 @@ int main(void)
 	ok(bandplan_ok(3, 439000000, BP_DV, 0, 0, 0), "Region 3: DV on 439.000");
 	ok(bandplan_ok(0, 144300000, BP_FM, 0, 0, 0), "region not known: not checked here");
 	ok(bandplan_ok(1, 446006250, BP_FM, 0, 0, 0), "outside 144-146 / 430-440: not this plan's");
+	// the note (a warning, nothing stopped): two lines, the segment and what it is not for
+	const char *t = bandplan_note(1, 144300000, BP_FM, 0);
+	ok(t && !strcmp(t, "CW / SSB / beacons segment\nNot for FM voice in Region 1"), "note: FM on 144.300");
+	t = bandplan_note(1, 145000000, BP_DATA, 0);
+	ok(t && !strcmp(t, "Repeater inputs (FM / DV)\nNot a data frequency in Region 1"), "note: APRS on 145.000");
+	t = bandplan_note(1, 144800000, BP_DV, 0);
+	ok(t && !strcmp(t, "Data segment (APRS 144.800)\nNot for digital voice in Region 1"), "note: DMR on 144.800");
+	t = bandplan_note(1, 145500000, BP_FM, 1);
+	ok(t && !strcmp(t, "FM wide (25 kHz)\n12 kHz channels here in Region 1"), "note: FM wide on 145.500");
+	t = bandplan_note(2, 144300000, BP_FM, 0);
+	ok(t && !strcmp(t, "CW / SSB / weak signal segment\nNot for FM voice in Region 2"), "note: Region 2, FM on 144.300");
+	ok(!bandplan_note(1, 145500000, BP_FM, 0), "no note: FM on 145.500");
+	ok(!bandplan_note(1, 144800000, BP_DATA, 0), "no note: APRS on 144.800");
+	ok(!bandplan_note(1, 144600000, BP_DATA, 0), "no note: data by hand on 144.600 (only unattended stations are out)");
+	ok(!bandplan_note(2, 146520000, BP_FM, 1), "no note: Region 2, FM wide on 146.520");
+	ok(!bandplan_note(0, 144300000, BP_FM, 0), "no note: region not known");
+	ok(!bandplan_note(1, 446006250, BP_FM, 0), "no note: outside the plan");
 	printf("%d checks, %d failed\n", n, fails);
 	return fails != 0;
 }
