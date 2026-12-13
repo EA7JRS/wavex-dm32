@@ -239,6 +239,8 @@ static void call_tg11(uint32_t tg)	// 1.1: the DMR VFO on any talk group (kept a
 	cl_num = 0; screen = S_HOME; home_draw();
 	{ char t[80], *p = put_s(t, "Talk group "); put_u(p, tg, 1, ' '); toast(t); }
 }
+static void cl_dial(uint32_t id);
+static void cl_call_back(uint32_t id) { open_app(A_CALL); cl_num = id; cl_dial(id); }	// EA7JRS: from the alert window (a DMR message, a missed call)
 static void cl_dial(uint32_t id)
 {
 	if (!id) { toast("Type their DMR ID"); return; }

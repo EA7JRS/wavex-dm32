@@ -228,7 +228,7 @@ static void ched_key(int k)
 }
 
 // ---- your zones in the channel list: # edit, * delete (twice), 2 / 8 move, 5 add here, 7 priority, 1 find, 3 / 9 page ----
-static uint32_t del_ms = 999999; static int del_i = -1;
+static uint32_t del_ms = 999999; static int del_i;	// (EA7JRS: zero-init, .data is full: del_ms says no press yet)
 static int channels_key11(int k)	// 1: handled
 {
 	int mine = zone_is_mine(ch_zone);

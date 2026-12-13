@@ -170,7 +170,8 @@ static const char *const v_fmn[] = { "12.5k", "6.25k" };	// EA7JRS: FM narrow re
 static const char *const v_adsp[] = { "Off", "Clean", "+ Notch", "+ NR", "Notch+NR" };	// EA7JRS: adsp.c
 static const char *const v_dhold[] = { "3 s", "5 s", "10 s", "Short", "1 s" };	// EA7JRS: dual watch, B kept after it goes quiet (point 31)
 static const uint16_t dhold_ms[] = { 3000, 5000, 10000, 60, 1000 };
-static const char *const v_dtx[] = { "Side A", "Heard" };	// EA7JRS: dual watch, PTT talks on A or on the side heard
+static const char *const v_dtx[] = { "Side A", "Heard" };
+static const char *const v_msgpop[] = { "DMR, calls", "All", "Off", "DMR, silent", "All, silent" };	// EA7JRS: the message and missed-call window (OE1PNN bugs 41, 42)	// EA7JRS: dual watch, PTT talks on A or on the side heard
 static const char *const v_roger[] = { "Off", "On", "Long", "Low", "Melody" };	// 1.5 (Discord): longer, lower and three-note roger beeps
 static const char *const v_onrev[] = { "On", "Off" };
 static const char *const v_theme[] = { "WaveX", "Night red", "Black/orange", "Light", "Deep sea", "Graphite", "Contrast", "Pink", "Auto", "Green", "APRS+ auto", "APRS+ light", "APRS+ dark", "APRS+ amber", "APRS+ red", "APRS+ green", "APRS+ blue", "Outdoor" };	// 1.2: Green (Discord); APRS+: auto by the sun, light, dark, night in four colours
@@ -295,7 +296,7 @@ static const uint32_t tg_ids[] = { 91, 93, 3100, 92, 95, 8, 9, 2, 310, 311, 9990
 enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, SET_TS, SET_TG, SET_POWER, SET_TOT, SET_ROGER, SET_BUSY, SET_MIC,
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
-       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_SSBSTEP, SET_HFPRE, SET_DGRX, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, SET_ABOUT, SET_SSBFLT, SET_AMFLT, SET_FMNRW, SET_ADSP, SET_DHOLD, SET_DTX, NSET };	// (EA7JRS: the last four in the fork's own sector, xplus.c bytes 8-11)	// (EA7JRS: SSB step and the rows after it, x[169..175]; About's x[176] is never written)	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_SSBSTEP, SET_HFPRE, SET_DGRX, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, SET_ABOUT, SET_SSBFLT, SET_AMFLT, SET_FMNRW, SET_ADSP, SET_DHOLD, SET_DTX, SET_MSGPOP, NSET };	// (EA7JRS: the last four in the fork's own sector, xplus.c bytes 8-11)	// (EA7JRS: SSB step and the rows after it, x[169..175]; About's x[176] is never written)	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 static setting_t settings[NSET] = {
 	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 12, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 4 },	// 1.1.3: 4 to start (2 before)
@@ -397,6 +398,7 @@ static setting_t settings[NSET] = {
 	[SET_ADSP] = { "RX DSP", IC_SCOPE, C_TEAL, 5, v_adsp, 0 },
 	[SET_DHOLD] = { "Dual hold", IC_RADIO, C_TEAL, 5, v_dhold, 0 },	// EA7JRS: xplus bytes 16.., ui slot
 	[SET_DTX] = { "Dual TX", IC_RADIO, C_TEAL, 2, v_dtx, 0 },
+	[SET_MSGPOP] = { "Msg window", IC_MAIL, C_GREEN, 5, v_msgpop, 0 },
 };
 // The IARU region for the band plan of what sends by itself: the one chosen, or (Auto) the one of the GPS position,
 // of the last position known, or of the time zone chosen in Settings while there has been no position
@@ -1323,6 +1325,7 @@ void ui_demo_setting(int i, int v)	// the website's Studio preview: a Settings r
 void ui_demo_theme(int v) { settings[SET_THEME].v = (uint8_t)v; *slot(SET_THEME) = (uint8_t)v; settings_apply(SET_THEME); theme_redraw = 0; ui_redraw(); }	// pictures: a theme
 void ui_demo_tz(int v) { settings[SET_TZ].v = (uint8_t)v; *slot(SET_TZ) = (uint8_t)v; }	// the web demo: New York time
 int ui_demo_offs(void) { return settings[SET_OFFS].v; }	// tests: the Offset row (the automatic offset)
+const char *ui_demo_screen(void);	// EA7JRS: tests: what is on the screen (alert.inc's title, or the app)
 void ui_demo_set(int i, int v) { if (i < 0 || i >= NSET) return; screen = S_SETTINGS; settings_draw(); settings[i].v = (uint8_t)v; *slot(i) = (uint8_t)v; settings_apply(i); }	// EA7JRS: tests: a Settings row picked, as on the radio
 static void about_draw(void);
 void ui_demo_open(int i)
@@ -2654,7 +2657,7 @@ static void star_tick(uint32_t ms)
 // 1.3 (GitHub #30): the side watched is the home screen's other side (the one * swaps to: any channel of any zone, or
 // a VFO frequency), where the app had a WaveX zone channel of its own. Up / Down step it through its zone, P1 / P2
 // through the zones. Dual watch stays on over power-off (saved.x[136]).
-static int dual_b = 1;		// WaveX zone index for the other side until one has been chosen (70CM CALL; EA7JRS: GMRS 1 before)
+static int dual_b;	// (set at power-on: ui_init)		// WaveX zone index for the other side until one has been chosen (70CM CALL; EA7JRS: GMRS 1 before)
 static int zone_shown(int z);
 static void other_get(int *vfo, int *z, int *i, uint32_t *hz)
 {
@@ -3183,7 +3186,15 @@ static void dmrchk_key(int k)
 #include "ssdv.inc"		// APRS+: SSDV pictures in FSK (Copyright (C) 2026 Manuel - EA7JRS)
 #include "sar.inc"		// EA7JRS: Distress beacons, 406 MHz and 121.5 MHz homing
 #include "dscapp.inc"		// EA7JRS: Marine DSC, channel 70
-#include "alert.inc"		// EA7JRS: the alert window, as the APRS LoRa+ ecosystem's
+static void cl_call_back(uint32_t id);	// (calls.inc)
+#include "alert.inc"
+const char *ui_demo_screen(void)	// EA7JRS: tests: "ALERT <title>", "APP <n>", "HOME", "OTHER"
+{
+	static char t[40];
+	if (screen == S_ALERT && al_n) { char *p = put_s(t, "ALERT "); put_s(p, al_q[0].title); return t; }
+	if (screen == S_APP) { char *p = put_s(t, "APP "); put_u(p, (uint32_t)app_id, 1, ' '); return t; }
+	return screen == S_HOME ? "HOME" : "OTHER";
+}		// EA7JRS: the alert window, as the APRS LoRa+ ecosystem's
 #include "nmeaout.inc"		// EA7JRS: NMEA out, the radio's own sentences
 #include "aisin.inc"		// EA7JRS: AIS from a receiver on the cable: the alerts
 
@@ -3896,7 +3907,7 @@ static const int8_t grp_rows[][20] = {	// (EA7JRS: 20, DMR & digital has 18 rows
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_FMNRW, SET_ADSP, SET_MDC, SET_DTMFLEAD, -1 },
 #endif
 	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, SET_DREPLY, SET_TXTFMT, SET_DGRX, -1 },
-	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_PAGERMODE, SET_PAGEALERT, -1 },
+	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_PAGERMODE, SET_PAGEALERT, SET_MSGPOP, -1 },
 	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
 	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_DHOLD, SET_DTX, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, -1 },
 	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, -1 },
@@ -4219,7 +4230,9 @@ static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter
 // ---- which mode a signal is (after Hunt finds it): each digital mode tried for 0.8 s while the signal is on, the
 // first whose frames are found is kept; none: FM ----
 static const uint8_t det_modes[] = { 1, 3, 2, 6, 7, 8, 4 };	// Settings' Mode values: DMR, P25, NXDN, YSF, M17, D-STAR, NXDN96
-static int det_i = -1; static uint32_t det_ms, det_proof0, det_bursts;
+static int det_i1;	// (det_i + 1, zero-init: .data is full)
+#define det_i (det_i1 - 1)
+static uint32_t det_ms, det_proof0, det_bursts;
 // 1.4 (GitHub uv32 #115): frames that passed their own check (an NID, a CRC, the FEC), not syncs: two syncs in 0.8 s
 // were the test, and noise finds NXDN's short one that often, so Hunt landed on NXDN on an empty frequency
 static uint32_t det_proof(int m)
@@ -4239,7 +4252,7 @@ static void detect_try(void)
 	det_ms = 0; det_proof0 = det_proof(det_modes[det_i]); det_bursts = dmr_stats.bursts;
 	if (screen == S_HOME) home_live();
 }
-static void detect_start(void) { det_i = 0; toast("Finding the mode..."); detect_try(); }
+static void detect_start(void) { det_i1 = 1; toast("Finding the mode..."); detect_try(); }
 static void detect_tick(uint32_t ms)
 {
 	if (det_i < 0) return;
@@ -4247,9 +4260,9 @@ static void detect_tick(uint32_t ms)
 	if (pr < det_proof0) det_proof0 = pr;		// the decoder started over after the mode change: its counts from 0
 	if ((det_ms += ms) < 800) return;
 	int got = det_modes[det_i] == 1 ? dmr_stats.bursts - det_bursts >= 4 || dmr_call.active : pr - det_proof0 >= 2;
-	if (got) { char t[80], *p = put_s(t, "Found: "); put_s(p, v_mode[det_modes[det_i]]); toast(t); det_i = -1; return; }
-	if (++det_i < (int)sizeof det_modes) { detect_try(); return; }
-	det_i = -1; settings[SET_MODE].v = 0; settings_apply(SET_MODE); if (screen == S_HOME) home_live(); toast("No digital mode found: FM");
+	if (got) { char t[80], *p = put_s(t, "Found: "); put_s(p, v_mode[det_modes[det_i]]); toast(t); det_i1 = 0; return; }
+	if (++det_i1 - 1 < (int)sizeof det_modes) { detect_try(); return; }
+	det_i1 = 0; settings[SET_MODE].v = 0; settings_apply(SET_MODE); if (screen == S_HOME) home_live(); toast("No digital mode found: FM");
 }
 
 // 1.3: a frequency typed or jumped to, and the VFO entered from a channel, start clean: no offset, tone or code left
@@ -4751,6 +4764,7 @@ void ui_tick(uint32_t ms)
 		f = dsc_tick(100);			// and DSC calls on channel 70: distress and urgency announced
 		if (f >= 0 && (dsc_alarm(&dsc_list[f].c) || dsc_you(&dsc_list[f].c))) { if (dsc_alarm(&dsc_list[f].c)) led_emerg_rx = 1; alert_dsc(&dsc_list[f].c, dsc_you(&dsc_list[f].c)); }
 		alert_tick(100);
+		msg_watch(); call_watch(100);	// EA7JRS: the message and missed-call window (OE1PNN bugs 41, 42)
 	} }
 	if (live_acc >= 100 && !toast_ms) {
 		live_acc = 0;

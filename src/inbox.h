@@ -6,7 +6,7 @@
 // twice within ten minutes counts once (D-STAR and M17 send theirs in every transmission).
 #pragma once
 #include <stdint.h>
-enum { IN_APRS, IN_POCSAG, IN_FLEX, IN_DMR, IN_WAVEX, IN_DSTAR, IN_M17, IN_NTYPES };
+enum { IN_APRS, IN_POCSAG, IN_FLEX, IN_DMR, IN_WAVEX, IN_DSTAR, IN_M17, IN_CALL, IN_NTYPES };	// IN_CALL: a missed DMR private call (OE1PNN bug 42)
 #define NINBOX 16
 typedef struct { uint8_t type, hour, minute, unread; uint32_t at_min; char from[12]; char text[54]; } inbox_t;
 extern inbox_t inbox[NINBOX];		// [0] the newest

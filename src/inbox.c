@@ -36,6 +36,6 @@ int inbox_unread(void) { int n = 0; for (int i = 0; i < ninbox; i++) n += inbox[
 void inbox_read(int i) { if (i >= 0 && i < ninbox) inbox[i].unread = 0; }
 const char *inbox_type_name(int type)
 {
-	static const char *const n[IN_NTYPES] = { "APRS", "POCSAG", "FLEX", "DMR", "WaveX", "D-STAR", "M17" };
+	static const char *const n[IN_NTYPES] = { "APRS", "POCSAG", "FLEX", "DMR", "WaveX", "D-STAR", "M17", "Call" };
 	return type >= 0 && type < IN_NTYPES ? n[type] : "?";
 }

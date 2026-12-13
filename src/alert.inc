@@ -7,21 +7,22 @@
 // chime comes again every 10 s for a minute. The same station or beacon closed opens no window again for 10 minutes;
 // more than one wait in turn ("1 of 2"). Included by ui.c after the APRS and Distress beacon apps ----
 #define NALERT 3
-enum { AL_APRS, AL_406, AL_DSC, AL_AIS };
+enum { AL_APRS, AL_406, AL_DSC, AL_AIS, AL_MSG, AL_CALL };	// (EA7JRS: AL_MSG a message received, AL_CALL a DMR private call to you, then missed: OE1PNN bugs 41, 42)
 typedef struct {
-	uint8_t kind, pos, col;			// (EA7JRS: col 1 orange, an urgency; 2 green, a DSC call for you)
+	uint8_t kind, pos, col, quiet;		// (EA7JRS: col 1 orange, an urgency; 2 green, a DSC call for you; 3 cyan, a message; quiet: no chime)
+	uint32_t id, seq;			// (EA7JRS: a DMR ID to call back; the inbox's count when the message came)
 	uint16_t ch;				// (EA7JRS: DSC: the channel # listens on)
 	char key[16], title[20], who[20], l1[36], l2[36], l3[36];
 	int32_t la, lo;
 	uint8_t hour, minute;
 } alert_t;
 static alert_t al_q[NALERT];
-static int al_n, al_prev = -1;
+static int al_n, al_prev1;	// (al_prev1: the screen before, + 1; 0 none: zero-init, .data is full)
 static uint32_t al_ms, al_chimes;
 static struct { char key[16]; uint32_t s; } al_quiet[4];	// closed: not again for 10 minutes
 static uint32_t al_s;		// seconds, for the quiet time
 
-static color_t al_col(const alert_t *a) { return a->col == 1 ? C_ORANGE : a->col == 2 ? C_GREEN : C_RED; }
+static color_t al_col(const alert_t *a) { return a->col == 1 ? C_ORANGE : a->col == 2 ? C_GREEN : a->col == 3 ? C_CYAN : C_RED; }
 static void al_where(char *p, const alert_t *a)	// "7.6 km 145 SE" from here, or "" without a fix
 {
 	*p = 0;
@@ -55,8 +56,13 @@ static void alert_draw(void)
 	// the body
 	char w[40]; al_where(w, a);
 	gfx_item_t it[6] = { { &f_med, 18, 106, C_TEXT, a->who }, { &f_small, 18, 140, C_CYAN, w[0] ? w : "" },
-		{ &f_tiny, 18, 168, C_TEXT, a->l1 }, { &f_tiny, 18, 186, C_DIM, a->l2 }, { &f_tiny, 18, 204, C_DIM, a->l3 } };
+		{ &f_tiny, 18, 168, C_TEXT, a->l1 }, { &f_tiny, 18, 186, a->kind == AL_MSG ? C_TEXT : C_DIM, a->l2 }, { &f_tiny, 18, 204, a->kind == AL_MSG ? C_TEXT : C_DIM, a->l3 } };
 	gfx_text_round(6, 96, 208, 128, 14, C_CARD, C_BG, it, 5);
+	if (a->kind == AL_MSG || a->kind == AL_CALL) {	// (EA7JRS)
+		gfx_text_c(&f_tiny, SAFE_W / 2, 240, a->kind == AL_MSG ? (a->id ? "OK: read it   #: call back" : "OK: read it") : a->id ? "#: call back   OK: messages" : "OK: messages", C_TEXT, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 258, "Back: close", C_DIM, C_BG);
+		return;
+	}
 	gfx_text_c(&f_tiny, SAFE_W / 2, 240, a->pos ? "OK: GO TO" : "", C_TEXT, C_BG);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 258, "*: its card   Back: close", C_DIM, C_BG);
 	if (a->ch) { p = put_s(t, "#: listen on ch "); put_u(p, a->ch % 1000u, 2, '0'); gfx_text_c(&f_tiny, SAFE_W / 2, 276, t, C_GREEN, C_BG); }
@@ -75,11 +81,21 @@ static void alert_push(const alert_t *a)
 	al_q[al_n - 1].hour = rv.hour; al_q[al_n - 1].minute = rv.minute;
 	if (screen != S_ALERT) {
 		if (screen == S_PIN || screen == S_PC) return;	// (shown once the PIN or the PC is done)
-		al_prev = screen; screen = S_ALERT;
+		al_prev1 = screen + 1; screen = S_ALERT;
 	}
-	al_ms = 0; al_chimes = 0;
+	al_ms = 0; al_chimes = a->kind == AL_MSG || a->kind == AL_CALL ? (a->quiet ? 5 : 3) : 0;	// (EA7JRS: a message or call: twice more at most; silent: never)
 	alert_draw();
-	chime(); chime();
+	page_wake = 1;			// (EA7JRS: the screen lit, as for a page: main.c)
+	if (!a->quiet) { chime(); chime(); }
+}
+static void alert_close(void);
+static void alert_drop(const char *key)	// EA7JRS: one taken back (a call answered): out of the queue, the window closed if it was it
+{
+	for (int i = 0; i < al_n; i++) if (!strcmp(al_q[i].key, key)) {
+		if (!i && screen == S_ALERT) { alert_close(); return; }
+		for (int k = i + 1; k < al_n; k++) al_q[k - 1] = al_q[k];
+		al_n--; return;
+	}
 }
 static void alert_close(void)
 {
@@ -89,7 +105,7 @@ static void alert_close(void)
 	for (int k = 1; k < al_n; k++) al_q[k - 1] = al_q[k];
 	al_n--;
 	if (al_n) { al_ms = 0; al_chimes = 0; alert_draw(); return; }
-	screen = al_prev >= 0 ? al_prev : S_HOME; al_prev = -1;
+	screen = al_prev1 ? al_prev1 - 1 : S_HOME; al_prev1 = 0;
 	ui_redraw();
 }
 static void alert_key(int k)
@@ -97,6 +113,16 @@ static void alert_key(int k)
 	const alert_t a = al_q[0];
 	if (k == K_BACK || k == K_0) { alert_close(); return; }
 	if (k == K_OK && a.pos) { alert_close(); nav_goto(2, a.who, a.la, a.lo); return; }
+	if (a.kind == AL_MSG || a.kind == AL_CALL) {	// (EA7JRS)
+		if (k == K_HASH && a.id) { alert_close(); screen = S_APP; cl_call_back(a.id); return; }
+		if (k == K_OK) {
+			alert_close(); screen = S_APP; open_app(A_INBOX);
+			uint32_t at = inbox_seq - a.seq;	// (newer ones came in on top of it since)
+			if (a.kind == AL_MSG && at < (uint32_t)ninbox) { inb_view = (int)at; }
+			inbox_draw(1);
+		}
+		return;
+	}
 	if (k == K_HASH && a.ch) { alert_close(); screen = S_APP; open_app(A_DSC); dsc_listen(a.ch); dsc_view = -1; dsc_draw(); return; }	// EA7JRS
 	if (k == K_STAR) {
 		alert_close();
@@ -156,4 +182,84 @@ static void alert_aprs(const char *call)
 	}
 	put_s(a.l3, "Emergency beacon heard");
 	alert_push(&a);
+}
+
+// ---- EA7JRS (OE1PNN bugs 41, 42): a message received, a DMR private call to you and, unanswered, a missed call.
+// Settings > Display & sound > Msg window: DMR texts and calls (to start), everything in the inbox, or off; silent or
+// with the chime. The window stays until a key, lights the screen, and is still there when the screen is woken ----
+static int msgpop(int dmr)	// the window for this kind (a DMR text or call: dmr): 0 no, 1 with the chime, 2 silent
+{
+	int v = settings[SET_MSGPOP].v, all = v == 1 || v == 4;
+	if (v == 2 || (!dmr && !all)) return 0;
+	return v >= 3 ? 2 : 1;
+}
+static void al_caller(char *who, uint32_t id)	// "EA7XYZ  2141234", or the ID alone
+{
+	char c8[8], n16[16], *p = who;
+	if (iddb_find(id, c8, n16)) { int n = 0; while (n < 7 && c8[n] && c8[n] != ' ') *p++ = c8[n++]; p = put_s(p, "  "); }
+	put_u(p, id, 1, ' ');
+}
+static void alert_msg(const inbox_t *m)
+{
+	int w = msgpop(m->type == IN_DMR); if (!w) return;
+	alert_t a; memset(&a, 0, sizeof a);
+	a.kind = AL_MSG; a.col = 3; a.quiet = w == 2; a.seq = inbox_seq;
+	char *p = put_s(a.key, "M"); put_u(p, inbox_seq, 1, ' ');	// (each its own: none kept quiet by the one before)
+	p = put_s(a.title, inbox_type_name(m->type)); put_s(p, " MESSAGE");
+	if (m->type == IN_DMR) { uint32_t id = 0; for (const char *q = m->from; *q >= '0' && *q <= '9'; q++) id = id * 10 + (uint32_t)(*q - '0'); a.id = id; al_caller(a.who, id); }
+	else strncpy(a.who, m->from[0] ? m->from : "?", sizeof a.who - 1);
+	char *l[3] = { a.l1, a.l2, a.l3 }; const char *q = m->text;	// word wrap for the tiny font, 3 lines
+	for (int i = 0; i < 3 && *q; i++) {
+		while (*q == ' ') q++;
+		int n = (int)strlen(q), end = 0, brk = 0;	// as much as fits in 188 pixels, broken at a space
+		while (end < n && end < 35) { memcpy(l[i], q, (size_t)end + 1); l[i][end + 1] = 0; if (gfx_text_w(&f_tiny, l[i]) > 188) break; if (q[end] == ' ') brk = end; end++; }
+		if (end < n && brk > 0) end = brk;
+		memcpy(l[i], q, (size_t)end); l[i][end] = 0; q += end;
+	}
+	while (*q == ' ') q++;
+	if (*q) { size_t k = strlen(a.l3); if (k > 30) k = 30; strcpy(a.l3 + k, "..."); }
+	alert_push(&a);
+}
+static void alert_call(uint32_t id, int missed, int count)
+{
+	int w = msgpop(1); if (!w) return;
+	alert_t a; memset(&a, 0, sizeof a);
+	a.kind = AL_CALL; a.col = missed ? 1 : 2; a.quiet = w == 2; a.id = id; a.seq = inbox_seq;
+	char *p = put_s(a.key, missed ? "X" : "C"); put_u(p, id, 1, ' ');
+	put_s(a.title, missed ? "MISSED CALL" : "PRIVATE CALL");
+	al_caller(a.who, id);
+	put_s(a.l1, missed ? "Private call to you, not answered" : "Private call to you");
+	if (missed && count > 1) { p = put_u(a.l2, (uint32_t)count, 1, ' '); put_s(p, " missed calls (MESSAGES > Inbox)"); }
+	alert_push(&a);
+}
+// a private call to your DMR ID: the window while it lasts; answered (you talk within 30 s of its end) it goes; if
+// not, "Missed call", kept in the inbox with its time (the envelope and the count of unread on the status bar)
+static void call_watch(uint32_t ms)
+{
+	static uint32_t pc_id, pc_end; static uint8_t pc_on, pc_tx;
+	uint32_t me = radio_dmr_id();
+	int priv = me && rv.mode == 1 && rv.rx && !rv.group && rv.tg == me && rv.src && rv.src != me;
+	if (priv) {
+		if (!pc_on || rv.src != pc_id) { pc_on = 1; pc_id = rv.src; pc_tx = 0; alert_call(pc_id, 0, 0); }
+		pc_end = 0;
+		return;
+	}
+	if (!pc_on) return;
+	if (rv.tx) pc_tx = 1;
+	char k[16], *p = put_s(k, "C"); put_u(p, pc_id, 1, ' ');
+	if (pc_tx) { pc_on = 0; alert_drop(k); return; }	// answered
+	if ((pc_end += ms) < 30000) return;
+	pc_on = 0; alert_drop(k);
+	char id[12]; put_u(id, pc_id, 1, ' ');
+	inbox_add(IN_CALL, id, "Missed private call");
+	int n = 0; for (int i = 0; i < ninbox; i++) n += inbox[i].type == IN_CALL && inbox[i].unread;
+	alert_call(pc_id, 1, n);
+}
+static void msg_watch(void)	// a new message in the inbox: its window
+{
+	static uint32_t seen; static uint8_t started;
+	if (!started) { started = 1; seen = inbox_seq; return; }
+	if (inbox_seq == seen) return;
+	seen = inbox_seq;
+	if (ninbox && inbox[0].type != IN_CALL) alert_msg(&inbox[0]);
 }
