@@ -37,9 +37,9 @@ Los menús de la radio están en inglés; en este manual se citan tal cual apare
 2. Conecta el cable de programación a la radio y al ordenador.
 3. Sigue la página. El modo de actualización propio de la radio nunca se escribe, así que siempre se puede volver a poner el firmware de Baofeng.
 
-Al encender, la radio muestra el logo APRS+ sobre **WaveX+**.
+Al encender, la radio muestra la antena de WaveX y sus ondas sobre **WaveX+**.
 
-<img src="../img/boot.png" width="200" alt="Pantalla de arranque: logo APRS+, WaveX+">
+<img src="../img/boot.png" width="200" alt="Pantalla de arranque: la antena, WaveX+">
 
 ## 2. Teclas y pantalla principal
 

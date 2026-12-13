@@ -252,7 +252,7 @@ App Weather, cuatro páginas (P1/P2): **NOAA** (siete canales con un S-metro cad
 | **RDS de la radio FM** — este fork | radio FM (SK2) | tipo de programa (RDS / RBDS según la región), TP / TA (aviso al empezar el tráfico; el de otra red por EON, con su frecuencia), RT+ artista - título, hora CT (el reloj cuando no hay hora del GPS), AF: con señal débil 4 s prueba cada AF 60 ms y cambia si es 8 más fuerte y con el mismo PI, como mucho cada 20 s; deénfasis de 50 µs fuera de América. Los bloques C y D no traen marcas de error en el RDA5807: cada uno cuenta cuando llega dos veces igual. `src/rds.c` |
 | **Paso de BLU** | *Settings > Channel* | 10 Hz, 100 Hz o 1 kHz al sintonizar BLU (los canales de llamada de 10/8/6/4 m, la compensación del preamplificador HF/6 m, la app CB y el paso automático a AM en 27 MHz: quitados de este fork) |
 | **High power** | *Settings > Channel > High power* | la fila de la 1.5 (Full / 5 W); este fork empieza en 5 W, lo que dicen las dos homologaciones |
-| **Logo de arranque** | al encender | logo APRS+ sobre *WaveX+*; solo en este fork (una imagen cargada desde la página de PC de WaveX lo sustituye) |
+| **Pantalla de arranque** | al encender | la antena de WaveX y sus ondas sobre *WaveX+* (una imagen cargada desde la página de PC de WaveX la sustituye) |
 
 ---
 

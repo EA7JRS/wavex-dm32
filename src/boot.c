@@ -6,7 +6,13 @@
 #include "gfx.h"
 #include "voice.h"
 #include "board.h"
-#include "fonts.h"
+// EA7JRS: the three fonts the start-up screen uses are ui.c's (fonts.h's are static: including it here put a second
+// copy of the big, medium and tiny fonts in flash, about 39 KB)
+#include "gfx.h"
+extern const font_t *const ui_font_big, *const ui_font_med, *const ui_font_tiny;
+#define f_big (*ui_font_big)
+#define f_med (*ui_font_med)
+#define f_tiny (*ui_font_tiny)
 #include "version.h"
 
 static const int8_t sn[64] = { 0,12,25,37,49,60,71,81,90,98,106,112,117,122,125,127,127,127,125,122,117,112,106,98,90,
@@ -50,18 +56,19 @@ static void half_disc(int cx, int cy, int r, color_t c)
 static void dot(void) { half_disc(CX, CY, 8, C_YELLOW); for (int dy = 1; dy <= 8; dy++) { int dx = 0; while ((dx + 1) * (dx + 1) + dy * dy <= 64) dx++; gfx_fill(CX - dx, CY + dy, 2 * dx + 1, 1, C_YELLOW); } }
 static void wave(int r, color_t c) { half_disc(CX, CY, r, c); half_disc(CX, CY, r - 6, C_BG); dot(); }
 
-// EA7JRS: the APRS+ logo (src/logo_aprsplus.h, tools/make_logo.py) over the name, in place of WaveX's antenna (its waves
-// would land on the logo, so the jingle goes without them: boot_jingle's waves, main.c)
-#include "logo_aprsplus.h"
+// EA7JRS: WaveX's antenna and its waves again; the APRS+ logo picture (44.7 KB of flash) is gone. The name keeps the
+// fork's green "+"
 void boot_logo(void)
 {
 	gfx_clear(C_BG);
-	const uint16_t *p = logo_px;		// the rows' lit spans, straight from flash (the rest is the black cleared above)
-	for (int y = 0; y < LOGO_H; y++) if (logo_n[y]) { gfx_row(CX - LOGO_W / 2 + logo_x0[y], 4 + y, p, logo_n[y]); p += logo_n[y]; }
+	gfx_fill(CX - 3, CY + 8, 6, 43, C_CYAN);		// the antenna
+	dot();
+	gfx_fill(CX - 15, CY + 51, 30, 5, C_CYAN);
+	gfx_fill(CX - 24, CY + 61, 48, 3, C_BLUE);
 	int w1 = gfx_text_w(&f_big, "WaveX"), w2 = gfx_text_w(&f_big, "+"), x = CX - (w1 + w2) / 2;
-	gfx_text(&f_big, x, 206, "WaveX", C_TEXT, C_BG);
-	gfx_text(&f_big, x + w1, 206, "+", C_GREEN, C_BG);
-	gfx_text_c(&f_med, CX, 242, "DM-32 RADIO", C_DIM, C_BG);
+	gfx_text(&f_big, x, 196, "WaveX", C_TEXT, C_BG);
+	gfx_text(&f_big, x + w1, 196, "+", C_GREEN, C_BG);
+	gfx_text_c(&f_med, CX, 232, "DM-32 RADIO", C_DIM, C_BG);
 	gfx_text_c(&f_tiny, CX, 286, WAVEX_VERSION, C_SEP, C_BG);
 	gfx_fill(CX - 38, 304, 76, 3, C_GREEN);
 	backlight(1);
