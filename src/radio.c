@@ -946,6 +946,24 @@ void radio_call_restore(void)
 	vfo_ssb = before.ssb; vfo_am = before.am; rpt_mode = before.rpt; vfo_hz = before.hz; vfo_tg = before.tg; vfo_offset = before.offs; vfo_tone = before.tone; vfo_rtone = before.rtone;
 	tune(); view();
 }
+// EA7JRS: CAT (hamlib's rigctld, the APRS LoRa+ Rotor box's Doppler): the VFO on rx, transmitting on tx, without
+// writing the settings at every step of a pass (a Doppler correction comes every second or two): what it ends on is kept
+// 20 s after the last change. During a transmission the change waits for its end
+static uint32_t cat_keep_ms, cat_prx, cat_ptx; static int cat_pend;
+void radio_cat_tune(uint32_t rx, uint32_t tx)
+{
+	if (rx < 16000000 || rx > rf_rx_max()) return;
+	if (txing) { cat_prx = rx; cat_ptx = tx; cat_pend = 1; return; }
+	cat_pend = 0;
+	if (vfo && vfo_hz == rx && vfo_offset == (int32_t)tx - (int32_t)rx) return;	// (nothing new: no retune)
+	vfo = 1; vfo_hz = rx; vfo_offset = (int32_t)tx - (int32_t)rx; rpt_mode = 0; roam_keep = 0;
+	tune(); cat_keep_ms = 20000;
+}
+static void cat_tick(uint32_t ms)
+{
+	if (cat_pend && !txing) radio_cat_tune(cat_prx, cat_ptx);
+	if (cat_keep_ms && (cat_keep_ms = cat_keep_ms > ms ? cat_keep_ms - ms : 0) == 0) remember();
+}
 void radio_split(uint32_t rx, uint32_t tx, uint16_t tone)	// VFO on rx, transmitting on tx (satellites)
 {
 	vfo = 1; vfo_hz = rx; vfo_offset = (int32_t)tx - (int32_t)rx; vfo_tone = tone; vfo_rtone = 0;	// (a satellite sends no tone down)
@@ -1806,6 +1824,7 @@ void radio_tick(uint32_t ms)
 {
 	dmr_pos_to_aprs(ms);
 	dv_tick(ms);
+	cat_tick(ms);
 	tms_ack_tick(ms);
 	if ((dmr_transmitting() || phy_busy()) && !rf_transmitting()) radio_duty_add(ms);	// digital voice: counted here (EA7JRS)
 	if (dtmf_ms) { if (dtmf_ms <= ms) { dtmf_ms = 0; c7_dtmf(0, 0); } else dtmf_ms -= ms; }

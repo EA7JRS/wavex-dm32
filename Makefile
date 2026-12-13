@@ -128,6 +128,8 @@ test: sim
 	./build/b406_test -c
 	gcc -O2 -Wall -Wextra -Isrc -o build/dsc_test tests/dsc_test.c src/dsc.c -lm
 	./build/dsc_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c
+	./build/cat_test
 	gcc -O2 -w -Isrc -o build/dvdata_test tests/dvdata_test.c src/dstar.c src/fsk4.c src/dprs.c src/ax25.c src/fx25.c src/il2p.c src/mbe/*.c -lm
 	./build/dvdata_test
 	gcc -O2 -w -Isrc -o build/sstv_test tests/sstv_test.c src/sstv.c -lm

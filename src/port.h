@@ -26,6 +26,13 @@ uint32_t port_errors(void);		// 1.1.2: frames with a bad checksum, and line erro
 #define BOOT_IMG_ADDR 0x720000u
 int boot_screen(void);
 const char *port_clone(void);
+// EA7JRS: the CAT's state (src/cat.inc), for rigctld too (net.c): VFO A and B, split, tones in 0.1 Hz, mode as TS-2000's MD
+uint32_t cat_get(int which);		// 0 the VFO received on, 1 A, 2 B
+int cat_set_hz(int which, uint32_t hz);	// 0 if out of range
+int cat_split(int on);			// < 0 reads
+int cat_vfo(int b);			// < 0 reads; 1 = B
+uint16_t cat_tone(int rx, int set, uint16_t t);
+int cat_md(int set);			// 4 FM, 2 USB, 5 AM; < 0 reads
 void port_nmea(char c);			// a character from the GPS (sent on, whole lines, in NMEA mode)		// settings and channels to another WaveX DM-32 on the cable: "" done, else why not			// shows it if one is stored (main, before the UI)
 // EA7JRS: D-RATS. Bytes from the computer wait here (in the KISS queue's memory: the two modes are never on together)
 // and go out in the slow data's data blocks of a D-STAR transmission the radio keys up by itself; the data blocks heard
