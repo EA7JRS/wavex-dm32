@@ -15,6 +15,7 @@
 #include "../src/radio.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
+#include "../src/ysf.h"
 void gps_power(int on) { (void)on; }
 void gps_poll(void) {}
 
@@ -286,6 +287,14 @@ int main(int argc, char **argv)
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }
 				continue;
 			}
+			if (!strncmp(t, "wxlist:", 7)) {	// EA7JRS: a node's rooms arrived in the WIRES-X tool: "wxlist:n,total[,cut]"
+				extern ysf_wx_list_t *ysf_wx_list; int n = 0, tot = 0, cut = 0; sscanf(t + 7, "%d,%d,%d", &n, &tot, &cut);
+				if (ysf_wx_list) { ysf_wx_list_t *L = ysf_wx_list; L->n = 0; L->total = (uint16_t)tot;
+					static const char *const nm[] = { "FCS00100", "FCS00290", "FCS00291", "FCS00330", "FCS00464", "FCS00500", "FCS00515" };
+					static const char *const ds[] = { "REPEATER", "ESPANA", "ANDALUCIA", "UK", "NETHERLANDS", "SCANDINAVIA", "PORTUGAL" };
+					for (int i = 0; i < n && i < 20; i++) { L->r[i].id = (uint32_t)(10 + i); snprintf(L->r[i].name, 17, "%s", nm[i % 7]); snprintf(L->r[i].desc, 15, "%s", ds[i % 7]); L->r[i].users = (uint8_t)(i * 3 % 7); }
+					L->n = (uint8_t)(n > 20 ? 20 : n); L->done = (uint8_t)(cut ? 2 : 1); L->seq++; }
+				continue; }
 			if (!strncmp(t, "rx:", 3)) { rv.rx = 1; rv.level = (uint8_t)atoi(t + 3); ui_redraw(); continue; }
 			int k = key_of(t);
 			if (k) ui_key(k);

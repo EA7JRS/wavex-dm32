@@ -17,7 +17,7 @@ int main(void)
 	uint8_t u[20]; ysftx_cfg_t c; memset(&c, 0, sizeof c); strcpy(c.call, "N0CALL");
 	ysftx_wx_unit(2, 12345, 7, u);
 	printf("unit:"); for (int i = 0; i < 12; i++) printf(" %02X", u[i]); printf("\n");
-	ysftx_wx(&c, u); drain();
+	ysftx_wx(&c, u, 20); drain();
 	printf("request: frames %u bad %u ids %u src '%s' dst '%s' dt %d\n", ysf.frames, ysf.bad, ysf.ids, ysf.src, ysf.dst, ysf.dt);
 	// a linked reply: 5D 41 5F 26, node 54321 "WAVEXNODE ", status '3' at 35, room 12345 "AMERICA LINK" at 41
 	uint8_t d[100]; memset(d, ' ', sizeof d);

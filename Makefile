@@ -114,6 +114,8 @@ test: sim
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/dpmr_test tests/dpmr_test.c
 	./build/dpmr_test
 	gcc -O2 -w -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
+	gcc -O2 -w -DYSFTX_TEST -Isrc -o build/wiresx_test tests/wiresx_test.c src/ysftx.c src/ambe.c src/conceal.c src/p25fec.c -lm
+	./build/wiresx_test
 	./build/p25_air_test -c
 	python3 tests/asan_ui.py quick
 
