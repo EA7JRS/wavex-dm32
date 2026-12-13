@@ -94,7 +94,9 @@ int main(void)
 		drain(40); on(0); check("margin kept after a call with a gap", voice_margin_ms() == 60);
 		voice_out(f); voice_out(f); voice_out(f); drain(40); on(0);
 		check("a call without a gap takes 10 ms off", voice_margin_ms() == 50);
-		voice_tone(f); check("beeps go through as they are", q[0] == 1000);
+		voice_beep_level(2); voice_tone(f); check("beeps at High go through as they are", q[0] == 1000);
+		{ uint32_t h = head; voice_beep_level(0); voice_tone(f); check("beeps at Mid (to start): half", q[h & (N - 1)] == 500); }	// EA7JRS (OE1PNN bug 33)
+		{ uint32_t h = head; voice_beep_level(1); voice_tone(f); check("beeps at Low: a quarter", q[h & (N - 1)] == 250); }
 	}
 	printf("voice_test: %s\n", fails ? "FAILED" : "all passed");
 	return fails != 0;

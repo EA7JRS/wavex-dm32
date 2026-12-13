@@ -374,3 +374,4 @@ uint8_t cal_tx_center(void) { return 0x80; }
 uint16_t cal_rx_adjust(void) { return 0x80 + 384; }
 uint32_t port_frames_ok(void) { return 12; }
 uint32_t port_errors(void) { return 0; }
+void voice_beep_level(int v) { (void)v; }	// (EA7JRS: voice.c's, not in the sim)
