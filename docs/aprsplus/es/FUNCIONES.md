@@ -197,11 +197,11 @@ El campo META de la LSF, sin cifrado, como lo envían OpenRTX y la especificaci�
 
 ### 6.1 Radiobalizas de 406 MHz — solo en este fork
 
-*Tools > **Distress beacons***: EPIRB / ELT / PLB de primera generación de Cospas-Sarsat en 406,031 MHz (P1/P2: 406,025 / 406,037). Se comprueban los dos códigos BCH y se corrigen dos bits dudosos en cada uno. Lista (alerta en rojo, autoprueba en gris; se guardan 6 balizas, una por Hex ID), ficha (Hex ID, protocolo, MMSI o número de serie, posición con distancia y demora, GO TO), `*`: **radiogoniometría en 121,5 MHz** (AM) con una barra de señal grande y su pico. Solo recepción; la radio nunca emite en 406,0-406,1 MHz. `src/b406.c`, `src/sar.inc`.
+*MARINE > **Distress beacons***: EPIRB / ELT / PLB de primera generación de Cospas-Sarsat en 406,031 MHz (P1/P2: 406,025 / 406,037). Se comprueban los dos códigos BCH y se corrigen dos bits dudosos en cada uno. Lista (alerta en rojo, autoprueba en gris; se guardan 6 balizas, una por Hex ID), ficha (Hex ID, protocolo, MMSI o número de serie, posición con distancia y demora, GO TO), `*`: **radiogoniometría en 121,5 MHz** (AM) con una barra de señal grande y su pico. Solo recepción; la radio nunca emite en 406,0-406,1 MHz. `src/b406.c`, `src/sar.inc`.
 
 ### 6.2 LSD (DSC) marina — enviado a WaveX (PR #106)
 
-*Tools > **Marine DSC***: UIT-R M.493 en el canal 70 de VHF (156,525 MHz), solo recepción.
+*MARINE > **Marine DSC***: UIT-R M.493 en el canal 70 de VHF (156,525 MHz), solo recepción.
 
 - Receptor: 1200 baudios, 1300 Hz = 1, 2100 Hz = 0, cada tono correlado frente a su propio nivel (el preénfasis de FM no influye), puesta en fase, copias DX/RX combinadas (blando), ECC comprobado. Se guardan 8 llamadas; una repetición en 10 minutos se cuenta, no es nueva.
 - Lista: socorro en rojo, urgencia en naranja, seguridad en amarillo. Ficha: quién llama, de quién se trata, naturaleza del peligro, posición con distancia y demora, hora, canal propuesto, GO TO. Las llamadas con posición van a la lista APRS como barco.
@@ -243,6 +243,7 @@ App Weather, cuatro páginas (P1/P2): **NOAA** (siete canales con un S-metro cad
 | **LED All** — en la 1.5 | *Settings > Display & sound > LED* | emergencias en rojo intermitente, señal silenciada en naranja, no leídos dos destellos naranjas, barrido un destello corto, batería baja en rojo |
 | **Temas APRS+** — en la 1.5 | *Settings > Display & sound > Theme* | APRS+ automático (sol en tu posición), claro, oscuro y nocturno en ámbar, rojo, verde o azul |
 | **Audio RX/TX** — en la 1.5 | *Settings > FM / DMR & digital* | *Mic TX* para FM y otro para digital, *RX AGC*, *RX gain*, medidor del micrófono al emitir en FM |
+| **Iconos IMAGES / MARINE** — este fork | inicio | IMAGES: SSTV, SSDV; MARINE: LSD, radiobalizas, barcos AIS (lista APRS). SSTV, SSDV y el receptor de 406 MHz comparten un búfer de 2 KB (`src/imgmem.h`, cada uno lo toma y empieza limpio): ~2,9 KB de RAM recuperados |
 | **RDS de la radio FM** — este fork | radio FM (SK2) | tipo de programa (RDS / RBDS según la región), TP / TA (aviso al empezar el tráfico; el de otra red por EON, con su frecuencia), RT+ artista - título, hora CT (el reloj cuando no hay hora del GPS), AF: con señal débil 4 s prueba cada AF 60 ms y cambia si es 8 más fuerte y con el mismo PI, como mucho cada 20 s; deénfasis de 50 µs fuera de América. Los bloques C y D no traen marcas de error en el RDA5807: cada uno cuenta cuando llega dos veces igual. `src/rds.c` |
 | **Paso de BLU** | *Settings > Channel* | 10 Hz, 100 Hz o 1 kHz al sintonizar BLU (los canales de llamada de 10/8/6/4 m, la compensación del preamplificador HF/6 m, la app CB y el paso automático a AM en 27 MHz: quitados de este fork) |
 | **High power** | *Settings > Channel > High power* | la fila de la 1.5 (Full / 5 W); este fork empieza en 5 W, lo que dicen las dos homologaciones |

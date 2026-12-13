@@ -68,7 +68,7 @@ OK on the home screen. `1`-`9` open a tile, `0` the next page, Back home. The bo
 |---|---|
 | 1 | P25, SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
 | 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES |
-| 3 | TOOLS, GPS, SSTV |
+| 3 | TOOLS, GPS, IMAGES (SSTV, SSDV), MARINE (DSC, beacons, AIS) |
 
 ## 4. Settings
 
@@ -144,8 +144,8 @@ What the plotter gets besides your position:
 | It shows | From |
 |---|---|
 | APRS stations and objects as waypoints, named by their callsign | the APRS app's list (DSC ships, DMR / D-STAR / C4FM stations included) |
-| 406 MHz distress beacons as waypoints `406xxxxxx` | Tools > Distress beacons (not self-tests) |
-| DSC calls (`$CDDSC`), as from a marine VHF radio | Tools > Marine DSC |
+| 406 MHz distress beacons as waypoints `406xxxxxx` | MARINE > Distress beacons (not self-tests) |
+| DSC calls (`$CDDSC`), as from a marine VHF radio | MARINE > Marine DSC |
 | The destination of GO TO (`$GPRMB`): range, bearing, closing speed | GO TO on a card, a waypoint, a VOR, a beacon or a DSC call |
 
 Waypoints go out when a station is heard with a new position, and all of them again every 5 minutes. A line garbled by the GPS module is not passed on.
@@ -254,7 +254,7 @@ Notes: SSB is received as USB only (LSB is refused). The radio's transmit limits
 
 <img src="../img/b406_list.png" width="200" alt="406 MHz beacons"> <img src="../img/b406_card.png" width="200" alt="A beacon's card">
 
-Tools > **Distress beacons**. The radio listens on 406.031 MHz (P1/P2: 406.025 / 406.037). Alerts are red, self-tests grey. OK: the beacon's card (Hex ID, protocol, MMSI, position, distance and bearing); OK again: GO TO. `*`: **121.5 MHz homing** with a big signal bar and its peak (`0` resets the peak). A real alert also opens the alert window. Receive only.
+MARINE > **Distress beacons**. The radio listens on 406.031 MHz (P1/P2: 406.025 / 406.037). Alerts are red, self-tests grey. OK: the beacon's card (Hex ID, protocol, MMSI, position, distance and bearing); OK again: GO TO. `*`: **121.5 MHz homing** with a big signal bar and its peak (`0` resets the peak). A real alert also opens the alert window. Receive only.
 
 > If you hear a real distress beacon, tell the rescue authorities (MRCC / JRCC, 112). Do not rely on this receiver for safety.
 
@@ -262,7 +262,7 @@ Tools > **Distress beacons**. The radio listens on 406.031 MHz (P1/P2: 406.025 /
 
 <img src="../img/dsc_list.png" width="200" alt="DSC list"> <img src="../img/dsc_card.png" width="200" alt="A DSC call"> <img src="../img/dsc_alert.png" width="200" alt="DSC distress alert">
 
-Tools > **Marine DSC**: the radio listens on channel 70 (156.525 MHz) and lists the calls (distress red, urgency orange, safety yellow).
+MARINE > **Marine DSC**: the radio listens on channel 70 (156.525 MHz) and lists the calls (distress red, urgency orange, safety yellow).
 
 | Key | Does |
 |---|---|
@@ -293,7 +293,7 @@ Settings > Scan & more > **Weather alert** listens for the alert tone.
 
 **SSTV** app: Martin M1, Scottie S1, Robot 36, PD 120. Tune the frequency, open the app; the radio stays in FM while it is open.
 
-**Tools > SSDV images**: pictures from the APRS LoRa+ tracker or app (for example an eQSL).
+**IMAGES > SSDV**: pictures from the APRS LoRa+ tracker or app (for example an eQSL).
 
 <img src="../img/ssdv.png" width="200" alt="SSDV"> <img src="../../../screenshots/aprsplus-eqsl-ssdv.png" width="320" alt="eQSL by SSDV">
 
@@ -313,7 +313,6 @@ P1/P2: the frequency (434.000 MHz or the channel you are on). `*`: 4800 / 2400 B
 | Waypoints | three places, GO TO |
 | DTMF dialer, WIRES-X (see 11) | |
 | **Reflectors** | see 11 |
-| **SSDV images**, **Distress beacons**, **Marine DSC** | see 12, 13, 15 |
 | Network | the radio on the computer's network |
 | GPS track | GPX over the cable |
 | Freq counter | strongest transmitter nearby |

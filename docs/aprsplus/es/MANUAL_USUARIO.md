@@ -70,7 +70,7 @@ OK en la pantalla principal. `1`-`9` abren un icono, `0` pasa de página, *Back*
 |---|---|
 | 1 | P25, SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
 | 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES |
-| 3 | TOOLS, GPS, SSTV |
+| 3 | TOOLS, GPS, IMAGES (SSTV, SSDV), MARINE (LSD, radiobalizas, AIS) |
 
 ## 4. Ajustes
 
@@ -146,8 +146,8 @@ Lo que recibe el plotter además de tu posición:
 | Muestra | Desde |
 |---|---|
 | Estaciones y objetos APRS como waypoints, con su indicativo | la lista de la app APRS (incluidos barcos LSD y estaciones DMR / D-STAR / C4FM) |
-| Radiobalizas de 406 MHz como waypoints `406xxxxxx` | *Tools > Distress beacons* (no las autopruebas) |
-| Llamadas LSD (`$CDDSC`), como desde una VHF marina | *Tools > Marine DSC* |
+| Radiobalizas de 406 MHz como waypoints `406xxxxxx` | *MARINE > Distress beacons* (no las autopruebas) |
+| Llamadas LSD (`$CDDSC`), como desde una VHF marina | *MARINE > Marine DSC* |
 | El destino de GO TO (`$GPRMB`): distancia, demora, velocidad de aproximación | GO TO desde una ficha, un waypoint, un VOR, una radiobaliza o una llamada LSD |
 
 Los waypoints salen cuando se oye una estación con una posición nueva, y todos otra vez cada 5 minutos. Una línea estropeada por el módulo GPS no se reenvía.
@@ -256,7 +256,7 @@ Notas: la BLU solo se recibe en USB (LSB se rechaza). Los límites de emisión d
 
 <img src="../img/b406_list.png" width="200" alt="Radiobalizas de 406 MHz"> <img src="../img/b406_card.png" width="200" alt="Ficha de una baliza">
 
-*Tools > **Distress beacons***. La radio escucha en 406,031 MHz (P1/P2: 406,025 / 406,037). Las alertas salen en rojo y las autopruebas en gris. OK: la ficha de la baliza (Hex ID, protocolo, MMSI, posición, distancia y demora); OK otra vez: GO TO. `*`: **radiogoniometría en 121,5 MHz** con una barra de señal grande y su pico (`0` reinicia el pico). Una alerta real abre además la ventana de alerta. Solo recepción.
+*MARINE > **Distress beacons***. La radio escucha en 406,031 MHz (P1/P2: 406,025 / 406,037). Las alertas salen en rojo y las autopruebas en gris. OK: la ficha de la baliza (Hex ID, protocolo, MMSI, posición, distancia y demora); OK otra vez: GO TO. `*`: **radiogoniometría en 121,5 MHz** con una barra de señal grande y su pico (`0` reinicia el pico). Una alerta real abre además la ventana de alerta. Solo recepción.
 
 > Si oyes una radiobaliza de socorro real, avisa a salvamento (MRCC / JRCC, 112). No confíes la seguridad a este receptor.
 
@@ -264,7 +264,7 @@ Notas: la BLU solo se recibe en USB (LSB se rechaza). Los límites de emisión d
 
 <img src="../img/dsc_list.png" width="200" alt="Lista LSD"> <img src="../img/dsc_card.png" width="200" alt="Una llamada LSD"> <img src="../img/dsc_alert.png" width="200" alt="Alerta de socorro LSD">
 
-*Tools > **Marine DSC***: la radio escucha el canal 70 (156,525 MHz) y lista las llamadas (socorro en rojo, urgencia en naranja, seguridad en amarillo).
+*MARINE > **Marine DSC***: la radio escucha el canal 70 (156,525 MHz) y lista las llamadas (socorro en rojo, urgencia en naranja, seguridad en amarillo).
 
 | Tecla | Hace |
 |---|---|
@@ -295,7 +295,7 @@ App WEATHER, P1/P2 cambian de página:
 
 App **SSTV**: Martin M1, Scottie S1, Robot 36, PD 120. Sintoniza la frecuencia y abre la app; la radio se queda en FM mientras está abierta.
 
-***Tools > SSDV images***: imágenes del tracker o de la app APRS LoRa+ (por ejemplo, una eQSL).
+***IMAGES > SSDV***: imágenes del tracker o de la app APRS LoRa+ (por ejemplo, una eQSL).
 
 <img src="../img/ssdv.png" width="200" alt="SSDV"> <img src="../../../screenshots/aprsplus-eqsl-ssdv.png" width="320" alt="eQSL por SSDV">
 
@@ -315,7 +315,6 @@ P1/P2: la frecuencia (434,000 MHz o el canal en que estés). `*`: 4800 / 2400 Bd
 | Waypoints | tres lugares, GO TO |
 | DTMF dialer, WIRES-X (ver 11) | |
 | **Reflectors** | ver 11 |
-| **SSDV images**, **Distress beacons**, **Marine DSC** | ver 12, 13, 15 |
 | Network | la radio en la red del ordenador |
 | GPS track | GPX por el cable |
 | Freq counter | el transmisor más fuerte cercano |

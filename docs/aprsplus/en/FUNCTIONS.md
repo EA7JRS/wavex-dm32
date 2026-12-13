@@ -197,11 +197,11 @@ Zone > Repeaters: DMR, D-STAR, C4FM, P25, NXDN and M17 repeaters open in their m
 
 ### 6.1 Distress beacons 406 MHz — in this fork
 
-Tools > **Distress beacons**: Cospas-Sarsat first-generation EPIRB / ELT / PLB on 406.031 MHz (P1/P2: 406.025 / 406.037). Both BCH codes checked, two doubtful bits fixed in each. List (alert red, self-test grey; 6 beacons kept, one per Hex ID), card (Hex ID, protocol, MMSI or serial, position with distance and bearing, GO TO), `*`: **121.5 MHz homing** (AM) with a big signal bar and its peak. Receive only; the radio never transmits in 406.0-406.1 MHz. `src/b406.c`, `src/sar.inc`.
+MARINE > **Distress beacons**: Cospas-Sarsat first-generation EPIRB / ELT / PLB on 406.031 MHz (P1/P2: 406.025 / 406.037). Both BCH codes checked, two doubtful bits fixed in each. List (alert red, self-test grey; 6 beacons kept, one per Hex ID), card (Hex ID, protocol, MMSI or serial, position with distance and bearing, GO TO), `*`: **121.5 MHz homing** (AM) with a big signal bar and its peak. Receive only; the radio never transmits in 406.0-406.1 MHz. `src/b406.c`, `src/sar.inc`.
 
 ### 6.2 Marine DSC — sent to WaveX (PR #106)
 
-Tools > **Marine DSC**: ITU-R M.493 on VHF channel 70 (156.525 MHz), receive only.
+MARINE > **Marine DSC**: ITU-R M.493 on VHF channel 70 (156.525 MHz), receive only.
 
 - Receiver: 1200 baud, 1300 Hz = 1, 2100 Hz = 0, each tone correlated against its own level (FM pre-emphasis does not matter), phasing, DX/RX copies weighed together (soft), ECC checked. 8 calls kept; a repeat within 10 minutes is counted, not new.
 - List: distress red, urgency orange, safety yellow. Card: who called, who it is about, nature of distress, position with distance and bearing, time, channel proposed, GO TO. Calls with a position go to the APRS list as a ship.
@@ -222,7 +222,7 @@ Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, 
 ### 6.5 SSTV and SSDV
 
 - **SSTV** (app): Martin M1, Scottie S1, Robot 36, PD 120. The radio stays in FM while open.
-- **SSDV images** (Tools) — in WaveX 1.5: pictures sent in FSK by the APRS LoRa+ tracker and app (4800 bd ±1.2 kHz or 2400 bd), drawn as packets arrive, kept in flash; 434.000 MHz or the channel you are on. E.g. an eQSL from the APRS LoRa+ app.
+- **SSDV images** (IMAGES) — in WaveX 1.5: pictures sent in FSK by the APRS LoRa+ tracker and app (4800 bd ±1.2 kHz or 2400 bd), drawn as packets arrive, kept in flash; 434.000 MHz or the channel you are on. E.g. an eQSL from the APRS LoRa+ app.
 
 ---
 
@@ -243,6 +243,7 @@ Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, 
 | **LED All** — in 1.5 | Settings > Display & sound > LED | emergencies red flash, muted signal orange, unread two orange blinks, scanning short blink, low battery red |
 | **Themes APRS+** — in 1.5 | Settings > Display & sound > Theme | APRS+ auto (sun at your position), light, dark, and night in amber, red, green or blue |
 | **Audio RX/TX** — in 1.5 | Settings > FM / DMR & digital | Mic TX for FM and its own for digital, RX AGC, RX gain, mic meter while transmitting FM |
+| **IMAGES / MARINE tiles** — this fork | home | IMAGES: SSTV, SSDV; MARINE: Marine DSC, Distress beacons, AIS ships (APRS list). SSTV, SSDV and the 406 MHz receiver share one 2 KB buffer (`src/imgmem.h`, each takes it and starts clean): ~2.9 KB of RAM back |
 | **FM radio RDS** — this fork | FM radio (SK2) | programme type (RDS / RBDS by region), TP / TA (a note when traffic starts; another network's via EON, with its frequency), RT+ artist - title, clock time CT (the clock when there is no GPS time), AF: weak for 4 s → each AF tried 60 ms, moves if 8 stronger and the same PI, at most every 20 s; 50 µs de-emphasis outside the Americas. Blocks C and D have no error flags on the RDA5807: each is taken when it comes twice alike. `src/rds.c` |
 | **SSB step** | Settings > Channel | 10 Hz, 100 Hz or 1 kHz when tuning SSB (the 10/8/6/4 m calling channels, the HF/6m preamp offset, the CB app and 27 MHz turning to AM by itself: taken out of this fork) |
 | **High power** | Settings > Channel > High power | 1.5's row (Full / 5 W); this fork starts at 5 W, as both approvals rate the radio |
