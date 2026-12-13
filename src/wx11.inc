@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // ---- WaveX DM-32 1.1: key actions and long presses, the channel editor, Find, your zones on the radio, the
-// weather alert screen, the sleep timer, the satellite pass alarm, Tools > GPS track, Freq counter and VOR ident.
+// weather alert screen, the sleep timer, the satellite pass alarm, Tools > GPS track and Freq counter (EA7JRS: VOR ident taken out).
 // Included by ui.c just before the key handling.
 
 static int light_home; static void home_live(void); static void ched_draw(void);
@@ -465,7 +465,6 @@ static void fcount_draw(int full)
 	gfx_text_box(&f_tiny, CARD_X + 6, 156, CARD_W - 12, 20, (CARD_W - 12 - gfx_text_w(&f_tiny, t)) / 2, 4, t, C_DIM, C_CARD);
 }
 
-#include "vor.inc"	// Tools > VOR
 
 // ---- 1.1: typing a custom repeater offset (kHz, # for + / -) or a custom DMR talk group, from Settings ----
 static int ne_kind; static uint32_t ne_val; static int ne_neg;

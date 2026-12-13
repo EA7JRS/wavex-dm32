@@ -60,9 +60,9 @@ Como la app, el plotter y la Display de APRS LoRa+: una estación APRS en emerge
 
 App GPS, página 2 (Up/Down): rosa con el rumbo arriba (`#`: norte arriba; `0`: verdadero o magnético), COG, velocidad, altitud, HDOP, locator, declinación magnética. Con un destino (GO TO en una ficha APRS, un waypoint, un VOR, una radiobaliza o una llamada LSD) una flecha lo señala, con distancia, demora, cuánto girar y el tiempo que falta. La radio no tiene magnetómetro: el rumbo es el del GPS. Fórmulas de círculo máximo del proyecto APRS LoRa+. `src/nav.inc`, `src/geo.c`.
 
-### 2.2 VOR — en WaveX 1.5
+### 2.2 VOR — quitado de este fork
 
-*Tools > **VOR ident***: los 20 VOR más cercanos (base de OurAirports, `src/vor_db.h`) con distancia, demora y si están sobre el horizonte radioeléctrico. OK sintoniza uno (AM) con el decodificador Morse; su página compara el indicativo oído con el esperado y lo dibuja en puntos y rayas; el radial en el que estás y cómo llegar se calculan con el GPS (el audio de la radio no lleva los 30 Hz y 9960 Hz necesarios para medir un radial). `#`: GO TO. `src/vor.inc`.
+*Tools > VOR ident* (WaveX 1.5) no está en este fork: su lista mundial de VOR ocupaba 43 KB de flash para una herramienta ajena a la radioafición. La banda aérea se sigue recibiendo en AM, y el decodificador Morse sigue leyendo el indicativo de un VOR en cualquier frecuencia sintonizada.
 
 ### 2.3 Waypoints
 

@@ -20,7 +20,7 @@ Where to find what is new. The rest of this guide has the details.
 - **APRS**: <kbd>2</kbd> My beacon, <kbd>5</kbd> your group (who is in range, ping, man down, emergency). Setup (<kbd>9</kbd>) has Packet sound.
 - **SCOPE**: a marker, S units, peak hold and the noise floor.
 - **HUNT**: keeps the six strongest signals it found: <kbd>1</kbd>-<kbd>6</kbd> listens there, <kbd>&#42;</kbd> clears the list. <kbd>0</kbd>: the attenuator.
-- **TOOLS**: VOR ident lists the nearest VORs, SSDV images, Waypoints with an arrow, distance and bearing. **Morse**: <kbd>Down</kbd> opens the CW beacon, the fox and ARTS (all Off until you set them).
+- **TOOLS**: SSDV images, Waypoints with an arrow, distance and bearing. **Morse**: <kbd>Down</kbd> opens the CW beacon, the fox and ARTS (all Off until you set them).
 - **Settings**: Channel \> High power (Full or 5 W); FM \> Roger (Off, On, Long, Low, Melody), Roger level, RX gain, DTMF lead-in; DMR & digital \> Mic TX, RX AGC, RX gain; Scan & more \> Freq trim in 0.1 ppm steps; Zones & region \> Region; Display & sound \> the Outdoor theme and LED patterns. On the Time zone row, <kbd>&#35;</kbd> opens the UTC offset.
 - **VOX** is not in 1.5: it is being rebuilt. dPMR, SSB and AM are receive only, and say (RX).
 
@@ -485,7 +485,6 @@ A few small games.
 - **Network**: the radio on your computer's network over the cable ([Network](https://wavexradio.com/dm32/network)).
 - **GPS track**: the track as a GPX file over the cable (Settings \> Scan & more \> GPS track sets how often).
 - **Freq counter** (experimental): finds a strong transmitter nearby; <kbd>OK</kbd> tunes to it.
-- **VOR ident**: the VORs nearest you with distance and bearing; <kbd>OK</kbd> tunes one and checks its Morse identifier, with your radial worked out from the GPS; <kbd>&#35;</kbd> sends the compass there. Without a GPS position: tune a VOR (108-118 MHz) and its identifier shows.
 - **Find channel**, **Reference** (phonetic alphabet, Q codes, band plans, tones), **Flashlight** (any key ends it).
 - **Save VFO**: the VFO frequency into Memories ("In Memories as ch N").
 - **Clone to radio**: this radio's settings and channels to another WaveX DM-32 over a radio-to-radio cable.

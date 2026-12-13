@@ -60,9 +60,9 @@ As the APRS LoRa+ app, plotter and Display: an APRS station in emergency, a 406 
 
 GPS app, page 2 (Up/Down): a compass rose with course up (`#`: north up; `0`: true or magnetic), COG, speed, altitude, HDOP, grid locator, magnetic variation. With a destination (GO TO on an APRS card, a waypoint, a VOR, a beacon or a DSC call) an arrow points at it with distance, bearing, how much to turn and time left. The radio has no magnetometer: the heading is the GPS course. Great-circle formulas of the APRS LoRa+ project. `src/nav.inc`, `src/geo.c`.
 
-### 2.2 VOR — in WaveX 1.5
+### 2.2 VOR — taken out of this fork
 
-Tools > **VOR ident**: the 20 nearest VORs (OurAirports database, `src/vor_db.h`) with distance, bearing and whether they are over the radio horizon. OK tunes one (AM) with the Morse decoder; its page compares the ident heard with the one expected and draws it in dots and dashes; the radial you are on and the way to it are computed from the GPS (the radio's audio cannot carry the 30 Hz and 9960 Hz needed to measure a radial). `#`: GO TO. `src/vor.inc`.
+Tools > VOR ident (WaveX 1.5) is not in this fork: its worldwide VOR list took 43 KB of flash for a tool aside from amateur radio. The air band is still received in AM, and the Morse decoder still reads a VOR's ident on any frequency tuned.
 
 ### 2.3 Waypoints
 
