@@ -591,6 +591,25 @@ int tx_policy_ok(uint32_t hz, int digital)
 	return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u);		// GMRS, FM only
 }
 
+// Why a transmission on hz is refused, in words (two lines): every refusal said "Out of TX band", so a CB channel
+// (no transmitter there), a marine channel and a frequency outside this install's bands looked the same. In the
+// order of the checks: the chip, 406 MHz, the hardware, the install, and else the synthesizer not locking
+// Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later
+const char *rf_tx_why(uint32_t hz, int digital)
+{
+	if (section == '-') return "Radio chip not locked";
+	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
+	if (!tx_hw_ok(hz)) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
+	int m = tx_policy();
+	if (m == 1) return "Listen-only install\n(chosen in the installer)";
+	if (m == 0 && !tx_policy_ok(hz, digital)) {
+		if (digital && tx_policy_ok(hz, 0)) return "GMRS: FM only\n(no digital modes)";
+		if (hz >= 156000000u && hz <= 162025000u) return "Marine VHF: receive only\nTX: 2 m, 70 cm and GMRS (FM)";
+		return "Not in this install's TX bands\nTX: 2 m, 70 cm and GMRS (FM)";
+	}
+	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
+}
+
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 {
 	if (section == '-' || txing) return 0;

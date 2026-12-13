@@ -104,9 +104,21 @@ void *sim_load(const char *path, long *n)
 #endif
 void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, wide, (uint16_t)(t ? t : d)); }
 static int sim_tx;
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if ((hz >= 136000000 && hz <= 174000000) || (hz >= 400000000 && hz <= 480000000)) { sim_tx = 1; return 1; } return 0; }
+int tx_policy_ok(uint32_t hz, int digital);
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; return 1; } return 0; }
 int tx_policy(void) { return 0; }
 int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
+const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
+{
+	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
+	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u))) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
+	if (!tx_policy_ok(hz, digital)) {
+		if (digital && tx_policy_ok(hz, 0)) return "GMRS: FM only\n(no digital modes)";
+		if (hz >= 156000000u && hz <= 162025000u) return "Marine VHF: receive only\nTX: 2 m, 70 cm and GMRS (FM)";
+		return "Not in this install's TX bands\nTX: 2 m, 70 cm and GMRS (FM)";
+	}
+	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
+}
 void rf_tx_off(void) { sim_tx = 0; }
 int rf_transmitting(void) { return sim_tx; }
 uint16_t rf_tx_drive(void) { return 0; }

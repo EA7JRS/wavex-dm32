@@ -225,6 +225,20 @@ int main(void)
 	duty_got = 0; t_ms = 1000; rf_tx_on(146550000, 1, 0, 0, 0); t_ms = 4500; rf_tx_off();
 	snprintf(d, sizeof d, "counted %u ms", duty_got);
 	check("a 3.5 s transmission adds 3500 ms to the duty count (PR #86)", duty_got == 3500, d);
+	// each refusal names its cause (amateur-bands install)
+	{
+		char sv = section; section = 'B';
+		check("why: CB 27 MHz = no transmitter below 136 MHz", !strncmp(rf_tx_why(27185000u, 0), "No transmitter below 136", 24), rf_tx_why(27185000u, 0));
+		check("why: 300 and 480 MHz = no transmitter on this frequency", !strncmp(rf_tx_why(300000000u, 0), "No transmitter on this", 22) && !strncmp(rf_tx_why(480000000u, 0), "No transmitter on this", 22), "");
+		check("why: 406.05 MHz = distress beacons", !strncmp(rf_tx_why(406050000u, 0), "406.0-406.1", 11), rf_tx_why(406050000u, 0));
+		check("why: 156.800 MHz (marine 16) = marine VHF", !strncmp(rf_tx_why(156800000u, 0), "Marine VHF", 10), rf_tx_why(156800000u, 0));
+		check("why: 151.000 MHz = not in this install's bands", !strncmp(rf_tx_why(151000000u, 0), "Not in this install", 19), rf_tx_why(151000000u, 0));
+		check("why: DMR on GMRS 462.5625 = FM only", !strncmp(rf_tx_why(462562500u, 1), "GMRS: FM only", 13), rf_tx_why(462562500u, 1));
+		check("why: 145.500 allowed = only the synthesizer is left", !strncmp(rf_tx_why(145500000u, 1), "TX synthesizer", 14), rf_tx_why(145500000u, 1));
+		section = '-';
+		check("why: no chip = radio chip not locked", !strcmp(rf_tx_why(145500000u, 0), "Radio chip not locked"), "");
+		section = sv;
+	}
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);
 	return fails != 0;
 }

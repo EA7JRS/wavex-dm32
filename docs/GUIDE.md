@@ -246,17 +246,36 @@ Hold <kbd>PTT</kbd> and talk; let go to listen. The name turns to "TX" in red, w
 <tr><td align="center" valign="top" width="220"><img src="guide/set_ctcss.png" width="200" alt="Settings &gt; FM &gt; CTCSS: Transmit 100.0."><br><sub>Settings &gt; FM &gt; CTCSS: Transmit 100.0.</sub></td></tr>
 </table>
 
+### Receive and transmit ranges
+
+The radio receives far more than it can transmit. The power amplifier covers only 136-174 and 400-470 MHz, and inside them the install decides. RF sections A (FD6818) and B (FD6818B) make the same checks, always on the transmit frequency (with an offset or split, the TX frequency is the one checked).
+
+| Frequency | Receive | Transmit (standard install) |
+|---|---|---|
+| Below 136 MHz (HF, CB 27 MHz, 6 m, air band) | yes | no: no transmitter there (hardware) |
+| 136-174 MHz | yes | 2 m only (144-148 MHz) |
+| 156.000-162.025 MHz (marine VHF) | yes | no |
+| 174-400 MHz | yes | no (hardware) |
+| 400-470 MHz | yes | 70 cm (420-450 MHz) and GMRS (FM only) |
+| 406.0-406.1 MHz (distress beacons) | yes | never, with any install |
+| Above 470 MHz | yes | no (hardware) |
+
 ### When the radio will not transmit
 
-It shows why, as a message:
+It shows why, as a message (two lines for most):
 
 | Message | Why |
 |---|---||
-| Out of TX band | Outside the bands above, or a digital mode on GMRS. |
-| Receive-only channel | The channel has no transmit frequency. |
+| No transmitter below 136 MHz / No transmitter on this frequency | Outside the power amplifier's bands (TX: 136-174, 400-470 MHz): CB, HF, 6 m, air band, 174-400 MHz, above 470 MHz. Hardware: receive only. |
+| 406.0-406.1 MHz: distress beacons, never transmitted | The Cospas-Sarsat band, never transmitted with any install. |
+| Marine VHF: receive only | 156.000-162.025 MHz, not one of this install's bands. |
+| Not in this install's TX bands | Inside the hardware range but outside 2 m, 70 cm and GMRS. |
+| GMRS: FM only | A digital mode on a GMRS frequency. |
+| TX synthesizer did not lock | The synthesizer did not lock at key-up: press PTT again (Radio check counts it). |
+| Receive-only channel (no TX frequency set) | The channel has no transmit frequency: give it one in the CPS. |
 | AM is receive only / SSB is receive only / dPMR: receive only | That mode does not transmit. |
 | Channel busy | Busy lock is on and a signal is there. |
-| Listen-only install | This install was made listen only. |
+| Listen-only install (chosen in the installer) | This install was made listen only. |
 | Set your DMR ID (Contacts) | DMR needs your ID: CONTACTS \> My DMR ID. |
 | Set your radio ID (Contacts) | P25 needs your radio ID. |
 | Set your callsign (APRS app) | YSF, M17, D-STAR and APRS send your call sign: set it in APRS. |
@@ -604,7 +623,7 @@ Find what you see. For anything else, open TOOLS \> Radio check, take a photo of
 <details>
 <summary>PTT shows a message and nothing goes out</summary>
 
-See the table in [When the radio will not transmit](#talk). The usual ones: "Out of TX band" (outside 2 m, 70 cm and GMRS, or a digital mode on GMRS), "Set your DMR ID (Contacts)", "Set your callsign (APRS app)", "No voice codec installed".
+See the table in [When the radio will not transmit](#talk). The usual ones: "No transmitter below 136 MHz" (CB, HF, 6 m: hardware), "Not in this install's TX bands" (outside 2 m, 70 cm and GMRS), "GMRS: FM only", "Set your DMR ID (Contacts)", "Set your callsign (APRS app)", "No voice codec installed".
 
 </details>
 
