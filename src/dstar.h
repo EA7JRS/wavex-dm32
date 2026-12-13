@@ -26,5 +26,8 @@ void dstartx_poll(void);
 void dstartx_stop(void);
 int dstartx_chunk(uint8_t out[36]);
 void dstartx_gps(const char *line);	// EA7JRS: a D-PRS line to send in this transmission's slow data (after dstartx_start)
-extern void (*dstar_gps_line)(const char *line, int n);	// EA7JRS: a GPS line heard in the slow data (D-PRS or NMEA), with its CR
+extern void (*dstar_gps_line)(const char *line, int n);
+extern void (*dstar_data_rx)(const uint8_t *d, int n);	// EA7JRS: the bytes of every data block (0x3n) heard: D-RATS
+extern int (*dstartx_data)(uint8_t *d, int max);	// EA7JRS: up to max bytes for the next data block of ours, or 0 (D-RATS)
+extern int dstartx_mute;		// EA7JRS: the mic left out of the transmission (silence in the voice frames)	// EA7JRS: a GPS line heard in the slow data (D-PRS or NMEA), with its CR
 extern int dstar_tx_invert;		// send with the other polarity (Settings: a radio that hears us inverted)

@@ -12,6 +12,7 @@
 #include "radio.h"
 #include "rf.h"
 #include "gps.h"
+#include "ais.h"
 #include "geo.h"
 #include "settings.h"
 #include "flash.h"
@@ -23,6 +24,7 @@ uint32_t aprs_frames, aprs_bad;
 aprs_store_t aprs_store;
 char aprs_digi_by[10];
 uint8_t aprs_digi_h, aprs_digi_m;
+uint16_t aprs_digi_min;
 aprs_cfg_t aprs_cfg;
 static int changed, msg_new;
 static void team_heard(const char *call); static void team_message(const char *from, const char *text);	// (the group watch, below)
@@ -70,15 +72,39 @@ static void cfg_defaults(void)
 	aprs_cfg.txd = 1;
 	strcpy(aprs_cfg.comment, "WaveX DM-32");
 }
+// 1.5: the record grew by the group list (aprs.h, at its end): one written by 1.4 (the same up to the status text, then
+// seq and check) is taken over as it is, with no group yet; it is written in the new layout at the next change
+_Static_assert(__builtin_offsetof(aprs_cfg_t, team) == 112, "1.4's record: 112 bytes, then seq and check");
+static int cfg_read(uint32_t addr, aprs_cfg_t *c)
+{
+	if (flash_read(addr, c, sizeof *c) && c->magic == CFG_MAGIC && c->check == cfg_sum(c)) return 1;
+	{	// EA7JRS: a 1.5 record (no eai_code after the group): taken over as it is, no EAI code
+		struct { uint8_t head[__builtin_offsetof(aprs_cfg_t, eai_code)]; uint32_t seq, check; } o;
+		if (flash_read(addr, &o, sizeof o)) {
+			uint32_t h = 2166136261u, m;
+			for (uint32_t i = 0; i < sizeof o - 4; i++) h = (h ^ ((const uint8_t *)&o)[i]) * 16777619u;
+			memcpy(&m, o.head, 4);
+			if (m == CFG_MAGIC && o.check == h) { memset(c, 0, sizeof *c); memcpy(c, o.head, sizeof o.head); c->seq = o.seq; return 1; }
+		}
+	}
+	struct { uint8_t head[__builtin_offsetof(aprs_cfg_t, team)]; uint32_t seq, check; } o;
+	if (!flash_read(addr, &o, sizeof o)) return 0;
+	uint32_t h = 2166136261u, m;
+	for (uint32_t i = 0; i < sizeof o - 4; i++) h = (h ^ ((const uint8_t *)&o)[i]) * 16777619u;
+	memcpy(&m, o.head, 4);
+	if (m != CFG_MAGIC || o.check != h) return 0;
+	memset(c, 0, sizeof *c); memcpy(c, o.head, sizeof o.head); c->seq = o.seq;
+	return 1;
+}
 static void cfg_load(void)
 {
 	aprs_cfg_t a, b;				// (on the stack: once, at power on)
-	int ga = flash_read(FLASH_APRS, &a, sizeof a) && a.magic == CFG_MAGIC && a.check == cfg_sum(&a);
-	int gb = flash_read(FLASH_APRS2, &b, sizeof b) && b.magic == CFG_MAGIC && b.check == cfg_sum(&b);
+	int ga = cfg_read(FLASH_APRS, &a), gb = cfg_read(FLASH_APRS2, &b);
 	if (ga && (!gb || a.seq >= b.seq)) aprs_cfg = a;
 	else if (gb) aprs_cfg = b;
 	else cfg_defaults();
 	aprs_cfg.comment[sizeof aprs_cfg.comment - 1] = 0; aprs_cfg.status[sizeof aprs_cfg.status - 1] = 0;
+	for (int i = 0; i < APRS_TEAM; i++) aprs_cfg.team[i][9] = 0;
 	if (aprs_cfg.fec >= FEC_N) aprs_cfg.fec = 0;
 	if (aprs_cfg.fmt >= FMT_N) aprs_cfg.fmt = 0;
 	if (aprs_cfg.sb >= N_SB) aprs_cfg.sb = 0;
@@ -271,7 +297,10 @@ int aprs_beacon_now(void)
 }
 
 // ---- the stations heard ----
-static void hhmm(uint8_t *h, uint8_t *m) { *h = rv.hour; *m = rv.minute; }
+// 1.5 (GitHub #75: APRS times far from the real time): the local time, or hour 255 while the radio has no time yet (no
+// GPS time, not set by hand: the clock then runs from 12:00 at power-on); the app then shows how long ago
+static void hhmm(uint8_t *h, uint8_t *m) { *h = gps.tod_ok ? rv.hour : 255; *m = rv.minute; }
+uint16_t aprs_now_min(void) { return (uint16_t)(now_ms / 60000); }
 static station_t *st_get(const char *key)
 {
 	for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, key)) return &stations[i];
@@ -287,7 +316,7 @@ static void st_update(const aprs_pkt_t *p, int kind)
 {
 	int obj = p->type == AP_OBJECT || p->type == AP_ITEM;	// (a message only notes its sender as heard)
 	station_t *s = st_get(obj ? p->name : p->src);
-	s->count++; hhmm(&s->hour, &s->minute); s->kind = (uint8_t)kind;
+	s->count++; hhmm(&s->hour, &s->minute); s->up_min = aprs_now_min(); s->kind = (uint8_t)kind;
 	strcpy(s->via, kind >= RXK_C4FM ? "" : p->via);	// (EA7JRS: D-PRS's DSTAR* is not a digipeater)
 	if (s->via[0]) s->flags |= ST_DIGI; else s->flags &= (uint8_t)~ST_DIGI;
 	if (p->msg_cap) s->flags |= ST_MSG;
@@ -460,7 +489,7 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 	}
 	char me[10]; aprs_my_call(me);
 	if (me[0] && !strcmp(p.src, me) && !p.third) {		// your own packet, repeated: who by
-		if (p.via[0]) { strcpy(aprs_digi_by, p.via); hhmm(&aprs_digi_h, &aprs_digi_m); changed = 1; }
+		if (p.via[0]) { strcpy(aprs_digi_by, p.via); hhmm(&aprs_digi_h, &aprs_digi_m); aprs_digi_min = aprs_now_min(); changed = 1; }
 		return;
 	}
 	if (aprs_cfg.digi && rf_heard && !seen && rf.hz == radio_aprs_hz() && saved.call[0] && !p.third) digipeat(f, len);
@@ -592,12 +621,14 @@ static int upper_eq(const char *a, const char *b)	// the same, whatever the case
 		if (!x) return 1;
 	}
 }
-static void team_message(const char *from, const char *text)	// a message to you: ping, and EAI
+// "ping" to you: "pong, 73!", only with Setup > Answer queries on (as ?APRS?: off until chosen, so nobody else makes the
+// radio transmit). EA7JRS: and "EAI <code>" from a member of your group, with Setup > EAI on and its code set
+static void team_message(const char *from, const char *text)
 {
 	char u[5]; int n = 0;
 	for (; n < 4 && text[n]; n++) u[n] = text[n] >= 'a' && text[n] <= 'z' ? (char)(text[n] - 32) : text[n];
 	u[n] = 0;
-	if (!strcmp(u, "PING")) { aprs_msg_send(from, "pong, 73!"); return; }
+	if (!strcmp(u, "PING")) { if (!text[4] && aprs_cfg.queries) aprs_msg_send(from, "pong, 73!"); return; }
 	if (strcmp(u, "EAI ") || !aprs_cfg.eai || strlen(aprs_cfg.eai_code) < 4 || aprs_team_slot(from) < 0) return;
 	const char *r = text + 4;
 	while (*r == ' ') r++;
@@ -627,6 +658,58 @@ void aprs_inject(const char *tnc2, int kind)	// the simulators and the web emula
 	int n = ax25_from_tnc2(tnc2, f, sizeof inj_f);
 	if (n) on_frame(f, n, kind, 0);
 }
+// EA7JRS: a ship heard by an AIS receiver on the cable (ais.c): in the list by its MMSI, its name (when a static
+// message has given it) kept as the comment. At most 8 of them, the nearest: a busy harbour does not push the APRS
+// stations out. An active AIS-SART, MOB or EPIRB-AIS always gets in, as an emergency
+static uint32_t ais_q[4]; static int ais_qn;	// ships with a new position, for ui.c's alerts
+void aprs_heard_ais(const ais_msg_t *m)
+{
+	char k[10]; uint32_t v = m->mmsi;
+	for (int i = 8; i >= 0; i--) { k[i] = (char)('0' + v % 10); v /= 10; }
+	k[9] = 0;
+	station_t *s = 0;
+	for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, k)) s = &stations[i];
+	if (m->has_name || m->has_call) {		// a static message: the name and call of one already in the list
+		if (!s) return;
+		char t[28], *p = t; const char *w = m->has_name ? m->name : m->call;
+		while (*w && p < t + 20) *p++ = *w++;
+		if (m->has_name && m->has_call && p < t + 26) { *p++ = ' '; for (w = m->call; *w && p < t + 27; ) *p++ = *w++; }
+		*p = 0;
+		strcpy(s->text, t); changed = 1;
+		if (!m->has_pos) return;
+	}
+	if (!m->has_pos) return;
+	int sart = ais_sart(m);
+	if (!s) {
+		int n = 0, far = -1; uint32_t fm = 0, dm = gps.had_fix ? geo_metres_e5(gps.lat_e5, gps.lon_e5, m->lat_e5, m->lon_e5) : 0;
+		for (int i = 0; i < nstations; i++) {
+			if (stations[i].kind != RXK_AIS) continue;
+			n++;
+			uint32_t d = gps.had_fix && stations[i].lat_e5 != 0x7FFFFFFF ? geo_metres_e5(gps.lat_e5, gps.lon_e5, stations[i].lat_e5, stations[i].lon_e5) : 0;
+			if (!(stations[i].flags & ST_EMERG) && (far < 0 || d >= fm)) { far = i; fm = d; }
+		}
+		if (n >= 8) {
+			if (far < 0 || (!sart && dm >= fm)) return;	// farther than every ship kept
+			s = &stations[far];
+			memset(s, 0, sizeof *s); strcpy(s->call, k); s->alt = -32768; s->wx_temp = APRS_NOTEMP; s->wx_hum = -1; s->wx_dir = -1; s->wx_wind = 255;
+		} else s = st_get(k);
+		const char *w = sart == 1 ? "AIS-SART ACTIVE" : sart == 2 ? "AIS-SART test" : m->type == 21 ? "AIS aid to navigation" : m->type >= 18 ? "AIS class B" : "AIS class A";
+		strcpy(s->text, w);
+	}
+	s->count++; hhmm(&s->hour, &s->minute); s->kind = RXK_AIS;
+	s->via[0] = 0; s->flags &= (uint8_t)~(ST_DIGI | ST_EMERG);
+	if (sart == 1) s->flags |= ST_EMERG;
+	s->lat_e5 = m->lat_e5; s->lon_e5 = m->lon_e5; s->alt = -32768;
+	s->speed = (int16_t)(m->has_mov ? m->sog_kn10 * 1852 / 10000 : -1);
+	s->course = (int16_t)(m->has_mov ? m->cog10 / 10 : -1);
+	uint32_t p3 = m->mmsi / 1000000u;
+	s->sym_t = sart ? '\\' : m->type == 21 ? '\\' : '/';
+	s->sym_c = sart ? '!' : m->type == 21 ? 'N' : p3 == 111 ? '^' : 's';	// an emergency, a navigation buoy, a SAR aircraft, a ship
+	changed = 1;
+	if (ais_qn < 4) ais_q[ais_qn++] = m->mmsi;	// for the alerts (SART, collision): ui.c
+	else if (sart == 1) ais_q[3] = m->mmsi;		// (full: an emergency takes the last place)
+}
+uint32_t aprs_ais_new(void) { if (!ais_qn) return 0; uint32_t v = ais_q[0]; ais_qn--; for (int i = 0; i < ais_qn; i++) ais_q[i] = ais_q[i + 1]; return v; }
 // EA7JRS: a Yaesu radio's position heard in C4FM (its GPS inside the voice): on the list as a station, and for the
 // group watch, as an APRS beacon would be. Its symbol by the model: a car for the mobiles, a house for the FT-991A,
 // a repeater for the DR-1X / DR-2X, a person for the handhelds
@@ -671,7 +754,7 @@ void aprs_heard_tnc2(const char *tnc2, int kind)
 // sent with a chance of P / 256 each slot (p-persistence; full duplex: at once). The KISS parameters TXDELAY, P,
 // SlotTime and FullDuplex are taken (not kept over power off). The KISS port says the FEC: 0 the APRS app's, 1 plain
 // AX.25, 2 FX.25, 3 IL2P+CRC. 420 bytes hold five or six APRS frames; a frame waiting more than 30 s is dropped (the computer's software resends) ----
-static uint8_t kq[420]; static uint16_t kq_n;		// frames back to back: length (2), FEC (1), the frame
+static uint8_t kq[800]; static uint16_t kq_n;		// frames back to back: length (2), FEC (1), the frame
 static uint8_t k_txd, k_p = 63, k_slot = 10, k_full;	// TXDELAY (10 ms, 0: the APRS app's), P (0-255), SlotTime (10 ms)
 static uint32_t k_wait, k_age;
 uint32_t aprs_kiss_drops;
@@ -684,13 +767,15 @@ void aprs_kiss_in(int cmd, const uint8_t *d, int n)
 		if (c == 1) k_txd = d[0]; else if (c == 2) k_p = d[0]; else if (c == 3) k_slot = d[0]; else if (c == 5) k_full = d[0] != 0;
 		return;							// (4 TXtail and 6 SetHardware: nothing to do)
 	}
-	if (n < 16 || n > AX25_MAX) return;
+	if (n < 15 || n > AX25_MAX) return;			// (EA7JRS: 15, an AX.25 S or U frame: SABM, UA, RR, DISC)
 	if ((size_t)kq_n + 3u + (size_t)n > sizeof kq) { aprs_kiss_drops++; return; }
 	uint8_t fec = port == 1 ? FEC_AX25 : port == 2 ? FEC_FX25_16 : port == 3 ? FEC_IL2P : 0xFF;
 	kq[kq_n] = (uint8_t)n; kq[kq_n + 1] = (uint8_t)(n >> 8); kq[kq_n + 2] = fec;
 	memcpy(kq + kq_n + 3, d, (size_t)n);
 	kq_n = (uint16_t)(kq_n + 3 + n);
 }
+uint8_t *aprs_kiss_mem(unsigned *n) { kq_n = 0; *n = sizeof kq; return kq; }	// EA7JRS: D-RATS borrows it (KISS off)
+void aprs_kiss_clear(void) { kq_n = 0; k_age = 0; }
 int aprs_kiss_waiting(void) { int k = 0; for (unsigned i = 0; i < kq_n; i += 3u + (unsigned)(kq[i] | kq[i + 1] << 8)) k++; return k; }
 static void kiss_pop(void) { unsigned l = 3u + (unsigned)(kq[0] | kq[1] << 8); memmove(kq, kq + l, kq_n - l); kq_n = (uint16_t)(kq_n - l); k_age = 0; }
 
@@ -703,13 +788,8 @@ static int send(const uint8_t *f, int n)		// on the APRS frequency; 0 if it coul
 	gap_ms = 0; slot_ms = 100 + rnd(400);
 	return 1;
 }
-static void beacon_timers(uint32_t ms)
+static uint32_t beacon_every(int mode)	// the time between beacons now, ms (mode: saved.beacon, 6 an emergency; not 0 or 4)
 {
-	if (since_beacon < 0xFFFFFFF) since_beacon += ms;
-	int mode = saved.beacon;
-	if (emerg_on) mode = 6;
-	if (!mode || mode == 4 || !gps.fix || !saved.call[0]) return;	// (After TX: radio.c)
-	if (!gps_good() && mode != 6) return;			// a poor fix (HDOP over 5): wait for a better one; an emergency goes anyway
 	uint32_t due;
 	if (mode == 6) due = 60000;				// your emergency: every minute
 	else if (mode <= 3) { static const uint16_t fixed_s[] = { 0, 300, 600, 1800 }; due = fixed_s[mode] * 1000u; }
@@ -725,6 +805,31 @@ static void beacon_timers(uint32_t ms)
 			if (turn >= (sbp[p].turn_min + sbp[p].slope / mph) * 10) due = 0;
 		}
 	}
+	return due;
+}
+// 1.5 (GitHub #75): for the APRS app's My beacon page. What holds the timed beacons now (0: nothing), and the seconds
+// until the next one (0xFFFFFFFF: none timed)
+const char *aprs_beacon_hold(uint32_t *next_s)
+{
+	int mode = emerg_on ? 6 : saved.beacon;
+	*next_s = 0xFFFFFFFFu;
+	if (!mode) return "Off: # turns it on";
+	if (!saved.call[0]) return "no callsign: * sets it";
+	if (mode == 4) return "after you transmit";
+	if (!gps.fix) return "Waiting for a GPS fix";
+	if (!gps_good() && mode != 6) return "Poor fix (HDOP over 5)";
+	uint32_t due = beacon_every(mode);
+	*next_s = !first_fix_done || since_beacon >= due ? 0 : (due - since_beacon + 999) / 1000;
+	return 0;
+}
+static void beacon_timers(uint32_t ms)
+{
+	if (since_beacon < 0xFFFFFFF) since_beacon += ms;
+	int mode = saved.beacon;
+	if (emerg_on) mode = 6;
+	if (!mode || mode == 4 || !gps.fix || !saved.call[0]) return;	// (After TX: radio.c)
+	if (!gps_good() && mode != 6) return;			// a poor fix (HDOP over 5): wait for a better one; an emergency goes anyway
+	uint32_t due = beacon_every(mode);
 	if (!first_fix_done) { first_fix_done = 1; due = 0; }	// the first fix after power on: a beacon at once
 	if (since_beacon >= due) {
 		const char *w = radio_beacon();
@@ -742,19 +847,22 @@ void aprs_tick(uint32_t ms)
 	if (msgs_dirty && !rv.tx && (msgs_wait += ms) > 15000) { msgs_dirty = 0; msgs_save(); }	// (15 s: several changes, one write)
 	if (gap_ms < 0xFFFF) gap_ms += ms;
 	int here = rf.hz == radio_aprs_hz();
-	if (here && rf.open) clear_ms = 0; else if (clear_ms < 0xFFFFFF) clear_ms += ms;
+	if (here && (rf.open || radio_aprs_rx_busy())) clear_ms = 0; else if (clear_ms < 0xFFFFFF) clear_ms += ms;	// (1.5: a packet, heard or not)
 	if (beacon_due && (beacon_due -= (int)ms) <= 0) beacon_due = -1;	// a query's answer: due now
 	if (kq_n && (k_age += ms) > 30000) { kiss_pop(); aprs_kiss_drops++; }	// (EA7JRS: KISS, too old)
+	static uint32_t kclear_ms;		// EA7JRS: KISS on this channel (Winlink and the like): how long it has been clear
+	int kh = radio_kiss_here();
+	if (kh && rf.open) kclear_ms = 0; else if (kclear_ms < 0xFFFFFF) kclear_ms += ms;
 	if (rv.tx) return;
 	beacon_timers(ms);
 	if (digi_len && now_ms - digi_at > 5000) digi_len = 0;	// too late to be useful
-	if (kq_n && gap_ms >= 300 && (k_full || !here || clear_ms >= (uint32_t)k_slot * 10u)) {	// EA7JRS: KISS, p-persistence
+	if (kq_n && gap_ms >= 300 && (k_full || (kh ? kclear_ms >= (uint32_t)k_slot * 10u : !here || clear_ms >= (uint32_t)k_slot * 10u))) {	// EA7JRS: KISS, p-persistence
 		if ((k_wait += ms) >= (uint32_t)k_slot * 10u) {
 			k_wait = 0;
 			if (k_full || rnd(256) <= k_p) {
 				unsigned l = (unsigned)(kq[0] | kq[1] << 8);
 				tx_fec = kq[2]; tx_txd_ms = (uint16_t)(k_txd * 10u);
-				int ok = radio_aprs_raw(kq + 3, (int)l);
+				int ok = kh ? radio_kiss_raw(kq + 3, (int)l) : radio_aprs_raw(kq + 3, (int)l);
 				tx_fec = 0xFF; tx_txd_ms = 0;
 				if (ok) { kiss_pop(); gap_ms = 0; slot_ms = 100 + rnd(400); }
 				return;

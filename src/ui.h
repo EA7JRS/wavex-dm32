@@ -44,6 +44,7 @@ extern radio_view_t rv;
 void ui_init(void);
 void ui_key(int key);
 void ui_refresh(void);			// redraw the screen (a change made from the cable)		// a key press
+int ui_cat_mode(int v);			// EA7JRS: CAT: the VFO's mode (0 FM, 9 SSB, 10 AM)
 void ui_knob(int dir);		// the channel knob: +1 one step clockwise, -1 back
 void ui_redraw(void);		// the whole screen
 void ui_tick(uint32_t ms);	// time passes: clock, GPS, toasts

@@ -9,7 +9,9 @@ typedef uint16_t color_t;
 
 // WaveX palette (iOS dark mode)
 // The theme's six (Settings > Theme): background, card, group, separator, text, dim text. The accents stay
-extern color_t gfx_pal[6];
+// 1.5: three more for the selected row and the app ring; the same as the separator and the text in every theme but
+// Outdoor (GitHub #75: a bright yellow bar with black text)
+extern color_t gfx_pal[9];
 void gfx_theme(int t);			// 0 WaveX, 1 Night red, 2 Black/orange, 3 Light
 #define C_BG		gfx_pal[0]
 #define C_CARD		gfx_pal[1]
@@ -17,6 +19,11 @@ void gfx_theme(int t);			// 0 WaveX, 1 Night red, 2 Black/orange, 3 Light
 #define C_SEP		gfx_pal[3]
 #define C_TEXT		gfx_pal[4]
 #define C_DIM		gfx_pal[5]
+#define C_SELBG		gfx_pal[6]		// the selected row
+#define C_SELTX		gfx_pal[7]		// text on it
+#define C_RING		gfx_pal[8]		// the ring round the selected app
+#define SEL_ON		(gfx_pal[7] != gfx_pal[4])	// the selected row has its own colours (Outdoor)
+#define SEL_TX(c, sel)	((sel) && SEL_ON ? C_SELTX : (c))	// text on a row: black on the yellow bar
 #define C_WHITE		RGB(255, 255, 255)	// on the coloured tiles, pills and toasts, whatever the theme
 #define C_BLUE		RGB(10, 132, 255)
 #define C_GREEN		RGB(48, 209, 88)
@@ -55,6 +62,7 @@ void gfx_fill(int x, int y, int w, int h, color_t c);
 void gfx_clear(color_t c);
 void gfx_round(int x, int y, int w, int h, int r, color_t c, color_t bg);
 void gfx_round_tb(int x, int y, int w, int h, int r, color_t c, color_t bg, int top, int bottom);
+void gfx_round_ring(int x, int y, int w, int h, int r, int t, color_t c, color_t fill, color_t bg);	// Eric (#93): a ring t px wide, fill inside
 void gfx_round2(int x, int y, int w, int h, int r, color_t c, color_t bg_top, color_t bg_bottom);
 int gfx_text(const font_t *f, int x, int y, const char *s, color_t fg, color_t bg);
 int gfx_text_w(const font_t *f, const char *s);

@@ -23,7 +23,7 @@ static void key_action(int a)
 		return; }
 	case 9: settings[SET_POWER].v = (uint8_t)((settings[SET_POWER].v + 1) % 3); settings_apply(SET_POWER);
 		{ char t[80], *p = put_s(t, "TX power "); put_s(p, v_pow[settings[SET_POWER].v]); toast(t); } return;
-	case 10: key_lock = 1; toast("Keys locked: hold Back to unlock"); return;
+	case 10: key_lock = !key_lock; status_bar(); toast(key_lock ? "Keys locked: hold Back or this key to unlock" : "Keys unlocked"); return;	// 1.5: the same key unlocks
 	case 11: dual_set(!radio_dual_on()); toast(radio_dual_on() ? "Dual watch on" : "Dual watch off"); if (screen == S_HOME) home_draw(); return;
 	case 12: open_app(A_TEXT); return;
 	case 13: open_app(A_GPS); return;
@@ -335,9 +335,9 @@ static void find_draw(void)
 		int i = lst_top + r, y = LIST_Y + 32 + r * 40, sel = i == lst_i;
 		char a[64] = "", b[64] = "";
 		find_row(i, a, b);
-		gfx_round(6, y, 208, 38, 10, sel ? C_SEP : C_CARD, C_BG);
-		gfx_text(&f_small, 16, y + 10, a, C_TEXT, sel ? C_SEP : C_CARD);
-		gfx_text_r(&f_small, 204, y + 10, b, sel ? C_TEXT : C_DIM, sel ? C_SEP : C_CARD);
+		gfx_round(6, y, 208, 38, 10, sel ? C_SELBG : C_CARD, C_BG);
+		gfx_text(&f_small, 16, y + 10, a, sel ? C_SELTX : C_TEXT, sel ? C_SELBG : C_CARD);
+		gfx_text_r(&f_small, 204, y + 10, b, sel ? C_SELTX : C_DIM, sel ? C_SELBG : C_CARD);
 	}
 	if (fd_q[0] && !fd_n) gfx_text_c(&f_small, SAFE_W / 2, LIST_Y + 60, "Nothing found", C_DIM, C_BG);
 	lst_top = save_top;
@@ -454,21 +454,27 @@ static void fcount_draw(int full)
 {
 	char t[80], *p;
 	if (full) { app_title("Freq counter"); gfx_text_c(&f_tiny, SAFE_W / 2, 262, "Key up a radio close to this one", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "Experimental: OK tunes to it", C_DIM, C_BG); }
-	gfx_round(CARD_X, 70, CARD_W, 120, 14, C_CARD, C_BG);
+	if (full) gfx_round(CARD_X, 70, CARD_W, 120, 14, C_CARD, C_BG);	// 1.5: the card once, the figures in panels (issue #74)
 	uint32_t raw0d = 0, raw0e = 0; int v = rf_counter_read(&raw0d, &raw0e);
 	if (v > 0 && (uint32_t)v == fc_last) fc_same++; else fc_same = 0;
 	if (v > 0) fc_last = (uint32_t)v;
 	if (fc_last) { p = put_freq(t, fc_last * 10u, 4); put_s(p, " MHz"); } else put_s(t, "Listening...");
-	gfx_text_c(&f_big, SAFE_W / 2, 100, t, fc_same >= 2 ? C_GREEN : C_DIM, C_CARD);
+	gfx_text_box(&f_big, CARD_X + 6, 96, CARD_W - 12, 40, (CARD_W - 12 - gfx_text_w(&f_big, t)) / 2, 4, t, fc_same >= 2 ? C_GREEN : C_DIM, C_CARD);
 	p = put_s(t, "0D "); for (int i = 12; i >= 0; i -= 4) *p++ = "0123456789ABCDEF"[(raw0d >> i) & 15];
 	p = put_s(p, "  0E "); for (int i = 12; i >= 0; i -= 4) *p++ = "0123456789ABCDEF"[(raw0e >> i) & 15]; *p = 0;
-	gfx_text_c(&f_tiny, SAFE_W / 2, 160, t, C_DIM, C_CARD);
+	gfx_text_box(&f_tiny, CARD_X + 6, 156, CARD_W - 12, 20, (CARD_W - 12 - gfx_text_w(&f_tiny, t)) / 2, 4, t, C_DIM, C_CARD);
 }
 
 #include "vor.inc"	// Tools > VOR
 
 // ---- 1.1: typing a custom repeater offset (kHz, # for + / -) or a custom DMR talk group, from Settings ----
 static int ne_kind; static uint32_t ne_val; static int ne_neg;
+// 1.5 (GitHub #75): the UTC offset also steps with Up / Down through the offsets in use (whole hours, :30 and :45), and
+// the local time it gives shows as it changes
+static const int16_t utc_offs[] = { -720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60, 0, 60, 120, 180,
+	210, 240, 270, 300, 330, 345, 360, 390, 420, 480, 525, 540, 570, 600, 630, 660, 720, 765, 780, 840 };
+static int ne_minutes(void) { return (int)(ne_val / 100 * 60 + (ne_val % 100 > 59 ? 59 : ne_val % 100)) * (ne_neg ? -1 : 1); }
+static void ne_set_minutes(int m) { ne_neg = m < 0; if (m < 0) m = -m; ne_val = (uint32_t)(m / 60 * 100 + m % 60); }
 static void nument_draw(void)
 {
 	char t[32], *p;
@@ -478,8 +484,18 @@ static void nument_draw(void)
 	if (ne_kind == 1) { *p++ = ne_neg ? '-' : '+'; p = put_u(p, ne_val / 1000, 1, ' '); *p++ = '.'; p = put_u(p, ne_val % 1000, 3, '0'); put_s(p, " MHz"); }
 	else if (ne_kind == 3) { p = put_s(p, "UTC"); *p++ = ne_neg ? '-' : '+'; p = put_u(p, ne_val / 100, 1, ' '); *p++ = ':'; put_u(p, ne_val % 100, 2, '0'); }	// hours:minutes
 	else { if (ne_val) put_u(p, ne_val, 1, ' '); else put_s(p, "_"); }
-	gfx_text_c(&f_big, SAFE_W / 2, 104, t, C_TEXT, C_CARD);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 150, ne_kind == 1 ? "Type kHz: 7600 = 7.6 MHz" : ne_kind == 3 ? "Hours and minutes: 545 = 5:45" : "Any DMR talk group number", C_DIM, C_CARD);
+	gfx_text_c(&f_big, SAFE_W / 2, ne_kind == 3 ? 82 : 104, t, C_TEXT, C_CARD);
+	if (ne_kind == 3) {
+		if (gps.tod_ok) {		// the local time with this offset (no summer time: the offset is the whole of it)
+			int lm = ((gps.hour * 60 + gps.minute + ne_minutes()) % 1440 + 1440) % 1440, h = lm / 60;
+			p = put_s(t, "Local time "); if (!settings[SET_HOURS].v) h = h % 12 ? h % 12 : 12;
+			p = put_u(p, (uint32_t)h, 1, ' '); *p++ = ':'; p = put_u(p, (uint32_t)(lm % 60), 2, '0');
+			p = put_s(p, "   UTC "); p = put_u(p, gps.hour, 2, '0'); *p++ = ':'; put_u(p, gps.minute, 2, '0');
+			gfx_text_c(&f_small, SAFE_W / 2, 126, t, C_TEXT, C_CARD);
+		} else gfx_text_c(&f_small, SAFE_W / 2, 126, "No time yet (GPS)", C_DIM, C_CARD);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 152, "Up Dn: change   or type 545 = 5:45", C_DIM, C_CARD);
+	}
+	else gfx_text_c(&f_tiny, SAFE_W / 2, 150, ne_kind == 1 ? "Type kHz: 7600 = 7.6 MHz" : "Any DMR talk group number", C_DIM, C_CARD);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 262, ne_kind == 1 || ne_kind == 3 ? "#: + / -   OK: save   Back: delete" : "OK: save   Back: delete", C_DIM, C_BG);
 }
 static void nument_open(int kind)
@@ -494,6 +510,12 @@ static void nument_key(int k)
 {
 	if (k >= K_0 && k <= K_9) { uint32_t m = ne_kind == 1 ? 99999 : ne_kind == 3 ? 1400 : 16777215; uint32_t v = ne_val * 10 + (uint32_t)(k - K_0); if (v <= m) ne_val = v; nument_draw(); return; }
 	if (k == K_HASH && (ne_kind == 1 || ne_kind == 3)) { ne_neg = !ne_neg; nument_draw(); return; }
+	if ((k == K_UP || k == K_DOWN) && ne_kind == 3) {	// 1.5: the next offset in use, up or down
+		int m = ne_minutes(), n = (int)(sizeof utc_offs / sizeof utc_offs[0]), j;
+		if (k == K_UP) { for (j = 0; j < n && utc_offs[j] <= m; j++) ; if (j < n) ne_set_minutes(utc_offs[j]); }
+		else { for (j = n - 1; j >= 0 && utc_offs[j] >= m; j--) ; if (j >= 0) ne_set_minutes(utc_offs[j]); }
+		nument_draw(); return;
+	}
 	if (k == K_BACK && ne_val) { ne_val /= 10; nument_draw(); return; }
 	if (k == K_OK || k == K_BACK) {
 		if (k == K_OK) {
@@ -501,6 +523,8 @@ static void nument_key(int k)
 			else if (ne_kind == 3) {		// 1.3: the UTC offset, hours and minutes
 				if (ne_val % 100 > 59 || ne_val > 1400) { toast("Minutes 00-59, up to 14:00"); return; }
 				int16_t m = (int16_t)((int)(ne_val / 100 * 60 + ne_val % 100) * (ne_neg ? -1 : 1)); memcpy(&saved.x[137], &m, 2); settings_dirty(); nument_want = 0; toast("Time zone saved");
+				if (gps.tod_ok) local_time();
+				region_update(); status_bar();	// 1.5: the new time at once
 			}
 			else if (ne_val) { memcpy(&saved.x[130], &ne_val, 4); settings_dirty(); settings_apply(SET_TG); nument_want = 0; toast("Talk group saved"); }
 		}

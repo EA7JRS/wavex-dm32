@@ -4,6 +4,7 @@
 // latched the pad).
 #include <string.h>
 #include "port.h"
+#include "nmea_gen.h"
 #include "version.h"
 #include "hw.h"
 #include "board.h"
@@ -29,7 +30,7 @@ void net_out(const uint8_t *p, int n) { if (port_mode() == PORT_NET) port_write(
 #define IRQ_UART0 12
 #define U_IER(b)  REG((b) + 0x04)
 #define U_IIR(b)  REG((b) + 0x08)
-const char *const port_names[PORT_N] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network", "Debug log" };
+const char *const port_names[PORT_N] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network", "Debug log", "D-RATS" };
 
 #define RXN 2048
 static uint8_t rx[RXN];
@@ -77,7 +78,8 @@ int port_ptt_masked(void) { rx_watch(); return traffic; }
 // the computer is sending right now (port_write would wait for the line to be quiet first)
 int port_line_busy(void) { rx_watch(); return traffic && board_ticks() - seen_t < 3u * TICK_MS; }
 int port_mode(void) { return saved.x[101] < PORT_N ? saved.x[101] : 0; }
-void port_set_mode(int m) { if (m != port_mode()) { net_reset(); log_on = 0; } saved.x[101] = (uint8_t)m; settings_dirty(); hotspot_enable(m == PORT_HOTSPOT); }
+static uint32_t dv_h, dv_t;	// (EA7JRS: D-RATS, below)
+void port_set_mode(int m) { if (m != port_mode()) { net_reset(); log_on = 0; aprs_kiss_clear(); dv_h = dv_t = 0; } saved.x[101] = (uint8_t)m; settings_dirty(); hotspot_enable(m == PORT_HOTSPOT); }
 
 void port_init(void)
 {
@@ -118,7 +120,29 @@ void port_kiss_ax25(const uint8_t *f, int n)
 	}
 	kq[kq_h++ % sizeof kq] = 0xC0;
 }
+// ---- EA7JRS: D-RATS: to the radio, in the APRS app's KISS queue memory (aprs_kiss_mem); from the radio, in kq above
+uint32_t port_dv_drops;
+static void dv_byte(uint8_t c)
+{
+	unsigned n; uint8_t *m = aprs_kiss_mem(&n);
+	if (dv_h - dv_t >= n) { port_dv_drops++; return; }
+	m[dv_h++ % n] = c;
+}
+int port_dv_waiting(void) { return port_mode() == PORT_DRATS ? (int)(dv_h - dv_t) : 0; }
+int port_dv_get(uint8_t *d, int max)
+{
+	if (port_mode() != PORT_DRATS) return 0;
+	unsigned n; uint8_t *m = aprs_kiss_mem(&n); int k = 0;
+	while (k < max && dv_t != dv_h) d[k++] = m[dv_t++ % n];
+	return k;
+}
+void port_dv_rx(const uint8_t *d, int n)
+{
+	if (port_mode() != PORT_DRATS) return;
+	for (int i = 0; i < n; i++) if (kq_h - kq_t < sizeof kq) kq[kq_h++ % sizeof kq] = d[i];
+}
 static uint8_t kin[340]; static int kin_n, kin_esc, kin_on;
+static void nmea_in_byte(int c);	// (EA7JRS: AIS on the cable in NMEA out, below)
 static void kiss_byte(int c)
 {
 	if (c == 0xC0) {
@@ -133,43 +157,7 @@ static void kiss_byte(int c)
 }
 
 // ---- PC link: AB CD cmd len(2, LE) payload sum8(cmd .. payload); the answer has cmd | 0x80 ----
-// ---- CAT: a Kenwood TS-2000 subset, so hamlib (rigctl / rigctld, model 2014), flrig and logging programs can read
-// and set the frequency, read the mode and S-meter and key the radio. Commands end in ';', answers too
-static char cat[40]; static int cat_n;
-static void cat_out(const char *s) { port_write((const uint8_t *)s, (int)strlen(s)); }
-static char *cat_u(char *p, uint32_t v, int w) { for (int i = w - 1; i >= 0; i--) { p[i] = (char)('0' + v % 10); v /= 10; } return p + w; }
-static int cat_mode(void) { return rv.am ? 5 : rv.mode == 9 ? 2 : rv.mode ? 9 : 4; }	// FM 4, AM 5, USB 2, digital as FSK 9
-static void cat_cmd(void)
-{
-	char o[48], *q = o;
-	uint32_t hz = rv.tx ? rv.tx_hz : rv.hz;
-	if (cat[0] == 'F' && (cat[1] == 'A' || cat[1] == 'B')) {
-		if (cat_n > 3) { uint32_t v = 0; for (int i = 2; i < cat_n && cat[i] >= '0' && cat[i] <= '9'; i++) v = v * 10 + (uint32_t)(cat[i] - '0'); if (v >= 16000000 && v <= rf_rx_max()) { radio_vfo(v); ui_refresh(); } return; }
-		*q++ = 'F'; *q++ = cat[1]; q = cat_u(q, hz, 11);
-	} else if (cat[0] == 'I' && cat[1] == 'F') {	// the status: frequency, step, RIT, TX, mode, ...
-		*q++ = 'I'; *q++ = 'F'; q = cat_u(q, hz, 11); memcpy(q, "0000+0000000000", 15); q += 15; *q++ = rv.tx ? '1' : '0';
-		*q++ = (char)('0' + cat_mode()); memcpy(q, "0000000", 7); q += 7;
-	} else if (cat[0] == 'M' && cat[1] == 'D') { if (cat_n > 2) return; *q++ = 'M'; *q++ = 'D'; *q++ = (char)('0' + cat_mode()); }
-	else if (cat[0] == 'S' && cat[1] == 'M') { memcpy(q, "SM0", 3); q += 3; q = cat_u(q, (uint32_t)(rv.level > 12 ? 12 : rv.level) * 30 / 12, 4); }
-	else if (cat[0] == 'T' && cat[1] == 'X') { if (!radio_ptt(1)) { cat_out("?;"); return; } ui_refresh(); return; }
-	else if (cat[0] == 'R' && cat[1] == 'X') { radio_ptt(0); ui_refresh(); return; }
-	else if (cat[0] == 'I' && cat[1] == 'D') { memcpy(q, "ID019", 5); q += 5; }
-	else if (cat[0] == 'P' && cat[1] == 'S') { memcpy(q, "PS1", 3); q += 3; }
-	else if (cat[0] == 'A' && cat[1] == 'I') { memcpy(q, "AI0", 3); q += 3; }
-	else if ((cat[0] == 'F' && (cat[1] == 'R' || cat[1] == 'T')) || (cat[0] == 'S' && cat[1] == 'P')) { if (cat_n > 2) return; *q++ = cat[0]; *q++ = cat[1]; *q++ = '0'; }
-	else if (cat[0] == 'S' && cat[1] == 'Q') { memcpy(q, "SQ0", 3); q += 3; q = cat_u(q, (uint32_t)rv.sq * 255 / 9, 3); }
-	else if (cat[0] == 'R' && cat[1] == 'M') { memcpy(q, "RM10000", 7); q += 7; }
-	else { cat_out("?;"); return; }
-	*q++ = ';'; *q = 0;
-	cat_out(o);
-}
-static void cat_byte(int c)
-{
-	if (c == ';') { if (cat_n >= 2) cat_cmd(); cat_n = 0; return; }
-	if (c == '\r' || c == '\n' || c == ' ') return;
-	if (c >= 'a' && c <= 'z') c -= 32;
-	if (cat_n < (int)sizeof cat - 1) cat[cat_n++] = (char)c; else cat_n = 0;
-}
+#include "cat.inc"
 static saved_t stage;
 static int staged;
 uint8_t port_sect[4096];	// also chans.c's write buffer
@@ -501,8 +489,14 @@ void port_poll(void)
 	// a frame cut short: nothing more of it for 500 ms. 1.1.2: by the main loop's own two times (rx_watch: seen_t was
 	// read before now), with nothing waiting in the ring
 	if (fr_n && rx_t == rx_h && now - seen_t > 500u * TICK_MS) fr_n = 0;
+	if (m == PORT_DRATS) {			// EA7JRS: every byte is data (D-RATS has no frame the PC page could be told by)
+		for (int c, g = 0; g < 256 && (c = port_getc()) >= 0; g++) dv_byte((uint8_t)c);
+		if (kq_h != kq_t) { static uint8_t o[64]; int n = 0; while (kq_t != kq_h && n < (int)sizeof o) o[n++] = kq[kq_t++ % sizeof kq]; port_write(o, n); }
+		return;
+	}
 	for (int c, g = 0; g < 256 && (c = port_getc()) >= 0; g++) {
 		if (m == PORT_CAT && !(fr_n || c == 0xAB)) cat_byte(c);
+		else if (m == PORT_NMEA && !(fr_n || c == 0xAB)) nmea_in_byte(c);	// EA7JRS: AIS from a receiver on the cable
 		else if (m == PORT_KISS && !(fr_n || c == 0xAB)) kiss_byte(c);
 		else pc_byte(c);			// the PC page works in KISS and Debug log modes too
 	}
@@ -514,12 +508,43 @@ void port_poll(void)
 	}
 }
 
+// EA7JRS: only whole lines with a right checksum and at most 82 characters go out (a line garbled on the GPS's UART
+// went out too); with Settings > Scan & more > NMEA talker = GP, RMC, GGA, GLL, VTG and ZDA as GP for the programs that
+// only read $GPRMC / $GPGGA (the module sends GN). The radio's own sentences (nmeaout.inc) go between the GPS's lines
+static int nmea_gp;
+void port_nmea_talker(int gp) { nmea_gp = gp; }
 void port_nmea(char c)
 {
 	static uint8_t line[100]; static int n;
 	if (port_mode() != PORT_NMEA) { n = 0; return; }
-	if (n < (int)sizeof line) line[n++] = (uint8_t)c;
-	if (c == '\n') { if (line[0] == '$') port_write(line, n); n = 0; }
+	if (c == '$' || c == '!') n = 0;
+	if (n < (int)sizeof line) line[n++] = (uint8_t)c; else n = 0;
+	if (c == '\n') {
+		if (nmea_check(line, n)) { if (nmea_gp) nmea_to_gp(line, n); port_write(line, n); }
+		n = 0;
+	}
+}
+void port_nmea_out(const char *s, int n) { if (port_mode() == PORT_NMEA) port_write((const uint8_t *)s, n); }
+// EA7JRS: in NMEA out, what comes in on the cable is read too: !AIVDM / !AIVDO from an AIS receiver (ais.c). The line
+// and the payload of a message in parts use the KISS input's memory (KISS is off in this mode)
+static ais_asm_t ais_in = { (char *)kin + 100, (int)sizeof kin - 100, 0, 0, 0, 0 };
+static int nin;
+static void nmea_in_byte(int c)
+{
+	if (c == '!' || c == '$') nin = 0;
+	if (c == '\n') {
+		if (nin && kin[nin - 1] != '\r' && nin < 99) kin[nin++] = '\r';	// (a sender with LF only)
+		if (nin < 99) kin[nin++] = '\n';
+		if (kin[0] == '!' && nmea_check(kin, nin)) {
+			kin[nin - 2] = 0;
+			ais_msg_t m;
+			if (ais_sentence(&ais_in, (const char *)kin, &m)) aprs_heard_ais(&m);	// (the alerts: ui.c, from its tick)
+		}
+		nin = 0;
+		return;
+	}
+	if (c == '\r') return;
+	if (nin < 98) kin[nin++] = (uint8_t)c; else nin = 0;
 }
 // ---- clone: this radio's settings and channels to another WaveX DM-32 over a radio-to-radio cable. This radio
 // plays the PC page's part (I, O, W, C); the other one just needs Cable = PC link. Its own identity stays: callsign,

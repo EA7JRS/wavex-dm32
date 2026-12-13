@@ -21,7 +21,7 @@ static uint32_t sum(const saved_t *s)
 // the newer good one wins at power-on, so a save cut short by the power can't lose everything. Every save is read back.
 // Before 0.6.5 the block lived at 0xFFF000 (FLASH_SETTINGS_OLD): read once if neither new sector has one.
 typedef struct { saved_t s; uint32_t seq, seq_check; } rec_t;
-static rec_t rec;
+static rec_t rec, back;			// a save and its read-back; 1.5: also the two sectors read at power-on (4 KB of RAM)
 static uint32_t seq, next_addr;
 static int8_t last_ok = -1;		// -1 no save yet, 1 saved and read back, 0 the write didn't stick
 static uint32_t saves;
@@ -54,12 +54,12 @@ static int load_from(uint32_t addr, rec_t *r, int with_seq)
 }
 void settings_load(void)
 {
-	static rec_t a, b;
-	int ga = load_from(FLASH_SETTINGS, &a, 1), gb = load_from(FLASH_SETTINGS2, &b, 1);
-	if (ga && (!gb || (int32_t)(a.seq - b.seq) > 0)) { saved = a.s; seq = a.seq; next_addr = FLASH_SETTINGS2; return; }
-	if (gb) { saved = b.s; seq = b.seq; next_addr = FLASH_SETTINGS; return; }
+	rec_t *a = &rec, *b = &back;		// (no save runs meanwhile: settings_flush fills both again)
+	int ga = load_from(FLASH_SETTINGS, a, 1), gb = load_from(FLASH_SETTINGS2, b, 1);
+	if (ga && (!gb || (int32_t)(a->seq - b->seq) > 0)) { saved = a->s; seq = a->seq; next_addr = FLASH_SETTINGS2; return; }
+	if (gb) { saved = b->s; seq = b->seq; next_addr = FLASH_SETTINGS; return; }
 	next_addr = FLASH_SETTINGS; seq = 0;
-	if (load_from(FLASH_SETTINGS_OLD, &a, 0)) { saved = a.s; return; }	// an earlier WaveX's settings
+	if (load_from(FLASH_SETTINGS_OLD, a, 0)) { saved = a->s; return; }	// an earlier WaveX's settings
 	memset(&saved, 0, sizeof saved);
 	saved.magic = MAGIC;
 	saved.v[0] = 0xFF;		// "no values yet": ui.c keeps its defaults
@@ -77,7 +77,6 @@ void settings_flush(void)
 	rec.s = saved; rec.seq = seq + 1; rec.seq_check = ~rec.seq;
 	int ok = 0;
 	for (int tries = 0; tries < 2 && !ok; tries++) {
-		static rec_t back;
 		ok = flash_save(next_addr, &rec, sizeof rec) && flash_read(next_addr, &back, sizeof back)
 			&& !memcmp(&back, &rec, sizeof rec);
 	}

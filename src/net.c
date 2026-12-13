@@ -12,6 +12,7 @@
 #include "gps.h"
 #include "iddb.h"
 #include "pocsag.h"
+#include "flex.h"
 #include "aprs.h"
 #include "sstv.h"
 #include "port.h"
@@ -229,11 +230,13 @@ static char *e5(char *p, int32_t v)		// 4912345 -> "49.12345"
 // the connection's buffer): /pages.json the pager's pages (newest first), /aprs.json the stations heard, /sstv.json
 static const char *query(const char *path, const char *key);
 static int list_from(const char *path) { int f; const char *v = query(path, "i"); return v ? (int)parse_u(v, &f) : 0; }
-static void pages_json(char *p, int i0)
+static void pages_json(char *p, int i0)	// up to four; fewer when the texts are long (FLEX: 200 characters), the buffer is 512
 {
-	p = cat(p, "{\"n\":"); p = u2s(p, (uint32_t)npages); p = cat(p, ",\"syncs\":"); p = u2s(p, pocsag_syncs); p = cat(p, ",\"p\":[");
+	char *p0 = p;
+	p = cat(p, "{\"n\":"); p = u2s(p, (uint32_t)npages); p = cat(p, ",\"syncs\":"); p = u2s(p, pocsag_syncs + flex_syncs); p = cat(p, ",\"p\":[");
 	for (int i = i0; i < npages && i < i0 + 4; i++) {
 		const page_t *g = &pages[i];
+		if (i > i0 && (int)(p - p0) + 110 + (int)strlen(g->text) > 500) break;	// the next one would not fit: the client asks again from here
 		if (i > i0) p = cat(p, ",");
 		p = cat(p, "{\"r\":"); p = u2s(p, g->ric); p = cat(p, ",\"f\":"); p = u2s(p, g->func);
 		p = cat(p, ",\"bd\":"); p = u2s(p, (uint32_t)g->baud * 100 + (g->baud == 5 ? 12 : 0));
@@ -399,10 +402,15 @@ static void http(tcb_t *c)
 }
 
 // ---- rigctld (port 4532): hamlib's network protocol, the commands programs use ----
+// EA7JRS: with the CAT's state (src/cat.inc): VFO A and B, split (I / S: satellites, Gpredict, the APRS LoRa+ Rotor box in
+// rigctl mode), the mode (M: FM, USB, AM), CTCSS (C, U TONE / TSQL). get_func and set_func say TONE and TSQL (0x30)
 static const char dump_state[] =
 "0\n2\n2\n16000000.000000 1300000000.000000 0x1ff -1 -1 0x10000003 0x3\n0 0 0 0 0 0 0\n"
 "16000000.000000 1300000000.000000 0x1ff 1000 5000 0x10000003 0x3\n0 0 0 0 0 0 0\n"
-"0x1ff 1000\n0 0\n0x1ff 12500\n0x1ff 25000\n0 0\n0\n0\n0\n0\n0\n0\n0x0\n0x0\n0x40000000\n0x0\n0x0\n0x0\n";
+"0x1ff 1000\n0 0\n0x1ff 12500\n0x1ff 25000\n0 0\n0\n0\n0\n0\n0\n0\n0x30\n0x30\n0x40000000\n0x0\n0x0\n0x0\n";
+static uint32_t rig_hz(const char *a) { uint32_t v = 0; for (const char *q = a; *q >= '0' && *q <= '9' && v < 400000000u; q++) v = v * 10 + (uint32_t)(*q - '0'); return v; }	// "146520000.000000" -> Hz
+static int rig_md(const char *a) { return !ncmp(a, "FM", 2) || !ncmp(a, "PKTFM", 5) ? 4 : !ncmp(a, "USB", 3) || !ncmp(a, "PKTUSB", 6) ? 2 : !ncmp(a, "AM", 2) ? 5 : 0; }
+static char *rig_mode(char *p) { int m = cat_md(-1); p = cat(p, m == 5 ? "AM\n10000\n" : m == 2 ? "USB\n3000\n" : "FM\n12500\n"); return p; }
 static void rig_line(tcb_t *c, char *l)
 {
 	char o[48], *p = o;
@@ -411,22 +419,41 @@ static void rig_line(tcb_t *c, char *l)
 	if (!ncmp(l, "\\dump_state", 11)) { add(c, dump_state, -1); return; }
 	if (!ncmp(l, "\\chk_vfo", 8)) { add(c, "0\n", 2); return; }
 	if (!ncmp(l, "\\get_powerstat", 14)) { add(c, "1\n", 2); return; }
+	static const struct { const char *n; char k; } longs[] = {
+		{ "\\get_freq", 'f' }, { "\\set_freq", 'F' }, { "\\get_mode", 'm' }, { "\\set_mode", 'M' }, { "\\get_ptt", 't' }, { "\\set_ptt", 'T' },
+		{ "\\get_vfo", 'v' }, { "\\set_vfo", 'V' }, { "\\get_level", 'l' }, { "\\set_level", 'L' }, { "\\get_split_vfo", 's' }, { "\\set_split_vfo", 'S' },
+		{ "\\get_split_freq", 'i' }, { "\\set_split_freq", 'I' }, { "\\get_split_mode", 'x' }, { "\\set_split_mode", 'X' },
+		{ "\\get_ctcss_tone", 'c' }, { "\\set_ctcss_tone", 'C' }, { "\\get_func", 'u' }, { "\\set_func", 'U' } };
 	char k = l[0];
-	if (!ncmp(l, "\\get_freq", 9)) k = 'f'; else if (!ncmp(l, "\\set_freq", 9)) k = 'F';
-	else if (!ncmp(l, "\\get_mode", 9)) k = 'm'; else if (!ncmp(l, "\\get_ptt", 8)) k = 't'; else if (!ncmp(l, "\\set_ptt", 8)) k = 'T';
-	else if (!ncmp(l, "\\get_vfo", 8)) k = 'v'; else if (!ncmp(l, "\\get_level", 10)) k = 'l';
-	else if (l[0] == '\\') { add(c, "RPRT -4\n", -1); return; }
+	if (l[0] == '\\') {
+		k = 0;
+		for (unsigned i = 0; i < sizeof longs / sizeof longs[0]; i++) { int n = (int)strlen(longs[i].n); if (!ncmp(l, longs[i].n, n) && (l[n] == ' ' || !l[n])) { k = longs[i].k; break; } }
+		if (!k) { add(c, "RPRT -4\n", -1); return; }
+	}
 	switch (k) {
-	case 'f': p = u2s(p, rv.tx ? rv.tx_hz : rv.hz); cat(p, "\n"); break;
-	case 'F': { uint32_t v = 0; for (const char *q = a; *q >= '0' && *q <= '9' && v < 400000000u; q++) v = v * 10 + (uint32_t)(*q - '0');	// "146520000.000000" -> Hz
-		if (v >= 16000000 && v <= rf_rx_max()) { radio_vfo(v); ui_refresh(); cat(o, "RPRT 0\n"); } else cat(o, "RPRT -1\n"); break; }
-	case 'm': p = cat(p, rv.am ? "AM" : "FM"); p = cat(p, "\n"); p = u2s(p, rv.am ? 10000u : 12500u); cat(p, "\n"); break;
+	case 'f': p = u2s(p, rv.tx ? rv.tx_hz : cat_get(0)); cat(p, "\n"); break;
+	case 'F': cat(o, cat_set_hz(0, rig_hz(a)) ? "RPRT 0\n" : "RPRT -1\n"); break;
+	case 'i': p = u2s(p, cat_get(2)); cat(p, "\n"); break;
+	case 'I': cat(o, cat_set_hz(2, rig_hz(a)) ? "RPRT 0\n" : "RPRT -1\n"); break;	// the split's transmit frequency: VFO B
+	case 'm': case 'x': rig_mode(o); break;
+	case 'M': case 'X': { int m = rig_md(a); cat(o, m && cat_md(m) ? "RPRT 0\n" : "RPRT -1\n"); break; }
 	case 't': cat(o, rv.tx ? "1\n" : "0\n"); break;
 	case 'T': if (*a == '0') { radio_ptt(0); ui_refresh(); cat(o, "RPRT 0\n"); } else if (radio_ptt(1)) { ui_refresh(); cat(o, "RPRT 0\n"); } else cat(o, "RPRT -1\n"); break;
-	case 'v': cat(o, "VFOA\n"); break;
-	case 's': cat(o, "0\nVFOA\n"); break;
-	case 'l': if (sstr(a, "STRENGTH")) { p = i2s(p, rf.dbm + 73); cat(p, "\n"); } else cat(o, "0\n"); break;	// dB over S9
-	case 'M': case 'V': case 'S': case 'L': cat(o, "RPRT 0\n"); break;
+	case 'v': cat(o, cat_vfo(-1) ? "VFOB\n" : "VFOA\n"); break;
+	case 'V': if (sstr(a, "VFOB") || sstr(a, "Sub")) cat_vfo(1); else if (sstr(a, "VFOA") || sstr(a, "Main")) cat_vfo(0); cat(o, "RPRT 0\n"); break;
+	case 's': cat(o, cat_split(-1) ? "1\nVFOB\n" : "0\nVFOA\n"); break;
+	case 'S': cat_split(*a == '1'); cat(o, "RPRT 0\n"); break;
+	case 'c': p = u2s(p, cat_tone(0, -1, 0)); cat(p, "\n"); break;
+	case 'C': { uint32_t t = rig_hz(a); if (t && (t < 600 || t > 2600)) { cat(o, "RPRT -1\n"); break; } cat_tone(0, 1, (uint16_t)t); cat(o, "RPRT 0\n"); break; }	// 0.1 Hz; 0 off
+	case 'u': if (*a == '?') cat(o, "TONE TSQL\n"); else if (sstr(a, "TSQL")) cat(o, cat_tone(1, -1, 0) ? "1\n" : "0\n"); else if (sstr(a, "TONE")) cat(o, cat_tone(0, -1, 0) ? "1\n" : "0\n"); else cat(o, "RPRT -1\n"); break;
+	case 'U': { if (*a == '?') { cat(o, "TONE TSQL\n"); break; }
+		const char *v = a; while (*v && *v != ' ') v++; while (*v == ' ') v++; int on = *v == '1';
+		if (sstr(a, "TSQL")) { uint16_t t = cat_tone(0, -1, 0); cat_tone(1, 1, on ? (t ? t : 1000) : 0); cat(o, "RPRT 0\n"); }	// (TSQL listens for the tone sent)
+		else if (sstr(a, "TONE")) { cat_tone(0, 1, on ? 1 : 0); cat(o, "RPRT 0\n"); }	// (1: the tone already set)
+		else cat(o, "RPRT -1\n");
+		break; }
+	case 'l': if (*a == '?') cat(o, "STRENGTH\n"); else if (sstr(a, "STRENGTH")) { p = i2s(p, rf.dbm + 73); cat(p, "\n"); } else cat(o, "0\n"); break;	// dB over S9
+	case 'L': cat(o, "RPRT 0\n"); break;
 	case 'q': case 'Q': c->fin_want = 1; return;
 	case 0: return;
 	default: cat(o, "RPRT -4\n"); break;

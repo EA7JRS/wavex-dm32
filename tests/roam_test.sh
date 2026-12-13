@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Manuel - EA7JRS. GPL-3.0-or-later.
 # DMR roaming on the PC (needs build/sim): zone AT holds four DMR repeater channels (438.000 to 438.300, -7.6 MHz):
 # AT1 on TG 2321 slot 1, the others on TG 9 slot 2. "st:" puts a signal on the air, "who" prints the channel and
-# "tg" the talk group / slot in use. SIM_POKE: x57 Roaming (0 off, 1 on, 2 keep TG), x157 Roam below, x158 Roam after (aprs-plus: after the Region row)
+# "tg" the talk group / slot in use. SIM_POKE: x57 Roaming (0 off, 1 on, 2 keep TG), x161 Roam below, x162 Roam after (1.5: the rows moved)
 # (4: 5 s). SIM_CODEC so a DMR channel is not taken up by the simulator's made-up call.
 sim=${SIM:-build/sim}; fails=0; n=0
 python3 - /tmp/roam_test.bin <<'PY'
@@ -17,7 +17,7 @@ hdr = bytearray(16); hdr[0:4] = b'WXC1'; struct.pack_into('<HH', hdr, 4, 1, len(
 for i in range(len(chs)): struct.pack_into('<H', img, 4096 + 2 * i, i); img[3 * 4096 + 40 * i:3 * 4096 + 40 * i + 40] = rec(*chs[i])
 open(sys.argv[1], 'wb').write(img)
 PY
-P="v0=0,v1=4,x254=3,x158=4,x156=1"	# EA7JRS: IARU Region 1 (its 438 MHz repeaters listen 7.6 MHz lower; the R2 plan keeps 430.6 for ATV)
+P="v0=0,v1=4,x254=3,x162=4,x156=1"	# EA7JRS: IARU Region 1 (its 438 MHz repeaters listen 7.6 MHz lower; the R2 plan keeps 430.6 for ATV)
 AT="open:4 down ok ok"			# the zone list: WaveX, AT
 run() { SIM_FLASH=/nonexistent SIM_CODEC=1 SIM_CH=/tmp/roam_test.bin SIM_POKE="$1" $sim "quiet $AT $2" /tmp/roam_test.rgb565 | tr '\n' ' '; }
 check() { n=$((n+1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  got  $2"; echo "  want $3"; fails=$((fails+1)); fi; }
@@ -26,8 +26,8 @@ check "Roaming off: stays on AT1" "$(run "$P,x57=0" "$weak who t:8000 who")" "AT
 check "Roaming on (from Settings, without Trunking first): to the strongest, AT3, on its own TG" "$(run "$P,x57=1" "$weak who tg t:8000 who tg")" "AT1|2321/1|AT3|9/2|"
 check "Keep TG: to AT3 with TG 2321 on slot 1" "$(run "$P,x57=2" "$weak who tg t:8000 who tg")" "AT1|2321/1|AT3|2321/1|"
 check "Keep TG ends with a channel picked by hand" "$(run "$P,x57=2" "$weak t:8000 who tg down who tg")" "AT3|2321/1|AT2|9/2|"
-check "only 3 dB better: stays (Roam below -95)" "$(run "$P,x57=1,x157=2" "st:0,438000000,-100 st:2,438200000,-97 t:8000 who")" "AT1|"
-check "6 dB better: goes (Roam below -95)" "$(run "$P,x57=1,x157=2" "st:0,438000000,-100 st:2,438200000,-94 t:8000 who")" "AT3|"
+check "only 3 dB better: stays (Roam below -95)" "$(run "$P,x57=1,x161=2" "st:0,438000000,-100 st:2,438200000,-97 t:8000 who")" "AT1|"
+check "6 dB better: goes (Roam below -95)" "$(run "$P,x57=1,x161=2" "st:0,438000000,-100 st:2,438200000,-94 t:8000 who")" "AT3|"
 check "heard over Roam below (-105): no look" "$(run "$P,x57=1" "st:0,438000000,-100 st:2,438200000,-60 t:8000 who")" "AT1|"
 check "before Roam after (5 s): no look yet" "$(run "$P,x57=1" "$weak t:3000 who")" "AT1|"
 check "Roam now (SK2) while this one is heard: to the stronger AT3" "$(run "$P,x57=1,x206=6" "st:0,438000000,-100 st:2,438200000,-80 sk2 t:1000 who")" "AT3|"

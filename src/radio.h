@@ -62,6 +62,9 @@ int radio_is_vfo(void);
 int radio_sq_now(void);			// 1.1.3: the squelch in use (the channel's own, else the setting)
 void radio_set_aprs_hz(uint32_t hz);	// 1.1.3: Settings > APRS frequency
 uint32_t radio_aprs_hz(void);
+int radio_kiss_here(void);		// EA7JRS: KISS works on the channel tuned (Settings > Cable > KISS on), not the APRS frequency
+void radio_set_kiss_here(int on);
+int radio_kiss_raw(const uint8_t *f, int n);	// a KISS frame on the channel tuned (its TX frequency); 0 if it couldn't go now
 void radio_codeplug_hide(int on);	// 1.1.3: Settings > Old radio zones
 void radio_step(int dir);		// Up / Down: next channel, or the VFO by the step
 void radio_toggle_vfo(void);		// SK1: VFO <-> channel
@@ -77,9 +80,12 @@ uint16_t radio_tone(void);		// receive tone of what the radio is on
 uint16_t radio_tx_tone(void);
 int radio_ham_tx(void);			// transmitting here would be on an amateur band of this IARU region
 void radio_set_region(int r);		// 1..3 the IARU region the radio is in (0: not known)
+void radio_region_sure(int sure);
+int radio_sending_data(void);		// 1.5: a data transmission (a text, a reply, a position): no mic in it	// 1.5: set by hand or from a position (not a time zone's guess): for the encryption check
 int radio_region(void);
 void radio_set_offset(int32_t hz);
 int radio_vfo_extras(void);		// 1.3: 1 the VFO has an offset, 2 a tone or code (to send or to listen for)
+void radio_cat_tune(uint32_t rx, uint32_t tx);	// EA7JRS: CAT: the VFO on rx, transmitting on tx (kept 20 s after the last change)
 void radio_split(uint32_t rx, uint32_t tx, uint16_t tone);	// VFO split (satellites)	// VFO repeater offset (TX = RX + offset)
 uint32_t radio_tx_hz(void);
 void radio_repeater_mode(int m);	// 0 normal, 1 reverse, 2 talkaround
@@ -92,6 +98,9 @@ const char *radio_tx_why(void);
 void radio_set_power(int p);		// 0 low (1 W), 1 mid (5 W), 2 high (8-9 W)
 void radio_set_tot(uint32_t s);		// transmit timeout, 0 off
 void radio_set_roger(int on);
+void radio_set_roger_level(int v);	// 1.5: 0 High, 1 Mid, 2 Low
+void radio_retune(void);			// 1.5: set the receiver up again as it is
+void radio_dmr_replies(int on);		// 1.5 (#75): answer DMR private-call requests, checks, alerts, confirmed texts
 void radio_set_busylock(int on);
 void radio_burst(int on);		// 1750 Hz tone while transmitting (repeater access)
 uint32_t radio_tx_seconds(void);
@@ -114,6 +123,7 @@ int radio_scan_lockouts(void);
 void radio_scan_unlock_all(void);
 int radio_scanning(void);
 // Dual watch: also listens to side B
+void radio_force_fm(int on);		// EA7JRS: FM on the frequency while an app decodes its audio (no digital mode, dual watch, scan)
 void radio_dual(int on);
 int radio_dual_on(void);
 void radio_set_b(uint32_t hz, const char *name, int am);
@@ -143,6 +153,7 @@ extern int recent_n;
 #define DEC_SAME 64		// SAME headers (same.c): on the NOAA channels by themselves
 void radio_decoders(int mask);		// which decoders listen (their apps are open)
 const char *radio_beacon(void);		// send an APRS position now; what happened
+const char *radio_beacon_last(uint32_t *try_s, uint32_t *ok_s, int *by_dmr);	// 1.5: the last try's words (0: none) and seconds since it and since the last one sent
 
 // DMR on the VFO, and your ID
 void radio_set_dmr(int on, int cc, int ts, uint32_t tg);
@@ -167,6 +178,7 @@ uint32_t radio_trunk_cc(void);
 void radio_trunk_filter(uint16_t tg);		// follow only this talk group (0 all)
 uint16_t radio_trunk_filter_tg(void);
 void radio_set_analog(int dec, int mdc, uint16_t unit, int vox, int talk_permit);
+int radio_vox_on(void);			// 1.5: VOX is on and listening (FM)
 int radio_dtmf(char key);
 void radio_tick_dtmf_off(void);		// while transmitting FM: send a DTMF digit
 void radio_trunk_systems(const uint32_t *hz, int n);	// control channels to scan (up to 4)
@@ -176,8 +188,7 @@ void radio_text_listen(int on);		// the Text app open: listen for WaveX texts he
 int radio_text_send(const char *t);
 int radio_mem_add(const char *name, uint32_t rx, uint32_t tx, uint16_t rxt, uint16_t txt, int wide);
 int radio_share_position(void);
-void radio_set_share_gps(int on);
-void radio_set_sms_tms(int on);	// EA7JRS: DMR texts as Motorola TMS (else ETSI IP)	// EA7JRS: Share GPS: D-PRS in D-STAR, GPS Info in DMR voice
+void radio_set_share_gps(int on);	// EA7JRS: Share GPS: D-PRS in D-STAR, GPS Info in DMR voice
 int radio_ysf_wx(int cmd, uint32_t room);
 int radio_digital(void);			// the channel's digital mode: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
 int radio_dstar_via(char rpt1[9], char rpt2[9]);	// D-STAR through a gateway: its RPT1 / RPT2 (0: direct)
@@ -186,7 +197,6 @@ void radio_ssdv(int baud);		// the SSDV app: FSK images from the flat audio at 4
 int radio_repeaters_web(void);		// repeaters loaded from the website (count), 0: WaveX's own list
 int radio_repeaters_rec(void);		// EA7JRS: its record size, 32 or 48 bytes
 void radio_tx_kind(int kind, int automatic);	// EA7JRS: the next radio_ptt's kind (bandplan.h BP_*) and if the radio sends it by itself; 0: exempt (EAI)
-void radio_force_fm(int on);		// EA7JRS: FM on the frequency while an app decodes its audio (no digital mode, dual watch, scan)
 void radio_b406(int on);		// EA7JRS: Distress beacons: 406 MHz beacons from the tap (b406.c)
 void radio_dsc(int on);			// EA7JRS: Marine DSC: channel 70 calls from the tap (dsc.c)
 int radio_tx_level(void);		// EA7JRS: the power level in use (0 Low, 1 Mid, 2 High): the channel's own, else the radio's
@@ -207,6 +217,9 @@ int radio_chan_skip_set(int z, int i, int on);	// 1 kept; 0: this zone's channel
 int radio_scan_skip_last(void);			// the channel * just locked out: for good (1 kept)
 void radio_scan_zone0(int shown);		// the WaveX zone is in the zone list (Settings)
 int radio_aprs_raw(const uint8_t *f, int n);	// an AX.25 frame out on the APRS frequency (KISS, the APRS app); 0 busy
+int radio_aprs_rx_busy(void);		// 1.5: a packet coming in on the APRS frequency (the channel is busy, heard or not)
+int radio_duty_ok(void);		// 1.5 (PR #86): under 50 % on the air in the last 6 minutes (else why says so)
+void radio_duty_add(uint32_t ms);
 void radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel)
 int radio_power(void);
 // 1.1

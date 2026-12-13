@@ -99,19 +99,18 @@ static void nav_dial(int cx, int cy, int r, int rot, int hdg, int moving, int br
 	}
 	circle(cx, cy, 14, NV_B1, NV_FACE); circle(cx, cy, 10, RGB(0x0F, 0x17, 0x2A), NV_B1); circle(cx, cy, 4, NV_B1, NV_FACE);
 }
+// 1.5: each figure painted once with its background (it was cleared first, a blink every second: issue #74)
 static void nav_corner(int k, const char *lab, const char *val, color_t c)	// 0 top left, 1 top right, 2 bottom left, 3 bottom right
 {
-	int right = k & 1, yl = k < 2 ? 49 : 195, yv = k < 2 ? 64 : 176, lw = k < 2 ? 68 : 54;
-	gfx_fill(right ? SAFE_W - lw : 0, yl, lw, 15, C_BG); gfx_fill(right ? SAFE_W - 50 : 0, yv, 50, 19, C_BG);
-	if (right) { gfx_text_r(&f_tiny, SAFE_W - 4, yl, lab, C_DIM, C_BG); gfx_text_r(&f_small, SAFE_W - 4, yv, val, c, C_BG); }
-	else { gfx_text(&f_tiny, 4, yl, lab, C_DIM, C_BG); gfx_text(&f_small, 4, yv, val, c, C_BG); }
+	int right = k & 1, yl = k < 2 ? 49 : 195, yv = k < 2 ? 64 : 176, lw = k < 2 ? 68 : 54, x = right ? SAFE_W - lw : 0;
+	gfx_text_box(&f_tiny, x, yl, lw, 15, right ? lw - 4 - gfx_text_w(&f_tiny, lab) : 4, 0, lab, C_DIM, C_BG);
+	gfx_text_box(&f_small, right ? SAFE_W - 50 : 0, yv, 50, 19, right ? 46 - gfx_text_w(&f_small, val) : 4, 0, val, c, C_BG);
 }
 static void nav_row(int i, const char *lab, const char *val, color_t c)
 {
 	int y = 215 + i * 18;
-	gfx_fill(12, y, 198, 18, C_CARD);
-	gfx_text(&f_small, 16, y, lab, C_DIM, C_CARD);
-	gfx_text_r(&f_small, 204, y, val, c, C_CARD);
+	gfx_item_t it[2] = { { &f_small, 16, (int16_t)y, C_DIM, lab }, { &f_small, (int16_t)(204 - gfx_text_w(&f_small, val)), (int16_t)y, c, val } };
+	gfx_text_panel(12, y, 198, 18, C_CARD, it, 2);
 }
 static void nav_var(char *t, int pos, int d10)	// "1.2 W" (WMM)
 {
@@ -144,7 +143,10 @@ static void nav_draw(int full)
 		nav_last = key;
 		nav_dial(cx, cy, r, rot, hdg, moving, dbrg, gps.fix);
 		if (!pos) gfx_text_c(&f_small, cx, cy + 14, "Needs a GPS fix", C_ORANGE, NV_FACE);
-		else if (hdg < 0) gfx_text_c(&f_tiny, cx, cy + 14, "no heading", NV_MID, NV_FACE);
+		else if (hdg < 0) {		// 1.5 (GitHub #75): say what gives a heading (the radio has no magnetic compass)
+			gfx_text_c(&f_tiny, cx, cy - 20, "No heading yet:", NV_AMB, NV_FACE);
+			gfx_text_c(&f_tiny, cx, cy + 12, "move a bit", NV_AMB, NV_FACE);
+		}
 	}
 	// the figures: four in the corners of the dial, the rest on the card
 	static const char *const su[3] = { "SPD km/h", "SPD kn", "SPD mph" };
@@ -164,7 +166,7 @@ static void nav_draw(int full)
 		if (pos) geo_locator(gps.lat_e5, gps.lon_e5, 6, t); else put_s(t, "--");
 		nav_row(0, "Grid", t, vc);
 		nav_var(t, pos, decl10); nav_row(1, "Variation", t, vc);
-		nav_row(2, "Heading", hdg < 0 ? "none yet" : moving ? "GPS, moving" : "last movement", C_DIM);
+		nav_row(2, "Heading", hdg < 0 ? "move to get one" : moving ? "GPS course" : "last movement", hdg < 0 ? C_ORANGE : C_DIM);	// 1.5: no magnetic compass, so the heading is the GPS course
 		nav_row(3, "", "GO TO: APRS, Waypoints", C_DIM);
 		return;
 	}

@@ -28,7 +28,7 @@ static void t2_isr(void)
 		FIFO[2 * i] = (uint8_t)v;
 		FIFO[2 * i + 1] = (uint8_t)(v >> 8);
 	}
-	WX_SYNC(); tail += 32;
+	WX_SYNC(); tail += 32;			// 1.5 (PR #81): the slot read before it is given back
 }
 void voice_init(void)
 {

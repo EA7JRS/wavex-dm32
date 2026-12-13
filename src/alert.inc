@@ -7,7 +7,7 @@
 // chime comes again every 10 s for a minute. The same station or beacon closed opens no window again for 10 minutes;
 // more than one wait in turn ("1 of 2"). Included by ui.c after the APRS and Distress beacon apps ----
 #define NALERT 3
-enum { AL_APRS, AL_406, AL_DSC };
+enum { AL_APRS, AL_406, AL_DSC, AL_AIS };
 typedef struct {
 	uint8_t kind, pos, col;			// (EA7JRS: col 1 orange, an urgency; 2 green, a DSC call for you)
 	uint16_t ch;				// (EA7JRS: DSC: the channel # listens on)

@@ -9,31 +9,15 @@
 // A SAME header for you starts the weather alert screen (wx11.inc) with what it says. Included by ui.c.
 #define WX_FIRST 4
 #define WX_HIST 8
-#define WX_CODES 4			// 3 bytes each, in their own flash sector (FLASH_WXAREA): saved.x[13..24] are 1.3's P25 scan systems
+#define WX_CODES 4			// 1.5: saved.x[178..187], four codes of 20 bits (ui.c xbits)
 enum { WXP_NOAA, WXP_ALERTS, WXP_APRS, WXP_AREA, WXP_N };
 static int16_t wx_dbm[7];
 static uint8_t wx_page, wx_i, wx_peek, wx_detail, wx_edit_n;
 static char wx_edit[7];
 static same_msg_t wx_hist[WX_HIST]; static uint8_t wx_hist_n, wx_hist_mine[WX_HIST];
 static uint32_t wx_cur_age = 0xFFFFFFFFu;	// ms since the newest alert for you
-#define WXAREA_MAGIC 0x41525857u	// "WXRA"
-static struct { uint32_t magic; uint8_t c[3 * WX_CODES]; uint32_t sum; } wx_area;	// read once, written when a code changes
-static uint8_t wx_area_read;
-static uint32_t wx_area_sum(void) { uint32_t h = 2166136261u; for (unsigned i = 0; i < sizeof wx_area.c; i++) h = (h ^ wx_area.c[i]) * 16777619u; return h; }
-static void wx_area_load(void)
-{
-	if (wx_area_read) return;
-	wx_area_read = 1;
-	if (!flash_read(FLASH_WXAREA, &wx_area, sizeof wx_area) || wx_area.magic != WXAREA_MAGIC || wx_area.sum != wx_area_sum()) memset(&wx_area, 0, sizeof wx_area);
-}
-static uint32_t wx_code(int k) { wx_area_load(); const uint8_t *b = &wx_area.c[3 * k]; uint32_t v = b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16; return v > 999999 ? 0 : v; }
-static void wx_set_code(int k, uint32_t v)
-{
-	wx_area_load();
-	uint8_t *b = &wx_area.c[3 * k]; b[0] = (uint8_t)v; b[1] = (uint8_t)(v >> 8); b[2] = (uint8_t)(v >> 16);
-	wx_area.magic = WXAREA_MAGIC; wx_area.sum = wx_area_sum();
-	flash_save(FLASH_WXAREA, &wx_area, sizeof wx_area);	// (a code is typed rarely: one sector erase each time)
-}
+static uint32_t wx_code(int k) { uint32_t v = xbits(178, 20 * k, 20); return v > 999999 ? 0 : v; }
+static void wx_set_code(int k, uint32_t v) { xbits_set(178, 20 * k, 20, v > 999999 ? 0 : v); settings_dirty(); }
 static int wx_ncodes(void) { int n = 0; for (int k = 0; k < WX_CODES; k++) n += wx_code(k) != 0; return n; }
 static void wxalert_draw(void);	// (wx11.inc)
 static int sc_seg_of(int d)	// the home S-meter's segment of a level (S9 = -93 dBm, 6 dB an S point, 10 dB over S9); -1 under S1
@@ -104,18 +88,21 @@ static void wx_noaa_row(int i)
 {
 	char t[16];
 	int y = 54 + i * 28, sel = i == wx_i;
-	color_t bg = sel ? C_SEP : C_CARD;
-	gfx_fill(10, y, 200, 27, bg);
+	color_t bg = sel ? C_SELBG : C_CARD;
 	const chan_t *c = zone_chan(0, WX_FIRST + i);
+	// 1.5: each part of the row painted once (it was cleared and drawn again every second: issue #74)
+	char f[16];
 	t[0] = 'W'; t[1] = 'X'; t[2] = (char)('1' + i); t[3] = 0;	// (the zone lists them in the NWS order: WX1 162.550 .. WX7 162.525)
-	gfx_text(&f_small, 16, y + 4, t, wx_listening(i) ? C_CYAN : C_TEXT, bg);
-	put_freq(t, c->rx, 3); gfx_text(&f_small, 56, y + 4, t, wx_listening(i) ? C_CYAN : C_DIM, bg);
+	put_freq(f, c->rx, 3);
+	{ gfx_item_t it[2] = { { &f_small, 16, (int16_t)(y + 4), SEL_TX(wx_listening(i) ? C_CYAN : C_TEXT, sel), t }, { &f_small, 56, (int16_t)(y + 4), SEL_TX(wx_listening(i) ? C_CYAN : C_DIM, sel), f } };
+	  gfx_text_panel(10, y, 112, 27, bg, it, 2); }
 	int d = wx_dbm[i], s = sc_seg_of(d);
-	for (int k = 0; k < 9; k++) gfx_fill(122 + k * 5, y + 9, 4, 9, k <= s ? s_col[k] : gfx_blend(s_col[k], bg, 2));
+	gfx_fill(122, y, 45, 9, bg); gfx_fill(122, y + 18, 45, 9, bg);
+	for (int k = 0; k < 9; k++) { gfx_fill(122 + k * 5, y + 9, 4, 9, k <= s ? s_col[k] : gfx_blend(s_col[k], bg, 2)); gfx_fill(126 + k * 5, y + 9, 1, 9, bg); }
 	char *p = t;
 	if (d <= -160) put_s(p, "--");
 	else { *p++ = 'S'; if (s <= 8) { *p++ = (char)('1' + (s < 0 ? -1 : s)); *p = 0; } else { *p++ = '9'; *p++ = '+'; put_u(p, (uint32_t)((s - 8) * 10), 1, ' '); } }
-	gfx_text_r(&f_small, 206, y + 4, t, s >= 0 ? s_col[s < 14 ? s : 14] : C_DIM, bg);
+	gfx_text_box(&f_small, 167, y, 43, 27, 39 - gfx_text_w(&f_small, t), 4, t, SEL_TX(s >= 0 ? s_col[s < 14 ? s : 14] : C_DIM, sel), bg);
 }
 static void wx_noaa_draw(int full)
 {
@@ -143,15 +130,15 @@ static void wx_alerts_draw(int full)
 	for (int i = 0; i < wx_hist_n && i < 5; i++) {
 		const same_msg_t *m = &wx_hist[i];
 		int y = 52 + i * 41, sel = i == wx_i;
-		color_t bg = sel ? C_SEP : C_CARD;
+		color_t bg = sel ? C_SELBG : C_CARD;
 		gfx_round(CARD_X, y, CARD_W, 39, 10, bg, C_BG);
 		const char *nm = same_event_name(m->ev);
 		if (!nm) { p = put_s(t, "SAME "); put_s(p, m->ev); nm = t; }
-		gfx_text(gfx_text_w(&f_small, nm) > 190 ? &f_tiny : &f_small, 16, y + 2, nm, wx_hist_mine[i] ? wx_level_col(same_event_level(m->ev)) : C_DIM, bg);	// (a long name smaller)
+		gfx_text(gfx_text_w(&f_small, nm) > 190 ? &f_tiny : &f_small, 16, y + 2, nm, SEL_TX(wx_hist_mine[i] ? wx_level_col(same_event_level(m->ev)) : C_DIM, sel), bg);	// (a long name smaller)
 		p = wx_put_when(t, m); p = put_s(p, "  ");
 		p = wx_hist_mine[i] ? wx_put_where(p, m, 1) : put_s(p, "not your area");
 		*p = 0;
-		gfx_text(&f_tiny, 16, y + 22, t, C_DIM, bg);
+		gfx_text(&f_tiny, 16, y + 22, t, SEL_TX(C_DIM, sel), bg);
 	}
 	gfx_fill(0, 258, SAFE_W, 28, C_BG);
 	if (wx_hist_n) gfx_text_c(&f_tiny, SAFE_W / 2, 262, "OK: the alert in full", C_DIM, C_BG);
@@ -185,13 +172,13 @@ static void wx_aprs_draw(int full)
 	for (int r = 0; r < 5 && top + r < n; r++) {
 		const station_t *s = &stations[ix[top + r]];
 		int y = 52 + r * 41, sel = top + r == wx_i;
-		color_t bg = sel ? C_SEP : C_CARD;
+		color_t bg = sel ? C_SELBG : C_CARD;
 		gfx_round(CARD_X, y, CARD_W, 39, 10, bg, C_BG);
-		gfx_text(&f_small, 16, y + 2, s->call, C_TEXT, bg);
+		gfx_text(&f_small, 16, y + 2, s->call, SEL_TX(C_TEXT, sel), bg);
 		if (s->lat_e5 != 0x7FFFFFFF && (gps.fix || saved.last_lat != 0x7FFFFFFF)) {
 			uint32_t m = geo_metres_e5(la, lo, s->lat_e5, s->lon_e5);
 			p = put_dist10(t, (m + 50) / 100 > 99999 ? 99999 : (m + 50) / 100); *p++ = ' '; *put_u(p, (uint32_t)geo_bearing_e5(la, lo, s->lat_e5, s->lon_e5), 3, '0') = 0;
-			gfx_text_r(&f_small, 206, y + 2, t, C_DIM, bg);
+			gfx_text_r(&f_small, 206, y + 2, t, SEL_TX(C_DIM, sel), bg);
 		}
 		p = t;
 		if (s->wx_temp != APRS_NOTEMP) {
@@ -209,7 +196,7 @@ static void wx_aprs_draw(int full)
 		}
 		if (s->wx_press > 0) { p = put_u(p, (uint32_t)(s->wx_press + 5) / 10, 1, ' '); p = put_s(p, " hPa"); }
 		*p = 0;
-		gfx_text(&f_tiny, 16, y + 22, t[0] ? t : "weather station", C_DIM, bg);
+		gfx_text(&f_tiny, 16, y + 22, t[0] ? t : "weather station", SEL_TX(C_DIM, sel), bg);
 	}
 	gfx_fill(0, 258, SAFE_W, 28, C_BG);
 	if (n) gfx_text_c(&f_tiny, SAFE_W / 2, 262, "OK: its APRS card", C_DIM, C_BG);
@@ -222,13 +209,13 @@ static void wx_area_draw(int full)
 	gfx_round(CARD_X, 52, CARD_W, WX_CODES * 30 + 8, 12, C_CARD, C_BG);
 	for (int k = 0; k < WX_CODES; k++) {
 		int y = 56 + k * 30, sel = k == wx_i;
-		color_t bg = sel ? C_SEP : C_CARD;
+		color_t bg = sel ? C_SELBG : C_CARD;
 		gfx_fill(10, y, 200, 29, bg);
 		char *p = put_s(t, "Code "); put_u(p, (uint32_t)k + 1, 1, ' ');
-		gfx_text(&f_small, 16, y + 5, t, C_DIM, bg);
-		if (sel && wx_edit_n) { memcpy(t, wx_edit, wx_edit_n); for (int i = wx_edit_n; i < 6; i++) t[i] = '_'; t[6] = 0; gfx_text_r(&f_med, 204, y + 2, t, C_ORANGE, bg); }
-		else if (wx_code(k)) { *put_code(t, wx_code(k)) = 0; gfx_text_r(&f_med, 204, y + 2, t, C_TEXT, bg); }
-		else gfx_text_r(&f_small, 204, y + 5, "none", C_DIM, bg);
+		gfx_text(&f_small, 16, y + 5, t, SEL_TX(C_DIM, sel), bg);
+		if (sel && wx_edit_n) { memcpy(t, wx_edit, wx_edit_n); for (int i = wx_edit_n; i < 6; i++) t[i] = '_'; t[6] = 0; gfx_text_r(&f_med, 204, y + 2, t, SEL_TX(C_ORANGE, sel), bg); }
+		else if (wx_code(k)) { *put_code(t, wx_code(k)) = 0; gfx_text_r(&f_med, 204, y + 2, t, SEL_TX(C_TEXT, sel), bg); }
+		else gfx_text_r(&f_small, 204, y + 5, "none", SEL_TX(C_DIM, sel), bg);
 	}
 	int y = 56 + WX_CODES * 30 + 12;
 	gfx_text_c(&f_small, SAFE_W / 2, y, wx_ncodes() ? "Only these sound" : "None: every alert sounds", wx_ncodes() ? C_GREEN : C_DIM, C_BG);

@@ -2,6 +2,7 @@
 // WaveX DM-32: channels and zones, the VFO, scan, dual watch and the band scope (see radio.h)
 // APRS changes (beacons and timers to aprs.c): Copyright (C) 2026 Manuel - EA7JRS
 #include "radio.h"
+#include "xplus.h"
 #include "m17.h"
 #include "dstar.h"
 #include "t3.h"
@@ -13,10 +14,10 @@
 #include "cal.h"
 #include "b406.h"
 #include "dsc.h"
+#include "port.h"
 #include "bandplan.h"
 static int plan_ok(uint32_t hz, int kind, int automatic);	// EA7JRS: the band plan (below)
 static int share_gps;		// EA7JRS: Settings > Share GPS (radio_set_share_gps, below)
-static int sms_tms;		// EA7JRS: Settings > SMS format: Motorola TMS
 #include "board.h"
 #include "settings.h"
 #include "chans.h"
@@ -36,6 +37,7 @@ static int sms_tms;		// EA7JRS: Settings > SMS format: Motorola TMS
 #include "crypt.h"
 #include "aprs.h"
 #include "dprs.h"
+#include "afsk.h"		// 1.5: afsk_busy (a packet coming in)
 #include "pocsag.h"
 #include "same.h"
 #include "ssdv.h"		// APRS+ (EA7JRS): SSDV images in FSK (tap 12)
@@ -43,6 +45,7 @@ static int sms_tms;		// EA7JRS: Settings > SMS format: Motorola TMS
 #include "tonefind.h"
 #include "region.h"
 #include "net.h"
+#include "flex.h"
 #include "gps.h"
 #include "dmr.h"
 #include "nxdn.h"
@@ -396,6 +399,7 @@ static int dsc_on;			// EA7JRS: Marine DSC: channel 70 calls from the flat audio
 static int pager_on;			// the Pager app is open: POCSAG from the flat discriminator audio (tap 10)
 static int ssdv_baud;			// APRS+ (EA7JRS): the SSDV app is open: FSK images from the flat audio (tap 12), 4800 or 2400 Bd
 static int text_on, text_tx, sms_tx;	// text_on 1: the Text app (raw audio), 2: in the background (Text alerts, normal FM audio)	// the Text app listening (WaveX texts), a text going out, a DMR text going out
+int radio_sending_data(void) { return sms_tx || text_tx; }	// 1.5 (#76): a text, a reply or a position going out (no mic)
 void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx_tg = tg; }
 uint16_t radio_p25_nac(void) { return p25_tx_nac; }
 uint16_t radio_p25_tg(void) { return p25_tx_tg; }
@@ -438,6 +442,10 @@ int radio_vfo_extras(void) { return (vfo_offset ? 1 : 0) | (vfo_tone || vfo_rton
 void radio_set_power(int p) { power = p; }
 void radio_set_tot(uint32_t s) { tot_s = s; }
 void radio_set_roger(int on) { roger = on; }
+static uint8_t roger_lvl;			// 1.5 (Discord): Settings > FM > Roger level: 0 High (full), 1 Mid, 2 Low
+void radio_set_roger_level(int v) { roger_lvl = (uint8_t)(v % 3); }
+static uint8_t dmr_replies = 1;			// 1.5 (#75): Settings > DMR & digital > DMR replies (On to start)
+void radio_dmr_replies(int on) { dmr_replies = (uint8_t)(on != 0); }
 void radio_set_busylock(int on) { busylock = on; }
 const char *radio_tx_why(void) { return why; }
 uint32_t radio_tx_seconds(void) { return tx_ms / 1000; }
@@ -689,7 +697,7 @@ int radio_text_send(const char *t)
 		uint32_t tg = ch_tg();
 		int grp = ch_group();
 		if (!plan_ok(radio_tx_hz(), BP_DV, 0)) return 0;
-		if (!(sms_tms ? dmr_send_tms : dmr_send_text)(radio_tx_hz(), power_now(), tg ? tg : 9, grp, saved.dmr_id, t)) { why = "Can't send now"; return 0; }	// (EA7JRS: Motorola TMS by Settings)
+		if (!dmr_send_text(radio_tx_hz(), power_now(), tg ? tg : 9, grp, saved.dmr_id, t)) { why = "Can't send now"; return 0; }
 		sms_tx = 1; txing = 1; rv.tx = 1; changed = 1;
 		return 1;
 	}
@@ -724,13 +732,29 @@ static int plan_ok(uint32_t hz, int kind, int automatic)
 	*p = 0; why = t;
 	return 0;
 }
-int radio_call_secure(void) { return crypt_tx_on() && !ham_hz(radio_tx_hz()) && !gmrs_hz(radio_tx_hz()); }	// the voice is encrypted (never on ham bands or GMRS)
+// 1.5 (Discord, Laurent): no encryption on the amateur bands; in IARU Region 1 (Europe, Africa), when the radio knows
+// it is there for sure (Settings > Region, or a position), those are 144-146 and 430-440 MHz: the Americas' 146-148,
+// 420-430 and 440-450 MHz are other services there. Elsewhere, or not known for sure: every region's bands, as before
+// (the Americas' plan holds the others'; Australia's 70 cm is 420-450 too)
+static uint8_t tx_region_sure;
+void radio_region_sure(int sure) { tx_region_sure = (uint8_t)(sure != 0); }
+static int crypt_ham(uint32_t hz) { return tx_region == 1 && tx_region_sure ? region_ham(1, hz) : ham_hz(hz); }
+int radio_call_secure(void) { return crypt_tx_on() && !crypt_ham(radio_tx_hz()) && !gmrs_hz(radio_tx_hz()); }	// the voice is encrypted (never on ham bands or GMRS)
 int radio_call_signal(uint32_t dst, char kind)
 {
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 	if (digital_now() != 1 || !dmr_active()) { why = "Calls need DMR"; return 0; }
 	if (!plan_ok(radio_tx_hz(), BP_DV, 0)) return 0;
+	dmr_set_my_id(saved.dmr_id);
+	// 1.5 (GitHub #75): the radio check (P) and call alert (L) go as the standard CSBKs, which Baofeng's own firmware
+	// and the other makes answer too (and WaveX 1.5); the answers come back as dmr_ev Q / K. (WaveX 1.4.1 answered
+	// its own text form, P / Q, which is still answered here)
+	if (kind == 'P' || kind == 'L') {
+		if (!dmr_send_check(radio_tx_hz(), power_now(), dst, kind == 'L')) { why = "Can't send now"; return 0; }
+		sms_tx = 4; txing = 1; rv.tx = 1; changed = 1;
+		return 1;
+	}
 	if (!dmr_send_sig(radio_tx_hz(), power_now(), dst, saved.dmr_id, kind)) { why = "Can't send now"; return 0; }
 	sms_tx = 3; txing = 1; rv.tx = 1; changed = 1;
 	return 1;
@@ -945,6 +969,24 @@ void radio_call_restore(void)
 	vfo_ssb = before.ssb; vfo_am = before.am; rpt_mode = before.rpt; vfo_hz = before.hz; vfo_tg = before.tg; vfo_offset = before.offs; vfo_tone = before.tone; vfo_rtone = before.rtone;
 	tune(); view();
 }
+// EA7JRS: CAT (hamlib's rigctld, the APRS LoRa+ Rotor box's Doppler): the VFO on rx, transmitting on tx, without
+// writing the settings at every step of a pass (a Doppler correction comes every second or two): what it ends on is kept
+// 20 s after the last change. During a transmission the change waits for its end
+static uint32_t cat_keep_ms, cat_prx, cat_ptx; static int cat_pend;
+void radio_cat_tune(uint32_t rx, uint32_t tx)
+{
+	if (rx < 16000000 || rx > rf_rx_max()) return;
+	if (txing) { cat_prx = rx; cat_ptx = tx; cat_pend = 1; return; }
+	cat_pend = 0;
+	if (vfo && vfo_hz == rx && vfo_offset == (int32_t)tx - (int32_t)rx) return;	// (nothing new: no retune)
+	vfo = 1; vfo_hz = rx; vfo_offset = (int32_t)tx - (int32_t)rx; rpt_mode = 0; roam_keep = 0;
+	tune(); cat_keep_ms = 20000;
+}
+static void cat_tick(uint32_t ms)
+{
+	if (cat_pend && !txing) radio_cat_tune(cat_prx, cat_ptx);
+	if (cat_keep_ms && (cat_keep_ms = cat_keep_ms > ms ? cat_keep_ms - ms : 0) == 0) remember();
+}
 void radio_split(uint32_t rx, uint32_t tx, uint16_t tone)	// VFO on rx, transmitting on tx (satellites)
 {
 	vfo = 1; vfo_hz = rx; vfo_offset = (int32_t)tx - (int32_t)rx; vfo_tone = tone; vfo_rtone = 0;	// (a satellite sends no tone down)
@@ -962,7 +1004,10 @@ static int vox_on, vox_tx;
 // the mic to go quiet (vox_hold) before it keys again; and five VOX transmissions in a row that each ended within 1.4 s
 // (only the hang time: the mic level can't be read on this radio) turn VOX off with a message (vox_broken)
 static int vox_hold, vox_short, vox_broken;
+#ifdef WAVEX_VOX
 static uint32_t vox_tx_ms;
+#endif
+int radio_vox_on(void) { return vox_on; }	// 1.5: VOX is listening (the status bar's VOX)
 void radio_set_analog(int dec, int mdc, uint16_t unit, int vox, int talk_permit)
 {
 	if (vox != vox_level) { vox_broken = 0; vox_short = 0; vox_hold = 0; }
@@ -990,7 +1035,6 @@ int radio_dtmf(char key)		// while transmitting FM: the key's DTMF pair for 120 
 	c7_dtmf(lo, hi); dtmf_ms = 120;
 	return 1;
 }
-static void pcm_vox(void) { REG(0x11000000u + 0x3B0) = 0x10; static int16_t b[80]; for (int i = 0; i < 80; i++) b[i] = ((volatile int16_t *)0x18000000u)[i]; vox_samples(b, 80); }
 static void permit_tone(void)		// two short beeps on the speaker before a digital transmission
 {
 	static int16_t f[160];
@@ -1025,7 +1069,19 @@ int radio_ptt(int down)
 		if (mdc_mode & 2) mdc_send(0x00);		// MDC-1200 PTT ID at the end
 		vox_tx = 0; rv.vox = 0;
 		if (rf_tx_tail()) delay_ms(180);		// DCS turn-off code: squelch tails close cleanly (1.2.1: from the FD6818)
-		else if (roger) { c7_tone(1600); delay_ms(60); c7_tone(1100); delay_ms(70); c7_tone(0); }
+		else if (roger) {			// 1.5 (Discord: quiet on the other radio): Long, Low and Melody besides the short one
+			static const uint16_t pat[4][4][2] = {
+				{ { 1600, 60 }, { 1100, 70 } },				// On: as before
+				{ { 1600, 150 }, { 1100, 200 } },			// Long
+				{ { 900, 120 }, { 700, 160 } },			// Low: lower tones come through the other radio's de-emphasis louder
+				{ { 1047, 90 }, { 1319, 90 }, { 1568, 90 }, { 2093, 140 } },	// Melody: C E G C
+			};
+			const uint16_t (*t)[2] = pat[(roger - 1) & 3];
+			c7_tone_level(roger_lvl == 2 ? 0x50 : roger_lvl == 1 ? 0x90 : 0xFF);	// 1.5: Roger level (High: as before)
+			for (int i = 0; i < 4 && t[i][0]; i++) { c7_tone(t[i][0]); delay_ms(t[i][1]); }	// (each as the short one always was)
+			c7_tone(0);
+			c7_tone_level(0xFF);
+		}
 		rf_tx_off();
 		txing = 0; rv.tx = 0;
 		tune();
@@ -1135,7 +1191,7 @@ int radio_ptt(int down)
 		if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 		// Encryption to hide the meaning is not allowed on the amateur bands, nor on GMRS: clear only there. 1.2.1: GMRS
 		// too (a factory-range build could send encrypted DMR on the GMRS channels)
-		if (crypt_tx_on() && (ham_hz(hz) || gmrs_hz(hz))) {
+		if (crypt_tx_on() && (crypt_ham(hz) || gmrs_hz(hz))) {
 			why = "No encryption on ham or GMRS"; return 0;
 		}
 		dmr_set_gps(share_gps && gps.fix && !crypt_tx_on(), gps.lat_e5, gps.lon_e5);	// EA7JRS: GPS Info (not with privacy: it would go in the clear)
@@ -1283,7 +1339,7 @@ static const uint8_t wx_skip0[5] = { 0xF0, 0x07, 0, 0, 0 };
 int radio_chan_skip(int z, int i)
 {
 	if (i < 0 || i >= zone_len(z)) return 0;
-	if (z == 0 && i >= 40) return i < 56 && !(saved.x[187 - ((i - 40) >> 3)] >> ((i - 40) & 7) & 1);	// EA7JRS: 41..48 in x[187], 49..56 in x[186]; 1 = put back in
+	if (z == 0 && i >= 40) return i < 56 && !(xplus()[XP_ZSKIP + ((i - 40) >> 3)] >> ((i - 40) & 7) & 1);	// EA7JRS: 41..56 in xplus.c's sector (x[186..187] before 1.5); 1 = put back in
 	if (z == 0) return i < 40 && ((saved.x[20 + (i >> 3)] ^ wx_skip0[i >> 3]) >> (i & 7) & 1);
 	if (z == ZONE_MEM) return (saved.mem[mem_slot[i]].used & 2) != 0;
 	if (zone_is_mine(z)) return zone_chan(z, i)->skip;
@@ -1293,7 +1349,7 @@ int radio_chan_skip_set(int z, int i, int on)
 {
 	if (i < 0 || i >= zone_len(z)) return 0;
 	if (z == 0 && i >= 40 && i < 56) {		// EA7JRS: the 10 / 8 / 6 / 4 m calling channels, out of scans to start
-		if (radio_chan_skip(z, i) != (on != 0)) { saved.x[187 - ((i - 40) >> 3)] ^= (uint8_t)(1u << ((i - 40) & 7)); settings_dirty(); }
+		if (radio_chan_skip(z, i) != (on != 0)) { xplus()[XP_ZSKIP + ((i - 40) >> 3)] ^= (uint8_t)(1u << ((i - 40) & 7)); xplus_save(); }
 		return 1;
 	}
 	if (z == 0 && i < 40) {
@@ -1360,6 +1416,7 @@ void scope_start(uint32_t center, uint32_t step)
 	rf_quick_tune(scope_hz(0));
 }
 void scope_stop(void) { if (scope_on) { scope_on = 0; rf_mute(hold); tune(); } }
+void radio_retune(void) { if (!txing && !scope_on) tune(); }	// 1.5: the receiver set up again (Hunt's attenuator off)
 
 // ---- decoders: the receive audio to APRS and POCSAG while their apps are open (APRS also on 144.390) ----
 void radio_tone_find(int on)		// listen for the tone (no voice meanwhile)
@@ -1509,27 +1566,54 @@ static int idle_extra(uint32_t dt)
 static uint32_t aprs_freq = 144390000;
 void radio_set_aprs_hz(uint32_t hz) { if (hz >= 144000000 && hz <= 148000000) aprs_freq = hz; }
 uint32_t radio_aprs_hz(void) { return aprs_freq; }
+// 1.5: a packet coming in on the APRS frequency, while the decoder has the audio (afsk_busy) and a carrier is there:
+// APRS setup's Packet sound Off keeps it off the speaker (Discord: "is there no APRS mute?"), as a text's warble is.
+// Muted, the squelch reads shut (rf.open): our own sends take this as the channel busy instead
+static uint8_t aprs_rx_busy;
+int radio_aprs_rx_busy(void) { return aprs_rx_busy; }
+// 1.5 (PR #86, EA7JRS): the duty cycle. The FCC grant allows the radio at most 50 % on the air (RF exposure, averaged
+// over 6 minutes for a controlled environment): the time on the air of every transmission is counted in 36 slots of
+// 10 s, and what the radio sends by itself (APRS beacons, digipeating, frames from the PC, the CW beacon and the fox)
+// waits while the last 6 minutes hold 3 minutes. PTT is never held back
+static uint32_t duty_b[36], duty_at;
+static void duty_roll(void)
+{
+	uint32_t now = millis() / 10000u;
+	if (now - duty_at >= 36) { memset(duty_b, 0, sizeof duty_b); duty_at = now; return; }
+	while (duty_at != now) { duty_at++; duty_b[duty_at % 36] = 0; }
+}
+void radio_duty_add(uint32_t ms) { duty_roll(); duty_b[duty_at % 36] += ms; }
+uint32_t radio_duty_ms(void) { duty_roll(); uint32_t s = 0; for (int i = 0; i < 36; i++) s += duty_b[i]; return s; }
+int radio_duty_ok(void) { if (radio_duty_ms() < 180000u) return 1; why = "Duty cycle: 50 % of 6 min used, waits"; return 0; }
 static void pump(uint32_t ms)
 {
 	// the Pager's samples come from the tap (radio_tick). 1.4: and every other tap's (P25, NXDN, dPMR, YSF, M17, D-STAR,
 	// Text): with Settings > Decoders on, the decoders here took the tap's audio halves (and turned on in P25, set the
 	// HR_C7000 back to FM receive), so P25 heard nothing and found no control channel (Discord, Kr). DMR has no tap
-	if (tap_mode) return;
-	int want = dec_mask | (rf.hz == aprs_freq ? DEC_APRS : 0) | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
+	if (tap_mode) { aprs_rx_busy = 0; return; }
+	int want = dec_mask | (rf.hz == aprs_freq || radio_kiss_here() ? DEC_APRS : 0) |	// (EA7JRS: and KISS on this channel)
+		 (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
 		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
 		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0);	// SAME on the NOAA channels
-	if (want & DEC_TEXT) {			// texts in the background: replies and our messages go out from here
-		static int hushed; int h = wxtext_hush(); if (h != hushed) { hushed = h; rf_mute(h); }
-		if (wxtext_poll(ms, rf.open && !h)) { text_send_now(); return; }
+	int dec_on = want != 0 && !scanning && !dual;
+	static uint32_t no_carrier_ms;		// (a packet the decoder couldn't read is over when the carrier is)
+	if (rf.carrier) no_carrier_ms = 0; else if (no_carrier_ms < 60000) no_carrier_ms += ms;
+	aprs_rx_busy = (uint8_t)(dec_on && (want & DEC_APRS) && afsk_busy() && no_carrier_ms < 300);
+	{					// off the speaker: a text's warble (1.2), a packet with Packet sound Off (1.5)
+		static int hushed;
+		int ht = (want & DEC_TEXT) && wxtext_hush(), h = ht || (aprs_rx_busy && aprs_cfg.quiet);
+		if (h != hushed || h) { hushed = h; rf_mute(h); }
+		// texts in the background: replies and our messages go out from here
+		if ((want & DEC_TEXT) && wxtext_poll(ms, rf.open && !ht)) { text_send_now(); return; }
 	}
-	rf_decode(want != 0 && !scanning && !dual);
+	rf_decode(dec_on);
 	if (!want) return;
 	static int16_t buf[256];
 	for (int k = 0; k < 4; k++) {		// 1.4: every half waiting (the interrupt takes them: c7000.c)
 	int n = c7_audio_half(buf);
 	if (!n) return;
 	if (want & DEC_APRS) aprs_samples(buf, n);
-	if (want & DEC_PAGER) pocsag_samples(buf, n);
+	if (want & DEC_PAGER) { if (pager_mode != 2) pocsag_samples(buf, n); if (pager_mode != 1) flex_samples(buf, n); }
 	if (want & DEC_SSTV) sstv_samples(buf, n);
 	if ((want & DEC_AUDIO) && rf.open) net_audio(buf, n);	// only while the squelch is open
 	if (want & DEC_SIG) an_samples(buf, n);
@@ -1573,19 +1657,6 @@ int radio_ysf_wx(int cmd, uint32_t room)
 }
 // EA7JRS: Settings > Share GPS also puts the position in D-STAR's slow data (D-PRS) and in DMR voice (GPS Info)
 void radio_set_share_gps(int on) { share_gps = on; }
-void radio_set_sms_tms(int on) { sms_tms = on; }
-// EA7JRS: a Motorola TMS to us that wants an ACK (a MOTOTRBO radio, or BrandMeister's SMS service, sends it again
-// until it has one): answered 1.5 s after it, when the radio is not transmitting
-static void tms_ack_tick(uint32_t ms)
-{
-	static uint32_t done_n, wait;
-	if (dmr_tms_ack_n == done_n) { wait = 0; return; }
-	if (!saved.dmr_id || dmr_tms_ack_for != saved.dmr_id) { done_n = dmr_tms_ack_n; return; }	// not to us
-	if ((wait += ms) < 1500 || txing || !dmr_active() || digital_now() != 1) return;
-	if (!plan_ok(radio_tx_hz(), BP_DV, 0)) { done_n = dmr_tms_ack_n; return; }
-	if (wait > 20000) { done_n = dmr_tms_ack_n; return; }		// no chance to send: given up
-	if (dmr_send_tms_ack(radio_tx_hz(), power_now(), dmr_tms_ack_to, saved.dmr_id, dmr_tms_ack_seq)) { done_n = dmr_tms_ack_n; sms_tx = 4; txing = 1; rv.tx = 1; changed = 1; }
-}
 // EA7JRS: a GPS line heard in D-STAR's slow data: D-PRS (an APRS packet) or an NMEA RMC sentence (the header's MY)
 static void dstar_gps(const char *l, int n)
 {
@@ -1602,7 +1673,22 @@ int radio_share_position(void)
 	sms_tx = 4; txing = 1; rv.tx = 1; changed = 1;
 	return 1;
 }
+// 1.5 (GitHub #75: APRS status): what the last try said, and how long ago it and the last one sent were
+static const char *beacon_last; static uint32_t beacon_try_ms = 0xFFFFFFFFu, beacon_ok_ms = 0xFFFFFFFFu; static uint8_t beacon_dmr;
+const char *radio_beacon_last(uint32_t *try_s, uint32_t *ok_s, int *by_dmr)
+{
+	*try_s = beacon_try_ms == 0xFFFFFFFFu ? 0xFFFFFFFFu : beacon_try_ms / 1000; *ok_s = beacon_ok_ms == 0xFFFFFFFFu ? 0xFFFFFFFFu : beacon_ok_ms / 1000;
+	*by_dmr = beacon_dmr; return beacon_last;
+}
+static const char *beacon_go(void);
 const char *radio_beacon(void)
+{
+	const char *w = beacon_go();
+	beacon_last = w; beacon_try_ms = 0;
+	if (w[0] == 'B' || w[0] == 'P') { beacon_ok_ms = 0; beacon_dmr = w[0] == 'P'; }	// "Beacon sent", "Position sent over DMR"
+	return w;
+}
+static const char *beacon_go(void)
 {
 	if (txing) return "Transmitting";
 	if (!saved.call[0]) return "Set your callsign first";
@@ -1613,8 +1699,8 @@ const char *radio_beacon(void)
 		sms_tx = 2; txing = 1; rv.tx = 1; changed = 1;
 		return "Position sent over DMR";
 	}
-	if (rf.open && rf.hz == aprs_freq) return "Channel busy";
-	if (!radio_duty_ok() || !plan_ok(aprs_freq, BP_DATA, 0)) return radio_tx_why();
+	if ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq) return "Channel busy";	// (1.5: a packet coming in, heard or not)
+	if (!radio_duty_ok() || !plan_ok(aprs_freq, BP_DATA, 0)) return radio_tx_why();	// 1.5 (PR #86); EA7JRS: the band plan
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return tx_policy() == 1 ? "Listen-only install" : "Radio chip not locked";
 	delay_ms(150);
 	aprs_beacon_now();		// APRS+: the format, symbol, comment and FEC from the APRS app's Setup
@@ -1694,24 +1780,30 @@ static void roam_tick(uint32_t ms)
 	tune(); changed = 1;
 }
 
-// EA7JRS: the duty cycle. The FCC grant allows the radio at most 50 % on the air (RF exposure, averaged over 6
-// minutes for a controlled environment): the time on the air of every transmission is counted in 36 slots of 10 s,
-// and what the radio sends by itself (APRS beacons, digipeating, frames from the PC, the CW beacon, the fox, ARTS)
-// waits while the last 6 minutes hold 3 minutes. PTT is never held back, nor an emergency (EAI)
-static uint32_t duty_b[36], duty_at;
-static void duty_roll(void)
+// EA7JRS: Settings > Cable > KISS on: This channel. KISS then works where the radio is tuned (an FM channel or the
+// VFO): what is heard there goes to the computer, and its frames go out there, on the channel's TX frequency, once the
+// channel is clear. That is what Winlink over packet needs (Pat, Winlink Express, to an RMS gateway), or any other
+// AX.25 connected-mode program. APRS freq (the default) keeps KISS on the APRS app's frequency, wherever the radio is.
+static int kiss_here;
+void radio_set_kiss_here(int on) { kiss_here = on != 0; }
+int radio_kiss_here(void) { return kiss_here && port_mode() == PORT_KISS && !digital_now(); }
+int radio_kiss_raw(const uint8_t *f, int n)
 {
-	uint32_t now = millis() / 10000u;
-	if (now - duty_at >= 36) { memset(duty_b, 0, sizeof duty_b); duty_at = now; return; }
-	while (duty_at != now) { duty_at++; duty_b[duty_at % 36] = 0; }
+	uint32_t hz = radio_tx_hz();
+	if (txing || digital_now() || rf.open || scanning) return 0;
+	if (!radio_duty_ok() || !plan_ok(hz, BP_DATA, 1)) return 0;
+	if (!rf_tx_on(hz, radio_wide(), power_now(), 0, 0)) return 0;
+	delay_ms(150);
+	int ok = aprs_send_raw(f, n);
+	delay_ms(30);
+	rf_tx_off();
+	tune();
+	return ok;
 }
-void radio_duty_add(uint32_t ms) { duty_roll(); duty_b[duty_at % 36] += ms; }
-uint32_t radio_duty_ms(void) { duty_roll(); uint32_t s = 0; for (int i = 0; i < 36; i++) s += duty_b[i]; return s; }
-int radio_duty_ok(void) { if (radio_duty_ms() < 180000u) return 1; why = "Duty cycle: 50 % of 6 min used, waits"; return 0; }
 int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KISS from the PC, and (APRS+) the APRS app's
 {
-	if (txing || digital_now() || (rf.open && rf.hz == aprs_freq)) return 0;
-	if (!radio_duty_ok() || !plan_ok(aprs_freq, BP_DATA, 1)) return 0;
+	if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq)) return 0;
+	if (!radio_duty_ok() || !plan_ok(aprs_freq, BP_DATA, 1)) return 0;	// 1.5 (PR #86); EA7JRS: the band plan
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return 0;
 	delay_ms(150);
 	int ok = aprs_send_raw(f, n);
@@ -1729,9 +1821,12 @@ int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KI
 static int scan_digital(uint32_t ms, int call_on)
 {
 	if (!scanning || !scan_heard) return 0;
+	// 1.5 (Discord, Lucas): an encrypted P25 call (no keys here: muted, nothing to hear) doesn't hold the scan. The
+	// channel is looked at again on the next pass (the decoder starts over there): the next call may be in the clear
+	int enc = tap_mode == 3 && p25.alg != 0x80;
 	if (call_on) scan_ms = 0; else scan_ms += ms;
 	scan_on_ms += ms;
-	if (scan_ms < 3000 && !(scan_mode == 1 && scan_on_ms >= 5000)) return 0;
+	if (!enc && scan_ms < 3000 && !(scan_mode == 1 && scan_on_ms >= 5000)) return 0;
 	scan_ms = 0; scan_heard = 0;
 	scan_next();
 	return 1;
@@ -1762,21 +1857,56 @@ static void dmr_pos_to_aprs(uint32_t ms)
 	*q = 0;
 	aprs_heard_at(call, p->lat_e5, p->lon_e5, RXK_DMR, t, '[');
 }
+// EA7JRS: D-RATS (Settings > Cable = D-RATS), as an ICOM radio's DV data port: data from the computer keys up a D-STAR
+// transmission by itself on a D-STAR channel that is clear (silence in the voice, the data in the slow data's data
+// blocks, ahead of the GPS and the header), and ends it 0.6 s after the last byte; the data blocks heard go back
+static int dv_auto; static uint32_t dv_idle, dv_hold;
+static void dv_tick(uint32_t ms)
+{
+	if (dv_hold) { dv_hold = dv_hold > ms ? dv_hold - ms : 0; }
+	if (dv_auto) {
+		if (!txing) { dv_auto = 0; dstartx_mute = 0; dstartx_data = 0; return; }	// (ended: the timeout, or the end below)
+		if (port_dv_waiting()) dv_idle = 0;
+		else if ((dv_idle += ms) >= 600 && nx_tx == 7) radio_ptt(0);
+		return;
+	}
+	if (txing || !port_dv_waiting() || digital_now() != 8 || rf.open || scanning || dv_hold) return;
+	dstartx_mute = 1; dstartx_data = port_dv_get;
+	if (radio_ptt(1)) { dv_auto = 1; dv_idle = 0; }
+	else { dstartx_mute = 0; dstartx_data = 0; dv_hold = 5000; }	// can't (no callsign, out of band...): again in 5 s
+}
 void radio_tick(uint32_t ms)
 {
 	dmr_pos_to_aprs(ms);
-	tms_ack_tick(ms);
-	if ((dmr_transmitting() || phy_busy()) && !rf_transmitting()) radio_duty_add(ms);	// digital voice: counted here (EA7JRS)
+	dv_tick(ms);
+	cat_tick(ms);
+	// 1.5 (PR #86): digital transmissions counted here (FM's by rf_tx_off). Not phy_busy(): with the physical layer
+	// off it turns the modem's interrupts off too (DMR's, VOX's): called every tick, DMR stopped working (test8, test9)
+	if (txing && !rf_transmitting()) radio_duty_add(ms);
+	if (beacon_try_ms < 0xF0000000u) beacon_try_ms += ms;
+	if (beacon_ok_ms < 0xF0000000u) beacon_ok_ms += ms;
 	if (dtmf_ms) { if (dtmf_ms <= ms) { dtmf_ms = 0; c7_dtmf(0, 0); } else dtmf_ms -= ms; }
-	// VOX (FM): the mic samples to the CPU while it is on; keys when speech starts and the channel is quiet
+#ifdef WAVEX_VOX	// 1.5: VOX is out of the build for now (radio_set_analog gets level 0); the rework below is kept for a later one
+	// VOX (FM): the microphone's level read every 10 ms while it is on (1.5: channel 1 of the ADC, as the factory
+	// program's VOX: the codec's PCM that 1.1.3-1.4.1 listened to doesn't carry the mic in FM); keys when speech starts
+	// and the channel is quiet. The mic stays where an idle receiver has it (on the FD6818's path), as the factory's
 	{
 		int want = vox_level && !vox_broken && !digital_now() && !scope_on && !p25_tx && !nx_tx;
-		if (want && !vox_on) { irq_set(IRQ_PCM_WR, pcm_vox); irq_enable(IRQ_PCM_WR, 1); c7_mic_pcm(1); rf_vox_listen(1); vox_on = 1; }
-		if (!want && vox_on) { irq_enable(IRQ_PCM_WR, 0); c7_mic_pcm(0); rf_vox_listen(0); vox_on = 0; vox_keyed(0, 0, -1); }
+		if (want && !vox_on) { vox_on = 1; vox_keyed(0, 0, 0); }
+		if (!want && vox_on) { vox_on = 0; vox_keyed(0, 0, 0); }
 		if (vox_on) {
-			int k = vox_keyed(vox_level, ms, txing && vox_tx ? rf_mic_level() : -1);
+			int lv = adc_poll(1);			// (the conversion started 10 ms ago; the next one starts now)
+			if (lv >= 0) vox_level_in(lv);
+			// 1.5: while the channel is busy (a carrier, whatever its tone or code) and for 0.3 s after,
+			// VOX doesn't key and forgets what it heard meanwhile (the speaker's sound), so it keys on fresh speech only,
+			// and never over a signal the squelch kept shut
+			static uint32_t quiet_ms;
+			if (rf.open || rf.carrier) quiet_ms = 0; else if (quiet_ms < 60000) quiet_ms += ms;
+			int busy = !txing && quiet_ms < 300;
+			if (busy) vox_keyed(0, 0, 0);
+			int k = busy ? 0 : vox_keyed(vox_level, ms, txing && vox_tx);
 			if (!k && !txing) vox_hold = 0;			// quiet again: VOX may key
-			if (k && !txing && !rf.open && !vox_hold) { if (radio_ptt(1)) { vox_tx = 1; rv.vox = 1; vox_tx_ms = 0; changed = 1; } }
+			if (k && !txing && !rf.open && !rf.carrier && !vox_hold) { if (radio_ptt(1)) { vox_tx = 1; rv.vox = 1; vox_tx_ms = 0; changed = 1; } }
 			else if (txing && vox_tx) {
 				vox_tx_ms += ms;
 				if (!k || vox_tx_ms >= 60000) {
@@ -1789,6 +1919,7 @@ void radio_tick(uint32_t ms)
 			}
 		}
 	}
+#endif
 	if (!txing && !scope_on && !hold) pump(ms);
 	// APRS+: the fixed and SmartBeaconing timers, messages, acks, queries and the digipeater: aprs_tick (aprs.c)
 	if (!scope_on && !hold) aprs_tick(ms);
@@ -1868,7 +1999,7 @@ void radio_tick(uint32_t ms)
 		for (int more = 0; n && more < 3; more++) {
 			if (tap_mode == 3) p25_samples(buf, n); else if (tap_mode == 5) dpmr_samples(buf, n); else if (tap_mode == 6) ysf_samples(buf, n);
 			else if (tap_mode == 8) m17_samples(buf, n); else if (tap_mode == 9) dstar_samples(buf, n); else if (tap_mode == 10) pocsag_samples(buf, n);
-			else if (tap_mode == 12) ssdvrx_samples(buf, n); else if (tap_mode == 13) b406_samples(buf, n); else if (tap_mode == 14) dsc_samples(buf, n);
+			else if (tap_mode == 11) tonefind_samples(buf, n); else if (tap_mode == 12) ssdvrx_samples(buf, n); else if (tap_mode == 13) b406_samples(buf, n); else if (tap_mode == 14) dsc_samples(buf, n);
 			else if (tap_mode == 7) wxtext_samples(buf, n); else nxdn_samples(buf, n);
 			n = c7_audio_half(buf);
 		}
@@ -1891,7 +2022,10 @@ void radio_tick(uint32_t ms)
 		}
 		else if (tap_mode == 8) { if (n) m17_samples(buf, n); m17_poll(); on = m17.active; }
 		else if (tap_mode == 9) { if (n) dstar_samples(buf, n); dstar_poll(); on = dstar.active; }
-		else if (tap_mode == 10) { if (n) pocsag_samples(buf, n); on = (uint8_t)pocsag_busy(); }	// the Pager
+		else if (tap_mode == 10) {	// the Pager: POCSAG and FLEX on the same flat audio (Settings > Pager mode picks)
+			if (n) { if (pager_mode != 2) pocsag_samples(buf, n); if (pager_mode != 1) flex_samples(buf, n); }
+			on = (uint8_t)((pager_mode != 2 && pocsag_busy()) || (pager_mode != 1 && flex_busy()));
+		}
 		else if (tap_mode == 11) { if (n) tonefind_samples(buf, n); on = 0; }	// the tone finder
 		else if (tap_mode == 12) { if (n) ssdvrx_samples(buf, n); on = 0; }	// SSDV (EA7JRS)
 		else if (tap_mode == 13) { if (n) b406_samples(buf, n); on = 0; }	// 406 MHz beacons (EA7JRS)
@@ -1931,6 +2065,13 @@ void radio_tick(uint32_t ms)
 			return;
 		}
 		if (txing) { tx_ms += ms; if (tot_s && tx_ms >= tot_s * 1000) { radio_ptt(0); why = "Transmit timeout"; changed = 1; } return; }
+		// 1.5 (GitHub #75): an answer owed to a stock radio (private call request, radio check, call alert, a confirmed
+		// text): only with Settings > DMR replies on, on a channel that transmits, not as the cable's hotspot or scanning
+		dmr_set_my_id(saved.dmr_id);
+		{
+			int may = dmr_replies && saved.dmr_id && !hot_on && !t3_on && !scanning && (vfo || zone_chan(zone, idx)->tx);
+			if (dmr_reply_poll(radio_tx_hz(), power_now(), may)) { sms_tx = 4; txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1; return; }
+		}
 		if (t3_on) {
 			static uint32_t terms; uint32_t hz; int ts;
 			int ended = dmr_stats.terms != terms; terms = dmr_stats.terms;
@@ -2156,6 +2297,7 @@ int radio_dmr_bset(int set)
 void radio_init(void)
 {
 	dstar_gps_line = dstar_gps;		// (EA7JRS: D-PRS)
+	dstar_data_rx = port_dv_rx;		// (EA7JRS: D-RATS)
 	dmr_cc_mode = saved.x[2] <= 2 ? saved.x[2] : 0;
 	dmr_bset = saved.x[3] <= 4 ? saved.x[3] : 0;
 	aprs_init();		// APRS+: the APRS settings, the decoders

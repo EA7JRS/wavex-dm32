@@ -1,0 +1,366 @@
+# WaveX+ (APRS+) for the Baofeng DM-32: user manual
+
+*Firmware WaveX 1.5 + APRS+. Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
+
+[Español](../es/MANUAL_USUARIO.md) · [Specifications](SPECIFICATIONS.md) · [Functions](FUNCTIONS.md) · [Index](../README.md)
+
+> **Before you start.** Back up the radio while it still runs Baofeng's firmware ([backup page](https://wavexradio.com/dm32/backup)). The DM-32 can always go back to stock. Transmitting needs the right licence. You use this firmware at your own risk. Most APRS+ functions are tested on the PC but **not yet on a radio**.
+
+## Contents
+
+1. [Install](#1-install)
+2. [Keys and home screen](#2-keys-and-home-screen)
+3. [The apps](#3-the-apps)
+4. [Settings](#4-settings)
+5. [APRS](#5-aprs)
+6. [Group watch, EAI and alerts](#6-group-watch-eai-and-alerts)
+7. [GPS, compass and GO TO](#7-gps-compass-and-go-to)
+8. [Satellites](#8-satellites)
+9. [Satellites with the computer or the APRS LoRa+ Rotor box (CAT)](#9-satellites-with-the-computer-or-the-aprs-lora-rotor-box-cat)
+10. [Packet, Winlink and D-RATS](#10-packet-winlink-and-d-rats)
+11. [Digital voice and reflectors](#11-digital-voice-and-reflectors)
+12. [Distress beacons (406 MHz)](#12-distress-beacons-406-mhz)
+13. [Marine DSC](#13-marine-dsc)
+14. [Weather](#14-weather)
+15. [SSTV and SSDV images](#15-sstv-and-ssdv-images)
+16. [Tools](#16-tools)
+17. [Transmit limits](#17-transmit-limits)
+18. [Troubleshooting](#18-troubleshooting)
+
+---
+
+## 1. Install
+
+1. Download `firmware/wavex-dm32-1.5-aprsplus-installer.html` from the repository and open it in Chrome or Edge (they have Web Serial).
+2. Plug the programming cable into the radio and the computer.
+3. Follow the page. The radio's own update mode is never written, so Baofeng's firmware can go back on.
+
+At start-up the radio shows the APRS+ logo over **WaveX+**.
+
+<img src="../img/boot.png" width="200" alt="Start-up screen: APRS+ logo, WaveX+">
+
+## 2. Keys and home screen
+
+| Key | Press | Hold |
+|---|---|---|
+| PTT | talk | – |
+| SK1 | channel → VFO, then through the modes (FM, AM, SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR, dPMR) | on the VFO: back to the channels |
+| SK2 | broadcast FM radio | as set in Settings > Keys |
+| OK | the apps | – |
+| Back | delete a digit | 1.5 s: lock / unlock the keys |
+| Up / Down, knob | next channel or VFO step | – |
+| P1 / P2 | squelch down / up | as set in Settings > Keys |
+| 0-9 | channel number or frequency | – |
+| `*` | swap sides A and B | 0.8 s: monitor |
+| `#` | scan on / off | – |
+
+<img src="../img/home.png" width="200" alt="Home screen">
+
+The **status bar** at the top shows the clock, the GPS pin (green with a fix), an **envelope** while an APRS message, a text or a page is unread, the **signal bars** in the S-meter's colours (grey when a tone or code mutes the signal; red bars by the output power while transmitting) and the **battery** in colour: green from 50 %, yellow 30-50 %, orange 15-30 %, red below.
+
+## 3. The apps
+
+OK on the home screen. `1`-`9` open a tile, `0` the next page, Back home. The bottom row: CALL, TEXT, RADIO (home), SETUP (Settings).
+
+<img src="../img/apps.png" width="200" alt="Apps, page 1">
+
+| Page | Apps |
+|---|---|
+| 1 | P25, SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
+| 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES |
+| 3 | TOOLS, GPS, CB, SSTV |
+
+## 4. Settings
+
+OK, then SETUP (gear). Up/Down pick a row, OK/P2 next value, P1 previous, Back leaves.
+
+| Group | Rows (APRS+ ones in **bold**) |
+|---|---|
+| Channel | Mode, Squelch, Step, **SSB step** (10 Hz / 100 Hz / 1 kHz), Width, Offset, **ARS**, TX power, **High power** (Full / 5 W; starts at 5 W), TX limit, Busy lock, **HF/6m preamp** (none, 10-25 dB) |
+| FM | CTCSS, DCS (separate receive and transmit), Roger, **Mic TX**, VOX, MDC ID, **DTMF lead-in** |
+| DMR & digital | Color code, Timeslot, Talkgroup, Trunking, **Roaming** (Off / On / Keep TG), **Roam below**, **Roam after**, Talk tone, **Mic TX** (digital), **RX AGC**, **RX gain**, Decoders, Call freq, **Share GPS**, **Text format** (Standard / ETSI / Motorola), Send alias, **DG-ID RX** |
+| Display & sound | Theme (**APRS+ auto, light, dark, amber, red, green, blue**), Brightness, Backlight, When idle, **LED** (All), Clock, Time zone, Start-up sound, End beep |
+| Lock & power | Auto lock, Power-on PIN, Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim |
+| Scan & more | Resume, Scan, Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive, Freq trim, GPS, Text alerts, **Cable**, **KISS on** (APRS / Channel), **NMEA talker** (As sent / GP), **NMEA waypoints** (Off / GPWPL / Kenwood), **AIS alarm** (Off / CPA 0.5, 1, 2 nm) |
+| Keys | SK1 key, SK2 key, SK1 hold, SK2 hold, P1 hold, P2 hold |
+| Zones & region | WaveX zone, Old zones, Time zone, **Region** (Auto, IARU R1/R2/R3), **APRS** frequency, **APRS path**, CB band |
+| About | version, CPU, DSP/FPU |
+
+## 5. APRS
+
+<img src="../img/aprs_list.png" width="200" alt="APRS list"> <img src="../img/aprs_card.png" width="200" alt="A station's card"> <img src="../img/aprs_map.png" width="200" alt="APRS map">
+
+**First steps**
+
+1. Settings > Zones & region > **APRS**: your country's frequency (144.800 in Europe, 144.390 in North America...). 145.825 is the ISS: it is sent with the path `ARISS,WIDE2-1`.
+2. Settings > Zones & region > **APRS path**: WIDE1,2 by default; WIDE2-1 in busy areas.
+3. APRS app, `9` Setup: your callsign and SSID (Back on a letter deletes, P1/P2 change the SSID), **Beacon On**, the smart beaconing profile, the format, the FEC and the **symbol** (a grid of icons).
+
+**In the list**
+
+| Key | Does |
+|---|---|
+| OK | the station's card |
+| 1 | messages |
+| 5 | the group page |
+| 9 | Setup |
+| 0 | the map |
+| P2 | send a beacon now |
+| `#` | beacon interval |
+| `*` | your callsign |
+
+**On a station's card**: OK message; `0` **QSY** (tunes the VFO to the frequency the station announces, with offset and tones); `#` GO TO; `*` add to / remove from the group; Up/Down the next station.
+
+**Messages**: digits type (like a phone), `#` delete, `*` who to, Up/Down the stations that take messages, P1/P2 quick texts, OK send. Messages to you are acknowledged; yours are sent again after 30, 60, 120 and 240 s until acknowledged.
+
+**Emergency**: Setup > Emergency, OK twice: Mic-E Emergency beacons every minute; OK stops them.
+
+## 6. Group watch, EAI and alerts
+
+**Group**: on a station's card `*` adds it (up to five). The group page (`5` in the list) shows each member IN or OUT of range with distance, bearing and age. OK card, `#` radar, `*` ping one (answer `pong, 73!`), `0` ping all, P1/P2 a quick text to all in range.
+
+**EAI**: a group member can start your emergency with a message `EAI <code>`. While it is on, the radio beeps or opens the microphone on the channel and sends APRS beacons. **Man down** starts it after minutes without a key press.
+
+**Alert window**: an emergency heard (APRS emergency, a 406 MHz beacon, a DSC distress or a DSC call for your MMSI) opens over any screen.
+
+<img src="../img/alert.png" width="200" alt="APRS emergency alert">
+
+OK: GO TO. `*`: the card. Back: close. It chimes every 10 s for a minute; the same one, once closed, stays quiet 10 minutes.
+
+## 7. GPS, compass and GO TO
+
+<img src="../img/gps.png" width="200" alt="GPS"> <img src="../img/compass.png" width="200" alt="Compass">
+
+GPS app: fix, latitude, longitude, grid, altitude, speed, course and satellites by system. Down: the **compass**. Course up (`#`: north up, `0`: true / magnetic). With a destination (GO TO from an APRS card, a waypoint, VOR, 406 MHz beacon or DSC call) the arrow points to it, with distance, bearing, how much to turn and time left. The radio has no magnetometer: when you stand still the heading is that of your last movement.
+
+### 7.1 To a chart plotter, a GPS navigator or a map program (NMEA out)
+
+1. Settings > Scan & more > **Cable = NMEA out**. The plotter or program: NMEA 0183 on the serial port, **115200** baud (set the plotter's port to that speed, or use a converter).
+2. **NMEA talker**: *GP* if the program only reads `$GPRMC` / `$GPGGA`; otherwise *As sent*.
+3. **NMEA waypoints**: *GPWPL* (any plotter), *Kenwood* (`$PKWDWPL`, with symbol, speed, course and altitude: Garmin navigators and programs that read Kenwood APRS radios) or *Off*.
+
+What the plotter gets besides your position:
+
+| It shows | From |
+|---|---|
+| APRS stations and objects as waypoints, named by their callsign | the APRS app's list (DSC ships, DMR / D-STAR / C4FM stations included) |
+| 406 MHz distress beacons as waypoints `406xxxxxx` | Tools > Distress beacons (not self-tests) |
+| DSC calls (`$CDDSC`), as from a marine VHF radio | Tools > Marine DSC |
+| The destination of GO TO (`$GPRMB`): range, bearing, closing speed | GO TO on a card, a waypoint, a VOR, a beacon or a DSC call |
+
+Waypoints go out when a station is heard with a new position, and all of them again every 5 minutes. A line garbled by the GPS module is not passed on.
+
+### 7.2 AIS from a receiver on the cable
+
+The radio cannot receive AIS on the air, but it reads what an **AIS receiver** sends on the cable (`!AIVDM` sentences): a dAISy, the APRS LoRa+ MAPRS transponder, or a plotter's AIS output through a computer, a Raspberry Pi or an NMEA multiplexer.
+
+1. Settings > Scan & more > **Cable = NMEA out** (the same cable takes AIS in and gives NMEA out).
+2. The receiver's NMEA output at **115200** baud into the cable.
+3. Settings > Scan & more > **AIS alarm**: *Off*, or the closest approach that sets off the collision alarm (CPA 0.5, 1 or 2 nm within 20 minutes).
+
+<img src="../img/ais_collision.png" width="200" alt="AIS collision risk"> <img src="../img/ais_alert.png" width="200" alt="AIS-SART active"> <img src="../img/ais_card.png" width="200" alt="A ship's card">
+
+- Ships appear in the **APRS list and map** by MMSI, with their name (once their static message arrives), speed and course; GO TO points the compass at them. The nearest 8 are kept.
+- An active **AIS-SART, MOB or EPIRB-AIS** opens the alert window in red.
+- **AIS COLLISION RISK** (orange): a ship whose closest point of approach falls under your AIS alarm within 20 minutes, from your GPS course and speed and its own. It needs a GPS fix.
+
+## 8. Satellites
+
+<img src="../img/sat.png" width="200" alt="Satellites"> <img src="../img/sat_pass.png" width="200" alt="A pass"> <img src="../img/sat_sky.png" width="200" alt="Sky">
+
+Load the orbits from WaveX's [Satellites page](https://wavexradio.com/dm32/satellites). The SAT app lists the satellites by their next pass.
+
+1. OK on a satellite: the pass (azimuth, elevation, range, range rate, RX and TX with Doppler, AOS, maximum elevation).
+2. Up/Down: the **sky** page and the **pointing** page (the APRS LoRa+ dial).
+3. **OK: tune the radio**. The downlink and uplink are corrected on their own.
+4. `*` / `#`: trim ±5 kHz if the satellite or the radio is off frequency. `0`: the 74.4 Hz tone that arms SO-50.
+
+Settings > Scan & more > **Pass alarm**: 5 or 10 minutes before.
+
+## 9. Satellites with the computer or the APRS LoRa+ Rotor box (CAT)
+
+The radio can be tuned by a program or by the APRS LoRa+ Rotor box, with **split** (receive on VFO A, transmit on VFO B), **CTCSS** and **mode**, and Doppler corrections every second or two.
+
+**By the cable (Kenwood TS-2000 CAT)**
+
+1. Settings > Scan & more > **Cable = CAT**.
+2. In the program: rig **Kenwood TS-2000** (hamlib model 2014), 115200 baud, 8N1, no handshake.
+   - APRS LoRa+ Rotor box: Radio (CAT) > protocol **Kenwood / Elecraft**, 115200 baud. On the Raspberry Pi box: Hamlib model 2014.
+   - Other programs (through `rigctld -m 2014 -r /dev/ttyUSB0 -s 115200`, or straight to the port) work when they use **split**: downlink on VFO A, uplink as the split frequency (`FB` / `I`) and split on (`FR0;FT1;` / `S 1 VFOB`).
+3. Choose the satellite in the program or the box: it sends the downlink to VFO A, the uplink to VFO B, split on, the mode and the uplink tone.
+
+> **Gpredict.** Its *Duplex TRX* type switches between VFO A and VFO B (`V`) instead of using split, as for radios with two receivers; with one receiver the DM-32 would follow the uplink. Its *Simplex TRX* type moves the frequency while transmitting, which the DM-32 applies only after PTT is released. Neither has been tried: use a program that uses split, or the Rotor box.
+
+**By the network (rigctld inside the radio)**
+
+1. Settings > Scan & more > **Cable = Network**; the computer (or Raspberry Pi) brings up PPP over the cable: the radio is at **10.73.0.1**.
+2. In the program: hamlib **NET rigctl** (model 2) at `10.73.0.1:4532`. In the Rotor box: protocol **rigctl**, host 10.73.0.1, port 4532.
+
+**What works**
+
+| Function | Kenwood | rigctl |
+|---|---|---|
+| Downlink frequency | `FA` | `F` |
+| Uplink frequency | `FB` | `I` |
+| Split | `FR0;FT1;` | `S 1 VFOB` |
+| Mode | `MD4` FM, `MD2` USB, `MD5` AM | `M FM`, `M USB`, `M AM` |
+| Uplink CTCSS | `TN01;TO1;` (01 = 67.0 Hz) | `C 670`, `U TONE 1` |
+| Tone squelch | `CN..;CT1;` | `U TSQL 1` |
+| PTT | `TX;` / `RX;` | `T 1` / `T 0` |
+
+Notes: SSB is received as USB only (LSB is refused). The radio's transmit limits apply to PTT from the computer too. A frequency change that arrives while transmitting is applied when PTT is released. The frequency is saved 20 s after the last change, so the flash is not written at every Doppler step.
+
+> The DM-32 does not control a rotor: it is the Rotor box that controls the radio.
+
+## 10. Packet, Winlink and D-RATS
+
+**KISS TNC (APRS programs)**: Settings > Scan & more > **Cable = KISS TNC**, KISS on = **APRS**. Program: KISS on the serial port, 115200. KISS port 0 as APRS Setup, 1 AX.25, 2 FX.25, 3 IL2P.
+
+**Winlink (Pat, Winlink Express)**
+
+1. Tune a FM channel or the VFO on the RMS packet gateway's frequency.
+2. Settings > Scan & more > **Cable = KISS TNC** and **KISS on = Channel**.
+3. In Pat or Winlink Express: Packet, KISS TNC on the serial port, 115200, 1200 baud. Use KISS port 0/1 (AX.25) or 2 (FX.25): RMS gateways do not read IL2P.
+4. Connect to the gateway. Frames go out when the channel is clear, with the program's TXDELAY, P and SlotTime.
+
+**D-RATS**
+
+1. Tune a D-STAR channel.
+2. Settings > Scan & more > **Cable = D-RATS**.
+3. In D-RATS: the radio's serial port, 115200, as an ICOM radio. Data keys the radio up by itself when the channel is clear and stops 0.6 s after the last byte. About 700 bit/s net: chat, forms, short mails, small files.
+
+## 11. Digital voice and reflectors
+
+- **DMR roaming**: Settings > DMR & digital > Roaming = On or **Keep TG** (your talk group and slot follow you). Roam below / after set when to change. SK2 (if set) or a key: Roam now.
+- **DMR texts**: Settings > DMR & digital > **Text format**: Standard, ETSI or **Motorola** (TMS, for MOTOTRBO radios and BrandMeister).
+- **C4FM**: DG-ID RX filters by DG-ID (All = 00).
+- **Share GPS**: your position in DMR calls (GPS Info) and D-STAR transmissions (D-PRS).
+
+<img src="../img/reflectors.png" width="200" alt="Reflectors">
+
+**Tools > Reflectors** on a digital channel:
+
+| Mode | How |
+|---|---|
+| D-STAR | P1/P2 REF / XRF / DCS, digits the number, OK link; unlink, info, echo |
+| M17 | P1/P2 M17- / URF, type, OK link; UNLINK, INFO, ECHO |
+| YSF | WIRES-X rooms (Tools > WIRES-X) |
+| P25 / NXDN | the talk group is the reflector; 9999 unlinks, 10 parrot |
+| DMR | 4000 unlinks, 9990 parrot; **DMR+**: type 4001-4999, OK links; *Link status* (5000); *Gateway prefix* for DMRGateway. Talk on **TG9, TS2** |
+
+## 12. Distress beacons (406 MHz)
+
+<img src="../img/b406_list.png" width="200" alt="406 MHz beacons"> <img src="../img/b406_card.png" width="200" alt="A beacon's card">
+
+Tools > **Distress beacons**. The radio listens on 406.031 MHz (P1/P2: 406.025 / 406.037). Alerts are red, self-tests grey. OK: the beacon's card (Hex ID, protocol, MMSI, position, distance and bearing); OK again: GO TO. `*`: **121.5 MHz homing** with a big signal bar and its peak (`0` resets the peak). A real alert also opens the alert window. Receive only.
+
+> If you hear a real distress beacon, tell the rescue authorities (MRCC / JRCC, 112). Do not rely on this receiver for safety.
+
+## 13. Marine DSC
+
+<img src="../img/dsc_list.png" width="200" alt="DSC list"> <img src="../img/dsc_card.png" width="200" alt="A DSC call"> <img src="../img/dsc_alert.png" width="200" alt="DSC distress alert">
+
+Tools > **Marine DSC**: the radio listens on channel 70 (156.525 MHz) and lists the calls (distress red, urgency orange, safety yellow).
+
+| Key | Does |
+|---|---|
+| OK | the call's card |
+| `#` in the list | your MMSIs (two; OK saves, then the second) |
+| `#` on a call or alert | listen on the proposed channel (16 for distress / urgency without one) |
+| `*` | Auto channel On / Off |
+| Back on a channel | back to channel 70 |
+
+A call to your MMSI, or an area call covering you, opens *DSC CALL FOR YOU*. With Auto channel on, the radio goes to the proposed channel by itself for a call for you or a distress; after 5 minutes without signal it returns to channel 70.
+
+**Receive only.** PTT does nothing on channel 70 or on the channel you listen to: the DM-32 is not a type-approved marine radio. Never use it instead of the ship's DSC radio.
+
+## 14. Weather
+
+<img src="../img/weather.png" width="200" alt="Weather">
+
+WEATHER app, P1/P2 change page:
+
+- **NOAA**: seven channels with an S-meter each, the strongest first; OK listens.
+- **Alerts**: SAME headers decoded (what, when, how long, where, who).
+- **APRS**: weather stations heard, nearest first (works anywhere).
+- **Area**: up to four SAME county codes; with any set, only alerts for them sound.
+
+Settings > Scan & more > **Weather alert** listens for the alert tone.
+
+## 15. SSTV and SSDV images
+
+**SSTV** app: Martin M1, Scottie S1, Robot 36, PD 120. Tune the frequency, open the app; the radio stays in FM while it is open.
+
+**Tools > SSDV images**: pictures from the APRS LoRa+ tracker or app (for example an eQSL).
+
+<img src="../img/ssdv.png" width="200" alt="SSDV"> <img src="../../../screenshots/aprsplus-eqsl-ssdv.png" width="320" alt="eQSL by SSDV">
+
+P1/P2: the frequency (434.000 MHz or the channel you are on). `*`: 4800 / 2400 Bd. `0`: clear the picture. The picture is drawn as packets arrive and kept in flash.
+
+## 16. Tools
+
+<img src="../img/tools.png" width="200" alt="Tools">
+
+| Tool | Use |
+|---|---|
+| Signal graph | dBm over the last 20 s |
+| **Tone scan** | finds the CTCSS / DCS of a signal in 1-2 s; OK keeps it for receive and transmit; `#` DCS inverted |
+| Reverse, Talkaround | on a repeater channel |
+| **Morse** | type and send; **Down**: CW beacon, fox and ARTS (below) |
+| S-meter | needle, peak, antenna check |
+| Waypoints | three places, GO TO |
+| DTMF dialer, WIRES-X | |
+| **Reflectors** | see 11 |
+| **SSDV images**, **Distress beacons**, **Marine DSC** | see 12, 13, 15 |
+| Network | the radio on the computer's network |
+| GPS track | GPX over the cable |
+| Freq counter | strongest transmitter nearby |
+| **VOR ident** | the 20 nearest VORs; OK tunes and checks the ident; `#` GO TO |
+| Find channel, Reference, Flashlight, Save VFO, Clone to radio, Radio check, DMR check, About | |
+
+<img src="../img/tone.png" width="200" alt="Tone"> <img src="../img/vor.png" width="200" alt="VOR"> <img src="../img/morse_beacon.png" width="200" alt="CW beacon">
+
+**CW beacon, fox and ARTS** (Morse app, Down): Up/Down a row, OK/P1/P2 change, `#` send now; any key stops it.
+
+- **Beacon**: a text every 1-60 minutes with `{CALL}`, `{LOC}` (6-character locator) and `{VBAT}`; dashes at stepped power if chosen. `VVV DE <call> <locator>` is what the APRS LoRa+ tracker and Rotor box read.
+- **Fox** (ARDF): MOE, MOI, MOS, MOH or MO5 in its minute of five; MO homing.
+- **ARTS**: both radios on the same DCS; IN RANGE / OUT OF RANGE.
+
+It sends a 700 Hz tone on FM, waits for a clear channel, and only on the amateur bands of your region.
+
+**Scope** (SCOPE app): `*` `#` or the knob move the marker, OK listens there, P1/P2 jump between signals, `1` `3` width, `5` centre, `0` pause.
+
+<img src="../img/scope.png" width="200" alt="Scope"> <img src="../img/clock.png" width="200" alt="Clock">
+
+**Clock**: OK start / stop, `*` reset, `#` timer; Down sets the time by hand (with no GPS it can also come from APRS).
+
+## 17. Transmit limits
+
+The radio refuses PTT and says why when:
+
+- the frequency is outside 136-174 / 400-470 MHz;
+- it is not an amateur band of your IARU region ("Not an amateur band in Region 1"). Set Settings > Zones & region > Region, or leave Auto (GPS, last position or time zone);
+- the mode does not fit the band-plan segment ("Band plan: ..."); a note appears on the home screen when you tune into such a segment;
+- automatic transmissions wait while the last 6 minutes hold 3 minutes on the air (50 % duty cycle). PTT and emergencies are never held back;
+- it is a receive-only mode (AM, SSB, the 10/8/6/4 m channels), channel 70, or 406.0-406.1 MHz.
+
+High gives 5 W; Settings > Channel > High power > Full for the PA's top.
+
+## 18. Troubleshooting
+
+| Problem | Try |
+|---|---|
+| The program does not talk to the radio by CAT | Cable = CAT, 115200 8N1, TS-2000 (model 2014); close the PC page (it uses the same port) |
+| Split does not work | send `FR0;FT1;` (Kenwood) or `S 1 VFOB` (rigctl) after setting both frequencies |
+| `?;` to `MD1;` | LSB is not available; use USB (`MD2;`) |
+| Winlink does not connect | KISS on = Channel; FM channel on the gateway frequency; KISS port 0/1 (not IL2P); check the band plan allows data there |
+| No APRS beacon | callsign set, Beacon On, GPS fix, APRS frequency inside a data segment of your region |
+| D-RATS sends nothing | D-STAR channel, Cable = D-RATS, channel clear |
+| The radio is slow to follow Doppler | normal: it retunes only when the frequency changes; the program should send every 1-2 s |
+| No AIS ships | Cable = NMEA out; the receiver at 115200 into the cable; sentences start with `!AIVDM` |
+| The plotter shows nothing | Cable = NMEA out; the plotter's port at 115200; NMEA talker = GP for old programs; NMEA waypoints not Off for stations |
+| Need logs for a bug report | Cable = Debug log, any serial terminal at 115200 |
+
+---
+
+[![PayPal](https://img.shields.io/badge/PayPal-donate-00457C?logo=paypal&logoColor=white)](https://paypal.me/ea7jrs) APRS+ is free; a donation to EA7JRS helps with test radios.

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gfx.h"
 
-color_t gfx_pal[6] = { RGB(0, 0, 0), RGB(28, 28, 30), RGB(44, 44, 46), RGB(58, 58, 60), RGB(255, 255, 255), RGB(142, 142, 147) };
+color_t gfx_pal[9] = { RGB(0, 0, 0), RGB(28, 28, 30), RGB(44, 44, 46), RGB(58, 58, 60), RGB(255, 255, 255), RGB(142, 142, 147), RGB(58, 58, 60), RGB(255, 255, 255), RGB(255, 255, 255) };
 uint8_t gfx_out_mode;
 static color_t out_in = 1, out_out = 1;
 void gfx_theme(int t)
 {
-	static const color_t th[15][6] = {
+	static const color_t th[16][6] = {
 		{ RGB(0, 0, 0), RGB(28, 28, 30), RGB(44, 44, 46), RGB(58, 58, 60), RGB(255, 255, 255), RGB(142, 142, 147) },	// WaveX
 		{ RGB(0, 0, 0), RGB(34, 0, 0), RGB(56, 4, 4), RGB(76, 12, 12), RGB(255, 48, 40), RGB(160, 36, 30) },		// Night red
 		{ RGB(0, 0, 0), RGB(24, 16, 6), RGB(44, 30, 10), RGB(64, 42, 14), RGB(255, 152, 24), RGB(176, 104, 24) },	// Black/orange
@@ -25,10 +25,16 @@ void gfx_theme(int t)
 		{ RGB(0x0C, 0x02, 0x02), RGB(0x15, 0x03, 0x03), RGB(0x1D, 0x04, 0x04), RGB(0x3A, 0x08, 0x08), RGB(0xF1, 0xC5, 0xC5), RGB(0xD0, 0x39, 0x39) },	// 12 night red
 		{ RGB(0x03, 0x0B, 0x03), RGB(0x05, 0x13, 0x05), RGB(0x07, 0x1A, 0x07), RGB(0x0D, 0x35, 0x0D), RGB(0xCC, 0xEA, 0xCC), RGB(0x51, 0xB8, 0x51) },	// 13 night green
 		{ RGB(0x03, 0x06, 0x0A), RGB(0x05, 0x0B, 0x12), RGB(0x07, 0x0F, 0x19), RGB(0x0F, 0x1E, 0x33), RGB(0xCC, 0xD9, 0xEA), RGB(0x51, 0x7C, 0xB8) },	// 14 night blue
+		// 1.5: Outdoor (GitHub #75): black, white text, light grey for the dim text, and (below) a bright yellow bar
+		// with black text on the selected row, for daylight
+		{ RGB(0, 0, 0), RGB(22, 22, 22), RGB(40, 40, 40), RGB(96, 96, 96), RGB(255, 255, 255), RGB(208, 208, 208) },	// 15 outdoor
 	};
-	if (t < 0 || t > 14) t = 0;
+	if (t < 0 || t > 15) t = 0;
 	for (int i = 0; i < 6; i++) gfx_pal[i] = th[t][i];
-	gfx_out_mode = (uint8_t)(t == 9 ? 1 : t >= 11 ? t - 9 : 0);	// dark keeps the WaveX colours
+	gfx_pal[6] = t == 15 ? RGB(255, 255, 0) : gfx_pal[3];	// the selected row
+	gfx_pal[7] = t == 15 ? RGB(0, 0, 0) : gfx_pal[4];		// and its text
+	gfx_pal[8] = t == 15 ? RGB(255, 255, 0) : gfx_pal[4];		// the ring round the selected app
+	gfx_out_mode = (uint8_t)(t == 9 ? 1 : t >= 11 && t <= 14 ? t - 9 : 0);	// dark keeps the WaveX colours
 	out_in = 1; out_out = 1;			// the last colour converted, for the new theme
 }
 // The APRS+ themes also change what goes to the panel (disp_color, disp_push), so that every colour fits the
@@ -153,6 +159,47 @@ static void round_any(int x, int y, int w, int h, int r, color_t c, color_t bg_t
 		}
 	}
 	gfx_fill(x, y + (top ? r : 0), w, h - (top ? r : 0) - (bot ? r : 0), c);
+}
+
+static int corner_cov(int r, int k, int i)	// 0..16: how much of pixel (k, i) of an r corner is inside the circle
+{
+	if (k >= r || i >= r) return 16;
+	int in = 0;
+	for (int sy = 0; sy < 4; sy++)
+		for (int sx = 0; sx < 4; sx++) {
+			int dx = 8 * r - (8 * k + 2 * sx + 1), dy = 8 * r - (8 * i + 2 * sy + 1);	// 1/8 px from centre
+			if (dx * dx + dy * dy <= 64 * r * r) in++;
+		}
+	return in;
+}
+// Eric (#93): a rounded rectangle in c with a rounded inset in fill, t px in (the ring round the selected app, and
+// with t 1 and c the background, the tile without it). Each pixel is painted once, a row at a time (no flash of the
+// ring colour under the tile: issue #74), and the pixels wholly outside the curve are left as they are, so the ring
+// keeps the rounded corners of a panel under it (the dock's)
+void gfx_round_ring(int x, int y, int w, int h, int r, int t, color_t c, color_t fill, color_t bg)
+{
+	if (2 * r > h) r = h / 2;
+	if (2 * r > w) r = w / 2;
+	int ri = r - t > 0 ? r - t : 0, ww = w > LCD_W ? LCD_W : w;
+	color_t row[LCD_W];
+	for (int j = 0; j < h; j++) {
+		int i = j < h - 1 - j ? j : h - 1 - j, trim = 0;	// the row's distance from the nearer edge
+		for (int k = 0; k < ww; k++) {
+			int kk = k < ww - 1 - k ? k : ww - 1 - k;
+			color_t p = c;
+			if (kk >= t && i >= t) p = gfx_blend(fill, c, (unsigned)(corner_cov(ri, kk - t, i - t) * 15 + 8) / 16);
+			int oc = corner_cov(r, kk, i);
+			if (!oc && k == trim) trim++;		// outside the curve: not painted
+			row[k] = gfx_blend(p, bg, (unsigned)(oc * 15 + 8) / 16);
+		}
+		int xx = x + trim, cw = ww - 2 * trim, cy = y + j, ch = 1, skip = trim;
+		if (cw <= 0) continue;
+		if (xx < 0) skip -= xx;
+		if (clip(&xx, &cy, &cw, &ch)) {
+			disp_window(SAFE_X + xx, SAFE_Y + cy, cw, 1);
+			disp_push(row + skip, (uint32_t)cw);
+		}
+	}
 }
 
 static const glyph_t *find(const font_t *f, char ch)

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32 simulator: the firmware's screens on a PC. Usage: sim "key key ..." out.rgb565
 // Keys: 0-9 * # ok back up down p1 p2 sk1 sk2. Writes the 240 x 320 panel as RGB565, little endian.
+#include "../src/ais.h"
+#include "../src/aprs.h"
 #include "../src/pcread.h"
 #include <stdio.h>
 #include <string.h>
@@ -226,6 +228,17 @@ int main(int argc, char **argv)
 				for (int ms = 0; ms < 100; ms += 10) { radio_tick(10); ui_tick(10); }
 				continue;
 			}
+			if (!strncmp(t, "vfomode:", 8)) { radio_set_dmr(atoi(t + 8), 1, 1, 0); ui_redraw(); continue; }	// 1.5: tests: the VFO's mode (3 P25)
+			if (!strncmp(t, "p25enc:", 7)) { extern p25_state_t p25; p25.alg = (uint8_t)atoi(t + 7); p25.es_ok++; continue; }	// 1.5: tests: the call's encryption sync heard (128 clear)
+			if (!strcmp(t, "txst")) { printf("%d|", rv.tx); continue; }	// 1.5: tests: transmitting (1) or not
+			if (!strncmp(t, "vox:", 4)) {	// 1.5: tests: the mic level VOX reads (ADC channel 1), vox:<level>:<ms>, 10 ms ticks
+				extern int sim_mic_adc; sim_mic_adc = atoi(t + 4); const char *c = strchr(t + 4, ':');
+				for (int ms = c ? atoi(c + 1) : 0; ms > 0; ms -= 10) { radio_tick(10); ui_tick(10); }
+				continue;
+			}
+			if (!strcmp(t, "route")) { extern int sim_route; printf("%d|", sim_route); continue; }	// 1.5: tests: the decoders' route (1) or the mic's (0)
+			if (!strcmp(t, "phyoff")) { extern int sim_phy_off_asks; printf("%d|", sim_phy_off_asks); sim_phy_off_asks = 0; continue; }	// 1.5: phy_busy() asked with it off
+			if (!strcmp(t, "hz")) { printf("%u%s|", (unsigned)rv.hz, rv.scan ? "s" : ""); continue; }	// 1.5: tests: the frequency the radio is on (s: scanning)
 			if (!strncmp(t, "p25call:", 8)) {	// tests: a P25 group call heard on this talk group
 				extern p25_state_t p25; p25.lc_ok = 1; p25.group = 1; p25.tg = (uint16_t)atoi(t + 8); p25.src = 1234567; p25.nac = 0x293; p25.active = 1;
 				rv.rx = 1; ui_redraw(); for (int ms = 0; ms < 300; ms += 10) ui_tick(10);
@@ -252,6 +265,7 @@ int main(int argc, char **argv)
 			if (!strncmp(t, "tz:", 3)) { void ui_demo_tz(int); ui_demo_tz(atoi(t + 3)); continue; }	// pictures: a time zone by its number (6 Eastern)
 			if (!strcmp(t, "crash")) { void ui_crash_screen(uint32_t, uint32_t); ui_crash_screen(2, 0x0301ABCDu); continue; }	// what a crash shows
 			if (!strcmp(t, "quiet")) { void sim_stations(int n); sim_stations(0); continue; }	// tests: nothing on the air
+			if (!strncmp(t, "scankey:", 8)) { extern int sim_scan_from, sim_scan_n; sim_scan_n = 0; sim_scan_from = atoi(t + 8); continue; }	// 1.5 (sim_hw.c)
 			if (!strncmp(t, "pcnote:", 7)) {	// pictures: what the PC is doing over the cable (1.3.1), pcnote:w12 r5 s f c
 				void ui_pc_note(const char *, uint32_t, uint32_t, int); char k = t[7]; uint32_t v = (uint32_t)atoi(t + 8);
 				if (k == 'w') ui_pc_note("writing channels", v, 47, 0); else if (k == 'r') ui_pc_note("reading channels", v, 48, 0);
@@ -262,7 +276,17 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "dstartx")) { extern char sim_dstar_ur[9], sim_dstar_rpt1[9]; printf("%s|%s|", sim_dstar_rpt1, sim_dstar_ur); continue; }
 			if (!strcmp(t, "gwtx")) { extern char sim_m17_dst[10]; extern uint32_t sim_gw_dst; extern int sim_gw_grp; printf("%s|%u%s|", sim_m17_dst, sim_gw_dst, sim_gw_grp ? "" : "p"); continue; }	// tests: the last M17 / TG destination	// tests: the last D-STAR header sent (EA7JRS)
 			if (!strcmp(t, "offs")) { int ui_demo_offs(void); printf("%d|", ui_demo_offs()); continue; }	// tests: the Offset row, as its index
+			if (!strcmp(t, "pagedemo")) {	// pictures: made-up FLEX pages in the Pager list (not real traffic)
+				void pager_add(uint32_t, uint8_t, uint8_t, uint8_t, const char *);
+				pager_add(1234567, 3, 0, 16, "A1 Brandweer Voorbeeldstraat 12 Teststad 12345");
+				pager_add(1234568, 3, 0, 16, "Ambulance 17-999 Testlaan 5 Teststad, rit 12345");
+				pager_add(1234569, 3, 0, 16, "P 2 Brandmelding Testweg 80 Teststad (voorbeeldbericht, niet echt): rookmelder in kantoorpand, geen slachtoffers bekend, bevestigd door de meldkamer");
+				pager_add(1234570, 3, 0, 16, "Test bericht 4");
+				for (int ms = 0; ms < 600; ms += 10) { radio_tick(10); ui_tick(10); }
+				ui_redraw(); continue;
+			}
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
+			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use
 			if (!strncmp(t, "st:", 3)) {	// EA7JRS: tests: a signal on the air, st:<slot 0-11>,<Hz>,<dBm> (slots past the last are added)
 				void sim_station(int, uint32_t, int); void sim_stations(int); static int nst_used;
@@ -276,8 +300,11 @@ int main(int argc, char **argv)
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }
 				continue;
 			}
+			if (!strcmp(t, "bootlogo")) { void boot_logo(void); boot_logo(); continue; }	// EA7JRS: pictures: the start-up screen
 			if (!strcmp(t, "rxhz")) { printf("hz=%u|", (unsigned)rv.hz); continue; }	// EA7JRS: tests: the frequency shown
-			if (!strcmp(t, "txst")) { int rf_transmitting(void); printf("tx=%d|", rf_transmitting()); continue; }	// EA7JRS: tests: transmitting now?
+			if (!strcmp(t, "txrf")) { int rf_transmitting(void); printf("tx=%d|", rf_transmitting()); continue; }	// EA7JRS: tests: transmitting now? (the RF side)
+			if (!strncmp(t, "mmsi1:", 6)) { void ui_demo_mmsi(int, uint32_t); ui_demo_mmsi(0, (uint32_t)atol(t + 6)); continue; }	// EA7JRS: tests: your first MMSI (Marine DSC)
+			if (!strcmp(t, "mymmsi")) { uint32_t ui_demo_mmsi_get(int); printf("mmsi=%u|", (unsigned)ui_demo_mmsi_get(0)); continue; }
 			if (!strcmp(t, "dscdemo")) {	// EA7JRS: pictures: a DSC distress alert off New York, then an individual call
 				void dsc_inject(const uint8_t *, int);
 				static const uint8_t al[] = { 112, 112, 22, 41, 23, 45, 60, 105, 14, 3, 10, 73, 51, 10, 42, 100, 127 };
@@ -287,6 +314,21 @@ int main(int argc, char **argv)
 				for (int k = 0; k < 10; k++) ui_tick(1000);
 				x = 0; memcpy(b, in, sizeof in); for (int i = 1; i < (int)sizeof in; i++) x ^= in[i]; b[sizeof in] = (uint8_t)x; dsc_inject(b, (int)sizeof in + 1);
 				for (int k = 0; k < 3; k++) ui_tick(100);
+				continue;
+			}
+			if (!strncmp(t, "ais:", 4)) {	// EA7JRS: tests: an AIS sentence as from a receiver on the cable (port.c's path)
+				static char ab[240]; static ais_asm_t aa = { ab, sizeof ab, 0, 0, 0, 0 }; ais_msg_t m;
+				if (ais_sentence(&aa, t + 4, &m)) aprs_heard_ais(&m);
+				continue;
+			}
+			if (!strcmp(t, "alerts")) { const char *ui_demo_alert(int *); int n; const char *ti = ui_demo_alert(&n); printf("alerts=%d:%s|", n, ti); continue; }	// EA7JRS: tests
+			if (!strcmp(t, "nsta")) { printf("nsta=%d|", nstations); continue; }	// EA7JRS: tests: stations in the APRS list
+			if (!strcmp(t, "aisdemo")) {	// EA7JRS: pictures: a ship coming at you 1.5 nm north, its name, an AIS-SART 3 nm east
+				static const char *const l[] = { "!AIVDM,1,1,,A,15M:IfPP1pre>SPGCo>725`00000,0*24",
+					"!AIVDM,2,1,3,A,55M:IfP2;=`1L@?7;?@mJ0QDA<tp00000000001600000000000000000000,0*47", "!AIVDM,2,2,3,A,00000000000,2*27",
+					"!AIVDM,1,1,,A,1>M;`h>P00reQp`GBt`00?v00000,0*07" };
+				static char ab[240]; static ais_asm_t aa = { ab, sizeof ab, 0, 0, 0, 0 }; ais_msg_t m;
+				for (int i = 0; i < 4; i++) if (ais_sentence(&aa, l[i], &m)) { aprs_heard_ais(&m); for (int k = 0; k < 20; k++) ui_tick(10); }
 				continue;
 			}
 			if (!strcmp(t, "b406demo")) {	// EA7JRS: pictures: two 406 MHz beacons heard (an EPIRB off New York, a self-test)
