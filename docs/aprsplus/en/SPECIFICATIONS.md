@@ -40,11 +40,12 @@
 | Rule | Value |
 |---|---|
 | Hardware limits applied | 136 – 174 MHz and 400 – 470 MHz, also with the radio unlocked (the PA reaches 480 MHz; never tested above 470) |
-| Amateur bands of your IARU region | Region 1: 144 – 146 and 430 – 440 MHz. Region 2: 144 – 148, 222 – 225 and 420 – 450 MHz. Region 3: 144 – 148 and 430 – 440 MHz. Outside them: "Not an amateur band in Region n". With the region unknown, the US ranges as before |
+| Amateur bands of your IARU region | Region 1: 144 – 146 and 430 – 440 MHz. Region 2: 144 – 148, 222 – 225 and 420 – 450 MHz. Region 3: 144 – 148 and 430 – 440 MHz. Outside them: "Not amateur in Region n", with the region's bands on a second line. With the region unknown, the US ranges as before |
 | IARU band plan (2 m, 70 cm) | each transmission must fit its segment: Region 1 by the VHF Handbook 10.03 (February 2026), Region 2 by its 2016 plan, Region 3 by R3-004 rev. 2 (2019). PTT outside the segment is blocked, with the reason ("Band plan: …") |
 | Power | Low about 1 W, Mid about 5 W, High 5 W to start (as rated in both approvals); Settings > Channel > High power > Full brings back the PA's top (about 8 W UHF, 9 W VHF), as WaveX 1.5 starts |
 | Duty cycle | what the radio sends by itself (APRS beacons, digipeating, frames from the PC, CW beacon, fox, ARTS, hotspot) waits while the last 6 minutes hold 3 minutes on the air (the grant's 50 %); PTT and emergencies (EAI) are never held back |
-| Never transmitted | 406.0 – 406.1 MHz (distress beacons); marine VHF (channel 70 and the channels a DSC call proposes) |
+| Never transmitted | 406.0 – 406.1 MHz (distress beacons); marine VHF 156.000 – 162.025 MHz (not a type-approved marine radio); PMR446 446.0 – 446.2 MHz |
+| Refusal messages | each refused PTT names its cause: hardware range (below 136, 174 – 400, above 470 MHz), 406 MHz, marine VHF, PMR446, region and its bands, listen-only install, receive-only channel, band plan, synthesizer not locked (`rf_tx_why()` in `src/rf.c`; table in the User manual, 17). The same checks on RF sections A (FD6818) and B (FD6818B), on the transmit frequency |
 | Transmit timer | Settings > Channel > TX limit: Off, 30 s, 1, 2, 3, 5 min |
 
 ## 3. Modes

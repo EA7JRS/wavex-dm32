@@ -644,6 +644,26 @@ int tx_policy_ok(uint32_t hz, int digital)
 	return (hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u) || IN_220(hz);	// 2 m, 70 cm (and 1.25 m)
 }
 
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): why a transmission on hz is refused, in words (GitHub bug 38: every
+// refusal said "Out of TX band"). In the order the checks come: the chip, the hardware (the PA's bands and 406 MHz),
+// the install, the region's amateur bands (marine VHF and PMR446 named), and else the synthesizer not locking
+const char *rf_tx_why(uint32_t hz)
+{
+	if (section == '-') return "Radio chip not locked";
+	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
+	if (!tx_hw_ok(hz)) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
+	int m = tx_policy();
+	if (m == 1) return "Listen-only install\n(chosen in the installer)";
+	if (m == 0 && !tx_policy_ok(hz, 0)) {
+		if (hz >= 156000000u && hz <= 162025000u) return "Marine VHF: receive only\n(not a type-approved marine radio)";
+		if (hz >= 446000000u && hz <= 446200000u) return "PMR446: receive only\n(not an amateur band)";
+		static const char *const r[4] = { "Not an amateur band\nTX: 144-148, 420-450 MHz", "Not amateur in Region 1\nTX: 144-146, 430-440 MHz",
+			"Not amateur in Region 2\nTX: 144-148, 420-450 MHz", "Not amateur in Region 3\nTX: 144-148, 430-440 MHz" };
+		return r[tx_reg >= 1 && tx_reg <= 3 ? tx_reg : 0];
+	}
+	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
+}
+
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 {
 	int cw = cw_next; cw_next = 0;		// (EA7JRS: for this transmission only, whatever happens below)

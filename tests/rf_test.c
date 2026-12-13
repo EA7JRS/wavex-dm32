@@ -274,6 +274,23 @@ int main(void)
 	check("Region 2: 147.000 and 446.000 yes; GMRS 462.5625 no", tx_policy_ok(147000000u, 0) && tx_policy_ok(446000000u, 1) && !tx_policy_ok(462562500u, 0), "");
 	rf_tx_region(0);
 	check("region not known: 2 m and 420-450 as before, but no PMR446 and no GMRS (EA7JRS)", tx_policy_ok(147000000u, 0) && tx_policy_ok(442000000u, 1) && !tx_policy_ok(446006250u, 0) && !tx_policy_ok(446106250u, 1) && !tx_policy_ok(462562500u, 0), "");
+	// EA7JRS (bug 38): each refusal names its cause
+	{
+		char sv = section; section = 'B';
+		rf_tx_region(1);
+		check("why: CB 27 MHz = no transmitter below 136 MHz", !strncmp(rf_tx_why(27185000u), "No transmitter below 136", 24), rf_tx_why(27185000u));
+		check("why: 300 MHz and 480 MHz = no transmitter on this frequency", !strncmp(rf_tx_why(300000000u), "No transmitter on this", 22) && !strncmp(rf_tx_why(480000000u), "No transmitter on this", 22), "");
+		check("why: 406.05 MHz = distress beacons", !strncmp(rf_tx_why(406050000u), "406.0-406.1", 11), rf_tx_why(406050000u));
+		check("why: 156.800 MHz (marine 16) = marine VHF", !strncmp(rf_tx_why(156800000u), "Marine VHF", 10), rf_tx_why(156800000u));
+		check("why: 446.00625 in Region 1 = PMR446", !strncmp(rf_tx_why(446006250u), "PMR446", 6), rf_tx_why(446006250u));
+		check("why: 147.000 in Region 1 = not amateur in Region 1", !strncmp(rf_tx_why(147000000u), "Not amateur in Region 1", 23), rf_tx_why(147000000u));
+		rf_tx_region(0);
+		check("why: 150.000, region unknown = not an amateur band", !strncmp(rf_tx_why(150000000u), "Not an amateur band", 19), rf_tx_why(150000000u));
+		check("why: 145.500 allowed = only the synthesizer is left", !strncmp(rf_tx_why(145500000u), "TX synthesizer", 14), rf_tx_why(145500000u));
+		section = '-';
+		check("why: no chip = radio chip not locked", !strcmp(rf_tx_why(145500000u), "Radio chip not locked"), "");
+		section = sv;
+	}
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);
 	return fails != 0;
 }

@@ -25,6 +25,7 @@ static const char *const cwb_fox[6] = { "MO", "MOE", "MOI", "MOS", "MOH", "MO5" 
 static uint8_t cwb_row, cwb_last_min = 255;
 static uint32_t cwb_since = 0xFFFFFFFFu, cwb_quiet, cwb_el;
 static const char *cwb_note = "";
+static const char *line1(const char *s) { static char b[48]; int i = 0; while (s[i] && s[i] != '\n' && i < 47) { b[i] = s[i]; i++; } b[i] = 0; return b; }	// (EA7JRS: a reason's first line, for one-line notes)
 
 static const char *cwb_code(char c)
 {
@@ -92,7 +93,7 @@ static void cwb_send(void)			// one beacon (or the fox's minute), now
 	while (keys_scan() != K_NONE) delay_ms(10);	// (the key that asked for it)
 	if (!radio_ham_tx()) { cwb_note = cwb_noham(); return; }	// (a CW beacon: the amateur bands only)
 	radio_tx_kind(radio_cw() ? BP_CW : BP_TONE, cwb_auto);		// (EA7JRS: an FM tone, for the band plan)
-	if (!radio_duty_ok() || !radio_ptt(1)) { cwb_note = radio_tx_why(); return; }	// (EA7JRS: the duty cycle)
+	if (!radio_duty_ok() || !radio_ptt(1)) { cwb_note = line1(radio_tx_why()); return; }	// (EA7JRS: the duty cycle)
 	cwb_el = 0;
 	ok = cwb_wait(300);
 	if (fox && CWB_FOX) {				// its minute: the letters over and over, then who it is
@@ -133,7 +134,7 @@ static void arts_poll(void)
 	if (!radio_ham_tx()) { cwb_note = cwb_noham(); return; }
 	if (radio_cw()) { cwb_note = "ARTS needs FM (DCS), not Mode CW"; return; }	// (EA7JRS)
 	radio_tx_kind(BP_TONE, cwb_auto);
-	if (!radio_duty_ok() || !radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
+	if (!radio_duty_ok() || !radio_ptt(1)) { cwb_note = line1(radio_tx_why()); return; }
 	if (arts_id_ms >= 600000 && saved.call[0]) {	// who it is, every 10 minutes
 		char t[24]; arts_id_ms = 0;
 		cwb_expand(t, sizeof t, "DE {CALL}");
@@ -173,7 +174,7 @@ static void cwb_tick(uint32_t ms)
 		if (due && here && cwb_quiet >= 500) cwb_last_min = rv.minute;
 	} else due = cwb_since >= every;
 	if (!due || !here || cwb_quiet < (CWB_MODE == 2 && CWB_FOX ? 500u : 2000u)) return;	// (a busy channel: it waits)
-	if (!radio_duty_ok()) { cwb_note = radio_tx_why(); return; }	// 1.5 (PR #86): 50 % of 6 minutes used: it waits
+	if (!radio_duty_ok()) { cwb_note = line1(radio_tx_why()); return; }	// 1.5 (PR #86): 50 % of 6 minutes used: it waits
 	cwb_since = 0;
 	cwb_auto = 1; cwb_send(); cwb_auto = 0;
 	if (screen == S_APP && app_id == A_MORSE && mo_page) cwb_draw(0);

@@ -42,11 +42,12 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | Regla | Valor |
 |---|---|
 | Límites de hardware aplicados | 136 – 174 MHz y 400 – 470 MHz, también con la radio desbloqueada (el amplificador llega a 480 MHz; nunca se ha probado por encima de 470) |
-| Bandas de aficionado de tu región IARU | Región 1: 144 – 146 y 430 – 440 MHz. Región 2: 144 – 148, 222 – 225 y 420 – 450 MHz. Región 3: 144 – 148 y 430 – 440 MHz. Fuera de ellas: «Not an amateur band in Region n». Con la región desconocida, los márgenes de EE. UU. como antes |
+| Bandas de aficionado de tu región IARU | Región 1: 144 – 146 y 430 – 440 MHz. Región 2: 144 – 148, 222 – 225 y 420 – 450 MHz. Región 3: 144 – 148 y 430 – 440 MHz. Fuera de ellas: «Not amateur in Region n», con las bandas de la región en una segunda línea. Con la región desconocida, los márgenes de EE. UU. como antes |
 | Plan de bandas IARU (2 m, 70 cm) | cada emisión debe caber en su segmento: Región 1 según el VHF Handbook 10.03 (febrero de 2026), Región 2 según su plan de 2016, Región 3 según R3-004 rev. 2 (2019). El PTT fuera del segmento se bloquea y se dice el motivo («Band plan: …») |
 | Potencia | Low ~1 W, Mid ~5 W, High empieza en 5 W (lo que dicen las dos homologaciones); *Settings > Channel > High power > Full* devuelve el máximo del amplificador (~8 W UHF, 9 W VHF), como empieza WaveX 1.5 |
 | Ciclo de trabajo | lo que la radio emite sola (balizas APRS, digirrepetidor, tramas del PC, baliza CW, zorro, ARTS, hotspot) espera mientras los últimos 6 minutos sumen 3 minutos en el aire (el 50 % de la homologación); el PTT y las emergencias (EAI) nunca esperan |
-| Nunca se emite | 406,0 – 406,1 MHz (radiobalizas); VHF marina (canal 70 y los canales que propone una llamada DSC) |
+| Nunca se emite | 406,0 – 406,1 MHz (radiobalizas); VHF marina 156,000 – 162,025 MHz (no es una radio marina homologada); PMR446 446,0 – 446,2 MHz |
+| Mensajes de rechazo | cada PTT rechazado dice su causa: margen del hardware (por debajo de 136, 174 – 400, por encima de 470 MHz), 406 MHz, VHF marina, PMR446, región y sus bandas, instalación solo de escucha, canal solo de recepción, plan de bandas, sintetizador sin enganchar (`rf_tx_why()` en `src/rf.c`; tabla en el Manual de usuario, 17). Las mismas comprobaciones en las secciones de RF A (FD6818) y B (FD6818B), sobre la frecuencia de emisión |
 | Temporizador de emisión | *Settings > Channel > TX limit*: Off, 30 s, 1, 2, 3, 5 min |
 
 ## 3. Modos

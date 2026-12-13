@@ -39,6 +39,7 @@ void rf_sub_peek(void);			// 1.2.1: a look at the tone / code flags between rf_p
 int tx_policy(void);
 int tx_policy_ok(uint32_t hz, int digital);
 void rf_tx_off(void);
+const char *rf_tx_why(uint32_t hz);	// EA7JRS: why a transmission there is refused, in words (two lines)
 // EA7JRS: CW (A1A): rf_cw_next(1) just before rf_tx_on makes that transmission an unmodulated carrier, the key up;
 // rf_cw_key keys it (5 ms raised-cosine edges). Experimental
 void rf_cw_next(int on);

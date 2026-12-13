@@ -104,11 +104,25 @@ void *sim_load(const char *path, long *n)
 #endif
 void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, wide, (uint16_t)(t ? t : d)); }
 static int sim_tx;
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if ((hz >= 136000000 && hz <= 174000000) || (hz >= 400000000 && hz <= 480000000)) { sim_tx = 1; return 1; } return 0; }
-int tx_policy(void) { return 0; }
+int tx_policy_ok(uint32_t hz, int digital);
 static int sim_reg; void rf_tx_region(int r) { sim_reg = r; }	// (as rf.c, EA7JRS: the region's amateur bands)
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; return 1; } return 0; }
+int tx_policy(void) { return 0; }
 int region_ham(int region, uint32_t hz);
-int tx_policy_ok(uint32_t hz, int digital) { if (sim_reg >= 1 && sim_reg <= 3) return region_ham(sim_reg, hz); return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
+int tx_policy_ok(uint32_t hz, int digital) { if (sim_reg >= 1 && sim_reg <= 3) return region_ham(sim_reg, hz); (void)digital; if (hz >= 446000000 && hz <= 446200000) return 0; return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (hz >= 222000000 && hz <= 225000000); }	// (as rf.c: no PMR446, no GMRS)
+const char *rf_tx_why(uint32_t hz)	// (EA7JRS: as rf.c, for the sim)
+{
+	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
+	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u))) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
+	if (!tx_policy_ok(hz, 0)) {
+		if (hz >= 156000000u && hz <= 162025000u) return "Marine VHF: receive only\n(not a type-approved marine radio)";
+		if (hz >= 446000000u && hz <= 446200000u) return "PMR446: receive only\n(not an amateur band)";
+		static const char *const r[4] = { "Not an amateur band\nTX: 144-148, 420-450 MHz", "Not amateur in Region 1\nTX: 144-146, 430-440 MHz",
+			"Not amateur in Region 2\nTX: 144-148, 420-450 MHz", "Not amateur in Region 3\nTX: 144-148, 430-440 MHz" };
+		return r[sim_reg >= 1 && sim_reg <= 3 ? sim_reg : 0];
+	}
+	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
+}
 void rf_tx_off(void) { sim_tx = 0; }
 void rf_cw_next(int on) { (void)on; } void rf_cw_key(int down) { (void)down; } int rf_cw_keyed(void) { return 0; }
 int rf_transmitting(void) { return sim_tx; }
