@@ -118,6 +118,8 @@ static char *put_fix(char *p, int32_t v, int decimals)	// 4071280, 5 -> "40.7128
 	return p;
 }
 static const char *mode_name(int m) { static const char *n[] = { "FM", "DMR", "P25", "NXDN", "NXDN96", "dPMR", "YSF", "M17", "D-STAR", "SSB", "AM" }; return n[m >= 0 && m < 11 ? m : 0]; }
+static char *put_tone(char *p, uint16_t t);	// (wx11.inc)
+static int side_b_now(void);
 static color_t mode_color(int m) { static const color_t c[] = { C_GREEN, C_BLUE, C_PURPLE, C_ORANGE, C_ORANGE, C_TEAL, C_PINK, C_RED, C_CYAN, C_YELLOW }; return c[m >= 0 && m < 10 ? m : 0]; }
 
 static uint8_t lt_day, lt_month, lt_year, lt_dst, time_known;
@@ -751,7 +753,7 @@ static int home_full;
 static void home_name(void)
 {
 	char t[80];
-	if (rv.dual == 2) { char *p = put_s(t, "B: "); put_s(p, rv.b_name); }
+	if (rv.dual == 2 && !rv.tx) { char *p = put_s(t, side_b_now() ? "A: " : "B: "); put_s(p, rv.name); }	// (the other side on the receiver: its own state, so its own name)
 	else if (fm_on) put_s(t, "FM RADIO ON");
 	else put_s(t, rv.tx ? (rv.vox ? "VOX TX" : "TX") : rv.ch ? rv.name : "VFO");	// 1.2: VOX says it keyed (Discord)
 	gfx_text_box(&f_med, 14, NAME_Y, 180, 22, 0, 0, t, rv.tx ? C_RED : rv.dual == 2 ? C_ORANGE : fm_on ? C_PINK : C_TEXT, C_CARD);
@@ -771,7 +773,7 @@ static void home_freq(void)
 		int n = (int)strlen(entry);
 		for (int i = 0; i < 7; i++) { if (i == (entry_big ? 4 : 3)) *p++ = '.'; *p++ = i < n ? entry[i] : '-'; }
 		*p = 0;
-	} else put_freq(t, rv.tx ? rv.tx_hz : rv.dual == 2 ? rv.b_hz : rv.hz, 4);
+	} else put_freq(t, rv.tx ? rv.tx_hz : rv.hz, 4);
 	int x = 12 + gfx_text_w(&f_freq, t);
 	gfx_item_t it[2] = { { &f_freq, 12, FREQ_Y, rv.tx ? C_RED : entry[0] ? C_CYAN : C_TEXT, t }, { &f_small, (int16_t)(x + 5), FREQ_Y + 19, C_DIM, "MHz" } };
 	gfx_text_panel(10, FREQ_Y, 206, 46, C_CARD, it, x + 5 + gfx_text_w(&f_small, "MHz") <= 214 ? 2 : 1);	// (typing: the dashes are wide)
@@ -798,7 +800,7 @@ static void home_pills(void)
 	else if (rv.ch) put_u(ch, rv.ch, 3, '0'); else put_s(ch, "VFO");
 	if (radio_monitoring()) { put_s(sq, "MON"); put_s(sq2, "MON"); }
 	else { p = put_s(sq, "SQ "); put_u(p, (uint32_t)radio_sq_now(), 1, '0'); p = put_s(sq2, "SQ"); put_u(p, (uint32_t)radio_sq_now(), 1, '0'); }	// the channel's own squelch
-	const char *lab[4] = { side_b_now() ? "B" : "A", ch, sq, rv.am ? "AM" : mode_name(rv.mode) };
+	const char *lab[4] = { (side_b_now() ^ (rv.dual == 2)) ? "B" : "A", ch, sq, rv.am ? "AM" : mode_name(rv.mode) };
 	const color_t col[4] = { C_RED, rv.scan ? C_RED : C_BLUE, C_ORANGE, rv.am ? C_YELLOW : mode_color(rv.mode) };
 	static const struct { uint8_t small, mode_small, pad, gap, brief; } lay[] = {
 		{ 0, 0, 8, 5, 0 }, { 0, 0, 6, 4, 0 }, { 0, 1, 6, 4, 0 }, { 1, 1, 5, 4, 0 }, { 1, 1, 4, 3, 0 }, { 1, 1, 4, 3, 1 } };
@@ -1006,7 +1008,8 @@ static void home_side_b(void)
 	if (home_full) gfx_round(CARD_X, B_Y, CARD_W, 66, 14, C_CARD, C_BG);
 	gfx_item_t it[3]; char bf[3][64]; int ni = 0;	// issue #74: the three lines are drawn in one go at the end
 #define SB_FIT(f_, x_, y_, s_, c_) do { if (ni < 3) { fit_item(&it[ni], bf[ni], f_, x_, y_, s_, c_, 206); ni++; } } while (0)
-	if (rv.mode == 2) {				// P25: the call from the link control (the vocoder is built in)
+	int sm = rv.dual == 1 && !rv.rx && !rv.tx ? 0 : rv.mode;	// dual watch on and nothing heard: the other side's card, whatever the mode in use
+	if (sm == 2) {				// P25: the call from the link control (the vocoder is built in)
 		static const char hx[] = "0123456789ABCDEF";
 		p = put_s(t, rv.rx ? "P25 CALL   NAC " : "P25   NAC ");
 		for (int i = 8; i >= 0; i -= 4) *p++ = hx[(p25.nac >> i) & 15];
@@ -1020,23 +1023,23 @@ static void home_side_b(void)
 		else if (p25.lc_ok && p25.src) { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); }
 		else put_s(t, "P25 app: calls and details");
 		SB_FIT(&f_small, 14, B_Y + 46, t, p25.es_ok && p25.alg != 0x80 ? C_ORANGE : rv.rx ? C_TEXT : C_DIM);
-	} else if (rv.mode == 6) {			// YSF: callsigns from the header / DN data channel
+	} else if (sm == 6) {			// YSF: callsigns from the header / DN data channel
 		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? (ysf.dt == 3 ? "YSF CALL  VW" : "YSF CALL  DN") : "YSF", rv.rx ? C_GREEN : C_DIM);
 		SB_FIT(&f_med, 14, B_Y + 24, ysf.src[0] ? ysf.src : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
 		if (ysf.dst[0]) { p = put_s(t, "To "); put_s(p, ysf.dst); } else if (!codec_ready()) put_s(t, "DN needs the voice codec"); else put_s(t, "DN and VW voice");
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
-	} else if (rv.mode == 7) {			// M17: callsigns from the LSF (by the LICH)
+	} else if (sm == 7) {			// M17: callsigns from the LSF (by the LICH)
 		p = put_s(t, rv.rx ? "M17 CALL   CAN " : "M17   CAN "); put_u(p, m17.can, 1, ' ');
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx ? C_GREEN : C_DIM);
 		SB_FIT(&f_med, 14, B_Y + 24, m17.src[0] ? m17.src : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
 		if (m17.dst[0]) { p = put_s(t, "To "); put_s(p, m17.dst); } else { p = put_s(t, "Codec 2, my call "); put_s(p, saved.call[0] ? saved.call : "not set"); }
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
-	} else if (rv.mode == 8) {			// D-STAR: MY / UR from the slow data, the text message
+	} else if (sm == 8) {			// D-STAR: MY / UR from the slow data, the text message
 		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? "D-STAR CALL" : "D-STAR", rv.rx ? C_GREEN : C_DIM);
 		SB_FIT(&f_med, 14, B_Y + 24, dstar.my[0] ? dstar.my : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
 		if (dstar.text[0]) put_s(t, dstar.text); else if (dstar.ur[0]) { p = put_s(t, "UR "); put_s(p, dstar.ur); } else { p = put_s(t, "My call "); put_s(p, saved.call[0] ? saved.call : "not set"); }
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
-	} else if (rv.mode == 5) {			// dPMR (receive only): the caller's ID from the header
+	} else if (sm == 5) {			// dPMR (receive only): the caller's ID from the header
 		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? "dPMR CALL" : "dPMR", rv.rx ? C_GREEN : C_DIM);
 		if (dpmr.id) { p = put_s(t, "From "); put_u(p, dpmr.id, 1, ' '); } else put_s(t, rv.rx ? "Voice" : "Listening");
 		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx ? C_CYAN : C_TEXT);
@@ -1044,7 +1047,7 @@ static void home_side_b(void)
 		else if (dpmr.to) { p = put_s(t, "To "); p = put_u(p, dpmr.to, 1, ' '); put_s(p, "   receive only"); }
 		else put_s(t, "Receive only");
 		SB_FIT(&f_small, 14, B_Y + 46, t, C_DIM);
-	} else if (rv.mode == 3 || rv.mode == 4) {	// NXDN: the caller from the VCALL
+	} else if (sm == 3 || sm == 4) {	// NXDN: the caller from the VCALL
 		p = put_s(t, rv.rx ? "NXDN CALL   RAN " : "NXDN   RAN "); put_u(p, nxdn.ran, 1, ' ');
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx ? C_GREEN : C_DIM);
 		if (nxdn.ids) { p = put_s(t, nxdn.group ? "TG " : "To "); if (nxdn.group) put_tg(p, TGN_NXDN, nxdn.dst); else put_u(p, nxdn.dst, 1, ' '); }
@@ -1054,7 +1057,7 @@ static void home_side_b(void)
 		else if (!codec_ready()) put_s(t, "No voice codec installed");
 		else { p = put_s(t, "My NXDN ID "); put_u(p, saved.nxdn_id ? saved.nxdn_id : 1, 1, ' '); }
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
-	} else if (rv.mode == 1) {
+	} else if (sm == 1) {
 		if (t3.state != T3_OFF && !rv.rx) {
 			char tt[80], *q = put_s(tt, t3.state == T3_FOLLOW ? "TIER III  CALL" : t3.state == T3_CAMPED ? "TIER III  CONTROL" : "TIER III  SEARCHING");
 			if (t3.unmapped_n) { q = put_s(q, "  ch "); put_u(q, t3.unmapped, 1, ' '); q = put_s(q + strlen(q), "?"); }
@@ -1074,12 +1077,18 @@ static void home_side_b(void)
 		else { p = put_s(t, "My ID "); if (radio_dmr_id()) put_u(p, radio_dmr_id(), 1, ' '); else put_s(p, "not set"); }
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx && dmr_call.emergency ? C_RED : rv.rx ? C_TEXT : C_DIM);
 	} else {
-		{ const char *sd = side_b_now() ? "SIDE A" : "SIDE B";
-		  char lb[80], *q = put_s(lb, sd); if (rv.dual) put_s(q, "  (dual watch on)"); else put_s(q, "  (* swaps)");
-		  SB_FIT(&f_small, 14, B_Y + 6, lb, rv.dual ? C_TEAL : C_DIM); }
+		// the side not on the receiver: while dual watch has the other side on it, the side it will come back to; its
+		// mode and what it listens for (tone or code; DMR colour code, slot, talk group)
+		int heard = rv.dual == 2, b = side_b_now() ^ heard;	// (b: this card is side A)
+		{ char lb[80], *q = put_s(lb, b ? "SIDE A" : "SIDE B");
+		  put_s(q, heard ? "  (back after the other)" : rv.dual ? "  (dual watch on)" : "  (* swaps)");
+		  SB_FIT(&f_small, 14, B_Y + 6, lb, heard ? C_ORANGE : rv.dual ? C_TEAL : C_DIM); }
 		p = put_freq(t, rv.b_hz, 3); p = put_s(p, "  "); put_s(p, rv.b_name);
 		SB_FIT(&f_med, 14, B_Y + 24, t, C_TEXT);
-		SB_FIT(&f_small, 14, B_Y + 46, mode_name(rv.b_mode), C_DIM);
+		p = put_s(t, mode_name(rv.b_mode));
+		if (rv.b_mode == 1) { p = put_s(p, "  CC"); p = put_u(p, rv.b_cc, 1, ' '); p = put_s(p, " TS"); p = put_u(p, rv.b_ts, 1, ' '); p = put_s(p, " TG "); put_u(p, rv.b_tg, 1, ' '); }
+		else if (rv.b_tone && (rv.b_mode == 0 || rv.b_mode == 10)) { p = put_s(p, rv.b_tone & 0x8000 ? "  code " : "  tone "); put_tone(p, rv.b_tone); }
+		SB_FIT(&f_small, 14, B_Y + 46, t, mode_color(rv.b_mode));
 	}
 	gfx_text_panel(13, B_Y + 5, 194, 60, C_CARD, it, ni);
 #undef SB_FIT
@@ -1184,7 +1193,7 @@ static void settings_draw(void);
 static void call_open(void);
 
 // The web demo's "try this" buttons: open an app by its place in the list (dock: NAPPS + 0..3), -1 home
-#ifdef WASM
+#if defined(WASM) || !defined(__csky__)	// (the website, and the PC simulator's tests)
 void ui_demo_setting(int i, int v)	// the website's Studio preview: a Settings row, applied as on the radio
 {
 	if (i < 0 || i >= NSET) return;
@@ -2352,8 +2361,8 @@ static void side_show_other(void)	// the other side's frequency and name to the 
 	if (saved.x[140] != 0xB1) return;
 	uint32_t hz; memcpy(&hz, &saved.x[145], 4);
 	int z = saved.x[142], i = saved.x[143] | saved.x[144] << 8;
-	if (!saved.x[141] && z < zone_count() && i < zone_len(z)) { const chan_t *c = zone_chan(z, i); radio_set_b(c->rx, c->name[0] ? c->name : "CHANNEL", c->am == 1); }
-	else if (hz) radio_set_b(hz, "VFO", saved.x[149] == 10);
+	if (saved.x[141] && !hz) return;
+	radio_set_b_side(saved.x[141], z, i, hz, saved.x[149]);	// (its whole state, for dual watch: radio.c)
 }
 static void ab_swap(void)
 {
@@ -2978,9 +2987,18 @@ static void sstv_draw(void)
 	gfx_text_c(&f_tiny, SAFE_W / 2, 282, "#: send a picture", C_DIM, C_BG);	// 1.5
 	sstv_status();
 }
+static uint8_t st_moved, st_pv; static int st_pz, st_pi; static uint32_t st_ph;	// (bug 29) where the radio was
+static void sstv_restore(void)	// leaving SSTV: back to the channel or VFO it was on (it stayed on the VFO at 145.800)
+{
+	if (!st_moved) return;
+	st_moved = 0;
+	if (rf.hz != sstv_hz()) return;	// tuned elsewhere meanwhile: left there
+	if (st_pv) radio_vfo(st_ph); else radio_select(st_pz, st_pi);
+}
 static void sstv_open(void)
 {
 	sstv_typing = 0; sstv_fresh = 1; sx_on = 0;
+	if (!st_moved) { st_moved = 1; st_pv = (uint8_t)radio_is_vfo(); st_pz = radio_zone(); st_pi = radio_index(); st_ph = rv.hz; }
 	vfo_clean();
 	radio_vfo(sstv_hz());
 	radio_force_fm(1);			// (EA7JRS: FM whatever the VFO's mode, no dual watch or scan)
@@ -3074,7 +3092,7 @@ static void open_app(int id)
 	fm_from_key = 0; fm_list = 0;
 	if (screen == S_APP && app_id == A_GW && id != A_GW) gw_leave();
 	if (screen == S_APP && app_id == A_SSDV && id != A_SSDV) ssdv_leave();
-	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); }	// (EA7JRS)
+	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
 	screen = S_APP;
 	app_id = id;
 	if (id == A_CHANNELS) channels_open(radio_zone());
@@ -3120,7 +3138,7 @@ static void sk2_action(void)		// Settings > SK2 key
 static void app_leave(void)
 {
 	radio_decoders(0);
-	if (app_id == A_SSTV) radio_force_fm(0);	// (EA7JRS)
+	if (app_id == A_SSTV) { radio_force_fm(0); sstv_restore(); }	// (EA7JRS)
 	if (app_id == A_APRS) aprs_restore();	// 1.1.3
 	if (app_id == A_PAGER) pager_restore();	// 1.2
 	if (app_id == A_SSDV) ssdv_leave();	// APRS+ (EA7JRS)
@@ -3523,7 +3541,12 @@ static void app_key(int k)
 		list_key(k); repeaters_draw();
 		break;
 	case A_RECENT:
-		if (k == K_OK && lst_n) { int was = vfo_clean(); radio_vfo(recent[lst_i].hz); screen = S_HOME; home_draw(); vfo_clean_note(was); return; }
+		if (k == K_OK && lst_n) {	// (bug 29) a channel of the zone in use on that frequency is chosen before the VFO
+			uint32_t hz = recent[lst_i].hz; int z = radio_zone(), n = radio_is_vfo() ? 0 : zone_len(z), i = 0;
+			for (; i < n; i++) if (zone_chan(z, i)->rx == hz) break;
+			if (i < n) { if (i != radio_index()) radio_select(z, i); screen = S_HOME; home_draw(); return; }
+			int was = vfo_clean(); radio_vfo(hz); screen = S_HOME; home_draw(); vfo_clean_note(was); return;
+		}
 		if (k == K_HASH && lst_n && recent[lst_i].src) { uint32_t id = recent[lst_i].src; open_app(A_CALL); cl_num = id; cl_dial(id); return; }
 		if (list_key(k)) recent_draw();
 		break;
@@ -3563,6 +3586,7 @@ static void app_key(int k)
 		if (k == K_OK && lst_i < C_IDS) { id_edit = lst_i + 1; id_val = 0; contacts_draw(); return; }	// typed fresh
 		if (k == K_OK) {
 			uint32_t id = tgs[lst_i - C_IDS].id;
+			if (radio_chan_dmr()) { radio_chan_tg(id); screen = S_HOME; home_draw(); toast("Talk group on this channel\n(until you change channel)"); return; }	// (bug 29: the channel stays)
 			settings[SET_TG].v = TG_CUSTOM; memcpy(&saved.x[130], &id, 4);	// a talk group not in the short list: kept as Custom
 			for (int t = 0; t < 12; t++) if (tg_ids[t] == id) settings[SET_TG].v = (uint8_t)t;
 			settings[SET_MODE].v = 1;
@@ -3839,7 +3863,7 @@ void ui_init(void)
 	if (saved.v[0] != 0xFF && (saved.v[20] | saved.v[21] | saved.v[22] | saved.v[23]))	// P25 transmit: NAC, talk group
 		radio_set_p25((uint16_t)(saved.v[20] << 8 | saved.v[21]), (uint16_t)(saved.v[22] << 8 | saved.v[23]));
 	dual_b = saved.b_idx < 40 ? saved.b_idx : 11;
-	radio_set_b(zone_chan(0, dual_b)->rx, zone_chan(0, dual_b)->name, zone_chan(0, dual_b)->am == 1);
+	radio_set_b_side(0, 0, dual_b, 0, 0);
 	side_show_other();	// 1.1.2: the other side (A/B) on the home card
 	rv.battery = 0; rv.battery_raw = -1; rv.hour = 12; rv.minute = 0;
 	screen = S_HOME;
@@ -4121,6 +4145,7 @@ void ui_key(int k)
 	radio_wake();
 	if (screen == S_PIN) { pin_key(k); return; }
 	if (screen == S_PC) { if (pc_fin) pc_leave(); return; }	// 1.3.1: a key while the PC works does nothing; after, back
+	if (k != K_PTT && !rv.tx && radio_on_b()) radio_b_back();	// dual watch had side B on the receiver: a key is for side A
 	ui_key2(k);
 	if (theme_redraw) { theme_redraw = 0; ui_redraw(); }
 }

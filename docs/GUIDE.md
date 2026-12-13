@@ -76,7 +76,7 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 12. **S-meter**: S1 to S9, then +20, +40, +60. It turns grey when the signal is muted (see below).
 13. **S reading**, or while you transmit the power and the seconds.
 14. **Detail line**: FM W or FM N (wide or narrow), + or - for a repeater offset, the tone (T100.0, D023N; "tx" before it when it is only sent). In digital modes: TS and CC for DMR, NAC for P25, and so on.
-15. **Second card**: the other side ("SIDE B (\* swaps)"), or in a digital mode the call: talk group, its name and who is talking.
+15. **Second card**: the other side ("SIDE B (\* swaps)") with its mode and tone or DMR colour code, slot and talk group, or in a digital mode the call: talk group, its name and who is talking.
 16. **Bottom card**: GPS satellites, battery volts and percent. Short messages appear over it.
 
 **A signal without the right tone or code.** When the receive tone or code keeps a signal muted, the meter turns grey and the detail line says "no tone" or "no code"; once a message says "Muted: signal without tone" and the tone it heard, and "Hold \* to hear it". Holding <kbd>&#42;</kbd> (Monitor) opens it.
@@ -222,7 +222,9 @@ The [zone editor](https://wavexradio.com/dm32/zones) makes zones and channels, i
 
 The red **A** or **B** shows the side in use. Each side keeps its own channel or VFO frequency and mode. <kbd>&#42;</kbd> swaps them; the second card shows the other side.
 
-**Dual watch** (the DUAL app, <kbd>OK</kbd>) listens to the other side too and switches to it when it hears something. In the app <kbd>Up</kbd> / <kbd>Down</kbd> pick the other side's channel and <kbd>P1</kbd> / <kbd>P2</kbd> its zone. PTT talks on side A, and dual watch carries on when you let go. It stays on after the radio is turned off and on.
+**Dual watch** (the DUAL app, <kbd>OK</kbd>) listens to the other side too. While the side in use is quiet it takes a short look at the other side (every 0.3 s, or every second when the side in use is digital, so its decoder keeps its sync). When it hears it, it puts that side's whole state on the receiver: its decoder, its tone or code and its squelch, so FM and DMR (or any digital mode) mix. A digital other side has 1.5 s to show a call; an idle carrier is left alone for 5 s. The other side stays 5 s after it goes quiet; its name shows in orange, and the second card shows the side it will come back to. PTT talks on side A, and any key brings side A back first. In the app <kbd>Up</kbd> / <kbd>Down</kbd> pick the other side's channel and <kbd>P1</kbd> / <kbd>P2</kbd> its zone. It stays on after the radio is turned off and on.
+
+A talk group picked in Contacts, or typed in the Call app, on a DMR channel is called on that channel until you choose another one (it took the radio to the VFO before). Recent calls picks the channel of the zone in use on that frequency before the VFO, and leaving SSTV puts the radio back on the channel it was on.
 
 <a id="talk"></a>
 

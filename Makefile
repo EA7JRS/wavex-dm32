@@ -102,6 +102,7 @@ test: sim
 	sh tests/rows_test.sh
 	sh tests/scan_test.sh
 	sh tests/chmode_test.sh
+	sh tests/dual_test.sh
 	sh tests/flex_test.sh
 	sh tests/flicker_test.sh
 	sh tests/roam_test.sh

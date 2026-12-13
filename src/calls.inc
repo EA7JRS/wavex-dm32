@@ -226,6 +226,11 @@ static int cl_dmr_on(void)		// the radio ready for a call
 }
 static void call_tg11(uint32_t tg)	// 1.1: the DMR VFO on any talk group (kept as Settings > Talkgroup = Custom)
 {
+	if (radio_chan_dmr()) {		// (bug 29) on a DMR channel, the channel stays: the talk group is called on it
+		radio_chan_tg(tg); cl_num = 0; screen = S_HOME; home_draw();
+		{ char t[80], *p = put_s(t, "Talk group "); p = put_u(p, tg, 1, ' '); put_s(p, "\non this channel"); toast(t); }
+		return;
+	}
 	memcpy(&saved.x[130], &tg, 4);
 	settings[SET_TG].v = TG_CUSTOM; settings[SET_MODE].v = 1;
 	saved.v[SET_TG] = TG_CUSTOM; saved.v[SET_MODE] = 1; settings_dirty();
