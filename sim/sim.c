@@ -17,6 +17,7 @@
 #include "../src/radio.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
+#include "../src/ysf.h"
 void gps_power(int on) { (void)on; }
 void gps_poll(void) {}
 
@@ -306,6 +307,15 @@ int main(int argc, char **argv)
 			}
 			if (!strcmp(t, "bootlogo")) { void boot_logo(void); boot_logo(); continue; }	// EA7JRS: pictures: the start-up screen
 			if (!strncmp(t, "setv:", 5)) { void ui_demo_set(int, int); int i = atoi(t + 5); const char *c = strchr(t, ','); ui_demo_set(i, c ? atoi(c + 1) : 0); for (int ms = 0; ms < 300; ms += 10) { radio_tick(10); ui_tick(10); } continue; }	// EA7JRS: tests: a Settings row set (setv:row,value)
+			if (!strncmp(t, "wxlist:", 7)) {	// EA7JRS: a node's rooms arrived in the WIRES-X tool: "wxlist:n,total[,cut]"
+				extern ysf_wx_list_t *ysf_wx_list; int n = 0, tot = 0, cut = 0; sscanf(t + 7, "%d,%d,%d", &n, &tot, &cut);
+				if (ysf_wx_list) { ysf_wx_list_t *L = ysf_wx_list; L->n = 0; L->total = (uint16_t)tot;
+					static const char *const nm[] = { "FCS00100", "FCS00290", "FCS00291", "FCS00330", "FCS00464", "FCS00500", "FCS00515" };
+					static const char *const ds[] = { "REPEATER", "ESPANA", "ANDALUCIA", "UK", "NETHERLANDS", "SCANDINAVIA", "PORTUGAL" };
+					for (int i = 0; i < n && i < 20; i++) { L->r[i].id = (uint32_t)(10 + i); snprintf(L->r[i].name, 17, "%s", nm[i % 7]); snprintf(L->r[i].desc, 15, "%s", ds[i % 7]); L->r[i].users = (uint8_t)(i * 3 % 7); }
+					L->n = (uint8_t)(n > 20 ? 20 : n); L->done = (uint8_t)(cut ? 2 : 1); L->seq++; }
+				continue; }
+			if (!strcmp(t, "cbmod")) { extern int sim_cb_fm, sim_cb_uk; printf("cb=%s%s|", sim_cb_fm ? "FM" : "AM", sim_cb_uk ? "+UK" : ""); continue; }	// EA7JRS: tests: CB radio's AM / FM
 			if (!strcmp(t, "aprshz")) { printf("aprs=%u|", (unsigned)radio_aprs_hz()); continue; }	// EA7JRS: tests: the APRS frequency in use
 			if (!strcmp(t, "rxhz")) { printf("hz=%u|", (unsigned)rv.hz); continue; }	// EA7JRS: tests: the frequency shown
 			if (!strcmp(t, "txrf")) { int rf_transmitting(void); printf("tx=%d|", rf_transmitting()); continue; }	// EA7JRS: tests: transmitting now? (the RF side)

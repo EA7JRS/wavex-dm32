@@ -73,6 +73,7 @@ void rf_fm_rx_db(int db);		// 1.5 (#76): FM / AM receive audio, -6..+6 dB (0: th
 void rf_atten(int on);			// 1.5: Hunt's attenuator: the band LNA off (strong signals close by)
 int rf_atten_on(void);
 void rf_cb_fm(int on);			// 1.1.3: CB in FM instead of AM
+void rf_cb_am_uk(int on);		// EA7JRS: CB in AM up to 27.995 MHz (the UK's 27/81 channels too)
 int rf_is_air(uint32_t hz);		// 1.3.1: 108-136 MHz
 int rf_is_am(uint32_t hz);		// AM here: the air band and CB (26.965-27.405)
 int bcast_rds(const char **ps, const char **rt);	// the station's RDS name and text (1: new)

@@ -248,7 +248,7 @@ Notas: la BLU solo se recibe en USB (LSB se rechaza). Los límites de emisión d
 |---|---|
 | D-STAR | P1/P2 REF / XRF / DCS, las cifras el número, OK enlaza; desenlazar, info, eco |
 | M17 | P1/P2 M17- / URF, escribir, OK enlaza; UNLINK, INFO, ECHO |
-| YSF | salas WIRES-X (*Tools > WIRES-X*) |
+| YSF | salas WIRES-X (*Tools > WIRES-X*): P1 todas las salas, P2 salas FCS, OK conecta; o tres cifras y `#` para una sala FCS (290 → FCS00290, enviada en DTMF), cinco cifras y `#` una sala por su ID, `*` desconecta |
 | P25 / NXDN | el grupo de conversación es el reflector; 9999 desenlaza, 10 loro |
 | DMR | 4000 desenlaza, 9990 loro; **DMR+**: escribe 4001-4999, OK enlaza; *Link status* (5000); *Gateway prefix* para DMRGateway. Se habla en **TG9, TS2** |
 
@@ -313,7 +313,8 @@ P1/P2: la frecuencia (434,000 MHz o el canal en que estés). `*`: 4800 / 2400 Bd
 | **Morse** | escribir y enviar; **Down**: baliza CW, zorro y ARTS (abajo) |
 | S-meter | aguja, pico, comprobación de antena |
 | Waypoints | tres lugares, GO TO |
-| DTMF dialer, WIRES-X | |
+| DTMF dialer, WIRES-X (ver 11) | |
+| CB | los 40 canales, solo recepción; `#` AM / FM |
 | **Reflectors** | ver 11 |
 | **SSDV images**, **Distress beacons**, **Marine DSC** | ver 12, 13, 15 |
 | Network | la radio en la red del ordenador |

@@ -182,6 +182,12 @@ El campo META de la LSF, sin cifrado, como lo envían OpenRTX y la especificaci�
 
 *Tools > **Reflectors*** en un canal digital: enlazar, desenlazar, estado y eco para D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (salas WIRES-X, DG-ID), P25 y NXDN (el grupo de conversación es el reflector, 9999 desenlaza, 10 loro), DMR (4000 desenlaza, 9990 loro, DMR+). `src/gw.inc`.
 
+**Salas WIRES-X y FCS** — en este fork (*Tools > WIRES-X*, canal YSF, a través de un nodo con YSFGateway):
+
+- **P1: todas las salas** del nodo y **P2: salas FCS** (una búsqueda WIRES-X de «FCS»), de 20 en 20 con el total; Arriba/Abajo y OK conecta a la elegida; P1/P2 en la lista: las 20 anteriores / siguientes. La respuesta del nodo (cerca de 1 KB en hasta cuatro bloques) se lee según llega, con su suma de control, en la memoria de la cascada del analizador de espectro, así que no gasta RAM.
+- **Una sala FCS por su número**: tres cifras y `#` (290 → FCS00290). La radio envía las teclas DTMF `A290` dentro de su voz C4FM, como un equipo Yaesu, y YSFGateway enlaza esa sala FCS. Cinco cifras y `#` conectan una sala por su ID como antes; `*` desenlaza.
+- Las teclas DTMF son las tramas de tono AMBE+2 que busca YSFGateway, bit a bit (`tests/wiresx_test.c` les aplica las propias reglas DTMF de YSFGateway); las peticiones y las respuestas largas se comprueban allí también contra el código WIRES-X de YSFGateway. `src/extras.inc`, `src/ysftx.c`, `src/ysf.c`.
+
 ### 5.6 Repetidores con su modo — en WaveX 1.5
 
 *Zone > Repeaters*: los repetidores DMR, D-STAR, C4FM, P25, NXDN y M17 se abren en su modo con tonos en cada sentido, código de color, slot y grupo. Se cargan con `tools/repeaters.html` desde tu exportación de RepeaterBook (o un CSV de CHIRP / Anytone), el más cercano primero, sin subir nada a internet.
@@ -239,6 +245,7 @@ App Weather, cuatro páginas (P1/P2): **NOAA** (siete canales con un S-metro cad
 | **Temas APRS+** — en la 1.5 | *Settings > Display & sound > Theme* | APRS+ automático (sol en tu posición), claro, oscuro y nocturno en ámbar, rojo, verde o azul |
 | **Audio RX/TX** — en la 1.5 | *Settings > FM / DMR & digital* | *Mic TX* para FM y otro para digital, *RX AGC*, *RX gain*, medidor del micrófono al emitir en FM |
 | **Recepción de 10/8/6/4 m** — enviado | zona WaveX, *Settings > Channel* | canales de llamada, paso de BLU, compensación de preamplificador HF/6 m |
+| **CB en AM / FM** — este fork | *Tools > CB*, `#` | AM o FM en los canales CB en cualquier momento; se mantiene hasta cambiar la banda CB en Ajustes (entonces vuelve el modo propio de esa banda); AM elegido a mano cubre también los canales 27/81 del Reino Unido; solo recepción |
 | **High power** | *Settings > Channel > High power* | la fila de la 1.5 (Full / 5 W); este fork empieza en 5 W, lo que dicen las dos homologaciones |
 | **Logo de arranque** | al encender | logo APRS+ sobre *WaveX+*; solo en este fork (una imagen cargada desde la página de PC de WaveX lo sustituye) |
 
