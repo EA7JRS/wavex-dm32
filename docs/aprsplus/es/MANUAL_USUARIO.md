@@ -47,7 +47,7 @@ Al encender, la radio muestra el logo APRS+ sobre **WaveX+**.
 |---|---|---|
 | PTT | hablar | – |
 | SK1 | de canal a VFO y luego por los modos (FM, AM, SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR) | en el VFO: vuelve a los canales |
-| SK2 | radio FM comercial | lo que se elija en *Settings > Keys* |
+| SK2 | radio FM comercial (RDS: nombre, tipo de programa, TP/TA, artista - título, hora, AF) | lo que se elija en *Settings > Keys* |
 | OK | las apps | – |
 | Back | borra una cifra | 1,5 s: bloquea / desbloquea el teclado |
 | Up / Down, mando | canal siguiente o un paso del VFO | – |

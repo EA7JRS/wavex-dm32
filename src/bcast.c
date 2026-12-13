@@ -102,12 +102,27 @@ void bcast_tune(uint32_t khz)
 	uint16_t t = r03; r03 |= 0x10; wr_all(); r03 = t;	// the tune bit only in this write
 	rds_reset();					// a new station: its own name
 }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): an alternative frequency of the same station tried (RDS AF): tuned
+// without forgetting its name, text and lists; and the de-emphasis of the region (50 us in Europe, Asia and Africa,
+// 75 us in the Americas), taken at the next power-on
+void bcast_af_tune(uint32_t khz)
+{
+	if (!on) return;
+	r02 &= ~(0x0100 | 0x0200); seeking = 0;
+	r03 = (uint16_t)(chan(khz) << 6 | band << 2 | 0x2);
+	r07 = (uint16_t)((r07 & ~0x0200) | (band == 3 ? 0x0200 : 0));
+	uint16_t t = r03; r03 |= 0x10; wr_all(); r03 = t;
+	rds_retuned();
+}
+static uint16_t de50;
+void bcast_deemph50(int on50) { de50 = on50 ? 0x0800 : 0; }
+int bcast_rssi(void) { uint16_t b = 0; return on && rd(0x0B, &b) ? b >> 9 : -1; }
 
 int bcast_on(uint32_t khz)
 {
 	if (!bcast_probe()) return 0;
 	r02 = 0xC000 | 0x0008 | 0x0004 | 0x0001;	// audio driven, unmuted, RDS on, new method, enabled; 32.768 kHz crystal
-	r03 = 0; r04 = 0x0000;		// 75 us de-emphasis (the Americas)
+	r03 = 0; r04 = de50;		// 75 us de-emphasis (the Americas); EA7JRS: 50 us elsewhere (bcast_deemph50)
 	r07 = (0x10 << 10) | 0x0002;	// soft blend
 	r02 |= 0x0002; wr_all();	// soft reset
 	delay_ms(5);
