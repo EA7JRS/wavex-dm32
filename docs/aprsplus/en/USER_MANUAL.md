@@ -67,8 +67,8 @@ OK on the home screen. `1`-`9` open a tile, `0` the next page, Back home. The bo
 | Page | Apps |
 |---|---|
 | 1 | DV (P25 trunking, Reflectors, WIRES-X, DMR check), SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
-| 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES |
-| 3 | TOOLS, GPS, IMAGES (SSTV, SSDV), MARINE (DSC, beacons, AIS) |
+| 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, TOOLS |
+| 3 | GPS, IMAGES (SSTV, SSDV), MARINE (DSC, beacons, AIS) |
 
 ## 4. Settings
 

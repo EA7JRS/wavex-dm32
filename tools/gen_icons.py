@@ -163,15 +163,6 @@ def dual():
     d.polygon([(P(4), P(20)), (P(10), P(15)), (P(10), P(25))], fill=255)
     return im
 
-def game():
-    im, d = new()
-    d.rounded_rectangle((P(2), P(8), P(28), P(23)), radius=P(7), fill=255)
-    d.rectangle((P(7), P(13.5), P(13), P(16)), fill=0)     # the cross
-    d.rectangle((P(8.8), P(11.5), P(11.2), P(18)), fill=0)
-    for x, y in ((20, 14), (24, 16.5)):                      # two buttons
-        d.ellipse((P(x - 1.7), P(y - 1.7), P(x + 1.7), P(y + 1.7)), fill=0)
-    return im
-
 def phone():
     # a handset at 45 degrees: two ear/mouth pads joined by a curved grip
     im, d = new()
@@ -207,7 +198,7 @@ def anchor():     # EA7JRS: Marine (DSC, distress beacons, AIS): an anchor
 ICONS = [("radio", radio), ("scope", scope), ("scan", scan), ("chat", chat), ("contacts", contacts),
          ("recent", recent), ("zones", zones), ("channels", channels), ("gps", gps), ("aprs", aprs), ("sat", sat),
          ("fm", fm), ("weather", weather), ("repeat", repeat), ("tools", tools), ("settings", settings),
-         ("pager", pager), ("p25", p25), ("dual", dual), ("game", game), ("phone", phone), ("image", image), ("anchor", anchor)]
+         ("pager", pager), ("p25", p25), ("dual", dual), ("phone", phone), ("image", image), ("anchor", anchor)]
 
 def pack(im, s):
     b = bytearray()

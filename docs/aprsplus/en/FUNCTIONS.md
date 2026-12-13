@@ -4,7 +4,7 @@
 
 [Español](../es/FUNCIONES.md) · [Specifications](SPECIFICATIONS.md) · [User manual](USER_MANUAL.md) · [Index](../README.md)
 
-This document lists what APRS+ adds to WaveX (now on 1.5), function by function: what it does, where it is, how it works inside and which source file holds it. The base functions of WaveX (channels, zones, the VFO, DMR calls, the Call and Text apps, games...) are in WaveX's own [guide](../../GUIDE.md) and [features](../../FEATURES.md).
+This document lists what APRS+ adds to WaveX (now on 1.5), function by function: what it does, where it is, how it works inside and which source file holds it. The base functions of WaveX (channels, zones, the VFO, DMR calls, the Call and Text apps...) are in WaveX's own [guide](../../GUIDE.md) and [features](../../FEATURES.md).
 
 Each function says whether it is **in WaveX 1.5** (it began here and WaveX took it, in its own way), was **sent to WaveX** as a pull request still open, or stays **in this fork** only.
 
