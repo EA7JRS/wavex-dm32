@@ -144,6 +144,8 @@ test: sim
 	sh tests/dscapp_test.sh
 	sh tests/nmeaout_test.sh
 	sh tests/aprsfreq_test.sh
+	gcc -O2 -Wall -Wextra -DXPLUS_TEST -Isrc -o build/xplus_test tests/xplus_test.c src/xplus.c
+	./build/xplus_test
 	sh tests/aisin_test.sh
 	gcc -O2 -Wall -Wextra -Isrc -o build/bandplan_test tests/bandplan_test.c src/bandplan.c
 	./build/bandplan_test

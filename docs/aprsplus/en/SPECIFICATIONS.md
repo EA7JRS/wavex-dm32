@@ -262,7 +262,8 @@ Settings rows (91 rows, `NSET <= 91`) are kept in `saved` as WaveX 1.5 keeps the
 | `x[176]` | (About's row: never written) |
 | `x[177]` | bit 0: Marine DSC's Auto channel; bits 4-7: the DMR+ gateway prefix |
 | `x[178..187]` | WaveX 1.5: the SAME county codes (four of 20 bits) |
-| flash `FLASH_XPLUS` (0xFBC000) | the fork's own sector (`src/xplus.c`): the two MMSIs (LE u32) and the WaveX zone's skips 41..56 |
+| flash `FLASH_XPLUS` / `FLASH_XPLUS2` (0xFBC000 / 0xFBD000) | the fork's own record (`src/xplus.c`), "LPS2" + count, two sectors used in turn, the newest good one read (a one-sector "PLUS" record from before is taken over): the two MMSIs (LE u32), the WaveX zone's skips 41..56, the custom APRS frequency |
+| crash log `stack_low` | the least stack ever left over under 256 bytes (0xFFFF none), kept over a restart (`main.c` stack_watch) |
 | flash `FLASH_APRS` | the APRS record: 1.5's layout, `eai` in its spare byte and `eai_code` after the group (a 1.5 record is taken over) |
 
 ## 8. Building and testing

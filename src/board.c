@@ -131,7 +131,7 @@ static void wd_go(uint32_t ticks)
 static int wd_on;
 void wd_start(void)		// about 4 s with no wd_feed: a restart
 {
-	if (crash_log.magic != CRASH_MAGIC) { crash_log.magic = CRASH_MAGIC; crash_log.vec = 0; crash_log.pc = 0; crash_log.quick = 0; crash_log.wd_quick = 0; }
+	if (crash_log.magic != CRASH_MAGIC) { crash_log.magic = CRASH_MAGIC; crash_log.vec = 0; crash_log.pc = 0; crash_log.quick = 0; crash_log.wd_quick = 0; crash_log.count = 0; crash_log.stack_low = 0xFFFF; }
 	if (crash_log.wd_quick >= 2) return;	// restarted twice right after starting: the watchdog stays off this time
 	crash_log.wd_quick++;
 	wd_go(336000000u);
@@ -160,7 +160,7 @@ void trap_c(void)
 	pin_out(PIN_AMP, 0);		// and the speaker
 	pin_out(PIN_LED_RED, 1);
 	dbg_puts("\nWaveX: trap\n");
-	if (crash_log.magic != CRASH_MAGIC) { crash_log.magic = CRASH_MAGIC; crash_log.quick = 0; crash_log.wd_quick = 0; crash_log.count = 0; }
+	if (crash_log.magic != CRASH_MAGIC) { crash_log.magic = CRASH_MAGIC; crash_log.quick = 0; crash_log.wd_quick = 0; crash_log.count = 0; crash_log.stack_low = 0xFFFF; }
 	crash_log.vec = (uint8_t)(psr >> 16); crash_log.pc = epc; crash_log.count++; crash_log.fresh = 1;
 	if (depth++) { wd_go(24000u); for (;;) {} }	// a crash while showing a crash: restart now
 	wd_stop();			// (a running watchdog would restart in the middle of the message)

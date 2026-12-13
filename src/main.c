@@ -42,6 +42,19 @@ uint32_t board_stack_free(void)		// bytes of RAM the stack has not reached since
 	return n;
 }
 
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the stack's high-water mark, every 5 s. The painted RAM it has never
+// reached (board_stack_free) is under STACK_WARN: the least ever is kept in the crash log (over a restart, so one that
+// overflows into a crash is still told) and said once, for Tools > Radio check. RAM is short: a warning before a fault
+static void stack_watch(void)
+{
+	static uint8_t told;
+	if (crash_log.magic != CRASH_MAGIC) { crash_log.magic = CRASH_MAGIC; crash_log.count = 0; crash_log.quick = 0; crash_log.wd_quick = 0; crash_log.stack_low = 0xFFFF; }
+	if (crash_log.stack_low > 8192u && crash_log.stack_low != 0xFFFF) crash_log.stack_low = 0xFFFF;	// (a log from before this field)
+	uint32_t f = board_stack_free();
+	if (f >= STACK_WARN || f >= crash_log.stack_low) return;
+	crash_log.stack_low = (uint16_t)f;
+	if (!told) { told = 1; ui_toast("Stack nearly full: Tools > Radio check"); }
+}
 static void read_battery(void)
 {
 	int mv = battery_mv();
@@ -119,7 +132,7 @@ int main(void)
 		dlog_tick();			// EA7JRS: the debug log (dlog.h)
 		ui_tick(dt);
 		batt_ms += dt;
-		if (batt_ms >= 5000) { batt_ms = 0; read_battery(); }
+		if (batt_ms >= 5000) { batt_ms = 0; read_battery(); stack_watch(); }
 		off_scans = pin_get(PIN_PWR_SENSE) ? off_scans + 1 : 0;
 		if (off_scans > 30) { if (rf_transmitting()) radio_ptt(0); track_flush(); settings_flush(); power_off(); }	// knob off 0.3 s
 		settings_tick(dt);

@@ -246,7 +246,8 @@ App Weather, cuatro páginas (P1/P2): **NOAA** (siete canales con un S-metro cad
 
 ## 8. Rendimiento y robustez
 
-- **Ajustes guardados igual que en WaveX 1.5** (saved.x con la misma disposición), para que el CPS y el Channel Manager de WaveX los lean igual. Las filas propias del fork van después de las de la 1.5 (x[169..175]); el *Auto channel* de LSD y el prefijo DMR+ comparten x[177]; los dos MMSI y los saltos 41..56 de la zona WaveX van en un sector de flash propio del fork (`src/xplus.c`).
+- **Ajustes guardados igual que en WaveX 1.5** (saved.x con la misma disposición), para que el CPS y el Channel Manager de WaveX los lean igual. Las filas propias del fork van después de las de la 1.5 (x[169..175]); el *Auto channel* de LSD y el prefijo DMR+ comparten x[177]; los dos MMSI y los saltos 41..56 de la zona WaveX van en un registro de flash propio del fork (`src/xplus.c`), guardado en dos sectores por turnos: un corte de corriente mientras se guarda deja la copia anterior.
+- **Vigilancia de la pila**: cada 5 s la radio mira cuánta pila no se ha usado nunca; si alguna vez baja de 256 bytes, el mínimo se conserva tras un reinicio, un aviso lo dice una vez y Herramientas > Radio check muestra «Stack low N B» en rojo, un aviso antes de un fallo.
 
 - La cadena de señal se compila con `-O2` (en WaveX 1.5) (demoduladores, FEC, vocoders, dibujo) y el resto para tamaño. *Settings > About* muestra la CPU, DSP/FPU y sus palabras de identificación.
 - Sin parpadeo (issue #74; en WaveX 1.5): las pantallas que se actualizan solas se dibujan de una pasada.
