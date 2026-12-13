@@ -271,6 +271,8 @@ int main(int argc, char **argv)
 				for (int ms = 0; ms < 600; ms += 10) { radio_tick(10); ui_tick(10); }
 				ui_redraw(); continue;
 			}
+			if (!strncmp(t, "setv:", 5)) { void ui_demo_set(int, int); int i = atoi(t + 5); const char *c = strchr(t, ','); ui_demo_set(i, c ? atoi(c + 1) : 0); for (int ms = 0; ms < 300; ms += 10) { radio_tick(10); ui_tick(10); } continue; }	// EA7JRS: tests: a Settings row set (setv:row,value)
+			if (!strcmp(t, "aprshz")) { printf("aprs=%u|", (unsigned)radio_aprs_hz()); continue; }	// EA7JRS: tests: the APRS frequency in use
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use

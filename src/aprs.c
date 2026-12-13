@@ -73,17 +73,22 @@ static void cfg_defaults(void)
 // 1.5: the record grew by the group list (aprs.h, at its end): one written by 1.4 (the same up to the status text, then
 // seq and check) is taken over as it is, with no group yet; it is written in the new layout at the next change
 _Static_assert(__builtin_offsetof(aprs_cfg_t, team) == 112, "1.4's record: 112 bytes, then seq and check");
+// EA7JRS: an older record, its first n bytes then seq and check (1.4: up to the group; 1.5: up to custom_hz), taken
+// over as it is (the rest zero), into c
+static int cfg_read_old(uint32_t addr, aprs_cfg_t *c, uint32_t n)
+{
+	uint8_t b[sizeof(aprs_cfg_t)]; uint32_t seq, check, h = 2166136261u, m;
+	if (!flash_read(addr, b, n + 8)) return 0;
+	for (uint32_t i = 0; i < n + 4; i++) h = (h ^ b[i]) * 16777619u;
+	memcpy(&m, b, 4); memcpy(&seq, b + n, 4); memcpy(&check, b + n + 4, 4);
+	if (m != CFG_MAGIC || check != h) return 0;
+	memset(c, 0, sizeof *c); memcpy(c, b, n); c->seq = seq;
+	return 1;
+}
 static int cfg_read(uint32_t addr, aprs_cfg_t *c)
 {
 	if (flash_read(addr, c, sizeof *c) && c->magic == CFG_MAGIC && c->check == cfg_sum(c)) return 1;
-	struct { uint8_t head[__builtin_offsetof(aprs_cfg_t, team)]; uint32_t seq, check; } o;
-	if (!flash_read(addr, &o, sizeof o)) return 0;
-	uint32_t h = 2166136261u, m;
-	for (uint32_t i = 0; i < sizeof o - 4; i++) h = (h ^ ((const uint8_t *)&o)[i]) * 16777619u;
-	memcpy(&m, o.head, 4);
-	if (m != CFG_MAGIC || o.check != h) return 0;
-	memset(c, 0, sizeof *c); memcpy(c, o.head, sizeof o.head); c->seq = o.seq;
-	return 1;
+	return cfg_read_old(addr, c, __builtin_offsetof(aprs_cfg_t, custom_hz)) || cfg_read_old(addr, c, __builtin_offsetof(aprs_cfg_t, team));
 }
 static void cfg_load(void)
 {
@@ -101,6 +106,7 @@ static void cfg_load(void)
 	if (aprs_cfg.mice > MICE_M6) aprs_cfg.mice = MICE_M1;
 	if (aprs_cfg.status_n >= N_STATUS_EVERY) aprs_cfg.status_n = 0;
 	if (aprs_cfg.txd >= N_TXD) aprs_cfg.txd = 1;
+	if (aprs_cfg.custom_hz < 144000000u || aprs_cfg.custom_hz > 148000000u) aprs_cfg.custom_hz = 0;	// (EA7JRS)
 }
 static void cfg_save(void)
 {

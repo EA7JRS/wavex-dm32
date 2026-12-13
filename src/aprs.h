@@ -95,6 +95,8 @@ typedef struct {
 	char status[44];
 	char team[APRS_TEAM][10];	// 1.5: the group: callsigns ("EA7ABC-9"; with no SSID, any SSID); "" free. After 1.4's
 					// layout: a 1.4 record (without it) is taken over as it is (aprs.c cfg_read)
+	uint32_t custom_hz;	// EA7JRS: Settings > APRS > Custom: the frequency typed (144-148 MHz; 0 none). After 1.5's
+				// layout, taken over the same way
 	uint32_t seq, check;
 } aprs_cfg_t;
 extern aprs_cfg_t aprs_cfg;

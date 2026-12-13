@@ -478,11 +478,19 @@ static void ne_set_minutes(int m) { ne_neg = m < 0; if (m < 0) m = -m; ne_val = 
 static void nument_draw(void)
 {
 	char t[32], *p;
-	app_title(ne_kind == 1 ? "Custom offset" : ne_kind == 3 ? "UTC offset" : "Talk group");
+	app_title(ne_kind == 1 ? "Custom offset" : ne_kind == 3 ? "UTC offset" : ne_kind == 4 ? "APRS frequency" : "Talk group");
 	gfx_round(CARD_X, 70, CARD_W, 110, 14, C_CARD, C_BG);
 	p = t;
 	if (ne_kind == 1) { *p++ = ne_neg ? '-' : '+'; p = put_u(p, ne_val / 1000, 1, ' '); *p++ = '.'; p = put_u(p, ne_val % 1000, 3, '0'); put_s(p, " MHz"); }
 	else if (ne_kind == 3) { p = put_s(p, "UTC"); *p++ = ne_neg ? '-' : '+'; p = put_u(p, ne_val / 100, 1, ' '); *p++ = ':'; put_u(p, ne_val % 100, 2, '0'); }	// hours:minutes
+	else if (ne_kind == 4) {		// EA7JRS: the kHz typed so far, dashes for the digits to come: "144.6-- MHz"
+		char d[8]; int n = 0; uint32_t v = ne_val; char r[8]; int m = 0;
+		do { r[m++] = (char)('0' + v % 10); v /= 10; } while (v && m < 6);
+		if (!ne_val) m = 0;
+		while (m) d[n++] = r[--m];
+		for (int i = 0; i < 6; i++) { if (i == 3) *p++ = '.'; *p++ = i < n ? d[i] : '-'; }
+		put_s(p, " MHz");
+	}
 	else { if (ne_val) put_u(p, ne_val, 1, ' '); else put_s(p, "_"); }
 	gfx_text_c(&f_big, SAFE_W / 2, ne_kind == 3 ? 82 : 104, t, C_TEXT, C_CARD);
 	if (ne_kind == 3) {
@@ -495,7 +503,7 @@ static void nument_draw(void)
 		} else gfx_text_c(&f_small, SAFE_W / 2, 126, "No time yet (GPS)", C_DIM, C_CARD);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 152, "Up Dn: change   or type 545 = 5:45", C_DIM, C_CARD);
 	}
-	else gfx_text_c(&f_tiny, SAFE_W / 2, 150, ne_kind == 1 ? "Type kHz: 7600 = 7.6 MHz" : "Any DMR talk group number", C_DIM, C_CARD);
+	else gfx_text_c(&f_tiny, SAFE_W / 2, 150, ne_kind == 1 ? "Type kHz: 7600 = 7.6 MHz" : ne_kind == 4 ? "Type kHz: 144630 = 144.630 MHz" : "Any DMR talk group number", C_DIM, C_CARD);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 262, ne_kind == 1 || ne_kind == 3 ? "#: + / -   OK: save   Back: delete" : "OK: save   Back: delete", C_DIM, C_BG);
 }
 static void nument_open(int kind)
@@ -503,12 +511,13 @@ static void nument_open(int kind)
 	ne_kind = kind;
 	if (kind == 1) { int32_t o = custom_offs(); ne_neg = o < 0; ne_val = (uint32_t)(o < 0 ? -o : o) / 1000; }
 	else if (kind == 3) { int m = tz_custom(); ne_neg = m < 0; if (m < 0) m = -m; ne_val = (uint32_t)(m / 60 * 100 + m % 60); }
+	else if (kind == 4) ne_val = aprs_hz_now(APRSF_CUSTOM) / 1000;	// EA7JRS: the one typed before, else 144.390
 	else ne_val = custom_tg();
 	screen = S_APP; app_id = A_NUMENT; nument_draw();
 }
 static void nument_key(int k)
 {
-	if (k >= K_0 && k <= K_9) { uint32_t m = ne_kind == 1 ? 99999 : ne_kind == 3 ? 1400 : 16777215; uint32_t v = ne_val * 10 + (uint32_t)(k - K_0); if (v <= m) ne_val = v; nument_draw(); return; }
+	if (k >= K_0 && k <= K_9) { uint32_t m = ne_kind == 1 ? 99999 : ne_kind == 3 ? 1400 : ne_kind == 4 ? 999999 : 16777215; uint32_t v = ne_val * 10 + (uint32_t)(k - K_0); if (v <= m) ne_val = v; nument_draw(); return; }
 	if (k == K_HASH && (ne_kind == 1 || ne_kind == 3)) { ne_neg = !ne_neg; nument_draw(); return; }
 	if ((k == K_UP || k == K_DOWN) && ne_kind == 3) {	// 1.5: the next offset in use, up or down
 		int m = ne_minutes(), n = (int)(sizeof utc_offs / sizeof utc_offs[0]), j;
@@ -526,8 +535,16 @@ static void nument_key(int k)
 				if (gps.tod_ok) local_time();
 				region_update(); status_bar();	// 1.5: the new time at once
 			}
+			else if (ne_kind == 4) {		// EA7JRS: the custom APRS frequency
+				uint32_t hz = ne_val * 1000;
+				if (hz < 144000000u || hz > 148000000u) { toast("APRS: 144.000-148.000 MHz"); return; }
+				aprs_cfg.custom_hz = hz; aprs_cfg_dirty();
+				settings[SET_APRSF].v = APRSF_CUSTOM; settings_dirty(); radio_set_aprs_hz(hz); nument_want = 0;
+				toast("APRS frequency saved");
+			}
 			else if (ne_val) { memcpy(&saved.x[130], &ne_val, 4); settings_dirty(); settings_apply(SET_TG); nument_want = 0; toast("Talk group saved"); }
 		}
+		if (k == K_BACK && ne_kind == 4 && !aprs_custom_hz()) { settings[SET_APRSF].v = 0; settings_dirty(); settings_apply(SET_APRSF); }	// (EA7JRS: none typed: back to the first)
 		screen = S_SETTINGS; settings_draw();
 	}
 }
