@@ -152,7 +152,7 @@ voice:
 	(void)n;
 }
 
-static fsk4_cfg_t cfg = { 10, fsw, 10, 192, frame, 0, 0, 0, 0 };	// sps 10: 4800 bit/s; 5: 9600
+static fsk4_cfg_t cfg = { 10, fsw, 10, 192, frame, 0, 0, 0, 0, 0 };	// sps 10: 4800 bit/s; 5: 9600
 
 void nxdn_start_rate(int r9600) { cfg.sps = r9600 ? 5 : 10; cfg.rrc5 = r9600 ? 2 : 0; soft_voice = !r9600; nxdn_start(); }	// (EA7JRS: 9600 with its RRC)
 void nxdn_start(void)

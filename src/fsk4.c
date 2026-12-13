@@ -17,7 +17,7 @@ int fsk4_pol;			// 1.1.2 diag: the last sync's polarity (+1 / -1)
 static int16_t hist[8];			// the last 8 input samples (8 kHz) for the interpolator
 static int state;			// 0 hunting, 1 in a frame
 static uint32_t sync_at; static int32_t sync_fr;	// the sync's last symbol centre: sample and 1/256 fraction
-static int misses;
+static int misses, slot;		// (EA7JRS: slot: the frame within the sync period, sync_every)
 static int cur_len, head_done;		// this frame's length (symbols), its head handed over
 static int start_ok;			// this frame began with a sync really found (not counted on through a miss)
 static int8_t lock_pol;			// EA7JRS: the polarity of the last sync really found
@@ -36,7 +36,7 @@ static int8_t decide(int32_t v, int32_t g, uint8_t *r)
 }
 static int32_t s1, s2;			// the sync's sum and sum of squares
 uint32_t fsk4_syncs, fsk4_lost;
-int fsk4_next_ok;			// the frame being handed over was followed by a sync exactly where its length says
+int fsk4_next_ok;			// the frame being handed over was followed by a sync exactly where its length says (EA7JRS: 2 a weak one, sync_every)
 
 // 3x interpolator: 8 taps per phase, sinc at 4 kHz, Hann window, each phase's taps summing to 1 (Q14)
 static const int16_t ph[3][8] = {	// phase p: the point p/3 of a sample after hist[3]
@@ -122,6 +122,11 @@ static int good(int32_t cc, uint32_t e16)	// normalized correlation squared > 0.
 	if (!e16) return 0;
 	return (int64_t)cc * cc * 25 > (int64_t)e16 * 16 * 18 * s2;
 }
+static int good_lock(int32_t cc, uint32_t e16)	// EA7JRS: where the sync must be: normalized correlation squared > 0.45
+{
+	if (!e16) return 0;
+	return (int64_t)cc * cc * 20 > (int64_t)e16 * 16 * 9 * s2;
+}
 static int32_t refine(int32_t a, int32_t b, int32_t m)	// the parabola's peak through (-1 a, 0 m, +1 b), in 1/256
 {
 	int32_t d = a - 2 * m + b;
@@ -205,7 +210,7 @@ static void sample(int16_t v)
 		sync_at = i - 1; sync_fr = 0;
 		if (f < 0) { sync_at--; f += 256; }
 		sync_fr = f;
-		state = 1; misses = 0; fsk4_syncs++; start_ok = 1;
+		state = 1; misses = 0; slot = 0; fsk4_syncs++; start_ok = 1;
 		cur_len = c->frame_syms; head_done = 0;
 		return;
 	}
@@ -219,6 +224,16 @@ static void sample(int16_t v)
 	uint32_t want = sync_at + (uint32_t)(cur_len * sps);	// the next sync's last symbol
 	if (i < want + (uint32_t)sps + 1) return;
 	int32_t best = 0, bc = 0, bl = 0, br = 0; int d_best = 0, ok = 0;
+	int every = c->sync_every > 1 ? c->sync_every : 1;	// (EA7JRS)
+	slot = (slot + 1) % every;
+	if (slot) {				// EA7JRS: no sync here (D-STAR's chunks between): the frame where it falls
+		fsk4_next_ok = 0;
+		slice(want, sync_fr);
+		start_ok = 0;
+		sync_at = want;
+		cur_len = c->frame_syms; head_done = 0;
+		return;
+	}
 	int32_t pol = 0;
 	// EA7JRS: the sync's polarity, from where this frame began when that was a sync really found; else the last one
 	// found (D-STAR has a sync every third frame: where the frames between begin is data, and its sign is anybody's,
@@ -228,7 +243,7 @@ static void sample(int16_t v)
 	for (int d = -sps; d <= sps; d++) {		// a symbol either side: the sender's clock can be off
 		uint32_t e;
 		int32_t cc = corr(want + (uint32_t)d, &e) * pol;
-		if (cc > best) { best = cc; d_best = d; ok = good(cc, e); }
+		if (cc > best) { best = cc; d_best = d; ok = good(cc, e) ? 1 : every > 1 && good_lock(cc, e) ? 2 : 0; }
 	}
 	uint32_t nx = want; int32_t nf = sync_fr;
 	if (ok) {
@@ -244,7 +259,7 @@ static void sample(int16_t v)
 	sync_at = nx; sync_fr = nf;
 	cur_len = c->frame_syms; head_done = 0;
 	if (ok) misses = 0;
-	else if (++misses >= 3) { state = 0; fsk4_lost++; }
+	else if (++misses >= (every > 1 ? 4 : 3)) { state = 0; fsk4_lost++; }	// (EA7JRS: D-STAR: four superframes, 1.7 s)
 }
 
 void fsk4_samples(const int16_t *x, int n)

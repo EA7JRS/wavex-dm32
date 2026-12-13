@@ -44,8 +44,9 @@ With no GPS time, the clock is set from the UTC time stamps of two APRS stations
 | D-STAR D-PRS (GPS-A) or NMEA in the slow data | station heard by D-STAR (`src/dprs.c`) |
 | Yaesu C4FM radios with GPS (FT-2D, FT-3D, FT5D, FTM-400, FTM-300, FT-991A…) | station heard by C4FM with the radio's model |
 | Marine DSC with position | a ship (its MMSI) |
+| M17 radios with GNSS in their LSF META (OpenRTX: MD-UV380, Module17...) | station heard by M17: a house, car or person by its station type, course, speed, altitude and its META text |
 
-All of them get distance, bearing, GO TO and count for the group watch. With Settings > DMR & digital > **Share GPS** on, your own position goes as GPS Info in your DMR calls (every fourth superframe, never with privacy on) and as D-PRS in your D-STAR transmissions (tocall `APZWVX`, path `DSTAR*`).
+All of them get distance, bearing, GO TO and count for the group watch. With Settings > DMR & digital > **Share GPS** on, your own position goes as GPS Info in your DMR calls (every fourth superframe, never with privacy on) and as D-PRS in your D-STAR transmissions (tocall `APZWVX`, path `DSTAR*`), and as GNSS META in your M17 transmissions' LSF (as OpenRTX sends it).
 
 ### 1.6 Alert window — in this fork
 
@@ -150,6 +151,14 @@ Settings > Scan & more > Cable = **Debug log**. Text at 115200 8N1; the last 2 K
 ### 5.2 D-STAR keeps its lock — sent to WaveX (PR #102)
 
 The demodulator took the sync polarity from where the frame before began (data, since D-STAR has a sync every third frame); now the polarity of the last sync found is kept. Before, 15 to 18 lock losses per transmission with some callsigns. `src/fsk4.c`, `tests/dstar_lock_test.c`.
+
+### 5.2.1 D-STAR rides over missed syncs — in this fork
+
+D-STAR has its data sync only once a superframe (every 21 frames, 0.42 s). The demodulator looked for a sync at every third of a superframe and dropped the lock after three misses, so a single missed sync lost the superframe and the lock; now it looks only where the sync must be, a weaker match is enough there, and it keeps the lock over up to three missed superframes (1.7 s). The first lock still needs a full sync twice, so noise does not start anything. Measured with `tests/dstar_air_test.c` (GMSK, white noise, the radio's filters): voice frames right at C/N 7 dB 63 % → 98 %, at 5 dB 36 % → 79 %. Soft decision on the voice's Golay words was tried too and gave nothing measurable (+0.5 %), so it is not there. `src/fsk4.c` (`sync_every`), `src/dstar.c`.
+
+### 5.2.2 M17 GNSS and text (LSF META) — in this fork
+
+The LSF's META field, with no encryption, as OpenRTX and the M17 specification 2.x send it: subtype 1 a GNSS position (24-bit latitude and longitude, altitude, speed, bearing, station type), subtype 0 a text of up to four 13-character blocks. A position puts the station on the APRS list as one heard by M17 (and on NMEA waypoints, the map, GO TO, the group watch), with its META text as the comment. With Share GPS on, your own transmissions carry your GNSS position in their LSF (OpenRTX shows it). `src/m17meta.c`, `src/m17.c`, `tests/m17meta_test.c`.
 
 ### 5.3 C4FM as on a Yaesu — sent to WaveX
 

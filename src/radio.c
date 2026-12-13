@@ -1136,7 +1136,14 @@ int radio_ptt(int down)
 		voice_stop();
 		char cs[12]; int i = 0; for (; i < 9 && saved.call[i]; i++) cs[i] = saved.call[i]; cs[i] = 0;
 		int m = digital_now() == 7;
-		if (m) m17tx_start(cs, gw_m17_dst(), saved.x[120] & 15);
+		if (m) {
+			if (share_gps && gps.fix) {	// EA7JRS: Share GPS: the position in the LSF's META (GNSS), as OpenRTX sends it
+				m17_gnss_t g = { gps.lat_e5, gps.lon_e5, gps.alt_ok ? (int16_t)(gps.alt_dm / 10) : (int16_t)-32768, -1, -1, 2, 0 };
+				if (gps.have_course) { g.course = (int16_t)((gps.course10 + 5) / 10 % 360); g.speed_kmh = (int16_t)((gps.speed_kmh10 + 5) / 10); }
+				uint8_t meta[14]; m17_gnss_encode(meta, &g); m17tx_meta_gnss(meta);
+			}
+			m17tx_start(cs, gw_m17_dst(), saved.x[120] & 15);
+		}
 		else { char r1[9], r2[9]; int via = radio_dstar_via(r1, r2); dstar_tx_invert = saved.x[121] & 1; dstartx_start_via(cs, gw_dstar_ur(), via ? r1 : 0, via ? r2 : 0, "WaveX DM-32");
 			if (share_gps) { char l[100]; if (aprs_dprs_line(l, sizeof l)) dstartx_gps(l); } }	// (EA7JRS: D-PRS)
 		gw_once = 0;
@@ -2020,7 +2027,21 @@ void radio_tick(uint32_t ms)
 				}
 			}
 		}
-		else if (tap_mode == 8) { if (n) m17_samples(buf, n); m17_poll(); on = m17.active; }
+		else if (tap_mode == 8) {
+			if (n) m17_samples(buf, n);
+			m17_poll(); on = m17.active;
+			// EA7JRS: an M17 radio's GNSS position (the LSF's META): to the APRS list and the group watch, as C4FM's
+			static uint32_t m17_seen, m17_age = 99999; static char m17_who[10];
+			if (m17_age < 99999) m17_age += ms;
+			if (m17.gps_seq != m17_seen && m17.src[0] && m17.src[0] != '#') {
+				m17_seen = m17.gps_seq;
+				if (strcmp(m17_who, m17.src) || m17_age >= 20000) {
+					strcpy(m17_who, m17.src); m17_age = 0;
+					const m17_gnss_t *g = &m17.gps;
+					aprs_heard_m17(m17.src, g->lat_e5, g->lon_e5, g->type, g->course, g->speed_kmh, g->alt_m, m17_meta_text());
+				}
+			}
+		}
 		else if (tap_mode == 9) { if (n) dstar_samples(buf, n); dstar_poll(); on = dstar.active; }
 		else if (tap_mode == 10) {	// the Pager: POCSAG and FLEX on the same flat audio (Settings > Pager mode picks)
 			if (n) { if (pager_mode != 2) pocsag_samples(buf, n); if (pager_mode != 1) flex_samples(buf, n); }

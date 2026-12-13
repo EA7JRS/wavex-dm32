@@ -21,8 +21,8 @@
 | GPS | ATGM336H GNSS module on the board (GPS, GLONASS, BeiDou, Galileo; QZSS and NavIC as "other"), NMEA 0183 |
 | Programming cable | UART0, 115200 8N1 (K1 plug) |
 | Program flash | 0xDC000 = 901 120 bytes for the firmware |
-| Firmware size | 880 624 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), about 20 KB free (WaveX 1.5 alone: about 690 KB) |
-| RAM for the stack | 4 680 bytes free; deepest call chain plus deepest interrupt 3 952 bytes; margin 728 bytes (`tools/stack_depth.sh`) |
+| Firmware size | 882 860 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), about 18 KB free (WaveX 1.5 alone: about 690 KB) |
+| RAM for the stack | 4 560 bytes free; deepest call chain plus deepest interrupt 3 952 bytes; margin 608 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frequencies and power
 
@@ -59,9 +59,9 @@
 | P25 phase 1 | yes | yes | integrate-and-dump C4FM, soft-decision Golay (Chase), trunking follow |
 | NXDN 4800 / 9600 | yes | yes | soft Viterbi, soft Golay on AMBE+2 (4800) |
 | YSF (C4FM) | yes | yes | DN and VW; DG-ID RX filter; positions of Yaesu radios read; WIRES-X |
-| M17 | yes | yes | Codec 2 3200; soft Viterbi, Chase on the LICH |
-| D-STAR | yes | yes | AMBE; slow data: D-PRS, GPS-A / NMEA, D-RATS data |
-| dPMR | yes | yes | soft Golay on AMBE+2 |
+| M17 | yes | yes | Codec 2 3200; soft Viterbi, Chase on the LICH; LSF META read (GNSS position, text) and GNSS sent with Share GPS |
+| D-STAR | yes | yes | AMBE; slow data: D-PRS, GPS-A / NMEA, D-RATS data; the lock rides over up to three missed superframe syncs |
+| dPMR | yes | no | soft Golay on AMBE+2 (Mode shows "dPMR (RX)") |
 | APRS 1200 bd AFSK | yes | yes | AX.25, FX.25, IL2P; three slicers |
 | POCSAG | yes | no | pager app |
 | SAME (NOAA) | yes | no | weather alerts |
@@ -83,6 +83,8 @@
 | YSF frames with FICH right at 5 dB | 70 % → 89 % |
 | DSC (`tests/dsc_test.c`) | every call heard up to a noise σ of 0.15; 4/10 at 0.2; nothing false in 40 s of noise |
 | 406 MHz (`tests/b406_test.c`) | 37 of 40 bursts at C/N 10 dB with the beacon clock 1 % off |
+| D-STAR voice frames right (`tests/dstar_air_test.c`) | C/N 7 dB: 63 % → 98 %; 5 dB: 36 % → 79 % (the lock no longer lost with one missed sync); noise alone: nothing |
+| M17 META (`tests/m17meta_test.c`, `tests/m17_loop.c`) | 21 checks: GNSS and text as OpenRTX makes them read right; ours read back; over the LICH |
 | D-STAR slow data (`tests/dvdata_test.c`) | 545 bytes, every byte value, out the same; about 700 bit/s net |
 | NMEA (`tests/gps_test.c`, `tests/nmea_gen_test.c`, `tests/nmeaout_test.sh`) | 47 + 14 + 8 checks: RMC mode, GGA quality, GNS, ZDA, NavIC; sentences against checksums worked out apart |
 | AIS (`tests/ais_test.c`, `tests/aisin_test.sh`) | 25 + 6 checks: gpsd's examples of types 1, 5, 18, 24 decoded to the values it documents; 14, 19, 21 from a separate encoder; CPA; SART; the nearest eight ships kept |

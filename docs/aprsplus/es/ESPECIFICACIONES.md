@@ -23,8 +23,8 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | GPS | módulo GNSS ATGM336H en placa (GPS, GLONASS, BeiDou, Galileo; QZSS y NavIC como «otros»), NMEA 0183 |
 | Cable de programación | UART0, 115200 8N1 (conector K1) |
 | Flash de programa | 0xDC000 = 901 120 bytes para el firmware |
-| Tamaño del firmware | 880 624 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), unos 20 KB libres (WaveX 1.5 sola: unos 690 KB) |
-| RAM para la pila | 4 680 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 952 bytes; margen de 728 bytes (`tools/stack_depth.sh`) |
+| Tamaño del firmware | 882 860 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), unos 18 KB libres (WaveX 1.5 sola: unos 690 KB) |
+| RAM para la pila | 4 560 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 952 bytes; margen de 608 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frecuencias y potencia
 
@@ -61,9 +61,9 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | P25 fase 1 | sí | sí | C4FM con integración y descarga, Golay con decisión blanda (Chase), seguimiento de trunking |
 | NXDN 4800 / 9600 | sí | sí | Viterbi con decisión blanda, Golay blando en AMBE+2 (4800) |
 | YSF (C4FM) | sí | sí | DN y VW; filtro DG-ID; posiciones de las radios Yaesu; WIRES-X |
-| M17 | sí | sí | Codec 2 3200; Viterbi blando, Chase en el LICH |
-| D-STAR | sí | sí | AMBE; datos lentos: D-PRS, GPS-A / NMEA, datos de D-RATS |
-| dPMR | sí | sí | Golay blando en AMBE+2 |
+| M17 | sí | sí | Codec 2 3200; Viterbi blando, Chase en el LICH; lee el META de la LSF (posición GNSS, texto) y envía la GNSS con Share GPS |
+| D-STAR | sí | sí | AMBE; datos lentos: D-PRS, GPS-A / NMEA, datos de D-RATS; el enganche aguanta hasta tres sincronías de supertrama perdidas |
+| dPMR | sí | no | Golay blando en AMBE+2 (*Mode* muestra «dPMR (RX)») |
 | APRS AFSK 1200 bd | sí | sí | AX.25, FX.25, IL2P; tres decisores |
 | POCSAG | sí | no | app del buscapersonas |
 | SAME (NOAA) | sí | no | avisos meteorológicos |
@@ -85,6 +85,8 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | Tramas YSF con FICH correcto a 5 dB | 70 % → 89 % |
 | LSD (`tests/dsc_test.c`) | todas las llamadas oídas hasta un ruido σ de 0,15; 4/10 a 0,2; nada falso en 40 s de ruido |
 | 406 MHz (`tests/b406_test.c`) | 37 de 40 ráfagas a C/N 10 dB con el reloj de la baliza desviado un 1 % |
+| Tramas de voz D-STAR correctas (`tests/dstar_air_test.c`) | C/N 7 dB: 63 % → 98 %; 5 dB: 36 % → 79 % (ya no se pierde el enganche por una sincronía perdida); solo ruido: nada |
+| META de M17 (`tests/m17meta_test.c`, `tests/m17_loop.c`) | 21 comprobaciones: GNSS y texto como los genera OpenRTX se leen bien; los nuestros se releen; a través del LICH |
 | Datos lentos de D-STAR (`tests/dvdata_test.c`) | 545 bytes, todos los valores posibles, salen iguales; unos 700 bit/s netos |
 | NMEA (`tests/gps_test.c`, `tests/nmea_gen_test.c`, `tests/nmeaout_test.sh`) | 47 + 14 + 8 comprobaciones: modo de RMC, calidad de GGA, GNS, ZDA, NavIC; sentencias frente a sumas de control calculadas aparte |
 | AIS (`tests/ais_test.c`, `tests/aisin_test.sh`) | 25 + 6 comprobaciones: los ejemplos de gpsd de los tipos 1, 5, 18 y 24 dan los valores que documenta; 14, 19 y 21 de un codificador aparte; CPA; SART; se quedan los ocho barcos más cercanos |

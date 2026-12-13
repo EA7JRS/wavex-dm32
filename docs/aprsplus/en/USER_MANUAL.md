@@ -234,7 +234,8 @@ Notes: SSB is received as USB only (LSB is refused). The radio's transmit limits
 - **DMR roaming**: Settings > DMR & digital > Roaming = On or **Keep TG** (your talk group and slot follow you). Roam below / after set when to change. SK2 (if set) or a key: Roam now.
 - **DMR texts**: Settings > DMR & digital > **Text format**: Standard, ETSI or **Motorola** (TMS, for MOTOTRBO radios and BrandMeister).
 - **C4FM**: DG-ID RX filters by DG-ID (All = 00).
-- **Share GPS**: your position in DMR calls (GPS Info) and D-STAR transmissions (D-PRS).
+- **Share GPS**: your position in DMR calls (GPS Info), D-STAR transmissions (D-PRS) and M17 transmissions (GNSS in the LSF).
+- **M17 positions**: an M17 radio that sends its GNSS (OpenRTX) shows on the APRS list as heard by M17, with its text message as the comment.
 
 <img src="../img/reflectors.png" width="200" alt="Reflectors">
 
