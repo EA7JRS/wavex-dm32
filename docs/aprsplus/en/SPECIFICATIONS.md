@@ -252,7 +252,7 @@ Settings rows (91 rows, `NSET <= 91`) are kept in `saved` as WaveX 1.5 keeps the
 | `x[164]` | High power (1.5's row: 0 Full, 1 5 W; the fork starts at 5 W) |
 | `x[168]` | Text format (1.5: Standard, ETSI, Motorola) |
 | `x[169]` | SSB step |
-| `x[170]` | HF/6m preamp |
+| `x[170]` | (was HF/6m preamp; kept, unused) |
 | `x[171]` | DG-ID RX |
 | `x[172]` | KISS on |
 | `x[173]` | NMEA talker |

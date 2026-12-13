@@ -244,7 +244,7 @@ Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, 
 | **LED All** — in 1.5 | Settings > Display & sound > LED | emergencies red flash, muted signal orange, unread two orange blinks, scanning short blink, low battery red |
 | **Themes APRS+** — in 1.5 | Settings > Display & sound > Theme | APRS+ auto (sun at your position), light, dark, and night in amber, red, green or blue |
 | **Audio RX/TX** — in 1.5 | Settings > FM / DMR & digital | Mic TX for FM and its own for digital, RX AGC, RX gain, mic meter while transmitting FM |
-| **HF / 6 m receive aids** | Settings > Channel | SSB step, HF/6m preamp offset (the 10/8/6/4 m calling channels and the CB app: taken out of this fork, for flash) |
+| **SSB step** | Settings > Channel | 10 Hz, 100 Hz or 1 kHz when tuning SSB (the 10/8/6/4 m calling channels, the HF/6m preamp offset, the CB app and 27 MHz turning to AM by itself: taken out of this fork) |
 | **High power** | Settings > Channel > High power | 1.5's row (Full / 5 W); this fork starts at 5 W, as both approvals rate the radio |
 | **Start-up logo** | start-up | APRS+ logo over *WaveX+*; in this fork only (a picture from WaveX's PC page still replaces it) |
 

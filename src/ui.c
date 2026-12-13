@@ -159,7 +159,6 @@ static const char *const v_aisalm[] = { "Off", "CPA 0.5 nm", "CPA 1 nm", "CPA 2 
 static const char *const v_dgid[] = { "All", "01", "02", "03", "04", "05", "06", "07", "08", "09", DG10("1"), DG10("2"), DG10("3"),
 	DG10("4"), DG10("5"), DG10("6"), DG10("7"), DG10("8"), DG10("9") };	// EA7JRS: the C4FM DG-ID listened for (All: Yaesu's 00)
 _Static_assert(sizeof v_dgid / sizeof v_dgid[0] == 100, "DG-ID 00-99");
-static const uint8_t hfpre_db[] = { 0, 10, 15, 20, 25 };
 static const char *const v_light[] = { "10 s", "30 s", "1 min", "5 min", "Always" };
 static const char *const v_onoff[] = { "Off", "On" };
 static const char *const v_roger[] = { "Off", "On", "Long", "Low", "Melody" };	// 1.5 (Discord): longer, lower and three-note roger beeps
@@ -312,7 +311,7 @@ static setting_t settings[NSET] = {
 	[SET_MICD] = { "Mic TX", IC_CONTACTS, C_BLUE, 9, v_micd, 0 },
 	[SET_DRXG] = { "RX gain", IC_P25, C_BLUE, 7, v_drxg, 0 },
 	[SET_SSBSTEP] = { "SSB step", IC_DUAL, C_GREEN, 3, v_ssbstep, 0 },	// EA7JRS (x[169])
-	[SET_HFPRE] = { "HF/6m preamp", IC_SCOPE, C_PURPLE, 5, v_hfpre, 0 },	// EA7JRS (x[170])
+	[SET_HFPRE] = { "HF/6m preamp", IC_SCOPE, C_PURPLE, 5, v_hfpre, 0 },	// EA7JRS (x[170]; no longer shown nor used, its byte kept)
 	[SET_DGRX] = { "DG-ID RX", IC_CONTACTS, C_TEAL, 100, v_dgid, 0 },	// EA7JRS (x[171]): C4FM heard only with this DG-ID, as Yaesu's
 	[SET_KISSF] = { "KISS on", IC_RADIO, C_BLUE, 2, v_kissf, 0 },	// EA7JRS (x[172]): KISS on the APRS frequency or on the channel tuned
 	[SET_NMEATK] = { "NMEA talker", IC_GPS, C_GREEN, 2, v_nmeatk, 0 },	// EA7JRS (x[173])
@@ -367,7 +366,7 @@ static setting_t settings[NSET] = {
 	[SET_ROAMT] = { "Roam after", IC_REPEAT, C_TEAL, 6, v_roamt, 0 },	// and after this long
 	[SET_DTMFLEAD] = { "DTMF lead-in", IC_FM, C_PINK, 6, v_dtmflead, 0 },	// the dialer's carrier before the first digit
 	[SET_APRSF] = { "APRS", IC_APRS, C_GREEN, 12, v_aprsf, 0 },	// (EA7JRS: 12 with Custom)
-	[SET_CBREG] = { "CB band", IC_RADIO, C_ORANGE, 5, v_cbreg, 0 },
+	[SET_CBREG] = { "CB band", IC_RADIO, C_ORANGE, 5, v_cbreg, 0 },	// (EA7JRS: no longer shown nor used, its byte kept)
 	[SET_ZWX] = { "WaveX zone", IC_ZONES, C_TEAL, 2, v_showhide, 0 },
 	[SET_ZOLD] = { "Old zones", IC_ZONES, C_GRAY, 2, v_showhide, 0 },
 	[SET_LED] = { "LED", IC_WEATHER, C_GREEN, 4, v_led, 1 },
@@ -449,7 +448,6 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_APATH: aprs_set_path(v); break;	// 1.2
 	case SET_REGION: region_update(); break;
 	case SET_PAGERMODE: pager_mode = v; break;
-	case SET_CBREG: rf_cb_fm(v == 1 || v == 3); break;	// (EA7JRS: the row is no longer shown, the CB app is gone: 27 MHz in AM)
 	case SET_ZOLD: radio_codeplug_hide(v); break;
 	case SET_ZWX: radio_scan_zone0(!v); break;	// 1.3: a hidden WaveX zone is not scanned by "All zones"
 	case SET_STEP: radio_set_step(step_hz[v]); break;
@@ -494,7 +492,6 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_SHAREPOS: radio_set_share_gps(v); break;	// EA7JRS: D-PRS and GPS Info too
 	case SET_NMEATK: port_nmea_talker(v == 1); break;	// EA7JRS
 	case SET_KISSF: radio_set_kiss_here(v == 1); if (!restoring && v == 1) toast("KISS on this channel: Winlink, packet"); break;	// EA7JRS
-	case SET_HFPRE: rf_hf_preamp(hfpre_db[v < 5 ? v : 0]); if (!restoring && v) toast("Readings below 100 MHz less its gain"); break;	// EA7JRS
 	case SET_TOT: radio_set_tot(tot_s[v]); break;
 	case SET_ROGER: radio_set_roger(v); break;
 	case SET_HIPOW: cal_set_high_full(v == 0); break;	// 1.5 (PR #86, EA7JRS): 0 Full (as stock), 1 5 W
@@ -975,7 +972,7 @@ static void home_info(void)
 	if (rv.mode == 1) { p = put_s(p, "TS"); p = put_u(p, rv.ts, 1, '0'); p = put_s(p, " CC"); put_u(p, rv.cc, 1, '0'); }
 	else if (rv.mode == 2) { static const char hx[] = "0123456789ABCDEF"; p = put_s(p, "NAC ");
 		*p++ = hx[(rv.nac >> 8) & 15]; *p++ = hx[(rv.nac >> 4) & 15]; *p++ = hx[rv.nac & 15]; *p = 0; }
-	else if (rv.am) put_s(p, rv.hz < 30000000 ? "AM  CB, RX only" : rv.hz >= 108000000 && rv.hz < 137000000 ? "AM air band" : "AM  RX only");
+	else if (rv.am) put_s(p, rv.hz >= 108000000 && rv.hz < 137000000 ? "AM air band" : "AM  RX only");
 	else if (rv.mode == 3) put_s(p, "NXDN 4800");
 	else if (rv.mode == 4) put_s(p, "NXDN 9600");
 	else if (rv.mode == 5) put_s(p, "dPMR 4800");
@@ -3713,7 +3710,7 @@ static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Displ
 static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_RADIO };
 static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_GRAY };
 static const int8_t grp_rows[][20] = {	// (EA7JRS: 20, DMR & digital has 18 rows)
-	{ SET_MODE, SET_SQ, SET_STEP, SET_SSBSTEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, SET_HFPRE, -1 },
+	{ SET_MODE, SET_SQ, SET_STEP, SET_SSBSTEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, -1 },	// (EA7JRS: HF/6m preamp no longer shown)
 #ifdef WAVEX_VOX
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_VOX, SET_MDC, SET_DTMFLEAD, -1 },
 #else	// 1.5: no VOX for now (it is being reworked on the mic level the factory program reads)

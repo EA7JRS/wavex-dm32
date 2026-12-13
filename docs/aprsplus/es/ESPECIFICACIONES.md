@@ -254,7 +254,7 @@ Las filas de *Settings* (91 filas, `NSET <= 91`) se guardan en `saved` igual que
 | `x[164]` | High power (la fila de la 1.5: 0 Full, 1 5 W; el fork empieza en 5 W) |
 | `x[168]` | Text format (1.5: Standard, ETSI, Motorola) |
 | `x[169]` | paso de BLU |
-| `x[170]` | preamplificador HF/6 m |
+| `x[170]` | (era el preamplificador HF/6 m; se conserva, sin uso) |
 | `x[171]` | DG-ID RX |
 | `x[172]` | KISS on |
 | `x[173]` | NMEA talker |

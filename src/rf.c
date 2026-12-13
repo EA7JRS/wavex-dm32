@@ -123,12 +123,6 @@ static const struct { uint16_t w; int8_t db; } am_gain[] = {
 };
 #define AM_TOP ((int)(sizeof am_gain / sizeof am_gain[0]) - 1)
 
-// EA7JRS: an external preamplifier for HF / 6 m (Settings > HF/6m preamp): its gain taken off the readings below
-// 100 MHz, so the meter, the squelch and the logs give what reaches the antenna. Only a number: the radio can't tell
-// whether one is fitted, nor power it
-static int hf_pre;
-void rf_hf_preamp(int db) { hf_pre = db; }
-static int pre_db(uint32_t hz) { return hz && hz < 100000000u ? hf_pre : 0; }
 static char section = '-';	// 'A', 'B' or '-' (no lock)
 static uint32_t cur_hz;
 static int cur_am, cur_wide, open_now, forced_mute;
@@ -376,10 +370,8 @@ static void rx_sub(uint16_t ctcss_x10, uint16_t dcs)
 static int wide_rx;
 void rf_wide_rx(int on) { wide_rx = on; }
 uint32_t rf_rx_max(void) { return wide_rx ? 1300000000u : 740000000u; }
-static int cb_fm;
-void rf_cb_fm(int on) { cb_fm = on; }		// 1.1.3: Settings > CB channels in FM (CEPT / Poland FM)
 int rf_is_air(uint32_t hz) { return hz >= AIR_LO && hz < AIR_HI; }	// 1.3.1: the air band alone (AM only there)
-int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (!cb_fm && hz >= 26955000u && hz <= 27410000u); }	// (26.955: Poland's channel 1)
+int rf_is_am(uint32_t hz) { return hz >= AIR_LO && hz < AIR_HI; }	// (EA7JRS: the air band only; CB's 27 MHz no longer turns to AM by itself)
 void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10) { rf_tune_tone(hz, wide, ctcss_x10, 0); }
 
 // 1.5 (Discord, Eric: fox hunting close in): Hunt's attenuator. The band's LNA stays off, so a strong transmitter a
@@ -453,7 +445,6 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 	int noise = r65 & 0xFF;
 	int dbm = (int)((r67 & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0);
 	if (cur_am || cur_ssb) { dbm -= am_gain[am_i].db; am_step(r67); }
-	dbm -= pre_db(cur_hz);
 	rf.rssi_raw = r67 & 0x1FF;
 	rf.noise = (uint8_t)noise;
 	rf.dbm = (int16_t)dbm;
@@ -513,7 +504,7 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 int rf_level(void)		// one quick signal reading at the current frequency (scope, scan): dBm
 {
 	if (section == '-') return -160;
-	return (int)((fd_rd(0x67) & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0) - (cur_am ? am_gain[am_i].db : 0) - pre_db(cur_hz);
+	return (int)((fd_rd(0x67) & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0) - (cur_am ? am_gain[am_i].db : 0);
 }
 
 void rf_quick_tune(uint32_t hz)	// retune without touching the audio or the tone (scope sweeps)
