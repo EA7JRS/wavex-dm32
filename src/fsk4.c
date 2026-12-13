@@ -18,8 +18,9 @@ static int16_t hist[8];			// the last 8 input samples (8 kHz) for the interpolat
 static int state;			// 0 hunting, 1 in a frame
 static uint32_t sync_at; static int32_t sync_fr;	// the sync's last symbol centre: sample and 1/256 fraction
 static int misses;
-static int cur_len, head_done;
-static int start_ok;			// this frame began with a sync really found (not counted on through a miss)		// this frame's length (symbols), its head handed over
+static int cur_len, head_done;		// this frame's length (symbols), its head handed over
+static int start_ok;			// this frame began with a sync really found (not counted on through a miss)
+static int8_t lock_pol;			// EA7JRS: the polarity of the last sync really found
 static int8_t syms[1024];
 // EA7JRS: how sure each symbol is, for decoders that use it (P25): high nibble the sign bit (the symbol's distance
 // from the centre), low nibble the size bit (its distance from the +-2 level), 0..15 with 5 = a clean symbol's
@@ -214,7 +215,11 @@ static void sample(int16_t v)
 	if (i < want + (uint32_t)sps + 1) return;
 	int32_t best = 0, bc = 0, bl = 0, br = 0; int d_best = 0, ok = 0;
 	int32_t pol = 0;
-	{ uint32_t e; pol = corr(sync_at + (sync_fr >= 128), &e) < 0 ? -1 : 1; }
+	// EA7JRS: the sync's polarity, from where this frame began when that was a sync really found; else the last one
+	// found (D-STAR has a sync every third frame: where the frames between begin is data, and its sign is anybody's,
+	// so the sync was missed now and then, by what was being said or sent, and the superframe lost with the lock)
+	if (start_ok) { uint32_t e; pol = corr(sync_at + (sync_fr >= 128), &e) < 0 ? -1 : 1; lock_pol = (int8_t)pol; }
+	else pol = lock_pol ? lock_pol : 1;
 	for (int d = -sps; d <= sps; d++) {		// a symbol either side: the sender's clock can be off
 		uint32_t e;
 		int32_t cc = corr(want + (uint32_t)d, &e) * pol;
