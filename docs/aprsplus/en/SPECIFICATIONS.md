@@ -1,6 +1,6 @@
 # WaveX+ (APRS+) for the Baofeng DM-32: specifications
 
-*Firmware WaveX 1.4.1 + APRS+ (branch `aprs-plus` of [EA7JRS/wavex-dm32](https://github.com/EA7JRS/wavex-dm32)). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later. The WaveX base is by uv32-wavex, GPL-3.0.*
+*Firmware WaveX 1.5 + APRS+ (branch `aprs-plus` of [EA7JRS/wavex-dm32](https://github.com/EA7JRS/wavex-dm32)). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later. The WaveX base is by uv32-wavex, GPL-3.0.*
 
 [Español](../es/ESPECIFICACIONES.md) · [Functions](FUNCTIONS.md) · [User manual](USER_MANUAL.md) · [Index](../README.md)
 
@@ -21,8 +21,8 @@
 | GPS | ATGM336H GNSS module on the board (GPS, GLONASS, BeiDou, Galileo; QZSS and NavIC as "other"), NMEA 0183 |
 | Programming cable | UART0, 115200 8N1 (K1 plug) |
 | Program flash | 0xDC000 = 901 120 bytes for the firmware |
-| Firmware size | 858 804 bytes (`firmware/wavex-dm32-1.4.1-aprsplus.bin`), about 42 KB free |
-| RAM for the stack | 4 532 bytes free; deepest call chain plus deepest interrupt 3 872 bytes; margin 660 bytes (`tools/stack_depth.sh`) |
+| Firmware size | 880 624 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), about 20 KB free (WaveX 1.5 alone: about 690 KB) |
+| RAM for the stack | 4 680 bytes free; deepest call chain plus deepest interrupt 3 952 bytes; margin 728 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frequencies and power
 
@@ -43,7 +43,7 @@
 | Hardware limits applied | 136 – 174 MHz and 400 – 470 MHz, also with the radio unlocked (the PA reaches 480 MHz; never tested above 470) |
 | Amateur bands of your IARU region | Region 1: 144 – 146 and 430 – 440 MHz. Region 2: 144 – 148, 222 – 225 and 420 – 450 MHz. Region 3: 144 – 148 and 430 – 440 MHz. Outside them: "Not an amateur band in Region n". With the region unknown, the US ranges as before |
 | IARU band plan (2 m, 70 cm) | each transmission must fit its segment: Region 1 by the VHF Handbook 10.03 (February 2026), Region 2 by its 2016 plan, Region 3 by R3-004 rev. 2 (2019). PTT outside the segment is blocked, with the reason ("Band plan: …") |
-| Power | Low about 1 W, Mid about 5 W, High 5 W (as rated in both approvals); Settings > Channel > High power > 8-9 W brings back the PA's top (about 8 W UHF, 9 W VHF) |
+| Power | Low about 1 W, Mid about 5 W, High 5 W to start (as rated in both approvals); Settings > Channel > High power > Full brings back the PA's top (about 8 W UHF, 9 W VHF), as WaveX 1.5 starts |
 | Duty cycle | what the radio sends by itself (APRS beacons, digipeating, frames from the PC, CW beacon, fox, ARTS, hotspot) waits while the last 6 minutes hold 3 minutes on the air (the grant's 50 %); PTT and emergencies (EAI) are never held back |
 | Never transmitted | 406.0 – 406.1 MHz (distress beacons); marine VHF (channel 70 and the channels a DSC call proposes) |
 | Transmit timer | Settings > Channel > TX limit: Off, 30 s, 1, 2, 3, 5 min |
@@ -55,7 +55,7 @@
 | FM | yes | yes | CTCSS (50 tones) and DCS (104 codes, normal and inverted), separate RX and TX tones |
 | AM | yes | no | air band and VFO |
 | SSB | yes (USB) | no | FD6818 baseband |
-| DMR Tier II | yes | yes | color code 0-15, TS 1/2, group and private calls, talker alias, SMS (ETSI IP or Motorola TMS), GPS Info / LRRP, roaming, DMR+ reflectors |
+| DMR Tier II | yes | yes | color code 0-15, TS 1/2, group and private calls, talker alias, texts (1.5's Text format: Standard, ETSI or Motorola TMS; TMS with 16 preamble CSBKs here), replies to checks and call alerts, GPS Info / LRRP, roaming, DMR+ reflectors |
 | P25 phase 1 | yes | yes | integrate-and-dump C4FM, soft-decision Golay (Chase), trunking follow |
 | NXDN 4800 / 9600 | yes | yes | soft Viterbi, soft Golay on AMBE+2 (4800) |
 | YSF (C4FM) | yes | yes | DN and VW; DG-ID RX filter; positions of Yaesu radios read; WIRES-X |
@@ -239,25 +239,27 @@ Ships go to the APRS list by MMSI, the name as the comment, kind "AIS". At most 
 
 ## 7. Memory map of the APRS+ settings
 
-Settings rows (87 rows, `NSET <= 91`) are kept in `saved`: row *i* < 19 in `saved.v[i]`; 19-27 in `x[32+i]`; 28-39 in `x[160+i]`; 40-64 in `x[165+i]`; from 65 in `x[86+i]`. Other APRS+ bytes:
+Settings rows (91 rows, `NSET <= 91`) are kept in `saved` as WaveX 1.5 keeps them (its CPS and Channel Manager read them the same): row *i* < 19 in `saved.v[i]`; 19-27 in `x[32+i]`; 28-39 in `x[160+i]`; 40-64 in `x[165+i]`; from 65 in `x[86+i]`. 1.5's rows go up to Text format (`x[168]`); the fork's come after. Other bytes:
 
 | Bytes | Content |
 |---|---|
-| `x[41..44]` | CW beacon: mode, interval, text, dashes |
-| `x[50]` | DMR+ gateway prefix |
+| `x[41..44]`, `x[46..50]` | WaveX 1.5's packed bits: CW beacon, fox and ARTS (41-42), the date last known (43-44), the trim's tenths (50)... |
+| `x[45]` | Tone finder: DCS read upside down |
 | `x[101]` | cable mode |
-| `x[162]` | High power |
-| `x[163]` | SSB step |
-| `x[164]` | HF/6m preamp |
-| `x[165]` | DG-ID RX |
-| `x[166]` | SMS format |
-| `x[167]` | KISS on |
-| `x[168]` | NMEA talker |
-| `x[169]` | NMEA waypoints |
-| `x[170]` | AIS alarm |
-| `x[177]` | DSC auto channel |
-| `x[178..185]` | two MMSIs (little-endian u32) |
-| `x[186..187]` | zone skips |
+| `x[164]` | High power (1.5's row: 0 Full, 1 5 W; the fork starts at 5 W) |
+| `x[168]` | Text format (1.5: Standard, ETSI, Motorola) |
+| `x[169]` | SSB step |
+| `x[170]` | HF/6m preamp |
+| `x[171]` | DG-ID RX |
+| `x[172]` | KISS on |
+| `x[173]` | NMEA talker |
+| `x[174]` | NMEA waypoints |
+| `x[175]` | AIS alarm |
+| `x[176]` | (About's row: never written) |
+| `x[177]` | bit 0: Marine DSC's Auto channel; bits 4-7: the DMR+ gateway prefix |
+| `x[178..187]` | WaveX 1.5: the SAME county codes (four of 20 bits) |
+| flash `FLASH_XPLUS` (0xFBC000) | the fork's own sector (`src/xplus.c`): the two MMSIs (LE u32) and the WaveX zone's skips 41..56 |
+| flash `FLASH_APRS` | the APRS record: 1.5's layout, `eai` in its spare byte and `eai_code` after the group (a 1.5 record is taken over) |
 
 ## 8. Building and testing
 
@@ -267,7 +269,7 @@ make -j2              # build/wavex-dm32.bin
 make sim              # build/sim, the radio on the PC
 sh wasm/build.sh      # the simulator for the web page
 make test             # every test (about 15 minutes)
-python3 tools/make_flasher.py "1.4.1 APRS+"   # the web installer
+python3 tools/make_flasher.py "1.5 APRS+"   # the web installer
 ```
 
 `tests/` holds one test per function (e.g. `cat_test.c`, `dsc_test.c`, `b406_test.c`, `dvdata_test.c`, `aprs_core_test.c`, `tnc_cd_test.c`). `tools/stack_depth.sh` adds up the deepest call chain from GCC's call graphs.

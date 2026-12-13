@@ -1,12 +1,12 @@
 # WaveX+ (APRS+) for the Baofeng DM-32: functions in detail
 
-*Firmware WaveX 1.4.1 + APRS+. Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
+*Firmware WaveX 1.5 + APRS+. Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
 
 [Español](../es/FUNCIONES.md) · [Specifications](SPECIFICATIONS.md) · [User manual](USER_MANUAL.md) · [Index](../README.md)
 
-This document lists what APRS+ adds to WaveX 1.4.1, function by function: what it does, where it is, how it works inside and which source file holds it. The base functions of WaveX (channels, zones, the VFO, DMR calls, the Call and Text apps, games...) are in WaveX's own [guide](../../GUIDE.md) and [features](../../FEATURES.md).
+This document lists what APRS+ adds to WaveX (now on 1.5), function by function: what it does, where it is, how it works inside and which source file holds it. The base functions of WaveX (channels, zones, the VFO, DMR calls, the Call and Text apps, games...) are in WaveX's own [guide](../../GUIDE.md) and [features](../../FEATURES.md).
 
-Each function says whether it was **sent to WaveX** as a pull request, or stays **in this fork only**.
+Each function says whether it is **in WaveX 1.5** (it began here and WaveX took it, in its own way), was **sent to WaveX** as a pull request still open, or stays **in this fork** only.
 
 ---
 
@@ -22,13 +22,13 @@ Stations heard (16 kept) with distance and bearing, your own beacons, messages, 
 - Map with the coastline (Natural Earth 1:50m, about 4 km), stations and the 406 MHz beacons heard. `tools/gen_coast.py`.
 - Messages stored in flash, quick texts (P1/P2), delete, recipient chosen from stations that take messages.
 
-### 1.2 Group watch, GM and EAI — sent to WaveX
+### 1.2 Group watch, GM and EAI — in WaveX 1.5 (EAI by message: this fork only)
 
 Up to five callsigns watched as **IN** or **OUT** of range by their APRS beacons (as the APRS LoRa+ tracker's group monitor). An alert when one changes; an optional `ping` (answered `pong, 73!`). The **Group page** (`5` in the APRS list): each member with distance, bearing and age; `#` radar; `*` ping one, `0` ping all; GO TO; a quick text to all in range.
 
 **EAI** (Emergency Automatic Information): `EAI <code>` in a message from a group member starts your emergency remotely; while it is on, the radio sends beeps or opens the microphone on the channel, besides APRS beacons; **man down** after a set number of minutes without a key press. Emergencies are never held back by the duty cycle or the band plan.
 
-### 1.3 APRS QSY — sent to WaveX
+### 1.3 APRS QSY — in WaveX 1.5
 
 A station or an object announcing its voice frequency (`146.940MHz T100 -060 R25k`, or an object named `146.94-R`) shows it on its card; `0` tunes the VFO there with offset and tones, as the APRS LoRa+ tracker does.
 
@@ -47,7 +47,7 @@ With no GPS time, the clock is set from the UTC time stamps of two APRS stations
 
 All of them get distance, bearing, GO TO and count for the group watch. With Settings > DMR & digital > **Share GPS** on, your own position goes as GPS Info in your DMR calls (every fourth superframe, never with privacy on) and as D-PRS in your D-STAR transmissions (tocall `APZWVX`, path `DSTAR*`).
 
-### 1.6 Alert window — sent to WaveX
+### 1.6 Alert window — in this fork
 
 As the APRS LoRa+ app, plotter and Display: an APRS station in emergency, a 406 MHz distress beacon or a DSC distress/urgency call (or a call for your MMSI) opens a window over any screen: who, distance and direction, position, time. OK: GO TO; `*`: its card; Back: close. The chime again every 10 s for a minute; the same one closed stays quiet for 10 minutes; several wait in turn ("1 of 2"). `src/alert.inc`.
 
@@ -59,7 +59,7 @@ As the APRS LoRa+ app, plotter and Display: an APRS station in emergency, a 406 
 
 GPS app, page 2 (Up/Down): a compass rose with course up (`#`: north up; `0`: true or magnetic), COG, speed, altitude, HDOP, grid locator, magnetic variation. With a destination (GO TO on an APRS card, a waypoint, a VOR, a beacon or a DSC call) an arrow points at it with distance, bearing, how much to turn and time left. The radio has no magnetometer: the heading is the GPS course. Great-circle formulas of the APRS LoRa+ project. `src/nav.inc`, `src/geo.c`.
 
-### 2.2 VOR — sent to WaveX
+### 2.2 VOR — in WaveX 1.5
 
 Tools > **VOR ident**: the 20 nearest VORs (OurAirports database, `src/vor_db.h`) with distance, bearing and whether they are over the radio horizon. OK tunes one (AM) with the Morse decoder; its page compares the ident heard with the one expected and draws it in dots and dashes; the radial you are on and the way to it are computed from the GPS (the radio's audio cannot carry the 30 Hz and 9960 Hz needed to measure a radial). `#`: GO TO. `src/vor.inc`.
 
@@ -73,7 +73,7 @@ Three places (Tools > Waypoints); `#` GO TO.
 
 ---
 
-## 3. Satellites — sent to WaveX
+## 3. Satellites — in WaveX 1.5
 
 SAT app, as the SAT tab of APRS LoRa+:
 
@@ -89,7 +89,7 @@ SAT app, as the SAT tab of APRS LoRa+:
 
 ## 4. Computer control
 
-### 4.1 CAT for satellites and the APRS LoRa+ Rotor box — sent to WaveX (PR pending)
+### 4.1 CAT for satellites and the APRS LoRa+ Rotor box — sent to WaveX (PR #110)
 
 Settings > Scan & more > Cable = **CAT** (Kenwood TS-2000, hamlib model 2014), and **rigctld** on port 4532 with Cable = **Network**. Both share one state (`src/cat.inc`):
 
@@ -134,7 +134,7 @@ Settings > Scan & more > Cable = **Debug log**. Text at 115200 8N1; the last 2 K
 
 ## 5. Digital voice
 
-### 5.1 Soft decision — sent to WaveX
+### 5.1 Soft decision — P25 in WaveX 1.5; the others sent to WaveX
 
 | Mode | What is soft |
 |---|---|
@@ -157,15 +157,15 @@ Settings > DMR & digital > **DG-ID RX**: only transmissions with that DG-ID are 
 
 ### 5.4 DMR
 
-- **Roaming** (Settings > DMR & digital > Roaming: Off / On / Keep TG; Roam below −115…−90 dBm; Roam after 5 s…5 min; 6 dB margin; a repeater that does not answer is skipped 5 min; SK2 or a key: Roam now). Sent to WaveX.
-- **SMS format**: ETSI IP or **Motorola TMS** (UDP 4007, 16 preamble CSBKs as BrandMeister needs); a TMS asking for ACK gets one 1.5 s later; TMS received was read one octet early (fixed, PR #103).
+- **Roaming** (in WaveX 1.5; Settings > DMR & digital > Roaming: Off / On / Keep TG; Roam below −115…−90 dBm; Roam after 5 s…5 min; 6 dB margin; a repeater that does not answer is skipped 5 min; SK2 or a key: Roam now). Sent to WaveX.
+- **Text format** (WaveX 1.5: Standard, ETSI or Motorola TMS, with its replies and acknowledgements): this fork sends Motorola TMS after 16 preamble CSBKs, as BrandMeister's SMS service answers only those.
 - **DMR+ reflectors** in Tools > Reflectors (PR #105): link 4001-4999, status 5000, unlink 4000, DMRGateway prefix (9 → 94370 for `PCRewrite=2,94000,2,4000,1001`); reminder: DMR+ on TG9, TS2.
 
-### 5.5 Reflectors — sent to WaveX
+### 5.5 Reflectors — in WaveX (DMR+: sent, PR #105)
 
 Tools > **Reflectors** on a digital channel: link, unlink, status and echo for D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (WIRES-X rooms, DG-ID), P25 and NXDN (talk group = reflector, 9999 unlink, 10 parrot), DMR (4000 unlink, 9990 parrot, DMR+). `src/gw.inc`.
 
-### 5.6 Repeaters with their mode — sent to WaveX
+### 5.6 Repeaters with their mode — in WaveX 1.5
 
 Zone > Repeaters: DMR, D-STAR, C4FM, P25, NXDN and M17 repeaters open in their mode with tones each way, color code, slot and talk group. Loaded with `tools/repeaters.html` from your RepeaterBook export (or CHIRP / Anytone CSV), nearest first, nothing uploaded.
 
@@ -173,7 +173,7 @@ Zone > Repeaters: DMR, D-STAR, C4FM, P25, NXDN and M17 repeaters open in their m
 
 ## 6. Receivers for safety and weather
 
-### 6.1 Distress beacons 406 MHz — sent to WaveX
+### 6.1 Distress beacons 406 MHz — in this fork
 
 Tools > **Distress beacons**: Cospas-Sarsat first-generation EPIRB / ELT / PLB on 406.031 MHz (P1/P2: 406.025 / 406.037). Both BCH codes checked, two doubtful bits fixed in each. List (alert red, self-test grey; 6 beacons kept, one per Hex ID), card (Hex ID, protocol, MMSI or serial, position with distance and bearing, GO TO), `*`: **121.5 MHz homing** (AM) with a big signal bar and its peak. Receive only; the radio never transmits in 406.0-406.1 MHz. `src/b406.c`, `src/sar.inc`.
 
@@ -193,14 +193,14 @@ Tools > **Marine DSC**: ITU-R M.493 on VHF channel 70 (156.525 MHz), receive onl
 
 The radio cannot hear AIS (GMSK 9600 on 161.975 / 162.025 MHz needs a flat discriminator ±10 kHz wide; the FD6818 gives 8 kHz voice audio). With Cable = **NMEA out**, an AIS receiver on the cable (dAISy, the APRS LoRa+ MAPRS transponder, a plotter's AIS out through a multiplexer...) gives it `!AIVDM` sentences: messages 1-3, 5, 14, 18, 19, 21 and 24 are read (`src/ais.c`). Ships go to the APRS list by MMSI with their name, speed and course (the nearest 8; an active SART always), with GO TO. An active **AIS-SART, MOB or EPIRB-AIS** opens the alert window in red; Settings > Scan & more > **AIS alarm** (CPA 0.5 / 1 / 2 nm within 20 minutes) opens it in orange for a **collision risk**, from your GPS course and speed (`src/aisin.inc`). Layouts: [Specifications §5.8](SPECIFICATIONS.md#58-ais-in-cable--nmea-out).
 
-### 6.4 Weather — sent to WaveX
+### 6.4 Weather — in WaveX 1.5
 
 Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, the strongest first), **Alerts** (SAME headers decoded: what, issued, for how long, where, by whom), **APRS** (weather stations heard, nearest first, anywhere in the world), **Area** (up to four SAME county codes; with any set, only those alerts sound). `src/weather.inc`, `src/same.c`.
 
 ### 6.5 SSTV and SSDV
 
 - **SSTV** (app): Martin M1, Scottie S1, Robot 36, PD 120. The radio stays in FM while open.
-- **SSDV images** (Tools) — sent to WaveX: pictures sent in FSK by the APRS LoRa+ tracker and app (4800 bd ±1.2 kHz or 2400 bd), drawn as packets arrive, kept in flash; 434.000 MHz or the channel you are on. E.g. an eQSL from the APRS LoRa+ app.
+- **SSDV images** (Tools) — in WaveX 1.5: pictures sent in FSK by the APRS LoRa+ tracker and app (4800 bd ±1.2 kHz or 2400 bd), drawn as packets arrive, kept in flash; 434.000 MHz or the channel you are on. E.g. an eQSL from the APRS LoRa+ app.
 
 ---
 
@@ -208,29 +208,31 @@ Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, 
 
 | Function | Where | Detail |
 |---|---|---|
-| **Tone finder** — sent | Tools > Tone scan | CTCSS or DCS of a signal named in 1-2 s from the flat discriminator audio; OK keeps it for RX and TX; `#` DCS the other way up |
-| **CW beacon and fox** — sent | Morse app, Down | text every 1-60 min with `{CALL}`, `{LOC}`, `{VBAT}`; dashes at stepped power; ARDF fox MOE…MO5 in its minute of five, MO homing; 700 Hz tone on FM; waits for a clear channel; any key stops it |
-| **ARTS as Yaesu's** — sent | Morse app, Down, Mode ARTS | both radios on the same DCS; a 1 s poll every 15/25/30 s; IN RANGE / OUT OF RANGE after four polls; callsign in Morse every 10 min |
-| **Clock** — sent | Clock app | keeps running without GPS time; time from APRS or typed (Down); seconds, weekday, UTC beside local, source |
-| **Scope** — sent | SCOPE app | real width, frequency scale, marker (`*` `#` knob) with frequency and S level, OK listens there, P1/P2 signal to signal, peak hold, noise floor, waterfall, ±1 MHz, centre (`5`), pause (`0`) |
-| **ARS by region** — sent | Settings > Channel > ARS | the usual split of your IARU region's plan for a frequency typed in the VFO, following Up/Down |
-| **IARU region** — sent | Settings > Zones & region > Region | Auto (GPS, last position or time zone) or R1/R2/R3 |
+| **Tone finder** — in 1.5 | Tools > Tone scan | CTCSS or DCS of a signal named in 1-2 s from the flat discriminator audio; OK keeps it for RX and TX; `#` DCS the other way up |
+| **CW beacon and fox** — in 1.5 | Morse app, Down | text every 1-60 min with `{CALL}`, `{LOC}`, `{VBAT}`; dashes at stepped power; ARDF fox MOE…MO5 in its minute of five, MO homing; 700 Hz tone on FM; waits for a clear channel; any key stops it |
+| **ARTS as Yaesu's** — in 1.5 | Morse app, Down, Mode ARTS | both radios on the same DCS; a 1 s poll every 15/25/30 s; IN RANGE / OUT OF RANGE after four polls; callsign in Morse every 10 min |
+| **Clock** — in 1.5 (time from APRS: this fork) | Clock app | keeps running without GPS time; time from APRS or typed (Down); seconds, weekday, UTC beside local, source |
+| **Scope** — in 1.5 | SCOPE app | real width, frequency scale, marker (`*` `#` knob) with frequency and S level, OK listens there, P1/P2 signal to signal, peak hold, noise floor, waterfall, ±1 MHz, centre (`5`), pause (`0`) |
+| **ARS by region** — this fork (1.5: Auto offset, one plan) | Settings > Channel > ARS | the usual split of your IARU region's plan for a frequency typed in the VFO, following Up/Down |
+| **IARU region** — in 1.5 | Settings > Zones & region > Region | Auto (GPS, last position or time zone) or R1/R2/R3 |
 | **IARU band plan** | automatic | in this fork it blocks; WaveX wants a warning-only version after 1.5 |
 | **Amateur bands only** | automatic | in this fork only |
 | **Status bar** — sent | everywhere | unread envelope, battery colours (green ≥50 %, yellow 30-50, orange 15-30, red), signal bars in S-meter colours, red TX bars by power |
-| **LED All** — sent | Settings > Display & sound > LED | emergencies red flash, muted signal orange, unread two orange blinks, scanning short blink, low battery red |
-| **Themes APRS+** — sent | Settings > Display & sound > Theme | APRS+ auto (sun at your position), light, dark, and night in amber, red, green or blue |
-| **Audio RX/TX** — sent | Settings > FM / DMR & digital | Mic TX for FM and its own for digital, RX AGC, RX gain, mic meter while transmitting FM |
+| **LED All** — in 1.5 | Settings > Display & sound > LED | emergencies red flash, muted signal orange, unread two orange blinks, scanning short blink, low battery red |
+| **Themes APRS+** — in 1.5 | Settings > Display & sound > Theme | APRS+ auto (sun at your position), light, dark, and night in amber, red, green or blue |
+| **Audio RX/TX** — in 1.5 | Settings > FM / DMR & digital | Mic TX for FM and its own for digital, RX AGC, RX gain, mic meter while transmitting FM |
 | **10/8/6/4 m receive** — sent | WaveX zone, Settings > Channel | calling channels, SSB step, HF/6m preamp offset |
-| **High power 5 W / 8-9 W** | Settings > Channel > High power | in this fork |
+| **High power** | Settings > Channel > High power | 1.5's row (Full / 5 W); this fork starts at 5 W, as both approvals rate the radio |
 | **Start-up logo** | start-up | APRS+ logo over *WaveX+*; in this fork only (a picture from WaveX's PC page still replaces it) |
 
 ---
 
 ## 8. Performance and robustness
 
-- Signal path built with `-O2` (demodulators, FEC, vocoders, drawing), the rest for size. Settings > About shows the CPU, DSP/FPU and its ID words.
-- No flicker (issue #74): self-updating screens drawn in one pass.
+- **Settings kept as WaveX 1.5 keeps them** (saved.x as 1.5 lays it out), so WaveX's CPS and Channel Manager read them the same. The fork's own rows come after 1.5's (x[169..175]); Marine DSC's Auto channel and the DMR+ prefix share x[177]; the two MMSIs and the WaveX zone's skips 41..56 are in the fork's own flash sector (`src/xplus.c`).
+
+- Signal path built with `-O2` (in WaveX 1.5) (demodulators, FEC, vocoders, drawing), the rest for size. Settings > About shows the CPU, DSP/FPU and its ID words.
+- No flicker (issue #74; in WaveX 1.5): self-updating screens drawn in one pass.
 - M17 voice no longer overruns the stack (Codec 2 arrays moved to the idle AMBE state).
 - 2 KB more RAM: DCS names as a table in flash.
 - SSTV, SSDV, Distress beacons and DSC keep the radio in FM while open (issue #88).

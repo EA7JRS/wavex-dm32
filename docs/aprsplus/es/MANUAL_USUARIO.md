@@ -1,6 +1,6 @@
 # WaveX+ (APRS+) para la Baofeng DM-32: manual de usuario
 
-*Firmware WaveX 1.4.1 + APRS+. Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
+*Firmware WaveX 1.5 + APRS+. Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
 
 [English](../en/USER_MANUAL.md) · [Especificaciones](ESPECIFICACIONES.md) · [Funciones](FUNCIONES.md) · [Índice](../README.md)
 
@@ -33,7 +33,7 @@ Los menús de la radio están en inglés; en este manual se citan tal cual apare
 
 ## 1. Instalación
 
-1. Descarga `firmware/wavex-dm32-1.4.1-aprsplus-installer.html` del repositorio y ábrelo en Chrome o Edge (tienen Web Serial).
+1. Descarga `firmware/wavex-dm32-1.5-aprsplus-installer.html` del repositorio y ábrelo en Chrome o Edge (tienen Web Serial).
 2. Conecta el cable de programación a la radio y al ordenador.
 3. Sigue la página. El modo de actualización propio de la radio nunca se escribe, así que siempre se puede volver a poner el firmware de Baofeng.
 
@@ -78,9 +78,9 @@ OK y luego SETUP (el engranaje). Up/Down eligen fila, OK/P2 el valor siguiente, 
 
 | Grupo | Filas (las de APRS+ en **negrita**) |
 |---|---|
-| Channel | Mode, Squelch, Step, **SSB step** (10 Hz / 100 Hz / 1 kHz), Width, Offset, **ARS**, TX power, **High power** (5 W / 8-9 W), TX limit, Busy lock, **HF/6m preamp** (ninguno, 10-25 dB) |
+| Channel | Mode, Squelch, Step, **SSB step** (10 Hz / 100 Hz / 1 kHz), Width, Offset, **ARS**, TX power, **High power** (Full / 5 W; empieza en 5 W), TX limit, Busy lock, **HF/6m preamp** (ninguno, 10-25 dB) |
 | FM | CTCSS, DCS (recepción y emisión por separado), Roger, **Mic TX**, VOX, MDC ID, **DTMF lead-in** |
-| DMR & digital | Color code, Timeslot, Talkgroup, Trunking, **Roaming** (Off / On / Keep TG), **Roam below**, **Roam after**, Talk tone, **Mic TX** (digital), **RX AGC**, **RX gain**, Decoders, Call freq, **Share GPS**, **SMS format** (ETSI IP / Motorola), Send alias, **DG-ID RX** |
+| DMR & digital | Color code, Timeslot, Talkgroup, Trunking, **Roaming** (Off / On / Keep TG), **Roam below**, **Roam after**, Talk tone, **Mic TX** (digital), **RX AGC**, **RX gain**, Decoders, Call freq, **Share GPS**, **Text format** (Standard / ETSI / Motorola), Send alias, **DG-ID RX** |
 | Display & sound | Theme (**APRS+ auto, light, dark, amber, red, green, blue**), Brightness, Backlight, When idle, **LED** (All), Clock, Time zone, Start-up sound, End beep |
 | Lock & power | Auto lock, Power-on PIN, Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim |
 | Scan & more | Resume, Scan, Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive, Freq trim, GPS, Text alerts, **Cable**, **KISS on** (APRS / Channel), **NMEA talker** (As sent / GP), **NMEA waypoints** (Off / GPWPL / Kenwood), **AIS alarm** (Off / CPA 0,5, 1, 2 mn) |
@@ -234,7 +234,7 @@ Notas: la BLU solo se recibe en USB (LSB se rechaza). Los límites de emisión d
 ## 11. Voz digital y reflectores
 
 - **Roaming DMR**: *Settings > DMR & digital > Roaming* = On o **Keep TG** (tu grupo y slot te siguen). *Roam below* / *Roam after* deciden cuándo cambiar. SK2 (si se asigna) o una tecla: *Roam now*.
-- **Textos DMR**: *SMS format* ETSI IP o **Motorola** (TMS, para radios MOTOTRBO y BrandMeister).
+- **Textos DMR**: *Settings > DMR & digital > **Text format***: Standard, ETSI o **Motorola** (TMS, para radios MOTOTRBO y BrandMeister).
 - **C4FM**: *DG-ID RX* filtra por DG-ID (*All* = 00).
 - **Share GPS**: tu posición en las llamadas DMR (GPS Info) y en las emisiones D-STAR (D-PRS).
 
@@ -346,7 +346,7 @@ La radio rechaza el PTT y dice por qué cuando:
 - las emisiones automáticas esperan mientras los últimos 6 minutos sumen 3 minutos en el aire (ciclo de trabajo del 50 %). El PTT y las emergencias nunca esperan;
 - es un modo solo de recepción (AM, BLU, los canales de 10/8/6/4 m), el canal 70 o 406,0-406,1 MHz.
 
-*High* da 5 W; *Settings > Channel > High power > 8-9 W* para el máximo del amplificador.
+*High* da 5 W; *Settings > Channel > High power > Full* para el máximo del amplificador.
 
 ## 18. Solución de problemas
 

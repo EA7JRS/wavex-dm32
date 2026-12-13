@@ -1,6 +1,6 @@
 # WaveX+ (APRS+) para la Baofeng DM-32: especificaciones
 
-*Firmware WaveX 1.4.1 + APRS+ (rama `aprs-plus` de [EA7JRS/wavex-dm32](https://github.com/EA7JRS/wavex-dm32)). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later. La base WaveX es de uv32-wavex, GPL-3.0.*
+*Firmware WaveX 1.5 + APRS+ (rama `aprs-plus` de [EA7JRS/wavex-dm32](https://github.com/EA7JRS/wavex-dm32)). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later. La base WaveX es de uv32-wavex, GPL-3.0.*
 
 [English](../en/SPECIFICATIONS.md) · [Funciones](FUNCIONES.md) · [Manual de usuario](MANUAL_USUARIO.md) · [Índice](../README.md)
 
@@ -23,8 +23,8 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | GPS | módulo GNSS ATGM336H en placa (GPS, GLONASS, BeiDou, Galileo; QZSS y NavIC como «otros»), NMEA 0183 |
 | Cable de programación | UART0, 115200 8N1 (conector K1) |
 | Flash de programa | 0xDC000 = 901 120 bytes para el firmware |
-| Tamaño del firmware | 858 804 bytes (`firmware/wavex-dm32-1.4.1-aprsplus.bin`), unos 42 KB libres |
-| RAM para la pila | 4 532 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 872 bytes; margen de 660 bytes (`tools/stack_depth.sh`) |
+| Tamaño del firmware | 880 624 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), unos 20 KB libres (WaveX 1.5 sola: unos 690 KB) |
+| RAM para la pila | 4 680 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 952 bytes; margen de 728 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frecuencias y potencia
 
@@ -45,7 +45,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | Límites de hardware aplicados | 136 – 174 MHz y 400 – 470 MHz, también con la radio desbloqueada (el amplificador llega a 480 MHz; nunca se ha probado por encima de 470) |
 | Bandas de aficionado de tu región IARU | Región 1: 144 – 146 y 430 – 440 MHz. Región 2: 144 – 148, 222 – 225 y 420 – 450 MHz. Región 3: 144 – 148 y 430 – 440 MHz. Fuera de ellas: «Not an amateur band in Region n». Con la región desconocida, los márgenes de EE. UU. como antes |
 | Plan de bandas IARU (2 m, 70 cm) | cada emisión debe caber en su segmento: Región 1 según el VHF Handbook 10.03 (febrero de 2026), Región 2 según su plan de 2016, Región 3 según R3-004 rev. 2 (2019). El PTT fuera del segmento se bloquea y se dice el motivo («Band plan: …») |
-| Potencia | Low ~1 W, Mid ~5 W, High 5 W (lo que dicen las dos homologaciones); *Settings > Channel > High power > 8-9 W* devuelve el máximo del amplificador (~8 W UHF, 9 W VHF) |
+| Potencia | Low ~1 W, Mid ~5 W, High empieza en 5 W (lo que dicen las dos homologaciones); *Settings > Channel > High power > Full* devuelve el máximo del amplificador (~8 W UHF, 9 W VHF), como empieza WaveX 1.5 |
 | Ciclo de trabajo | lo que la radio emite sola (balizas APRS, digirrepetidor, tramas del PC, baliza CW, zorro, ARTS, hotspot) espera mientras los últimos 6 minutos sumen 3 minutos en el aire (el 50 % de la homologación); el PTT y las emergencias (EAI) nunca esperan |
 | Nunca se emite | 406,0 – 406,1 MHz (radiobalizas); VHF marina (canal 70 y los canales que propone una llamada DSC) |
 | Temporizador de emisión | *Settings > Channel > TX limit*: Off, 30 s, 1, 2, 3, 5 min |
@@ -57,7 +57,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | FM | sí | sí | CTCSS (50 tonos) y DCS (104 códigos, normal e invertido), tono de RX y TX separados |
 | AM | sí | no | banda aérea y VFO |
 | BLU | sí (USB) | no | banda base del FD6818 |
-| DMR Tier II | sí | sí | código de color 0-15, TS 1/2, llamadas de grupo y privadas, talker alias, SMS (ETSI IP o Motorola TMS), GPS Info / LRRP, roaming, reflectores DMR+ |
+| DMR Tier II | sí | sí | código de color 0-15, TS 1/2, llamadas de grupo y privadas, talker alias, textos (*Text format* de la 1.5: Standard, ETSI o TMS de Motorola; aquí el TMS con 16 CSBK de preámbulo), respuesta a comprobaciones y avisos de llamada, GPS Info / LRRP, roaming, reflectores DMR+ |
 | P25 fase 1 | sí | sí | C4FM con integración y descarga, Golay con decisión blanda (Chase), seguimiento de trunking |
 | NXDN 4800 / 9600 | sí | sí | Viterbi con decisión blanda, Golay blando en AMBE+2 (4800) |
 | YSF (C4FM) | sí | sí | DN y VW; filtro DG-ID; posiciones de las radios Yaesu; WIRES-X |
@@ -241,25 +241,27 @@ Los barcos entran en la lista APRS por su MMSI, con el nombre como comentario y 
 
 ## 7. Mapa de memoria de los ajustes de APRS+
 
-Las filas de *Settings* (87 filas, `NSET <= 91`) se guardan en `saved`: la fila *i* < 19 en `saved.v[i]`; 19-27 en `x[32+i]`; 28-39 en `x[160+i]`; 40-64 en `x[165+i]`; desde 65 en `x[86+i]`. Otros bytes de APRS+:
+Las filas de *Settings* (91 filas, `NSET <= 91`) se guardan en `saved` igual que en WaveX 1.5 (su CPS y su Channel Manager las leen igual): la fila *i* < 19 en `saved.v[i]`; 19-27 en `x[32+i]`; 28-39 en `x[160+i]`; 40-64 en `x[165+i]`; desde 65 en `x[86+i]`. Las filas de la 1.5 llegan hasta *Text format* (`x[168]`); las del fork van después. Otros bytes:
 
 | Bytes | Contenido |
 |---|---|
-| `x[41..44]` | baliza CW: modo, intervalo, texto, rayas |
-| `x[50]` | prefijo de pasarela DMR+ |
+| `x[41..44]`, `x[46..50]` | bits empaquetados de WaveX 1.5: baliza CW, zorro y ARTS (41-42), la última fecha conocida (43-44), las décimas del ajuste de frecuencia (50)... |
+| `x[45]` | buscador de tonos: DCS leído invertido |
 | `x[101]` | modo del cable |
-| `x[162]` | High power |
-| `x[163]` | paso de BLU |
-| `x[164]` | preamplificador HF/6 m |
-| `x[165]` | DG-ID RX |
-| `x[166]` | formato de SMS |
-| `x[167]` | KISS on |
-| `x[168]` | NMEA talker |
-| `x[169]` | NMEA waypoints |
-| `x[170]` | AIS alarm |
-| `x[177]` | canal automático de LSD |
-| `x[178..185]` | dos MMSI (u32 little-endian) |
-| `x[186..187]` | saltos de zona |
+| `x[164]` | High power (la fila de la 1.5: 0 Full, 1 5 W; el fork empieza en 5 W) |
+| `x[168]` | Text format (1.5: Standard, ETSI, Motorola) |
+| `x[169]` | paso de BLU |
+| `x[170]` | preamplificador HF/6 m |
+| `x[171]` | DG-ID RX |
+| `x[172]` | KISS on |
+| `x[173]` | NMEA talker |
+| `x[174]` | NMEA waypoints |
+| `x[175]` | AIS alarm |
+| `x[176]` | (la fila *About*: nunca se escribe) |
+| `x[177]` | bit 0: *Auto channel* de LSD; bits 4-7: el prefijo de pasarela DMR+ |
+| `x[178..187]` | WaveX 1.5: los códigos de condado SAME (cuatro de 20 bits) |
+| flash `FLASH_XPLUS` (0xFBC000) | el sector propio del fork (`src/xplus.c`): los dos MMSI (u32 LE) y los saltos 41..56 de la zona WaveX |
+| flash `FLASH_APRS` | el registro APRS: la disposición de la 1.5, `eai` en su byte libre y `eai_code` tras el grupo (un registro de la 1.5 se aprovecha) |
 
 ## 8. Compilar y probar
 
@@ -269,7 +271,7 @@ make -j2              # build/wavex-dm32.bin
 make sim              # build/sim, la radio en el PC
 sh wasm/build.sh      # el simulador para la página web
 make test             # todas las pruebas (unos 15 minutos)
-python3 tools/make_flasher.py "1.4.1 APRS+"   # el instalador web
+python3 tools/make_flasher.py "1.5 APRS+"   # el instalador web
 ```
 
 `tests/` tiene una prueba por función (por ejemplo `cat_test.c`, `dsc_test.c`, `b406_test.c`, `dvdata_test.c`, `aprs_core_test.c`, `tnc_cd_test.c`). `tools/stack_depth.sh` suma la cadena de llamadas más profunda a partir de los grafos de llamadas de GCC.

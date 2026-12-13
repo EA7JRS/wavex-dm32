@@ -1,6 +1,6 @@
 # WaveX+ (APRS+) documentation · Documentación
 
-*Firmware WaveX 1.4.1 + APRS+ for the Baofeng DM-32 (branch `aprs-plus`). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
+*Firmware WaveX 1.5 + APRS+ for the Baofeng DM-32 (branch `aprs-plus`). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
 
 | | English | Español |
 |---|---|---|
