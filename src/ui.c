@@ -319,7 +319,7 @@ static setting_t settings[NSET] = {
 	[SET_TRIM] = { "Freq trim", IC_SCOPE, C_TEAL, 11, v_trim, 0 },
 	[SET_SHAREPOS] = { "Share GPS", IC_GPS, C_GREEN, 2, v_onoff, 0 },
 	[SET_WIDERX] = { "Wide receive", IC_SCOPE, C_PURPLE, 2, v_onoff, 0 },
-	[SET_AUTOOFS] = { "Auto offset", IC_REPEAT, C_ORANGE, 2, v_onoff, 0 },
+	[SET_AUTOOFS] = { "ARS", IC_REPEAT, C_ORANGE, 2, v_onoff, 0 },
 	[SET_CALLCH] = { "Call freq", IC_PHONE, C_GREEN, 4, v_callch, 0 },
 	[SET_BOOTSND] = { "Start-up sound", IC_FM, C_PINK, 2, v_onrev, 0 },	// (kept as 0 = On: a new setting reads 0)
 	[SET_TEXTBG] = { "Text alerts", IC_CHAT, C_PURPLE, 2, v_onoff, 0 },
@@ -1194,6 +1194,7 @@ void ui_demo_setting(int i, int v)	// the website's Studio preview: a Settings r
 void ui_demo_theme(int v) { settings[SET_THEME].v = (uint8_t)v; *slot(SET_THEME) = (uint8_t)v; settings_apply(SET_THEME); theme_redraw = 0; ui_redraw(); }	// pictures: a theme
 void ui_demo_tz(int v) { settings[SET_TZ].v = (uint8_t)v; *slot(SET_TZ) = (uint8_t)v; }	// the web demo: New York time
 static void about_draw(void);
+int ui_demo_offs(void) { return settings[SET_OFFS].v; }	// tests: the Offset row (the automatic offset)
 void ui_demo_open(int i)
 {
 	if (i == 999) { screen = S_ABOUT; about_draw(); return; }	// tests: the About screen (EA7JRS)
@@ -3954,6 +3955,39 @@ void ui_clean_start(void)	// a personal build kept clean (radio.c): the VFO's of
 	settings[SET_AUTOOFS].v = 0; settings_apply(SET_AUTOOFS);
 }
 #endif
+// ARS, the automatic repeater shift: the usual repeater split of a VFO frequency, as an index of the Offset row's
+// values (0: none), by the band plan of the region. Region 1 (the IARU plan): 2 m outputs 145.600-145.7875 MHz,
+// -600 kHz; 70 cm outputs 438.650-439.425 MHz, -7.6 MHz, and 430.025-430.375 MHz, +1.6 MHz (where a country uses
+// them). Region 2, the US plan: 145.1-145.5 and 146.61-147.0 MHz -600 kHz, 147.0-147.4 MHz +600 kHz, 442-445 MHz
+// +5 MHz, 447-450 MHz -5 MHz. Region 3: only the 2 m splits it shares with the US plan (146.61-147.4 MHz, as in
+// Australia and New Zealand); its 70 cm splits differ from country to country.
+static int auto_offs(int region, uint32_t hz)
+{
+	if (region == 1) {
+		if (hz >= 145600000 && hz < 145800000) return 2;	// -600k
+		if (hz >= 438650000 && hz < 439437500) return 6;	// -7.6M
+		if (hz >= 430025000 && hz < 430387500) return 7;	// +1.6M
+		return 0;
+	}
+	if (hz >= 146610000 && hz < 147000000) return 2;	// -600k
+	if (hz >= 147000000 && hz < 147400000) return 1;	// +600k
+	if (region == 3) return 0;
+	if (hz >= 145100000 && hz < 145500000) return 2;	// -600k
+	if (hz >= 442000000 && hz < 445000000) return 3;	// +5M
+	if (hz >= 447000000 && hz < 450000000) return 4;	// -5M
+	return 0;
+}
+static uint8_t ars_set;		// the offset ARS put on the VFO (0: none): taken off again when the VFO leaves the repeater range
+// ARS as the VFO moves with Up / Down: the split of the new frequency, or none past the repeater range when ARS put
+// it (an offset set by hand stays). It says so when the offset changes
+static void ars_step(void)
+{
+	if (!settings[SET_AUTOOFS].v || !radio_is_vfo()) return;
+	int o = auto_offs(ui_region(), rv.hz), cur = settings[SET_OFFS].v;
+	if (o == cur || (!o && cur != ars_set)) return;
+	settings[SET_OFFS].v = (uint8_t)o; settings_apply(SET_OFFS); ars_set = (uint8_t)o;
+	toast(o ? v_offs[o] : "Offset turned off");
+}
 static void entry_done(void)
 {
 	uint32_t v = 0; int n = 0;
@@ -3964,11 +3998,9 @@ static void entry_done(void)
 	if (hz >= 16000000 && hz <= rf_rx_max()) {
 		int was = vfo_clean(), o = 0;
 		radio_vfo(hz);
-		if (settings[SET_AUTOOFS].v) {		// the usual repeater split for where it is (US band plan)
-			if ((hz >= 145100000 && hz < 145500000) || (hz >= 146610000 && hz < 147000000)) o = 2;	// -600k
-			else if (hz >= 147000000 && hz < 147400000) o = 1;	// +600k
-			else if (hz >= 442000000 && hz < 445000000) o = 3;	// +5M
-			settings[SET_OFFS].v = (uint8_t)o; settings_apply(SET_OFFS);
+		if (settings[SET_AUTOOFS].v) {		// ARS, the automatic repeater shift: the usual split for where it is (the band plan of its region)
+			o = auto_offs(ui_region(), hz);
+			settings[SET_OFFS].v = (uint8_t)o; settings_apply(SET_OFFS); ars_set = (uint8_t)o;
 			if (o) toast(v_offs[o]);
 		}
 		if (!o) vfo_clean_note(was);
@@ -4012,6 +4044,7 @@ static void home_key(int k)
 		if (rv.scan) { radio_scan_skip(k == K_UP ? 1 : -1); home_live(); return; }	// scanning: on to the next, this way
 		{ int z0 = radio_zone(), v0 = radio_is_vfo();
 		  radio_step(k == K_UP ? 1 : -1);
+		  if (v0) ars_step();			// ARS follows the VFO (EA7JRS)
 		  home_live();
 		  if (!v0 && radio_zone() != z0) ch_note(); }	// 1.3: channel mode went on into the next ticked zone
 		return;
