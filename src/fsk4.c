@@ -43,9 +43,11 @@ static const int16_t ph[3][8] = {	// phase p: the point p/3 of a sample after hi
 	{   -101,    604,  -1891,   6414,  13365,  -2705,    911,   -213 },
 };
 
+int (*fsk4_pre)(const int8_t *sym, int n);
+int fsk4_pre_syms;
 void fsk4_start(const fsk4_cfg_t *cfg)
 {
-	c = cfg; state = 0; misses = 0; wr = 0; cur_len = cfg->frame_syms; head_done = 0;
+	c = cfg; state = 0; misses = 0; wr = 0; cur_len = cfg->frame_syms; head_done = 0; fsk4_pre = 0; fsk4_pre_syms = 0;
 	memset(hist, 0, sizeof hist);
 	s1 = s2 = 0;
 	for (int k = 0; k < c->nsync; k++) { s1 += c->sync[k]; s2 += c->sync[k] * c->sync[k]; }
@@ -141,6 +143,20 @@ static void level(uint32_t base, int32_t bf, int32_t *dc_out, int32_t *g_out, in
 	*g_out = g < 0 ? -g : g;
 }
 
+// EA7JRS: the symbols before the sync just found (fsk4_pre), at a symbol's spacing back from its first symbol
+static void pre_slice(void)
+{
+	const int n = c->nsync, sps = c->sps, m = fsk4_pre_syms > (int)sizeof syms ? (int)sizeof syms : fsk4_pre_syms;
+	uint32_t base = sync_at - (uint32_t)((n - 1) * sps);
+	if (wr - (base - (uint32_t)(m * sps)) >= RING - 64) return;	// (not all of it in the ring yet)
+	int32_t dc, g; int pol;
+	level(base, sync_fr, &dc, &g, &pol);
+	for (int j = 0; j < m; j++) {
+		uint32_t p = base - (uint32_t)((m - j) * sps);
+		syms[j] = decide((val(p, sync_fr) - dc) * pol, g, &rel[j]);
+	}
+	if (fsk4_pre(syms, m)) state = 0;	// (not a sync: hunt on)
+}
 static void slice(uint32_t nx, int32_t nf)	// the frame between this sync and the next one, spaced to fit them
 {
 	const int n = c->nsync, sps = c->sps, fsyms = cur_len;
@@ -201,6 +217,7 @@ static void sample(int16_t v)
 		sync_fr = f;
 		state = 1; misses = 0; fsk4_syncs++; start_ok = 1;
 		cur_len = c->frame_syms; head_done = 0;
+		if (fsk4_pre && fsk4_pre_syms) pre_slice();	// (EA7JRS)
 		return;
 	}
 	// in a frame: its head first (if the mode sizes frames), then, once the next sync's window is in, find it and

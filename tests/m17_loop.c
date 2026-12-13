@@ -30,5 +30,7 @@ int main(void)
 	for (int n = 0; n < na; n += 80) { m17_samples(au + n, na - n < 80 ? na - n : 80); tk += 840000; m17_poll(); }
 	printf("M17 loopback: %u frames, %u voice (Codec 2 frames out %d), bad %u, LSF %u lich %u, src '%s' dst '%s', GNSS %u: %d %d %d m\n", m17.frames, m17.voice, vout, m17.bad, m17.lsf_ok, m17.lich_ok, m17.src, m17.dst, m17.gps_seq, m17.gps.lat_e5, m17.gps.lon_e5, m17.gps.alt_m);
 	int gps_ok = m17.gps_seq && m17.gps.lat_e5 >= 3738819 && m17.gps.lat_e5 <= 3738821 && m17.gps.lon_e5 >= -598232 && m17.gps.lon_e5 <= -598228 && m17.gps.alt_m == 12;
-	return !(m17.voice >= 50 && !strcmp(m17.src, "N7WAV") && !strcmp(m17.dst, "@ALL") && gps_ok);
+	// EA7JRS: the LSF frame read at the start (1), so the voice plays from frame 0: 164 Codec 2 frames, all (158 before)
+	printf("  LSF frame at the start: %u\n", m17.lsf_frames);
+	return !(m17.voice >= 160 && m17.lsf_frames == 1 && !strcmp(m17.src, "N7WAV") && !strcmp(m17.dst, "@ALL") && gps_ok);
 }
