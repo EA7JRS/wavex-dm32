@@ -146,6 +146,7 @@ test: sim
 	sh tests/autooffs_test.sh
 	sh tests/cw_test.sh
 	sh tests/dual_test.sh
+	sh tests/msgalert_test.sh
 	sh tests/dmrplus_test.sh
 	sh tests/dscapp_test.sh
 	sh tests/nmeaout_test.sh

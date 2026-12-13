@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include "../src/gfx.h"
 #include "../src/ui.h"
+#include "../src/dmr.h"
+#include "../src/inbox.h"
 #include "../src/gps.h"
 #include "../src/tonefind.h"
 #include "../src/fmath.h"
@@ -307,6 +309,13 @@ int main(int argc, char **argv)
 					void inbox_add(int, const char *, const char *); inbox_add(atoi(t + 6), f, x); }
 				continue;
 			}
+			if (!strncmp(t, "dmrcall:", 8)) {	// EA7JRS: tests: a DMR call heard (or ended), dmrcall:<src>,<dst>,<group>,<active>
+				unsigned long v[4] = { 0 }; const char *q = t + 8; for (int k = 0; k < 4 && q; k++) { v[k] = strtoul(q, 0, 10); q = strchr(q, ','); if (q) q++; }
+				dmr_call.src = (uint32_t)v[0]; dmr_call.dst = (uint32_t)v[1]; dmr_call.group = (uint8_t)v[2]; dmr_call.active = (uint8_t)v[3]; dmr_call.seq++;
+				continue;
+			}
+			if (!strcmp(t, "scr")) { const char *ui_demo_screen(void); void inbox_read(int); printf("%s|", ui_demo_screen()); continue; }	// EA7JRS: tests: what is on the screen
+			if (!strcmp(t, "inb")) { printf("%d %s %s %s|", ninbox, ninbox ? inbox_type_name(inbox[0].type) : "-", ninbox ? inbox[0].from : "-", ninbox ? inbox[0].text : "-"); continue; }	// EA7JRS: tests: the inbox's newest
 			if (!strcmp(t, "rvab")) { printf("%d %s %u %d t%u sq%d / %s %u %d t%u|", rv.dual, rv.name, (unsigned)rv.hz, rv.mode, (unsigned)radio_tx_tone(), rv.sq, rv.b_name, (unsigned)rv.b_hz, rv.b_mode, (unsigned)rv.b_tone); continue; }	// EA7JRS: tests: dual watch and the two sides
 			if (!strcmp(t, "rfhz")) { printf("%u %d %d|", (unsigned)rf.hz, rv.mode, rv.tx); continue; }	// EA7JRS: tests: what the receiver is tuned to, the mode, transmitting
 			if (!strcmp(t, "PTTUP")) { ui_ptt(0); continue; }
