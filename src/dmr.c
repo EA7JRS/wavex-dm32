@@ -7,6 +7,8 @@
 //  interrupt arms one burst (three LC headers, voice A-F, the terminator); the RF TX interrupt keys the RF and PA for
 //  the burst and the next timeslot interrupt unkeys it, so the radio hears the other slot.
 #include "dmr.h"
+#include "dmr_gps.h"
+#include "dmr_tms.h"
 #include "crypt.h"
 #include "t3.h"
 #include "hw.h"
@@ -108,7 +110,7 @@ static void ta_build(void)
 	}
 	o[n] = 0;
 }
-dmr_pos_t dmr_pos[DMR_NPOS]; uint32_t dmr_pos_seq;
+dmr_pos_t dmr_pos[DMR_NPOS]; uint32_t dmr_pos_seq, dmr_pos_last;	// (EA7JRS: last: the ID of the last one)
 static void pos_add(uint32_t id, int32_t lat_e5, int32_t lon_e5)
 {
 	if (!id || lat_e5 < -9000000 || lat_e5 > 9000000 || lon_e5 < -18000000 || lon_e5 > 18000000 || (!lat_e5 && !lon_e5)) return;
@@ -116,7 +118,7 @@ static void pos_add(uint32_t id, int32_t lat_e5, int32_t lon_e5)
 	for (int i = 0; i < DMR_NPOS; i++) if (dmr_pos[i].id == id) { k = i; goto put; }
 	memmove(&dmr_pos[1], &dmr_pos[0], sizeof dmr_pos[0] * (DMR_NPOS - 1));	// newest first
 put:	dmr_pos[k].id = id; dmr_pos[k].lat_e5 = lat_e5; dmr_pos[k].lon_e5 = lon_e5;
-	dmr_pos_seq++;
+	dmr_pos_last = id; dmr_pos_seq++;
 }
 const dmr_pos_t *dmr_pos_of(uint32_t id) { for (int i = 0; i < DMR_NPOS; i++) if (dmr_pos[i].id == id && id) return &dmr_pos[i]; return 0; }
 // 1.1.3: the channel's receive talk group list (none: every group plays)
@@ -127,11 +129,8 @@ static void got_lc(const volatile uint8_t *lc, int how)	// FLCO 0 group, 3 priva
 {
 	int flco = lc[0] & 0x3F;
 	if (flco == 8 && lc[1] == 0) {			// GPS Info (TS 102 361-2 7.2.16): error 3, longitude 25, latitude 24 bits
-		uint64_t b = 0;
-		for (int i = 2; i < 9; i++) b = b << 8 | lc[i];
-		int32_t lon = (int32_t)((b >> 24) & 0x1FFFFFF); if (lon & 0x1000000) lon -= 0x2000000;
-		int32_t lat = (int32_t)(b & 0xFFFFFF); if (lat & 0x800000) lat -= 0x1000000;
-		pos_add(dmr_call.src, (int32_t)((int64_t)lat * 18000000 / 0x1000000), (int32_t)((int64_t)lon * 36000000 / 0x2000000));
+		int32_t la, lo;
+		if (dmr_gps_lc_read(lc, &la, &lo)) pos_add(dmr_call.src, la, lo);
 		return;
 	}
 	if (flco >= 4 && flco <= 7 && lc[1] == 0) {	// talker alias
@@ -195,6 +194,7 @@ void dmr_set_repeater(int on) { repeater = on; }
 // first, 0x04C11DB7 from 0, stored least significant octet first). Texts read: ETSI IP text (SAP 4, UDP to 5016,
 // UTF-16BE), Motorola TMS (UDP to 4007, its header, UTF-16LE) and ETSI defined short data (DPF 13, SAP 10).
 // Send: ETSI IP text, unconfirmed (a full IPv4 / UDP header, 12.x.y.z / 225.x.y.z addresses), after preamble CSBKs.
+uint32_t dmr_tms_ack_to, dmr_tms_ack_for, dmr_tms_ack_n; uint8_t dmr_tms_ack_seq;	// EA7JRS: a TMS that wants an ACK
 dmr_msg_t dmr_msgs[DMR_NMSG];
 int dmr_nmsg;
 uint32_t dmr_msg_seq;
@@ -276,12 +276,10 @@ static void data_done(void)
 			return;
 		}
 		if (dport == 5016) text16(u, un, 0, t, sizeof t);
-		else if (dport == 4007 && un > 4) {		// TMS: 2-octet length, header, maybe a sequence octet, then
-			int at = 2, hdr = u[at++];		// address size and address
-			if (hdr & 0x80) at++;
-			if ((hdr & 0x1F) != 0) return;		// an ACK, not text
-			at++;					// encoding octet
-			text16(u + at, un - at, 1, t, sizeof t);
+		else if (dport == 4007 && un > 4) {		// TMS (EA7JRS: dmr_tms.c; the text began an octet early before)
+			int ack, seq;
+			if (dmr_tms_parse(u, un, t, sizeof t, &ack, &seq) != 1) return;
+			if (ack && !data_group) { dmr_tms_ack_to = data_src; dmr_tms_ack_for = data_dst; dmr_tms_ack_seq = (uint8_t)seq; dmr_tms_ack_n++; }	// radio.c answers
 		} else return;
 		msg_add(t);
 	} else if (data_sap == 10 && n > 0) {		// defined short data: 8-bit text (ISO 8859-1 as ASCII)
@@ -345,7 +343,7 @@ static void deframe(void)
 		for (int i = 0; i < 27; i++) q[i] = VRAM[i];
 		vqb[vq_head % VQ] = (uint8_t)burst;
 		if (burst == 1) crypt_rx_burst_a(board_ticks() / TICK_MS);
-		vq_head++;
+		WX_SYNC(); vq_head++;
 		last_voice_t = board_ticks();
 		dmr_stats.bursts++;
 	} else if (dtype == 1 && crc_ok) {
@@ -417,6 +415,10 @@ static int want_ts_tx = 1, tx_failed;
 // Talker alias send (1.1): every other superframe's embedded LC is the next talker alias LC (header FLCO 4, then
 // blocks FLCO 5-7), 8-bit ISO characters; the rest carry the voice LC as before
 static uint8_t tas_lc[4][9]; static int tas_n;
+// EA7JRS: our position as a GPS Info LC (Share GPS), in the embedded LC of every fourth superframe (the talker alias
+// then takes every fourth too, the voice LC every other one: late entry as before)
+static uint8_t gps_lc[9]; static uint8_t gps_on;
+void dmr_set_gps(int on, int32_t lat_e5, int32_t lon_e5) { gps_on = (uint8_t)(on != 0); if (on) dmr_gps_lc_make(lat_e5, lon_e5, 1, gps_lc); }
 static char tas_text[28];
 void dmr_set_alias(const char *t) { int n = 0; while (t && t[n] && n < 27) { tas_text[n] = t[n]; n++; } tas_text[n] = 0; }
 static void tas_build(void)
@@ -489,13 +491,14 @@ static void tx_tick(void)
 	case T_VOICE:
 		if (tx_want_end && tx_n == 0) { tx_state = T_TERM; break; }	// end on a superframe edge
 		if (tx_n == 0) {			// burst A carries the LC for the embedded copy (odd superframes: the talker alias)
-			if (tas_n && !tx_pi && (tx_sf & 1)) lc_to_txram_from(tas_lc[(tx_sf >> 1) % tas_n], 1); else lc_to_txram(1);
+			if (gps_on && !tx_pi && (tx_sf & 3) == 3) lc_to_txram_from(gps_lc, 1);	// (EA7JRS: GPS Info)
+			else if (tas_n && !tx_pi && (tx_sf & 1)) lc_to_txram_from(tas_lc[(gps_on ? tx_sf >> 2 : tx_sf >> 1) % tas_n], 1); else lc_to_txram(1);
 		}
 		{
 			uint8_t v27[27];
 			for (int f = 0; f < 3; f++) {		// the 49 bits (privacy onto them), then the FEC
 				uint8_t bits[49];
-				if (tq_head != tq_tail) { const uint8_t *s = tq[tq_tail % TQ]; tq_tail++; for (int i = 0; i < 49; i++) bits[i] = (uint8_t)((s[i >> 3] >> (7 - (i & 7))) & 1); }
+				if (tq_head != tq_tail) { const uint8_t *s = tq[tq_tail % TQ]; WX_SYNC(); tq_tail++; for (int i = 0; i < 49; i++) bits[i] = (uint8_t)((s[i >> 3] >> (7 - (i & 7))) & 1); }
 				else memcpy(bits, silence_bits, 49);
 				crypt_tx_frame(bits, tx_sf, tx_n * 3 + f);
 				ambe_encode(bits, v27 + 9 * f);
@@ -544,7 +547,7 @@ static void tx_tick(void)
 			C7(0x418) = (uint32_t)t << 4;
 		}
 		C7(0x408) = 0x80;
-		rq_t++;
+		WX_SYNC(); rq_t++;
 		dmr_stats.tx_bursts++;
 		return;
 	}
@@ -601,7 +604,7 @@ static void pcm_wr_isr(void)
 	C7(0x3B0) = 0x10;
 	if (!txing) return;
 	for (int i = 0; i < 80; i++) micq[(mic_head + (uint32_t)i) & (MQ - 1)] = MIC[i];
-	mic_head += 80;
+	WX_SYNC(); mic_head += 80;
 	if (mic_head - mic_tail > MQ) mic_tail = mic_head - MQ;
 }
 
@@ -745,7 +748,9 @@ static uint16_t ip_sum(const uint8_t *p, int n, uint32_t s)
 	while (s >> 16) s = (s & 0xFFFF) + (s >> 16);
 	return (uint16_t)s;
 }
-// A UDP datagram (full IPv4 header, SAP 4) to a radio or a talk group, unconfirmed, after preamble CSBKs
+// A UDP datagram (full IPv4 header, SAP 4) to a radio or a talk group, unconfirmed, after preamble CSBKs (EA7JRS: 16
+// for TMS: BrandMeister answers only packets with 12 or more, as RadioFoundry's captures show)
+static int udp_pre = 4;
 static int send_udp(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, uint16_t port, const uint8_t *data, int dlen)
 {
 	if (!active || txing || rf.section == '-') return 0;
@@ -774,7 +779,7 @@ static int send_udp(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t
 	memcpy(pk, ip, (size_t)n);
 	uint32_t c = crc32_dmr(pk, n + pad);
 	pk[n + pad] = (uint8_t)c; pk[n + pad + 1] = (uint8_t)(c >> 8); pk[n + pad + 2] = (uint8_t)(c >> 16); pk[n + pad + 3] = (uint8_t)(c >> 24);
-	const int pre = 4;
+	const int pre = udp_pre;
 	nb = 0; bi = 0;
 	for (int k = 0; k < pre; k++) {
 		uint8_t *b = bd[nb]; memset(b, 0, 12);
@@ -812,17 +817,40 @@ int dmr_send_sig(uint32_t tx_hz, int power, uint32_t dst, uint32_t src, char kin
 	for (int i = 0; i < 6; i++) { b[2 * i] = 0; b[2 * i + 1] = (uint8_t)(i < 5 ? h[i] : kind); }
 	return send_udp(tx_hz, power, dst, 0, src, 5016, b, 12);
 }
+static void msg_sent(uint32_t src, uint32_t dst, int group, const char *text);
 int dmr_send_text(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, const char *text)	// ETSI IP text
 {
 	uint8_t b[120]; int tl = 0;
 	while (text[tl] && tl < 60) { b[2 * tl] = 0; b[2 * tl + 1] = (uint8_t)text[tl]; tl++; }
 	if (!send_udp(tx_hz, power, dst, group, src, 5016, b, 2 * tl)) return 0;
+	msg_sent(src, dst, group, text);
+	return 1;
+}
+// EA7JRS: the same as a Motorola TMS (an ACK asked for when to a radio), and our TMS ACK; 16 preamble CSBKs
+int dmr_send_tms(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, const char *text)
+{
+	static uint8_t seq;
+	uint8_t b[132];
+	int m = dmr_tms_text(text, seq & 0x1F, !group, b, sizeof b);
+	udp_pre = 16; int ok = send_udp(tx_hz, power, dst, group, src, 4007, b, m); udp_pre = 4;
+	if (!ok) return 0;
+	seq++;
+	msg_sent(src, dst, group, text);
+	return 1;
+}
+int dmr_send_tms_ack(uint32_t tx_hz, int power, uint32_t dst, uint32_t src, int seq)
+{
+	uint8_t b[8]; int m = dmr_tms_ack(seq, b);
+	udp_pre = 16; int ok = send_udp(tx_hz, power, dst, 0, src, 4007, b, m); udp_pre = 4;
+	return ok;
+}
+static void msg_sent(uint32_t src, uint32_t dst, int group, const char *text)
+{
 	if (dmr_nmsg == DMR_NMSG) { memmove(&dmr_msgs[0], &dmr_msgs[1], sizeof dmr_msgs[0] * (DMR_NMSG - 1)); dmr_nmsg--; }
 	dmr_msg_t *m = &dmr_msgs[dmr_nmsg++];
 	m->src = src; m->dst = dst; m->group = (uint8_t)group; m->mine = 1;
 	strncpy(m->text, text, sizeof m->text - 1); m->text[sizeof m->text - 1] = 0;
 	dmr_msg_seq++;
-	return 1;
 }
 // APRS over DMR: a Motorola LRRP triggered location report (UDP 4001) to the gateway ID, private (RadioFoundry's
 // dmrLrrp.c: request ID 00000001, position token 0x51 with a 10 m radius). lat / lon in 1e-5 degree
@@ -852,7 +880,7 @@ int dmr_raw_push(int type, const uint8_t *d, int len)	// type: data type 0-10, o
 	int i = rq_h % RQ;
 	rq[i].type = (uint8_t)type; rq[i].len = (uint8_t)len;
 	for (int k = 0; k < len; k++) rq[i].d[k] = d[k];
-	rq_h++;
+	WX_SYNC(); rq_h++;
 	return 1;
 }
 int dmr_raw_begin(uint32_t tx_hz, int power)	// key up for the queued bursts; raw_end at the queue's end
@@ -966,17 +994,17 @@ void dmr_poll(void)
 			static int16_t pcm[CODEC_FRAME];
 			static uint8_t bits[49];
 			for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = micq[(mic_tail + (uint32_t)i) & (MQ - 1)];
-			mic_tail += CODEC_FRAME;
+			WX_SYNC(); mic_tail += CODEC_FRAME;
 			codec_encode(pcm, bits);
 			uint8_t *q = tq[tq_head % TQ]; memset(q, 0, 9);
 			for (int i = 0; i < 49; i++) if (bits[i]) q[i >> 3] |= (uint8_t)(0x80 >> (i & 7));
-			tq_head++;
+			WX_SYNC(); tq_head++;
 		}
 		tx_watch();
 		return;
 	}
 	while (vq_head != vq_tail) {			// decode voice bursts: three frames each
-		if (dmr_call.filtered) { vq_tail++; continue; }	// 1.1.3: a group not in the receive list: dropped
+		if (dmr_call.filtered) { WX_SYNC(); vq_tail++; continue; }	// 1.1.3: a group not in the receive list: dropped
 		if (!voice_room()) break;
 		const uint8_t *b = vq[vq_tail % VQ];
 		int burst = vqb[vq_tail % VQ];
@@ -988,7 +1016,7 @@ void dmr_poll(void)
 			else codec_decode(bits, pcm);
 			voice_out(pcm);
 		}
-		vq_tail++;
+		WX_SYNC(); vq_tail++;
 		playing = 1;
 	}
 	voice_idle_check();

@@ -140,7 +140,7 @@
         <label>NXDN ID <input id="f_nxid" type="number" min="0" max="65519"></label>
         <label>NXDN talk group <input id="f_nxtg" type="number" min="0" max="65519"></label>
         <label>NXDN RAN <input id="f_ran" type="number" min="0" max="63"></label>
-        <label>Cable port <select id="f_port"><option value="0">PC link</option><option value="1">Hotspot (MMDVM)</option><option value="2">KISS TNC (APRS / iGate)</option><option value="3">CAT (hamlib TS-2000)</option><option value="4">NMEA out (GPS)</option><option value="5">Network (10.73.0.1)</option></select></label>
+        <label>Cable port <select id="f_port"><option value="0">PC link</option><option value="1">Hotspot (MMDVM)</option><option value="2">KISS TNC (APRS / iGate)</option><option value="3">CAT (hamlib TS-2000)</option><option value="4">NMEA out (GPS)</option><option value="5">Network (10.73.0.1)</option><option value="6">Debug log (text)</option></select></label>
       </div>
       <h2 style="margin-top:14px">DMR privacy</h2>
       <div class="grid">
@@ -186,6 +186,11 @@
       <div class="grid"><label>Passcode <input id="ig_pass" type="number"></label><label>Upload to APRS-IS <select id="ig_up"><option value="0">No, just list</option><option value="1">Yes</option></select></label></div>
       <div class="row" style="margin-top:8px"><button id="igStart" class="alt">Start listening</button></div>
       <pre id="igLog"></pre>
+
+      <h2 style="margin-top:18px">Debug log</h2>
+      <p class="small">With Cable port = Debug log the radio writes what it is doing as text lines, with the seconds since power-on: tuning, transmit with its power, signals with their level, who is calling, and once a second what the decoder of the mode in use counted (frames, voice, what the error correction caught or refused, 4FSK syncs found and lost), APRS, pager, 406 MHz beacons and SSTV. Any serial terminal reads it (115200 8N1: PuTTY, minicom, screen), or this page. The last 2 KB are kept in the radio: they come first, and with Cable = Network they are at <b>http://10.73.0.1/log</b>. This page still connects in that mode.</p>
+      <div class="row" style="margin-top:8px"><button id="dlStart" class="alt">Show the log</button><button id="dlSave" class="alt">Save to file</button></div>
+      <pre id="dlLog" style="max-height:360px;overflow:auto"></pre>
 
       <h2 style="margin-top:18px">Network (the radio on your computer's network)</h2>
       <p class="small">Cable port = Network makes the radio a tiny IP device on the cable (PPP at 115200). Your computer connects to it and gets 10.73.0.2; the radio is <b>10.73.0.1</b>. Then:</p>
@@ -1197,6 +1202,22 @@ $("igStart").onclick = () => guard(async () => {
     lg.textContent += line + "\n"; lg.scrollTop = 1e9;
   }
 });
+// EA7JRS: the debug log (Cable port = Debug log): text lines, shown as they come
+$("dlStart").onclick = () => guard(async () => {
+  if (!pc) throw new Error("connect first (Cable port = Debug log)");
+  const lg = $("dlLog"); lg.textContent = ""; let line = "";
+  pcSt("Showing the debug log. Reload the page to stop.", "ok");
+  for (;;) {
+    await sleep(100);
+    let add = "";
+    while (pc.q.length) {
+      const c = pc.q.shift();
+      if (c === 10) { add += line + "\n"; line = ""; } else if (c !== 13 && c >= 32 && c < 127) line += String.fromCharCode(c);
+    }
+    if (add) { lg.textContent += add; if (lg.textContent.length > 200000) lg.textContent = lg.textContent.slice(-150000); lg.scrollTop = 1e9; }
+  }
+});
+$("dlSave").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([$("dlLog").textContent])); a.download = "dm32-debug-log.txt"; a.click(); };
 if (!("serial" in navigator)) { $("unsupported").style.display = "block"; }
 // 1.2: both boxes, the red "still being worked on" one included, before installing
 function goGate() { $("btnGo").disabled = !$("agree").checked || !$("betaOk").checked || !("serial" in navigator); }

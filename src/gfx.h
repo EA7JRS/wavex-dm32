@@ -44,6 +44,9 @@ typedef struct { uint8_t h, asc; uint16_t n; const glyph_t *g; const uint8_t *bi
 // The display below this layer: a window, then that many pixels in order
 void disp_init(void);
 void disp_window(int x, int y, int w, int h);
+extern uint8_t gfx_out_mode;			// 0 as drawn; 1, 2 the APRS+ dark and light accents; 3 night red
+color_t gfx_out_px(color_t c);
+static inline color_t gfx_out(color_t c) { return gfx_out_mode ? gfx_out_px(c) : c; }
 void disp_color(color_t c, uint32_t n);
 void disp_push(const color_t *px, uint32_t n);
 
@@ -59,3 +62,12 @@ int gfx_text_c(const font_t *f, int cx, int y, const char *s, color_t fg, color_
 int gfx_text_r(const font_t *f, int rx, int y, const char *s, color_t fg, color_t bg);	// ending at rx
 void gfx_icon(int x, int y, const uint8_t *mask, int size, color_t fg, color_t bg);
 color_t gfx_blend(color_t fg, color_t bg, unsigned a16);
+// Text that changes in place (issue #74): a rectangle painted once, row by row, with its background and the texts in it,
+// so the panel never shows it cleared and half drawn. Each text at (x, y), in the visible area's coordinates; the parts
+// outside the rectangle are cut. A text over another is blended over it
+typedef struct { const font_t *f; int16_t x, y; color_t fg; const char *s; } gfx_item_t;
+void gfx_text_panel(int x, int y, int w, int h, color_t bg, const gfx_item_t *it, int n);
+void gfx_text_round(int x, int y, int w, int h, int r, color_t c, color_t bg, const gfx_item_t *it, int n);	// the same on a round-cornered c, in bg
+void gfx_round_row(color_t *row, int w, int r, int i, color_t c, color_t bg);	// row i from the top (or bottom) of a w-wide gfx_round
+void gfx_row(int x, int y, const color_t *px, int w);			// a row of pixels made in RAM
+void gfx_text_box(const font_t *f, int x, int y, int w, int h, int tx, int ty, const char *s, color_t fg, color_t bg);	// one text, at (x + tx, y + ty)

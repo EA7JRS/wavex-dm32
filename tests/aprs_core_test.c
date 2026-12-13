@@ -11,15 +11,14 @@
 #include "../src/settings.h"
 
 // ---- the radio, stubbed: frames "sent" are kept as TNC2 text ----
-radio_view_t rv; rf_status_t rf; gps_t gps; saved_t saved;
-int gps_good(void) { return gps.fix && gps.mode != 1 && (!gps.hdop10 || gps.hdop10 <= 50); }
-static char sent[16][200]; static int nsent, busy, beacons;
+radio_view_t rv; rf_status_t rf; saved_t saved;	// (gps and gps_good: the real gps.c)
+static char sent[16][200]; static int nsent, busy, beacons, sent_fec[16];
 static uint32_t aprs_hz = 144800000;
 uint32_t radio_aprs_hz(void) { return aprs_hz; }
 int radio_aprs_raw(const uint8_t *f, int n)
 {
 	if (busy) return 0;
-	if (nsent < 16) ax25_to_tnc2(f, n, sent[nsent++], 200);
+	if (nsent < 16) { sent_fec[nsent] = aprs_tx_fec(); ax25_to_tnc2(f, n, sent[nsent++], 200); }
 	return 1;
 }
 const char *radio_beacon(void) { beacons++; aprs_beacon_now(); return "Beacon sent"; }
@@ -198,6 +197,124 @@ int main(void)
 	{ int b1 = beacons; run(130000); CHECK(beacons == b1, "stopped: no more (%d)", beacons - b1); }
 
 
+	// by satellite: on 145.825 MHz the path is ARISS, whatever the path chosen; back on 144.800 it is the chosen one
+	aprs_hz = 145825000; nsent = 0;
+	CHECK(aprs_msg_send("EA7CCC-5", "via the ISS"), "queued for the satellite");
+	run(2000);
+	CHECK(nsent >= 1 && strstr(sent[0], ",ARISS,WIDE2-1:") && !strstr(sent[0], "WIDE1"), "by satellite: %s", sent[0]);
+	aprs_set_path(4); nsent = 0;
+	CHECK(aprs_msg_send("EA7CCC-5", "no path"), "queued"); run(2000);
+	CHECK(nsent >= 1 && strstr(sent[0], ",ARISS,WIDE2-1:"), "by satellite with the path set to None: %s", sent[0]);
+	aprs_hz = 144800000; aprs_set_path(0); nsent = 0;
+	CHECK(aprs_msg_send("EA7CCC-5", "on the ground"), "queued"); run(2000);
+	CHECK(nsent >= 1 && strstr(sent[0], "WIDE1-1,WIDE2-1:") && !strstr(sent[0], "ARISS"), "on the ground: %s", sent[0]);
+
+	// the time from two stations' stamps, only when the GPS has given none
+	gps.time_src = GPS_TIME_NONE; gps.tod_ok = 0; gps.have_time = 0;
+	aprs_inject("EA7AAA-9>APRS:@110923z3631.80N/00617.00W>one", 0);
+	CHECK(!gps.tod_ok, "one stamp is not enough");
+	aprs_inject("EA7BBB-7>APRS:/092415h3632.10N/00616.50W[two", 0);
+	CHECK(gps.tod_ok && !gps.have_time && gps.time_src == GPS_TIME_APRS && gps.hour == 9 && gps.minute == 24 && gps.second == 15, "the time from APRS: %02d:%02d:%02d src %d", gps.hour, gps.minute, gps.second, gps.time_src);
+	gps.time_src = GPS_TIME_GPS; gps.hour = 12;
+	aprs_inject("EA7CCC-9>APRS:@110930z3631.80N/00617.00W>three", 0); aprs_inject("EA7DDD-9>APRS:@110930z3631.90N/00617.00W>four", 0);
+	CHECK(gps.hour == 12 && gps.time_src == GPS_TIME_GPS, "not over the GPS's time");
+	gps.time_src = GPS_TIME_NONE; gps.tod_ok = 0;
+	aprs_inject("EA7EEE-9>APRS:@110930z3631.80N/00617.00W>five", 0); aprs_inject("EA7FFF-9>APRS:@111530z3631.90N/00617.00W>six", 0);
+	CHECK(!gps.tod_ok, "two stamps that do not agree");
+	aprs_inject("EA7GGG-9>APRS:/110930/3631.80N/00617.00W>local", 0); aprs_inject("EA7HHH-9>APRS:/110930/3631.70N/00617.00W>local", 0);
+	CHECK(!gps.tod_ok, "local-time stamps are not taken");
+	// the group watch: IN when heard, OUT after the time set, and not before that time has passed since power on
+	strcpy(saved.call, "EA7JRS"); saved.ssid = 9; gps.fix = 1; gps.lat_e5 = 3653000; gps.lon_e5 = -629000;
+	memset(aprs_cfg.team, 0, sizeof aprs_cfg.team); aprs_cfg.team_out = 1; aprs_cfg.team_km = 0; aprs_cfg.team_poll = 0;	// OUT after 5 min
+	CHECK(aprs_team_toggle("EA7TTA-9") == 1 && aprs_team_toggle("EA7TTB") == 2 && aprs_team_slot("EA7TTB-7") == 1 && aprs_team_slot("EA7TTBX") < 0, "members; one with any SSID");
+	char ev[10];
+	aprs_inject("EA7TTA-9>APRS:!3632.00N/00617.00W>hello", 0);
+	for (int i = 0; i < 20; i++) aprs_tick(100);
+	CHECK(aprs_team_event(ev) == TEAM_IN && !strcmp(ev, "EA7TTA-9") && aprs_team[0].state == TEAM_IN, "a member comes in range");
+	CHECK(aprs_team[1].state != TEAM_IN && !aprs_team_event(ev), "the other, never heard: no alert");
+	for (int i = 0; i < 301; i++) aprs_tick(1000);
+	CHECK(aprs_team_event(ev) == TEAM_OUT && !strcmp(ev, "EA7TTA-9") && aprs_team[0].state == TEAM_OUT, "out of range after 5 min");
+	CHECK(aprs_team[1].state == TEAM_OUT && !aprs_team_event(ev), "never heard: OUT, with no alert");
+	aprs_inject("EA7TTB-7>APRS:!3632.00N/00617.00W>hi", 0);
+	for (int i = 0; i < 20; i++) aprs_tick(100);
+	CHECK(aprs_team_event(ev) == TEAM_IN && !strcmp(ev, "EA7TTB"), "the one with any SSID, in");
+	// too far counts as OUT
+	aprs_cfg.team_km = 1;		// 5 km
+	aprs_inject("EA7TTB-7>APRS:!3700.00N/00617.00W>far", 0);
+	for (int i = 0; i < 20; i++) aprs_tick(100);
+	CHECK(aprs_team_event(ev) == TEAM_OUT && aprs_team[1].state == TEAM_OUT, "heard, but 50 km away with 5 km set");
+	aprs_cfg.team_km = 0;
+	// ping: asked and answered
+	nsent = 0;
+	aprs_inject("EA7TTA-9>APRS::EA7JRS-9 :ping{7", 0);
+	for (int i = 0; i < 100 && !strstr(sent[nsent ? nsent - 1 : 0], "pong"); i++) aprs_tick(100);
+	{ int pong = 0; for (int i = 0; i < nsent; i++) if (strstr(sent[i], ":EA7TTA-9 :pong, 73!")) pong = 1; CHECK(pong, "ping answered with pong (%d frames)", nsent); }
+	// EAI by message: only from a member, only with the code
+	aprs_cfg.eai = 1; strcpy(aprs_cfg.eai_code, "MAYDAY7"); aprs_cfg.eai_min = 3;	// 5 min
+	aprs_emergency(0);
+	aprs_inject("EA7ZZZ-1>APRS::EA7JRS-9 :EAI MAYDAY7", 0);
+	CHECK(!aprs_emergency_on(), "EAI from a stranger: nothing");
+	aprs_inject("EA7TTA-9>APRS::EA7JRS-9 :EAI WRONG", 0);
+	CHECK(!aprs_emergency_on(), "EAI with a wrong code: nothing");
+	nsent = 0;
+	aprs_inject("EA7TTA-9>APRS::EA7JRS-9 :eai mayday7", 0);
+	CHECK(aprs_emergency_on() && aprs_emergency_left_s() == 300 && !strcmp(aprs_eai_by, "EA7TTA-9"), "EAI starts the emergency for 5 min: %d %us", aprs_emergency_on(), (unsigned)aprs_emergency_left_s());
+	for (int i = 0; i < 100; i++) aprs_tick(100);
+	{ int on = 0; for (int i = 0; i < nsent; i++) if (strstr(sent[i], ":EA7TTA-9 :EAI ON 5min")) on = 1; CHECK(on, "answered EAI ON 5min"); }
+	aprs_inject("EA7TTA-9>APRS::EA7JRS-9 :EAI STOP MAYDAY7", 0);
+	CHECK(!aprs_emergency_on(), "EAI STOP ends it");
+	aprs_emergency_for(1, "");
+	for (int i = 0; i < 61; i++) aprs_tick(1000);
+	CHECK(!aprs_emergency_on(), "a timed emergency ends by itself");
+	aprs_cfg.eai = 0;
+	aprs_inject("EA7TTA-9>APRS::EA7JRS-9 :EAI MAYDAY7{9", 0);
+	CHECK(!aprs_emergency_on(), "EAI off in Setup: nothing");
+	// EA7JRS: KISS from the computer: queued while the channel is busy, out once it is clear, none lost; the parameters;
+	// the KISS port picks the FEC. Only the KISS frames are counted (our own messages may still be retrying)
+	{
+		uint8_t f[100]; int n; aprs_cfg.digi = 0;
+		for (int i = 0; i < aprs_nmsgs; i++) aprs_msgs[i].state = MS_FAILED;	// (our earlier messages: no more retries here)
+		run(3000); nsent = 0;
+		rf.open = 1;					// someone is talking on the APRS frequency
+		n = ax25_from_tnc2("EA7KIS-1>APRS,WIDE1-1:>one", f, sizeof f); aprs_kiss_in(0x00, f, n);
+		n = ax25_from_tnc2("EA7KIS-1>APRS,WIDE1-1:>two", f, sizeof f); aprs_kiss_in(0x00, f, n);
+		run(5000);
+		CHECK(nsent == 0 && aprs_kiss_waiting() == 2, "busy channel: both wait (sent %d, waiting %d)", nsent, aprs_kiss_waiting());
+		rf.open = 0;
+		run(8000);
+		CHECK(nsent == 2 && find(">one") && find(">two") && aprs_kiss_waiting() == 0, "clear: both out (%d)", nsent);
+		// P = 0 waits slot after slot (a chance of 1 in 256); full duplex sends at once, busy or not
+		aprs_kiss_in(0x02, (const uint8_t *)"\x00", 1); nsent = 0;
+		n = ax25_from_tnc2("EA7KIS-1>APRS:>three", f, sizeof f); aprs_kiss_in(0x00, f, n);
+		run(1500);
+		CHECK(nsent == 0, "P = 0: still waiting after 1.5 s");
+		aprs_kiss_in(0x05, (const uint8_t *)"\x01", 1); rf.open = 1;
+		run(1000);
+		CHECK(nsent == 1 && find(">three"), "full duplex: out at once though busy");
+		aprs_kiss_in(0x05, (const uint8_t *)"\x00", 1); aprs_kiss_in(0x02, (const uint8_t *)"\xff", 1); rf.open = 0; run(3000);
+		// the KISS port: 1 AX.25, 2 FX.25, 3 IL2P, 0 the APRS app's
+		aprs_cfg.fec = FEC_FX25_32; nsent = 0;
+		n = ax25_from_tnc2("EA7KIS-1>APRS:>p0", f, sizeof f); aprs_kiss_in(0x00, f, n);
+		n = ax25_from_tnc2("EA7KIS-1>APRS:>p1", f, sizeof f); aprs_kiss_in(0x10, f, n);
+		n = ax25_from_tnc2("EA7KIS-1>APRS:>p2", f, sizeof f); aprs_kiss_in(0x20, f, n);
+		n = ax25_from_tnc2("EA7KIS-1>APRS:>p3", f, sizeof f); aprs_kiss_in(0x30, f, n);
+		run(12000);
+		CHECK(nsent == 4 && sent_fec[0] == FEC_FX25_32 && sent_fec[1] == FEC_AX25 && sent_fec[2] == FEC_FX25_16 && sent_fec[3] == FEC_IL2P,
+		      "KISS ports and FEC: %d sent, %d %d %d %d", nsent, sent_fec[0], sent_fec[1], sent_fec[2], sent_fec[3]);
+		CHECK(aprs_tx_fec() == FEC_FX25_32, "after them, the APRS app's FEC again");
+		aprs_cfg.fec = FEC_AX25;
+		// the queue holds 420 bytes; past that a frame is dropped and counted; one waiting over 30 s goes too
+		rf.open = 1; uint32_t d0 = aprs_kiss_drops;
+		for (int i = 0; i < 12; i++) { n = ax25_from_tnc2("EA7KIS-1>APRS,WIDE1-1,WIDE2-1:>a longer status text to fill the queue", f, sizeof f); aprs_kiss_in(0x00, f, n); }
+		CHECK(aprs_kiss_drops > d0 && aprs_kiss_waiting() >= 5, "full queue: %d waiting, %u dropped", aprs_kiss_waiting(), aprs_kiss_drops - d0);
+		int w = aprs_kiss_waiting(); run(31000);
+		CHECK(aprs_kiss_waiting() == w - 1, "the oldest dropped after 30 s (%d -> %d)", w, aprs_kiss_waiting());
+		rf.open = 0; run(60000);
+		CHECK(aprs_kiss_waiting() == 0, "all out once clear");
+		// a parameter frame and the return byte are not sent
+		nsent = 0; aprs_kiss_in(0x01, (const uint8_t *)"\x1e", 1); aprs_kiss_in(0xFF, 0, 0); run(2000);
+		CHECK(nsent == 0, "parameters are not sent");
+	}
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;
 }

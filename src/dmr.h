@@ -48,9 +48,13 @@ int dmr_send_sig(uint32_t tx_hz, int power, uint32_t dst, uint32_t src, char kin
 #define DMR_NPOS 8
 typedef struct { uint32_t id; int32_t lat_e5, lon_e5; } dmr_pos_t;
 extern dmr_pos_t dmr_pos[DMR_NPOS];
-extern uint32_t dmr_pos_seq;
+extern uint32_t dmr_pos_seq, dmr_pos_last;	// (EA7JRS: last: the ID the last report came from)
 const dmr_pos_t *dmr_pos_of(uint32_t id);	// 0 if none heard
 int dmr_send_text(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, const char *text);	// ETSI IP text
+int dmr_send_tms(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, const char *text);	// EA7JRS: Motorola TMS
+int dmr_send_tms_ack(uint32_t tx_hz, int power, uint32_t dst, uint32_t src, int seq);	// EA7JRS: our TMS ACK
+extern uint32_t dmr_tms_ack_to, dmr_tms_ack_for, dmr_tms_ack_n; extern uint8_t dmr_tms_ack_seq;	// EA7JRS: a TMS heard that wants an ACK (n counts them)
+void dmr_set_gps(int on, int32_t lat_e5, int32_t lon_e5);	// EA7JRS: GPS Info in our voice calls (Share GPS)
 int dmr_send_position(uint32_t tx_hz, int power, uint32_t gateway, uint32_t src, int32_t lat_e5, int32_t lon_e5);	// APRS over DMR (LRRP)
 // the hotspot: every burst heard (kind: data type, or 0x100 | voice burst 1-6 = A-F, d its 12 / 27 bytes), and raw
 // bursts to send in direct-mode timing (type: data type with its 10 / 12 / 18 / 24 bytes, or 0x80 | voice index 0-5)

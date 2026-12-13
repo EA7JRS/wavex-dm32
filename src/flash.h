@@ -13,10 +13,13 @@ uint32_t flash_id(void);
 #define FLASH_CH       0xF80000u	// your channels and zones (1.1): header, two sectors of zone member lists, 40-byte records
 #define FLASH_CH_END   0xFB0000u
 #define FLASH_TLE      0xFB0000u	// satellites from the website: "WXTL", count, then 176-byte records (one sector)
+#define FLASH_SSDV     0xFB1000u	// APRS+ (EA7JRS): the last SSDV image, its 256-byte packets by number (7 sectors, 112)
+#define FLASH_SSDV_END 0xFB8000u
 #define FLASH_APRS     0xFB8000u	// APRS+: the APRS settings (aprs.c), two sectors used in turn (unused before)
 #define FLASH_APRS2    0xFB9000u
 #define FLASH_APMSG    0xFBA000u	// APRS+: the APRS messages, two sectors used in turn
 #define FLASH_APMSG2   0xFBB000u
+#define FLASH_WXAREA   0xFBC000u	// APRS+: the Weather app's SAME county codes (one sector; were in saved.x[13..24])
 #define FLASH_RPT      0xFC0000u	// repeaters from the website: "WXRP" header sector, then 32-byte records
 #define FLASH_RPT_END  0xFF0000u
 int flash_save(uint32_t addr, const void *buf, uint32_t len);

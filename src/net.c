@@ -2,6 +2,7 @@
 // WaveX DM-32: a tiny IP host on the cable. PPP (RFC 1661/1662: HDLC-like framing, FCS-16, LCP, IPCP RFC 1332),
 // IPv4 with ICMP echo, and a small TCP (passive opens only, a few connections, go-back-N retransmits) that serves
 // the status page (port 80) and rigctld (port 4532). Everything runs in the main loop (port_poll).
+#include "dlog.h"
 #include <string.h>
 #include "net.h"
 #include "version.h"
@@ -122,6 +123,7 @@ typedef struct {
 	uint32_t iss, una, nxt, rcv;
 	uint8_t in[256]; int in_n;
 	uint8_t dyn[DYN]; int dyn_n; const char *body; int body_n; int acked;	// what to send: dyn then body; acked: bytes acked
+	uint32_t log_from;			// EA7JRS: body 0 with body_n: the debug log from here (read as it goes out)
 } tcb_t;
 static tcb_t tc[NCONN];
 static void tcp_drop_all(void) { memset(tc, 0, sizeof tc); }
@@ -159,7 +161,7 @@ static void tcp_output(tcb_t *c, int force_ack)
 		int n = left < MSS ? left : MSS; if (n > room) n = room;
 		if (n <= 0) break;
 		static uint8_t b[MSS];
-		for (int i = 0; i < n; i++) { int k = off + i; b[i] = k < c->dyn_n ? c->dyn[k] : (uint8_t)c->body[k - c->dyn_n]; }
+		for (int i = 0; i < n; i++) { int k = off + i; b[i] = k < c->dyn_n ? c->dyn[k] : (uint8_t)(c->body ? c->body[k - c->dyn_n] : dlog_at(c->log_from + (uint32_t)(k - c->dyn_n))); }
 		seg(c, c->nxt, (uint8_t)(0x18 | (n == left && c->fin_want ? 0x01 : 0)), b, n, 0);
 		c->nxt += (uint32_t)n; sent_any = 1;
 		if (n == left && c->fin_want) { c->nxt++; c->fin_sent = 1; break; }
@@ -372,6 +374,9 @@ static void http(tcb_t *c)
 	else if (is(path, "/pages.json")) pages_json(b, list_from(path));	// the computer's page
 	else if (is(path, "/aprs.json")) aprs_json(b, list_from(path));
 	else if (is(path, "/sstv.json")) sstv_json(b);
+	else if (is(path, "/log")) {				// EA7JRS: the debug log kept (dlog.h), as text
+		type = "text/plain; charset=utf-8"; body = 0;	// no copy: read from the log's ring as it goes out
+	}
 	else if (is(path, "/audio")) {				// ?on=1 listen (45 s, asked again), ?on=0 stop
 		const char *v = query(path, "on"); au_left = v && *v == '1' ? 45000 : 0; au_tms = 1000;
 		cat(b, au_left ? "{\"audio\":1}" : "{\"audio\":0}");
@@ -386,10 +391,11 @@ static void http(tcb_t *c)
 	} else { code = 404; cat(b, "{\"error\":\"not found\"}"); }
 	char h[160], *p = h;
 	p = cat(p, "HTTP/1.0 "); p = u2s(p, (uint32_t)code); p = cat(p, code == 200 ? " OK" : code == 404 ? " Not Found" : " Bad Request");
-	p = cat(p, "\r\nContent-Type: "); p = cat(p, type); p = cat(p, "\r\nContent-Length: "); p = u2s(p, (uint32_t)strlen(body));
+	p = cat(p, "\r\nContent-Type: "); p = cat(p, type); uint32_t lf = dlog_fix(0), ln = dlog_head() - lf;
+	p = cat(p, "\r\nContent-Length: "); p = u2s(p, body ? (uint32_t)strlen(body) : ln);
 	p = cat(p, "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
 	add(c, h, (int)(p - h));
-	if (body == page) { c->body = page; c->body_n = (int)sizeof page - 1; } else add(c, b, -1);
+	if (body == page) { c->body = page; c->body_n = (int)sizeof page - 1; } else if (!body) { c->body = 0; c->log_from = lf; c->body_n = (int)ln; } else add(c, b, -1);
 }
 
 // ---- rigctld (port 4532): hamlib's network protocol, the commands programs use ----

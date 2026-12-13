@@ -2,9 +2,11 @@
 #include "gfx.h"
 
 color_t gfx_pal[6] = { RGB(0, 0, 0), RGB(28, 28, 30), RGB(44, 44, 46), RGB(58, 58, 60), RGB(255, 255, 255), RGB(142, 142, 147) };
+uint8_t gfx_out_mode;
+static color_t out_in = 1, out_out = 1;
 void gfx_theme(int t)
 {
-	static const color_t th[9][6] = {
+	static const color_t th[15][6] = {
 		{ RGB(0, 0, 0), RGB(28, 28, 30), RGB(44, 44, 46), RGB(58, 58, 60), RGB(255, 255, 255), RGB(142, 142, 147) },	// WaveX
 		{ RGB(0, 0, 0), RGB(34, 0, 0), RGB(56, 4, 4), RGB(76, 12, 12), RGB(255, 48, 40), RGB(160, 36, 30) },		// Night red
 		{ RGB(0, 0, 0), RGB(24, 16, 6), RGB(44, 30, 10), RGB(64, 42, 14), RGB(255, 152, 24), RGB(176, 104, 24) },	// Black/orange
@@ -14,9 +16,55 @@ void gfx_theme(int t)
 		{ RGB(255, 255, 255), RGB(232, 232, 232), RGB(208, 208, 208), RGB(176, 176, 176), RGB(0, 0, 0), RGB(30, 30, 30) },	// High contrast
 		{ RGB(255, 236, 244), RGB(255, 250, 252), RGB(255, 214, 232), RGB(240, 170, 205), RGB(110, 20, 70), RGB(190, 90, 140) },	// Pink
 		{ RGB(0, 8, 2), RGB(4, 26, 8), RGB(8, 40, 14), RGB(14, 58, 22), RGB(64, 255, 110), RGB(34, 160, 66) },		// 1.2: Green
+		// APRS+ themes (Copyright (C) 2026 Manuel - EA7JRS): bg, panel, panel2, border, text, dim. Light and dark,
+		// and four night (tactical) ones, one low-brightness scale each so as not to lose night vision: amber,
+		// red, green, night blue
+		{ RGB(0xF3, 0xF6, 0xF9), RGB(0xFF, 0xFF, 0xFF), RGB(0xE8, 0xED, 0xF2), RGB(0xD5, 0xDD, 0xE6), RGB(0x14, 0x20, 0x2C), RGB(0x56, 0x67, 0x7A) },	// 9 light
+		{ RGB(0x0C, 0x14, 0x1C), RGB(0x14, 0x20, 0x29), RGB(0x1E, 0x2C, 0x38), RGB(0x28, 0x38, 0x46), RGB(0xE6, 0xED, 0xF3), RGB(0x9A, 0xAB, 0xBB) },	// 10 dark
+		{ RGB(0x0B, 0x04, 0x02), RGB(0x14, 0x08, 0x04), RGB(0x1C, 0x0B, 0x05), RGB(0x38, 0x16, 0x0A), RGB(0xEF, 0xD2, 0xC8), RGB(0xC8, 0x65, 0x41) },	// 11 night amber
+		{ RGB(0x0C, 0x02, 0x02), RGB(0x15, 0x03, 0x03), RGB(0x1D, 0x04, 0x04), RGB(0x3A, 0x08, 0x08), RGB(0xF1, 0xC5, 0xC5), RGB(0xD0, 0x39, 0x39) },	// 12 night red
+		{ RGB(0x03, 0x0B, 0x03), RGB(0x05, 0x13, 0x05), RGB(0x07, 0x1A, 0x07), RGB(0x0D, 0x35, 0x0D), RGB(0xCC, 0xEA, 0xCC), RGB(0x51, 0xB8, 0x51) },	// 13 night green
+		{ RGB(0x03, 0x06, 0x0A), RGB(0x05, 0x0B, 0x12), RGB(0x07, 0x0F, 0x19), RGB(0x0F, 0x1E, 0x33), RGB(0xCC, 0xD9, 0xEA), RGB(0x51, 0x7C, 0xB8) },	// 14 night blue
 	};
-	if (t < 0 || t > 8) t = 0;
+	if (t < 0 || t > 14) t = 0;
 	for (int i = 0; i < 6; i++) gfx_pal[i] = th[t][i];
+	gfx_out_mode = (uint8_t)(t == 9 ? 1 : t >= 11 ? t - 9 : 0);	// dark keeps the WaveX colours
+	out_in = 1; out_out = 1;			// the last colour converted, for the new theme
+}
+// The APRS+ themes also change what goes to the panel (disp_color, disp_push), so that every colour fits the
+// theme's scale: on the light theme the fixed colours become darker ones (white text on them
+// stays readable); on the night themes every colour joins the scale: the accent (blue, cyan, green, teal, purple),
+// the warning (orange, yellow) and the danger (red, pink) of the scale, the white of the pills in the text
+// colour, and anything else (icons, blends, the S-meter) by its brightness from the background to the text
+color_t gfx_out_px(color_t c)
+{
+	static const color_t from[9] = { C_BLUE, C_CYAN, C_TEAL, C_GREEN, C_PURPLE, C_ORANGE, C_YELLOW, C_RED, C_PINK };
+	static const uint8_t kind[9] = { 0, 0, 0, 1, 0, 2, 2, 3, 3 };	// accent, ok, warning, danger
+	static const color_t to[5][4] = {
+		{ RGB(0x0B, 0x6A, 0xA8), RGB(0x0A, 0x7A, 0x4B), RGB(0x8A, 0x5A, 0x00), RGB(0xB3, 0x26, 0x1E) },	// light
+		{ RGB(0x99, 0x4B, 0x24), RGB(0x99, 0x4B, 0x24), RGB(0x98, 0x60, 0x0B), RGB(0xCC, 0x11, 0x00) },	// amber
+		{ RGB(0x95, 0x23, 0x23), RGB(0x95, 0x23, 0x23), RGB(0xA5, 0x37, 0x09), RGB(0xEB, 0x00, 0x00) },	// red
+		{ RGB(0x2D, 0x76, 0x2D), RGB(0x2D, 0x76, 0x2D), RGB(0x67, 0x82, 0x17), RGB(0xA9, 0x6D, 0x04) },	// green
+		{ RGB(0x2D, 0x6D, 0x9A), RGB(0x2D, 0x6D, 0x9A), RGB(0x2B, 0x82, 0x82), RGB(0xD9, 0x12, 0x33) },	// night blue
+	};
+	if (c == out_in) return out_out;
+	color_t o = c;
+	int m = gfx_out_mode - 1, hit = 0;
+	for (int i = 0; i < 9; i++) if (c == from[i]) { o = to[m][kind[i]]; hit = 1; break; }
+	if (!hit && m > 0) {				// night
+		int own = 0;
+		for (int i = 0; i < 6; i++) if (c == gfx_pal[i]) own = 1;
+		if (c == C_WHITE) o = C_TEXT;
+		else if (!own) {
+			unsigned r = (c >> 11) << 3, g = ((c >> 5) & 63) << 2, b = (c & 31) << 3, v = (77 * r + 150 * g + 29 * b) >> 8;
+			color_t t = C_TEXT, k = C_BG;
+			unsigned R = ((k >> 11) * (255 - v) + (t >> 11) * v) / 255, G = (((k >> 5) & 63) * (255 - v) + ((t >> 5) & 63) * v) / 255;
+			unsigned B = ((k & 31) * (255 - v) + (t & 31) * v) / 255;
+			o = (color_t)((R << 11) | (G << 5) | B);
+		}
+	}
+	out_in = c; out_out = o;
+	return o;
 }
 
 color_t gfx_blend(color_t fg, color_t bg, unsigned a)	// a: 0..15
@@ -58,6 +106,24 @@ void gfx_round(int x, int y, int w, int h, int r, color_t c, color_t bg)
 }
 
 static void round_any(int x, int y, int w, int h, int r, color_t c, color_t bg_top, color_t bg_bot, int top, int bot);
+// Row i (from the edge) of a w-wide rectangle with corners of radius r: c, the corners' pixels blended into bg by
+// 4 x 4 sampling of the circle
+void gfx_round_row(color_t *row, int ww, int r, int i, color_t c, color_t bg)
+{
+	for (int k = 0; k < ww; k++) row[k] = c;
+	if (i >= r) return;			// between the corners
+	for (int k = 0; k < r; k++) {
+		int in = 0;
+		for (int sy = 0; sy < 4; sy++)
+			for (int sx = 0; sx < 4; sx++) {
+				int dx = 8 * r - (8 * k + 2 * sx + 1), dy = 8 * r - (8 * i + 2 * sy + 1);	// 1/8 px from centre
+				if (dx * dx + dy * dy <= 64 * r * r) in++;
+			}
+		color_t p = gfx_blend(c, bg, (unsigned)(in * 15 + 8) / 16);
+		row[k] = p;
+		row[ww - 1 - k] = p;
+	}
+}
 void gfx_round2(int x, int y, int w, int h, int r, color_t c, color_t bg_top, color_t bg_bot)
 {
 	round_any(x, y, w, h, r, c, bg_top, bg_bot, 1, 1);
@@ -76,18 +142,7 @@ static void round_any(int x, int y, int w, int h, int r, color_t c, color_t bg_t
 		color_t bg = pass ? bg_bot : bg_top;
 		// coverage of each pixel of row i in the corner, by 4x4 sampling of the circle
 		int ww = w > LCD_W ? LCD_W : w;
-		for (int k = 0; k < ww; k++) row[k] = c;
-		for (int k = 0; k < r; k++) {
-			int in = 0;
-			for (int sy = 0; sy < 4; sy++)
-				for (int sx = 0; sx < 4; sx++) {
-					int dx = 8 * r - (8 * k + 2 * sx + 1), dy = 8 * r - (8 * i + 2 * sy + 1);	// 1/8 px from centre
-					if (dx * dx + dy * dy <= 64 * r * r) in++;
-				}
-			color_t p = gfx_blend(c, bg, (unsigned)(in * 15 + 8) / 16);
-			row[k] = p;
-			row[ww - 1 - k] = p;
-		}
+		gfx_round_row(row, ww, r, i, c, bg);
 		{
 			int xx = x, cw = ww, cy = pass ? y + h - 1 - i : y + i, ch = 1, skip = 0;
 			if (xx < 0) skip = -xx;
@@ -142,6 +197,62 @@ int gfx_text(const font_t *f, int x, int y, const char *s, color_t fg, color_t b
 		x += g->adv;
 	}
 	return x;
+}
+
+// Copyright (C) 2026 Manuel - EA7JRS: text drawn without clearing first (issue #74). The panel has no frame buffer and
+// is written while it refreshes, so a clear followed by the text shows as a blink: each row here is made in RAM with its
+// background and the glyphs over it, and the rectangle goes to the panel in one window
+void gfx_text_round(int x, int y, int w, int h, int r, color_t c, color_t bg, const gfx_item_t *it, int n)
+{
+	if (2 * r > h) r = h / 2;
+	if (2 * r > w) r = w / 2;
+	if (w > SAFE_W) w = SAFE_W;
+	int x0 = x, y0 = y, cw = w, ch = h;
+	if (!clip(&x0, &y0, &cw, &ch)) return;
+	color_t row[SAFE_W];
+	disp_window(SAFE_X + x0, SAFE_Y + y0, cw, ch);
+	for (int yy = y0; yy < y0 + ch; yy++) {
+		int i = yy - y, j = y + h - 1 - yy;		// rows from the top and from the bottom
+		if (i < r) gfx_round_row(row, w, r, i, c, bg);
+		else if (j < r) gfx_round_row(row, w, r, j, c, bg);
+		else for (int k = 0; k < w; k++) row[k] = c;
+		for (int m = 0; m < n; m++) {
+			const font_t *f = it[m].f;
+			int fr = yy - it[m].y;
+			if (!f || !it[m].s || fr < 0 || fr >= f->h) continue;
+			int gx0 = it[m].x;
+			for (const char *s = it[m].s; *s && gx0 < x + w; s++) {
+				const glyph_t *g = find(f, *s);
+				if (!g) continue;
+				int gx = gx0 + g->x0, stride = (g->w + 1) / 2;
+				const uint8_t *b = f->bits + g->off + fr * stride;
+				for (int k = 0; k < g->w; k++) {
+					int px = gx + k - x;
+					if (px < 0 || px >= w) continue;
+					uint8_t v = b[k / 2], a = (k & 1) ? (v & 15) : (v >> 4);
+					if (a) row[px] = gfx_blend(it[m].fg, row[px], a);
+				}
+				gx0 += g->adv;
+			}
+		}
+		disp_push(row + (x0 - x), (uint32_t)cw);
+	}
+}
+void gfx_row(int x, int y, const color_t *px, int w)	// one row of pixels made by the caller
+{
+	int x0 = x, y0 = y, h = 1;
+	if (!clip(&x0, &y0, &w, &h)) return;
+	disp_window(SAFE_X + x0, SAFE_Y + y0, w, 1);
+	disp_push(px + (x0 - x), (uint32_t)w);
+}
+void gfx_text_panel(int x, int y, int w, int h, color_t bg, const gfx_item_t *it, int n)
+{
+	gfx_text_round(x, y, w, h, 0, bg, bg, it, n);
+}
+void gfx_text_box(const font_t *f, int x, int y, int w, int h, int tx, int ty, const char *s, color_t fg, color_t bg)
+{
+	gfx_item_t it = { f, (int16_t)(x + tx), (int16_t)(y + ty), fg, s };
+	gfx_text_panel(x, y, w, h, bg, &it, 1);
 }
 
 int gfx_text_c(const font_t *f, int cx, int y, const char *s, color_t fg, color_t bg)

@@ -123,6 +123,12 @@ static const struct { uint16_t w; int8_t db; } am_gain[] = {
 };
 #define AM_TOP ((int)(sizeof am_gain / sizeof am_gain[0]) - 1)
 
+// EA7JRS: an external preamplifier for HF / 6 m (Settings > HF/6m preamp): its gain taken off the readings below
+// 100 MHz, so the meter, the squelch and the logs give what reaches the antenna. Only a number: the radio can't tell
+// whether one is fitted, nor power it
+static int hf_pre;
+void rf_hf_preamp(int db) { hf_pre = db; }
+static int pre_db(uint32_t hz) { return hz && hz < 100000000u ? hf_pre : 0; }
 static char section = '-';	// 'A', 'B' or '-' (no lock)
 static uint32_t cur_hz;
 static int cur_am, cur_wide, open_now, forced_mute;
@@ -419,6 +425,7 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 	int noise = r65 & 0xFF;
 	int dbm = (int)((r67 & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0);
 	if (cur_am || cur_ssb) { dbm -= am_gain[am_i].db; am_step(r67); }
+	dbm -= pre_db(cur_hz);
 	rf.rssi_raw = r67 & 0x1FF;
 	rf.noise = (uint8_t)noise;
 	rf.dbm = (int16_t)dbm;
@@ -478,7 +485,7 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 int rf_level(void)		// one quick signal reading at the current frequency (scope, scan): dBm
 {
 	if (section == '-') return -160;
-	return (int)((fd_rd(0x67) & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0) - (cur_am ? am_gain[am_i].db : 0);
+	return (int)((fd_rd(0x67) & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0) - (cur_am ? am_gain[am_i].db : 0) - pre_db(cur_hz);
 }
 
 void rf_quick_tune(uint32_t hz)	// retune without touching the audio or the tone (scope sweeps)
@@ -495,6 +502,8 @@ uint16_t rf_reg(uint8_t r) { return fd_rd(r); }
 
 // ---- transmit (FM) ----
 static int txing, tx_dcs;
+static uint32_t tx_since;		// EA7JRS: when this transmission began (millis), for the duty cycle
+void radio_duty_add(uint32_t ms);
 static uint16_t tx_drive, r24;
 static uint32_t tx_hz;
 int rf_transmitting(void) { return txing; }
@@ -535,7 +544,7 @@ static void ramp(uint16_t from, uint16_t to, int steps, int us)
 }
 
 // Key up on hz: tone 0 none, 1 CTCSS (value 0.1 Hz), 2 DCS, 3 DCS inverted (value octal code); power 0..2.
-// Refuses (0) when the RF section didn't lock at start-up or hz is outside the PA's bands (136-174, 400-480 MHz)
+// Refuses (0) when the RF section didn't lock at start-up or hz is outside the PA's bands (136-174, 400-470 MHz)
 // The installer finds "WXTXPOL" and sets the byte after it; volatile so the compiler reads it at run time.
 static const volatile struct { char magic[8]; uint8_t mode; } txpol = { "WXTXPOL", 0 };
 int tx_policy(void) { return txpol.mode <= 2 ? txpol.mode : 1; }	// anything unknown: listen only
@@ -546,13 +555,27 @@ int tx_policy(void) { return txpol.mode <= 2 ? txpol.mode : 1; }	// anything unk
 #else
 #define IN_220(hz) 0
 #endif
-int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 480000000u) || IN_220(hz); }
+// EA7JRS: transmit only where the radio's FCC grant and EU type examination say it does (136-174 and 400-470 MHz,
+// 2AJGM-DM32UV / B2507035): the PA reaches 480 MHz, but 470-480 was never tested for it. (220 MHz only in a
+// -DWAVEX_TX220 build, as before)
+// EA7JRS: and never in 406.0-406.1 MHz, the Cospas-Sarsat distress beacons' band (ITU RR 5.266 / 5.267; the FCC grant
+// lists 400-406 and 406.1-470 MHz)
+int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u && !(hz >= 406000000u && hz <= 406100000u)) || IN_220(hz); }
+// EA7JRS: with the IARU region known (region.c: GPS, the last position or the time zone), only that region's amateur
+// bands: Region 1 144-146 and 430-440 MHz, Region 2 144-148 and 420-450 (and 222-225), Region 3 144-148 and 430-440.
+// The US ranges below (and GMRS) let the radio send in Europe on 420-430 and 440-450 MHz (PMR446 among them) and on
+// 462 / 467 MHz, none of them amateur there. Every transmission comes through here (FM, DMR, the digital modes'
+// physical layer, the hotspot)
+static int tx_reg;
+void rf_tx_region(int r) { tx_reg = r; }
+int region_ham(int region, uint32_t hz);	// region.c
 int tx_policy_ok(uint32_t hz, int digital)
 {
 	if (!tx_hw_ok(hz)) return 0;	// the hardware
 	int m = tx_policy();
 	if (m == 2) return 1;
 	if (m == 1) return 0;
+	if (tx_reg >= 1 && tx_reg <= 3) return region_ham(tx_reg, hz);
 	if ((hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u) || IN_220(hz)) return 1;		// 2 m, 70 cm (and 1.25 m)
 	if (digital) return 0;
 	return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u);		// GMRS, FM only
@@ -608,7 +631,7 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 	DAC_PD &= ~0x02u;			// DAC B powered
 	pin_out(uhf ? PIN_UHF_PA : PIN_VHF_PA, 1);
 	ramp(0, tx_drive, 25, 200);		// 5 ms up: no key-up splatter
-	txing = 1;
+	txing = 1; tx_since = millis();
 	return 1;
 }
 
@@ -635,6 +658,7 @@ void rf_tx_off(void)
 	if (section == 'B') fd_wr(0x37, 0x9D1F); else fd_wr(0x37, 0x1F0F);
 	fd_wr(0x24, r24);
 	txing = 0; tx_dcs = 0;
+	radio_duty_add(millis() - tx_since);
 	uint16_t t = cur_tone, d = cur_dcs;
 	cur_tone = 0xFFFF;			// force the receive tone set-up again
 	rf_tune_tone(cur_hz, cur_wide, t, d);

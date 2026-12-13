@@ -11,6 +11,14 @@ const char *const aprs_mice_names[9] = { "Off duty", "En route", "In service", "
 					 "Priority", "EMERGENCY", "Custom" };
 
 static int isdig(char c) { return c >= '0' && c <= '9'; }
+// the UTC time of a 7-character stamp: DDHHMMz or HHMMSSh (DDHHMM/ is local time: not taken)
+static void stamp(aprs_pkt_t *p, const char *t)
+{
+	for (int i = 0; i < 6; i++) if (!isdig(t[i])) return;
+	int a = (t[0] - '0') * 10 + t[1] - '0', b = (t[2] - '0') * 10 + t[3] - '0', c = (t[4] - '0') * 10 + t[5] - '0';
+	if (t[6] == 'z' && a >= 1 && a <= 31 && b < 24 && c < 60) { p->ts_h = (uint8_t)b; p->ts_m = (uint8_t)c; p->ts_s = 0xFF; }
+	else if (t[6] == 'h' && a < 24 && b < 60 && c < 60) { p->ts_h = (uint8_t)a; p->ts_m = (uint8_t)b; p->ts_s = (uint8_t)c; }
+}
 static int starts(const char *s, const char *pre) { while (*pre) if (*s++ != *pre++) return 0; return 1; }
 static int num(const char *p, int n, int *v)		// n digits (a leading '-' allowed), 0 if not
 {
@@ -356,7 +364,7 @@ void aprs_parse_info(const char *s, int n, aprs_pkt_t *p)
 	case '!': case '=': case '/': case '@': {
 		p->msg_cap = dti == '=' || dti == '@';
 		int skip = 1;
-		if (dti == '/' || dti == '@') { if (n < 8) break; p->ts = 1; skip = 8; }
+		if (dti == '/' || dti == '@') { if (n < 8) break; p->ts = 1; skip = 8; stamp(p, s + 1); }
 		if (!any_pos(p, s + skip, n - skip)) p->type = AP_OTHER;
 		return;
 	}
@@ -379,7 +387,7 @@ void aprs_parse_info(const char *s, int n, aprs_pkt_t *p)
 	}
 	case '>': {					// status, maybe with a DHMz time first
 		int b = 1;
-		if (n >= 8 && s[7] == 'z' && isdig(s[1]) && isdig(s[6])) { b = 8; p->ts = 1; }
+		if (n >= 8 && s[7] == 'z' && isdig(s[1]) && isdig(s[6])) { b = 8; p->ts = 1; stamp(p, s + 1); }
 		p->type = AP_STATUS;
 		cpy(p->text, s + b, n - b, sizeof p->text);
 		if (has(p->text, (int)strlen(p->text), "EMERGENCY")) p->emergency = 1;
@@ -436,6 +444,7 @@ void aprs_parse_info(const char *s, int n, aprs_pkt_t *p)
 int aprs_parse(const uint8_t *f, int len, aprs_pkt_t *p)
 {
 	memset(p, 0, sizeof *p);
+	p->ts_h = 0xFF;
 	p->lat = p->lon = APRS_NOPOS; p->alt = APRS_NOALT; p->course = p->speed = -1;
 	p->wx_temp = APRS_NOTEMP; p->wx_dir = p->wx_wind = p->wx_gust = p->wx_hum = p->wx_press = p->wx_rain = -1;
 	if (!ax25_is_ui(f, len)) return 0;
@@ -617,4 +626,76 @@ void aprs_sym_for_ssid(int ssid, char *t, char *c)
 	// 13 weather, 14 trucks, 15 others
 	static const char sym[16] = { '-', '-', '-', '-', '-', '$', ';', '[', 's', '>', '&', 'O', '[', '_', 'k', '-' };
 	*t = '/'; *c = sym[ssid & 15];
+}
+
+// ---- APRS QSY (EA7JRS): the frequency a station announces, read as the APRS LoRa+ tracker reads it (FmCore::parseQsy)
+static int qsy_freq(const char *p, uint32_t *hz)	// "FFF.FF" or "FFF.FFF": characters read, 0 if none
+{
+	for (int i = 0; i < 6; i++) if (i == 3 ? p[i] != '.' : (p[i] < '0' || p[i] > '9')) return 0;
+	uint32_t mhz = (uint32_t)((p[0] - '0') * 100 + (p[1] - '0') * 10 + (p[2] - '0')), khz = (uint32_t)((p[4] - '0') * 100 + (p[5] - '0') * 10);
+	int n = 6;
+	if (p[6] >= '0' && p[6] <= '9') { khz += (uint32_t)(p[6] - '0'); n = 7; }
+	*hz = mhz * 1000000u + khz * 1000u;
+	return n;
+}
+static int qsy_end(char c) { return c == ' ' || c == 0; }
+static int qsy_d3(const char *p) { return p[0] >= '0' && p[0] <= '9' && p[1] >= '0' && p[1] <= '9' && p[2] >= '0' && p[2] <= '9'; }
+static const uint16_t qsy_ctcss[] = { 670, 693, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072, 1109, 1148, 1188,
+	1230, 1273, 1318, 1365, 1413, 1462, 1500, 1567, 1598, 1622, 1655, 1679, 1713, 1738, 1773, 1799, 1835, 1862, 1899, 1928, 1966,
+	1995, 2035, 2065, 2107, 2181, 2257, 2291, 2336, 2418, 2503, 2541 };
+int aprs_qsy(const char *name, const char *comment, aprs_qsy_t *q)
+{
+	memset(q, 0, sizeof *q);
+	const char *p = comment ? comment : "";
+	uint32_t hz = 0;
+	if (name && qsy_freq(name, &hz)) q->hz = hz;		// a frequency object: "146.94-R"
+	{							// the comment's first bytes: "146.940MHz", "146.52 MHz" (an object may say it again)
+		while (*p == ' ') p++;
+		uint32_t c = 0;
+		int n = qsy_freq(p, &c);
+		const char *m = p + n;
+		if (n == 6 && *m == ' ') m++;
+		if (n && (m[0] | 32) == 'm' && (m[1] | 32) == 'h' && (m[2] | 32) == 'z') { if (!q->hz) q->hz = c; p = m + 3; }
+		else if (!q->hz) return 0;
+	}
+	if (q->hz < 28000000u || q->hz > 1300000000u) { q->hz = 0; return 0; }
+	for (int f = 0; f < 4; f++) {				// tone, offset, range, in any order
+		while (*p == ' ') p++;
+		if (!*p) break;
+		char c = *p, lc = (char)(c | 32);
+		int lower = c >= 'a' && c <= 'z';
+		if ((lc == 't' || lc == 'c' || lc == 'd') && qsy_d3(p + 1) && qsy_end(p[4])) {
+			int v = (p[1] - '0') * 100 + (p[2] - '0') * 10 + (p[3] - '0');
+			if (lc == 'd') {
+				if (p[1] > '7' || p[2] > '7' || p[3] > '7') break;
+				q->tone = q->rtone = (uint16_t)(0x8000 | ((p[1] - '0') << 6 | (p[2] - '0') << 3 | (p[3] - '0')));
+			} else {
+				uint16_t t = 0;
+				for (unsigned i = 0; i < sizeof qsy_ctcss / sizeof qsy_ctcss[0]; i++) if (qsy_ctcss[i] / 10 == v) { t = qsy_ctcss[i]; break; }
+				if (!t) break;
+				q->tone = t; if (lc == 'c') q->rtone = t;
+			}
+			q->narrow = (uint8_t)lower; p += 4;
+		} else if (lc == 't' && (p[1] | 32) == 'o' && (p[2] | 32) == 'f' && (p[3] | 32) == 'f' && qsy_end(p[4])) {
+			q->tone = q->rtone = 0; q->said_offset = 1; q->offset = 0; q->narrow = (uint8_t)lower; p += 4;	// no tone, simplex
+		} else if ((c == '1' || c == 'l') && p[1] == '7' && p[2] == '5' && p[3] == '0' && qsy_end(p[4])) {
+			q->burst = 1; q->narrow = c == 'l'; p += 4;
+		} else if ((c == '+' || c == '-') && qsy_d3(p + 1) && qsy_end(p[4])) {
+			int32_t v = ((p[1] - '0') * 100 + (p[2] - '0') * 10 + (p[3] - '0')) * 10000;
+			q->said_offset = 1; q->offset = c == '-' ? -v : v; p += 4;
+		} else if (lc == 'r' && p[1] >= '0' && p[1] <= '9' && p[2] >= '0' && p[2] <= '9' && ((p[3] | 32) == 'k' || (p[3] | 32) == 'm') && qsy_end(p[4])) {
+			int v = (p[1] - '0') * 10 + (p[2] - '0');
+			q->range_km = (uint16_t)((p[3] | 32) == 'm' ? (v * 1609 + 500) / 1000 : v); p += 4;
+		} else break;
+	}
+	if (!q->said_offset) {					// the band's usual repeater offset (none outside the repeater segments)
+		uint32_t f = q->hz;
+		if (f >= 145600000u && f < 145800000u) q->offset = -600000;			// 2 m, IARU Region 1
+		else if (f >= 146610000u && f < 147000000u) q->offset = -600000;		// 2 m, North America
+		else if (f >= 147000000u && f < 147400000u) q->offset = 600000;
+		else if (f >= 438600000u && f < 439450000u) q->offset = -7600000;		// 70 cm, Region 1
+		else if (f >= 442000000u && f < 445000000u) q->offset = 5000000;		// 70 cm, North America
+		else if (f >= 447000000u && f < 450000000u) q->offset = -5000000;
+	}
+	return 1;
 }
