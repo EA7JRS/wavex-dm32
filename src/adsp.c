@@ -64,7 +64,7 @@ void adsp_run(int16_t *x, int n, int cw)
 		if (cw) v = bp(&cw2, bp(&cw1, v));
 		else {
 			if (mode == ADSP_NOTCH || mode == ADSP_BOTH) v = ale(&ln, v, DMAX, 4, 0);	// 6 ms: speech decorrelates, tones do not
-			if (mode == ADSP_NR || mode == ADSP_BOTH) v = ale(&lr, v, 1, 4, 1);
+			if (mode == ADSP_NR || mode == ADSP_BOTH) v = ale(&lr, v, 10, 3, 1);	// (1.25 ms: noise the receiver band-limited is not predicted)
 		}
 		x[i] = (int16_t)v;
 	}

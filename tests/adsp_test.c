@@ -52,20 +52,24 @@ int main(void)
 		check("notch: the steady whistle at least 15 dB down", red < -15);
 		check("notch: the speech kept (within 3 dB)", keep > -3 && keep < 3);
 	}
-	// noise reduction: an 800 Hz note in white noise, SNR measured before and after against the clean note
+	// noise reduction: an 800 Hz note in noise band-limited as the receiver's audio is (a 3 kHz low pass); in and out,
+	// the note's power (its own frequency's component) against everything else, Clean against NR
 	{
-		static int16_t b[160]; double ph = 0, sig = 0, err_in = 0, err_out = 0;
-		adsp_set(ADSP_NR);
-		static double clean[160];
-		for (int f = 0; f < 300; f++) {
-			for (int i = 0; i < 160; i++) { clean[i] = 2000 * sin(ph); ph += 2 * M_PI * 800 / 8000; b[i] = (int16_t)(clean[i] + gauss() * 1500); }
-			if (f >= 200) for (int i = 0; i < 160; i++) { double d = b[i] - clean[i]; err_in += d * d; sig += clean[i] * clean[i]; }
-			adsp_run(b, 160, 0);
-			if (f >= 200) for (int i = 0; i < 160; i++) { double d = b[i] - clean[i]; err_out += d * d; }
+		double snr[2];
+		for (int pass = 0; pass < 2; pass++) {
+			static int16_t b[160]; double ph = 0, c = 0, sn = 0, tot = 0, l1 = 0, l2 = 0; int cnt = 0; rs = 7;
+			adsp_set(pass ? ADSP_NR : ADSP_CLEAN);
+			for (int f = 0; f < 300; f++) {
+				for (int i = 0; i < 160; i++) { double n = gauss() * 2200; l1 += 0.75 * (n - l1); l2 += 0.75 * (l1 - l2); b[i] = (int16_t)(2000 * sin(ph + 2 * M_PI * 800 / 8000 * i) + l2); }
+				adsp_run(b, 160, 0);
+				if (f >= 200) for (int i = 0; i < 160; i++) { double t = ph + 2 * M_PI * 800 / 8000 * i; c += b[i] * cos(t); sn += b[i] * sin(t); tot += (double)b[i] * b[i]; cnt++; }
+				ph += 2 * M_PI * 800 / 8000 * 160;
+			}
+			double tone = 2 * (c * c + sn * sn) / cnt;
+			snr[pass] = 10 * log10(tone / (tot - tone));
 		}
-		double snr_in = 10 * log10(sig / err_in), snr_out = 10 * log10(sig / err_out);
-		printf("     noise reduction: SNR %.1f dB in, %.1f dB out\n", snr_in, snr_out);
-		check("noise reduction: at least 6 dB better", snr_out - snr_in > 6);
+		printf("     noise reduction: SNR %.1f dB with Clean, %.1f dB with NR\n", snr[0], snr[1]);
+		check("noise reduction: at least 4 dB better than Clean", snr[1] - snr[0] > 4);
 	}
 	{	// Off: nothing touched
 		int16_t b[4] = { 100, -200, 300, -400 }; adsp_set(ADSP_OFF); adsp_run(b, 4, 0);

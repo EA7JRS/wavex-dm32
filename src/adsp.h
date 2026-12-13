@@ -6,8 +6,8 @@
 //  - CW: a 700 Hz band pass (two sections, about 225 Hz wide): only the note, the rest of the 1.7 kHz filter's hiss out
 //  - Notch: an adaptive line enhancer's error (NLMS, 32 taps, 6 ms delay): steady tones (a carrier's whistle, a
 //    heterodyne) are predicted and taken away; speech, which changes, is not
-//  - Noise reduction: the same predictor without the delay, its prediction kept (NLMS, 32 taps, 1 sample): what is
-//    correlated (speech, a CW note) passes, white noise is lowered
+//  - Noise reduction: the same predictor with a short delay, its prediction kept (NLMS, 32 taps, 10 samples): what is
+//    correlated (speech, a CW note) passes, noise is lowered (delay 1.25 ms, so band-limited noise is not predicted)
 // Integer only; about 3 % of the processor with both on. Experimental (Off by default): the HR_C7000 playing while it
 // takes the FM receive audio is the route the digital modes use, here for analog
 #pragma once
