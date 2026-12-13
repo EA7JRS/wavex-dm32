@@ -1,7 +1,57 @@
-# WaveX DM-32 features (0.6.1)
+# WaveX DM-32 features
 
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
+
+## 1.5
+- [x] DMR with Baofeng's own firmware and other makes (#75): private call requests, radio checks (ETSI and Motorola forms) and call alerts answered; confirmed data acknowledged; Motorola TMS texts read and acknowledged; texts with their own header read. Settings > DMR & digital > DMR replies (On: answers only this radio's ID) and Text format (Standard, ETSI, Motorola); WaveX texts as in 1.4
+- [x] Radio check and call alert sent as the standard CSBKs; a request's copies shown once
+- [x] P25 receiver: integrate-and-dump C4FM, soft-decision Golay (Chase), syndrome table, NID flywheel; Radio check shows P25's DSP by part (EA7JRS, #85)
+- [x] P25: the scan passes encrypted calls; encrypted voice muted
+- [x] DMR roaming from Settings: Roaming On / Keep TG, Roam below, Roam after, Roam now (SK2 key); the card back on the channel's talk group after a call; DTMF lead-in (EA7JRS, #77, #66)
+- [x] dPMR receive: the caller's and the called ID from CCHs with a good CRC (#83)
+- [x] SSTV transmit: Robot 36/72, Martin M1/M2, Scottie S1/S2 with the VIS code, the start-up picture (whole or filling the frame) or a test card, the callsign in a bar and in Morse; FM, ham bands, not the satellite sub-bands; PC loopback test through the receiver
+- [x] SSTV receive starts on the VIS code in its mode; a Morse ID is no line sync; SSTV keeps the radio in FM while open (EA7JRS, #90, #88)
+- [x] FLEX pager 1600 bps 2-level (P2000), capcode filter, Pager mode and Page alert rows (remko janse, #60)
+- [x] FM radio presets: 10, # saves, * lists (remko janse, #65); RDS name piece by piece, PI from corrected blocks, 2B radio text
+- [x] Weather: SAME alerts for up to four counties, an alerts page, the NOAA channels with S-meters, APRS weather (EA7JRS, #56)
+- [x] Satellites: sorted by the next pass, pass to the second, sky and pointing pages, Doppler on both links, SO-50's 74.4 Hz (EA7JRS, #48)
+- [x] APRS by satellite (145.825, ARISS path), Japan 1200, South Korea (EA7JRS, #52); APRS QSY (#70); APRS+ themes (#58)
+- [x] APRS group watch: in / out of range, radar, ping and poll (answered only with Answer queries on), man down, emergency signal (EA7JRS, #71); My beacon page; Packet sound
+- [x] Scope: frequency scale, marker, S units, peak hold, noise floor, a waterfall scaled to it, pause (EA7JRS, #53)
+- [x] Hunt: a list of the six strongest signals found (1-6 listens, * clears); attenuator (0)
+- [x] VOR: the nearest VORs (OurAirports), tune, ident check, the radial from the GPS (EA7JRS, #54)
+- [x] SSDV images in FSK, 4800 / 2400 Bd, kept in flash (EA7JRS, #68)
+- [x] Tone finder: CTCSS and DCS from the flat audio (EA7JRS, #45)
+- [x] Morse app: CW beacon, fox and ARTS (EA7JRS, #44, #72), all Off until set
+- [x] Repeaters with their mode (48-byte records), tools/repeaters.html (EA7JRS, #69)
+- [x] IARU region (Auto from the GPS, or set) for what the radio sends by itself (EA7JRS, #50)
+- [x] Audio: Mic TX for FM and for the digital modes, FM RX gain, digital RX AGC and RX gain (EA7JRS, #78, #76); Roger Off / On / Long / Low / Melody and Roger level
+- [b] Mic meter while transmitting in the digital modes
+- [x] Transmit: High power Full (default, as stock) or 5 W; never 406.0-406.1 MHz; factory range to 470 MHz; 50 % duty over 6 min for automatic sends (EA7JRS, #86); Freq trim in 0.1 ppm (#67)
+- [x] Encryption refused on the ham bands of Region 1 only when the region is known
+- [x] Outdoor theme (#75), LED patterns (EA7JRS, #57), screens drawn without clearing first (EA7JRS, #80, #74), Settings rows in one size, the Apps screen ring (Eric, #93)
+- [x] Waypoints with an arrow, N E S W, distance and bearing; the compass asks to move for a heading; Time zone: # opens the UTC offset; the clock keeps counting when the GPS drops (EA7JRS, #46)
+- [x] Call app keeps P1, P2, Back and OK while transmitting; hands-free talk ends after 3 min with no TX limit; Key lock on a held key unlocks too; GPS app * turns the GPS on and off
+- [x] Signal path built at -O2 with queue barriers (EA7JRS, #81)
+- [x] make demo: the browser emulator served locally (Eric, #51)
+- [ ] VOX: taken out of 1.5 while it is rebuilt on the mic level the factory firmware reads (ADC channel 1); a level kept from 1.4 is cleared
+
+### 1.5 in detail: DMR roaming (EA7JRS, #77; issue #66)
+- [x] Roaming now works from Settings: it used to start only after Trunking had been used, and on DMR it judged the repeater by the last FM reading (so a look began only after a wake-up wasn't answered)
+- [x] Settings > DMR > Roaming: Off / On / Keep TG: with Keep TG the talk group, slot and call type you were on go with you from repeater to repeater (the card says "TALKGROUP (roaming)"); a channel picked by hand ends it
+- [x] Roam below (-90 to -115 dBm) and Roam after (5 s to 2 min); a change only for a repeater 6 dB better (or when this one isn't heard); at most 32 repeaters looked at (the Repeaters zone is nearest first)
+- [x] A repeater that didn't answer a wake-up is left out for 5 minutes and the next best is taken
+- [x] SK2 key: Roam now
+- [x] The card goes back to the channel's talk group when a call ends with no destination (it showed TG 0)
+- [x] Settings > FM > DTMF lead-in: 0.3 to 2 s of carrier before the dialer's first digit (repeaters, EchoLink)
+- tests/roam_test.sh (needs build/sim): 10 checks
+
+### 1.5 in detail: audio settings that say RX or TX (EA7JRS, #78; issue #76)
+- [x] Settings > FM > "Mic TX" (it was "Mic"): the microphone gain, for FM and, unless set apart, the digital modes
+- [x] Settings > DMR & digital > "Mic TX": the digital modes' own microphone gain (As FM, or 0-7), set when you key up in a digital mode
+- [x] Settings > DMR & digital > "RX AGC" (it was "Digital level"), and "RX gain": the decoded voice's fixed gain when the AGC is off (-6 to +12 dB)
+- [b] Transmitting FM, the home meter shows the microphone (the FD6818's mic amplitude, 6 dB a segment) in the S-meter's colours instead of the power level in red
 
 ## 1.4
 - [x] P25 receive: damaged voice frames repeated or muted (TIA-102.BABA), no squawks; receive audio collected by a timer interrupt, no drop-outs while the screen updates; same repeat and mute on NXDN, YSF, dPMR
