@@ -46,6 +46,7 @@
 #define W 1
 #define NW 0
 #define CH(n, hz, w) { n, hz, hz, 0, 0, 0, w, 0, 1, 1, 0, 0, 0, 0, 0, 0 }
+static int share_gps;		// EA7JRS: Settings > Share GPS (also M17's GNSS META: radio_set_share_gps)
 static const chan_t builtin[] = {
 	CH("2M CALL", 146520000, W), CH("70CM CALL", 446000000, W), CH("APRS", 144390000, W), CH("ISS VOICE", 145800000, W),
 	CH("NOAA 1", 162550000, W), CH("NOAA 2", 162400000, W), CH("NOAA 3", 162475000, W), CH("NOAA 4", 162425000, W),
@@ -1035,7 +1036,14 @@ int radio_ptt(int down)
 		voice_stop();
 		char cs[12]; int i = 0; for (; i < 9 && saved.call[i]; i++) cs[i] = saved.call[i]; cs[i] = 0;
 		int m = digital_now() == 7;
-		if (m) m17tx_start(cs, gw_m17_dst(), saved.x[120] & 15);
+		if (m) {
+			if (share_gps && gps.fix) {	// EA7JRS: Share GPS: the position in the LSF's META (GNSS), as OpenRTX sends it
+				m17_gnss_t g = { gps.lat_e5, gps.lon_e5, gps.alt_ok ? (int16_t)(gps.alt_dm / 10) : (int16_t)-32768, -1, -1, 2, 0 };
+				if (gps.have_course) { g.course = (int16_t)((gps.course10 + 5) / 10 % 360); g.speed_kmh = (int16_t)((gps.speed_kmh10 + 5) / 10); }
+				uint8_t meta[14]; m17_gnss_encode(meta, &g); m17tx_meta_gnss(meta);
+			}
+			m17tx_start(cs, gw_m17_dst(), saved.x[120] & 15);
+		}
 		else { char r1[9], r2[9]; int via = radio_dstar_via(r1, r2); dstar_tx_invert = saved.x[121] & 1; dstartx_start_via(cs, gw_dstar_ur(), via ? r1 : 0, via ? r2 : 0, "WaveX DM-32"); }
 		gw_once = 0;
 		if (!phy_tx_begin(hz, power_now(), m ? 2400 : 1200, 0x5F, m ? m17tx_chunk : dstartx_chunk, m ? m17tx_pcm : dstartx_pcm)) {
@@ -1544,6 +1552,7 @@ int radio_ysf_wx(int cmd, uint32_t room)
 	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 	return 1;
 }
+void radio_set_share_gps(int on) { share_gps = on; }
 int radio_share_position(void)
 {
 	if (txing || !gps.fix || !saved.dmr_id || digital_now() != 1 || !dmr_active()) return 0;
@@ -1821,7 +1830,22 @@ void radio_tick(uint32_t ms)
 		if (tap_mode == 3) { if (n) p25_samples(buf, n); p25_poll(); on = p25.active; rv.nac = p25.nac; if (trunk_on) trunk_tick(ms); }
 		else if (tap_mode == 5) { if (n) dpmr_samples(buf, n); dpmr_poll(); on = dpmr.active; }
 		else if (tap_mode == 6) { if (n) ysf_samples(buf, n); ysf_poll(); on = ysf.active; }
-		else if (tap_mode == 8) { if (n) m17_samples(buf, n); m17_poll(); on = m17.active; }
+		else if (tap_mode == 8) {
+			if (n) m17_samples(buf, n);
+			m17_poll(); on = m17.active;
+			// EA7JRS: an M17 radio's GNSS position (the LSF's META): to the APRS list and the group watch, once per
+			// transmission or every 20 s
+			static uint32_t m17_seen, m17_age = 99999; static char m17_who[10];
+			if (m17_age < 99999) m17_age += ms;
+			if (m17.gps_seq != m17_seen && m17.src[0] && m17.src[0] != '#') {
+				m17_seen = m17.gps_seq;
+				if (strcmp(m17_who, m17.src) || m17_age >= 20000) {
+					strcpy(m17_who, m17.src); m17_age = 0;
+					const m17_gnss_t *g = &m17.gps;
+					aprs_heard_m17(m17.src, g->lat_e5, g->lon_e5, g->type, g->course, g->speed_kmh, g->alt_m, m17_meta_text());
+				}
+			}
+		}
 		else if (tap_mode == 9) { if (n) dstar_samples(buf, n); dstar_poll(); on = dstar.active; }
 		else if (tap_mode == 10) {	// the Pager: POCSAG and FLEX on the same flat audio (Settings > Pager mode picks)
 			if (n) { if (pager_mode != 2) pocsag_samples(buf, n); if (pager_mode != 1) flex_samples(buf, n); }

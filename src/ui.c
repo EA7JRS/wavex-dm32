@@ -424,6 +424,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_WXALERT: radio_set_wxalert(v); break;
 	case SET_TRACK: { static const uint16_t ev[] = { 0, 10, 30, 60, 300 }; track_set(ev[v % 5]); break; }
 	case SET_TALIAS: dmr_set_alias(v ? saved.call : ""); break;
+	case SET_SHAREPOS: radio_set_share_gps(v); break;	// EA7JRS: M17 sends it in its LSF too
 	case SET_SLEEP: sleep11_set(v); break;
 	case SET_WDOG: if (!restoring) { if (v) wd_start(); else wd_stop(); } break;
 	case SET_BRIGHT: case SET_DIM: { static const uint8_t lv[] = { 100, 75, 50, 25 }; backlight_set(lv[settings[SET_BRIGHT].v % 4], 6, settings[SET_DIM].v == 2); backlight(1); break; }

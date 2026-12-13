@@ -192,6 +192,8 @@ int m17_decode_stream(const int8_t *pld, uint8_t lich[6], uint16_t *fn, uint8_t 
 static const int8_t str_sync[8] = { -3, -3, -3, -3, 3, 3, -3, 3 };	// FF5D: dibits 11 11 11 11 01 01 11 01
 static struct codec2_hifi_dec dec;
 static uint8_t lsf_rx[30]; static uint8_t lich_have;
+static m17_text_t meta_txt;		// (EA7JRS: the META text, put together block by block)
+const char *m17_meta_text(void) { return meta_txt.done ? meta_txt.text : ""; }
 #define VQ2 8
 static uint8_t vq[VQ2][16]; static volatile uint32_t vq_h, vq_t;
 static uint32_t last_frame_t;
@@ -207,8 +209,18 @@ static void frame(const int8_t *s, int n)
 		if (lich_have == 0x3F) {
 			uint16_t c = m17_crc(lsf_rx, 28);
 			if (lsf_rx[28] == (uint8_t)(c >> 8) && lsf_rx[29] == (uint8_t)c) {
+				char was[10]; for (int i = 0; i < 10; i++) was[i] = m17.src[i];
 				m17_call_decode(lsf_rx, m17.dst); m17_call_decode(lsf_rx + 6, m17.src);
-				m17.can = (uint8_t)((lsf_rx[12] << 8 | lsf_rx[13]) >> 7 & 15); m17.lsf_ok++;
+				uint16_t type = (uint16_t)(lsf_rx[12] << 8 | lsf_rx[13]);
+				m17.can = (uint8_t)(type >> 7 & 15); m17.lsf_ok++;
+				// EA7JRS: the META field: with no encryption, a GNSS position (subtype 1) or a text (subtype 0)
+				int same = 1; for (int i = 0; i < 10 && (was[i] || m17.src[i]); i++) if (was[i] != m17.src[i]) { same = 0; break; }
+				if (!same) { meta_txt.text[0] = 0; meta_txt.have = meta_txt.want = meta_txt.done = 0; }
+				if (!(type >> 3 & 3)) {
+					int sub = type >> 5 & 3; m17_gnss_t g;
+					if (sub == 1 && m17_gnss_decode(lsf_rx + 14, &g)) { m17.gps = g; m17.gps_seq++; }
+					else if (sub == 0) m17_text_add(&meta_txt, lsf_rx + 14);
+				}
 			}
 			lich_have = 0;
 		}
@@ -227,7 +239,7 @@ static void frame(const int8_t *s, int n)
 static fsk4_cfg_t cfg = { 5, str_sync, 8, 192, frame, 0, 0, 1, 0 };
 void m17_start(void)
 {
-	memset(&m17, 0, sizeof m17); lich_have = 0; vq_h = vq_t = 0; fn_prev = 0x7FFF; fn_run = 0;
+	memset(&m17, 0, sizeof m17); meta_txt.have = meta_txt.want = meta_txt.done = 0; meta_txt.text[0] = 0; lich_have = 0; vq_h = vq_t = 0; fn_prev = 0x7FFF; fn_run = 0;
 	codec2_hifi_3200_dec_init(&dec);
 	fsk4_start(&cfg);
 }
@@ -263,9 +275,23 @@ static uint8_t c2q[8][8]; static volatile uint32_t c_head, c_tail;
 static int tfn, tcnt, tstate, twant_end;
 static uint8_t sil[8];			// Codec 2 of silence, for a late microphone
 static void push(const uint8_t *sym, int n) { for (int k = 0; k < n; k++) q[(q_head + (uint32_t)k) % QN] = sym[k]; WX_SYNC(); q_head += (uint32_t)n; }
+static uint8_t meta_tx_on;		// EA7JRS: a GNSS META for the next transmission, kept in lsf_tx's META (m17tx_meta_gnss)
+void m17tx_meta_gnss(const uint8_t meta[14]) { for (int i = 0; i < 14; i++) lsf_tx[14 + i] = meta[i]; meta_tx_on = 1; }
+// (a function of its own: its copy of the META is off the stack by the time Codec 2 runs, the deepest call there is)
+static void __attribute__((noinline)) lsf_tx_make(const char *src, const char *dst, uint8_t can)
+{
+	uint8_t meta[14]; for (int i = 0; i < 14; i++) meta[i] = lsf_tx[14 + i];
+	m17_lsf(lsf_tx, src, dst, can);
+	if (meta_tx_on) {			// (EA7JRS: TYPE's encryption subtype 1, GNSS; the CRC again)
+		meta_tx_on = 0;
+		lsf_tx[13] |= 1 << 5;
+		for (int i = 0; i < 14; i++) lsf_tx[14 + i] = meta[i];
+		uint16_t c = m17_crc(lsf_tx, 28); lsf_tx[28] = (uint8_t)(c >> 8); lsf_tx[29] = (uint8_t)c;
+	}
+}
 void m17tx_start(const char *src, const char *dst, uint8_t can)
 {
-	m17_lsf(lsf_tx, src, dst, can);
+	lsf_tx_make(src, dst, can);
 	q_head = q_tail = q_last = 0; p_head = p_tail = 0; c_head = c_tail = 0;
 	tfn = 0; tcnt = 0; tstate = 0; twant_end = 0;
 	codec2_fixed_3200_init(&enc);
