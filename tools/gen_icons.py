@@ -194,10 +194,20 @@ def image():      # SSTV: a picture (frame, sun, mountains)
     d.polygon([(P(5.5), P(21.5)), (P(12), P(13)), (P(16.5), P(18.5)), (P(19), P(16)), (P(24.5), P(21.5))], fill=255)
     return im
 
+def anchor():     # EA7JRS: Marine (DSC, distress beacons, AIS): an anchor
+    im, d = new()
+    d.ellipse((P(12.5), P(3), P(17.5), P(8)), outline=255, width=W(1.8))
+    d.rectangle((P(14), P(8), P(16), P(25)), fill=255)
+    d.rectangle((P(9.5), P(10.5), P(20.5), P(12.5)), fill=255)
+    d.arc((P(5), P(9), P(25), P(26)), 20, 160, fill=255, width=W(2.4))
+    for x, s2 in ((5.6, -1), (24.4, 1)):
+        d.polygon([(P(x - 2.6 * s2 + 0.0), P(19)), (P(x + 1.2 * s2), P(16.2)), (P(x + 0.9 * s2), P(21.3))], fill=255)
+    return im
+
 ICONS = [("radio", radio), ("scope", scope), ("scan", scan), ("chat", chat), ("contacts", contacts),
          ("recent", recent), ("zones", zones), ("channels", channels), ("gps", gps), ("aprs", aprs), ("sat", sat),
          ("fm", fm), ("weather", weather), ("repeat", repeat), ("tools", tools), ("settings", settings),
-         ("pager", pager), ("p25", p25), ("dual", dual), ("game", game), ("phone", phone), ("image", image)]
+         ("pager", pager), ("p25", p25), ("dual", dual), ("game", game), ("phone", phone), ("image", image), ("anchor", anchor)]
 
 def pack(im, s):
     b = bytearray()

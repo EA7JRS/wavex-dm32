@@ -2,9 +2,9 @@
 // ---- Tools and the extra tools: a scrolling Tools list; Signal graph, Tone scan, Morse; the repeater helpers
 // (reverse, talkaround) as Tools rows. Included by ui.c after the lists.
 
-enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_WIRESX, T_GW, T_SSDV, T_SAR, T_DSC, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_DMRCHK, T_ABOUT, NTOOL };
+enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_WIRESX, T_GW, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_DMRCHK, T_ABOUT, NTOOL };
 static const char *const tool_name[NTOOL] = { "Signal graph", "Tone scan", "Reverse", "Talkaround", "Morse",
-	"S-meter", "Waypoints", "DTMF dialer", "WIRES-X", "Reflectors", "SSDV images", "Distress beacons", "Marine DSC", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
+	"S-meter", "Waypoints", "DTMF dialer", "WIRES-X", "Reflectors", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
 	"DMR check", "About WaveX" };
 static void tool_row(int i, char *a, char *b)
 {
@@ -20,6 +20,27 @@ static void tools_draw(void)
 	if (rv.battery_mv) { p = put_fix(p, rv.battery_mv / 10, 2); p = put_s(p, " V, "); p = put_u(p, rv.battery, 1, ' '); put_s(p, "%"); }
 	else put_s(p, "--");
 	list_draw("Tools", t);
+}
+
+// ---- EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): two home tiles that gather apps. IMAGES: SSTV (receive and
+// send) and SSDV (FSK packet images); MARINE: Marine DSC (channel 70), the distress beacons (406 MHz, 121.5 homing)
+// and AIS from a receiver on the cable (its ships are in the APRS list). Back from each goes back to its group ----
+static const struct { const char *name, *what; int app; } group_rows[2][3] = {
+	{ { "SSTV", "Receive and send pictures", A_SSTV }, { "SSDV", "Packet images (FSK)", A_SSDV }, { 0, 0, 0 } },
+	{ { "Marine DSC", "Channel 70 calls, your MMSIs", A_DSC }, { "Distress beacons", "406 MHz, 121.5 homing", A_SAR }, { "AIS ships", "In the APRS list (cable)", A_APRS } } };
+static int group_of(void) { return app_id == A_MARINE; }
+static void group_row(int i, char *a, char *b) { const char *w = group_rows[group_of()][i].what; put_s(a, group_rows[group_of()][i].name); put_s(b, w && w[0] ? ">" : ""); }
+static void group_draw(void)
+{
+	int g = group_of(), n = g ? 3 : 2;
+	if (lst_row != group_row || lst_n != n) list_set(n, 0, group_row);
+	list_draw(g ? "Marine" : "Images", group_rows[g][lst_i < n ? lst_i : 0].what);
+}
+static void group_open(int i)
+{
+	int a = group_rows[group_of()][i].app;
+	if (a == A_APRS && settings[SET_PORT].v != PORT_NMEA) toast("AIS: Settings > Cable = NMEA out");
+	open_app(a);
 }
 
 // ---- Reference: pages of radio facts to look up in the field. Up/Down scroll, P1/P2 page ----

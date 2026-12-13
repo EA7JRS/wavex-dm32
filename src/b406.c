@@ -231,14 +231,21 @@ static void heard(const b406_msg_t *m)
 
 #define SPB 20				// 8000 / 400
 #define RING 64
-static int32_t ph[RING];		// the phase (leaky sum of the offset-free discriminator)
 static uint32_t wr;
 static int32_t dc;			// the carrier's offset, x 256
-static uint32_t reg[SPB], weak[SPB];	// each sample phase's last 32 decisions, and which of them were weak
-static int32_t lvl[SPB];		// and its mean |bit| (x 1), for the sync's level
 typedef struct { uint8_t on, pol, n; int16_t pos_err; uint32_t at; int32_t mag; uint8_t b[144]; uint8_t rel[144]; } col_t;
 #define NCOL 3			// at once: a sync half a bit off (inverted) can look right until it isn't
-static col_t col[NCOL];
+// EA7JRS: the phase ring, each sample phase's last 32 decisions (and which were weak), its mean |bit|, and the
+// messages being read, in the shared RAM of the apps' decoders (imgmem.h: the Distress beacons app alone uses it then)
+#include "imgmem.h"
+typedef struct { int32_t ph[RING]; uint32_t reg[SPB], weak[SPB]; int32_t lvl[SPB]; col_t col[NCOL]; } b406_mem_t;
+_Static_assert(sizeof(b406_mem_t) <= IMGMEM_N, "the beacon receiver fits in imgmem");
+#define BM ((b406_mem_t *)(void *)imgmem)
+#define ph (BM->ph)
+#define reg (BM->reg)
+#define weak (BM->weak)
+#define lvl (BM->lvl)
+#define col (BM->col)
 
 static inline int32_t P(uint32_t i) { return ph[i & (RING - 1)]; }
 static int32_t bitval(uint32_t end)	// the bit that ended at sample end: first half's phase minus the second's
@@ -282,6 +289,7 @@ static void finish(col_t *c)
 
 void b406_samples(const int16_t *x, int n)
 {
+	if (imgmem_owner != IMG_B406) { memset(imgmem, 0, sizeof(b406_mem_t)); imgmem_owner = IMG_B406; }	// EA7JRS: ours now, clean
 	for (int i = 0; i < n; i++) {
 		dc += ((int32_t)x[i] * 256 - dc) >> 9;		// the offset (64 ms)
 		int32_t prev = P(wr - 1);
