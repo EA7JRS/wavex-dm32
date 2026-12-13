@@ -246,7 +246,8 @@ Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, 
 
 ## 8. Performance and robustness
 
-- **Settings kept as WaveX 1.5 keeps them** (saved.x as 1.5 lays it out), so WaveX's CPS and Channel Manager read them the same. The fork's own rows come after 1.5's (x[169..175]); Marine DSC's Auto channel and the DMR+ prefix share x[177]; the two MMSIs and the WaveX zone's skips 41..56 are in the fork's own flash sector (`src/xplus.c`).
+- **Settings kept as WaveX 1.5 keeps them** (saved.x as 1.5 lays it out), so WaveX's CPS and Channel Manager read them the same. The fork's own rows come after 1.5's (x[169..175]); Marine DSC's Auto channel and the DMR+ prefix share x[177]; the two MMSIs and the WaveX zone's skips 41..56 are in the fork's own flash record (`src/xplus.c`), kept in two sectors used in turn: a power cut while saving leaves the copy before.
+- **Stack watch**: every 5 s the radio checks how much of the stack has never been used; if it ever falls under 256 bytes, the least is kept over a restart, a toast says so once, and Tools > Radio check shows "Stack low N B" in red, a warning before a fault.
 
 - Signal path built with `-O2` (in WaveX 1.5) (demodulators, FEC, vocoders, drawing), the rest for size. Settings > About shows the CPU, DSP/FPU and its ID words.
 - No flicker (issue #74; in WaveX 1.5): self-updating screens drawn in one pass.

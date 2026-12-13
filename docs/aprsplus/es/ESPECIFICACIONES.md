@@ -264,7 +264,8 @@ Las filas de *Settings* (91 filas, `NSET <= 91`) se guardan en `saved` igual que
 | `x[176]` | (la fila *About*: nunca se escribe) |
 | `x[177]` | bit 0: *Auto channel* de LSD; bits 4-7: el prefijo de pasarela DMR+ |
 | `x[178..187]` | WaveX 1.5: los códigos de condado SAME (cuatro de 20 bits) |
-| flash `FLASH_XPLUS` (0xFBC000) | el sector propio del fork (`src/xplus.c`): los dos MMSI (u32 LE) y los saltos 41..56 de la zona WaveX |
+| flash `FLASH_XPLUS` / `FLASH_XPLUS2` (0xFBC000 / 0xFBD000) | el registro propio del fork (`src/xplus.c`), «LPS2» + contador, en dos sectores por turnos; se lee el más nuevo correcto (el registro anterior de un sector, «PLUS», se adopta): los dos MMSI (u32 LE), los saltos 41..56 de la zona WaveX y la frecuencia APRS personalizada |
+| registro de fallos `stack_low` | la menor pila sobrante por debajo de 256 bytes (0xFFFF ninguna), se conserva tras un reinicio (`main.c` stack_watch) |
 | flash `FLASH_APRS` | el registro APRS: la disposición de la 1.5, `eai` en su byte libre y `eai_code` tras el grupo (un registro de la 1.5 se aprovecha) |
 
 ## 8. Compilar y probar

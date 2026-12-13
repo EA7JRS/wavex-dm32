@@ -2902,7 +2902,9 @@ static void radiochk_draw(int full)
 		*p = 0; st = 0;
 	} else if (st < 0) put_s(p, "loaded, none saved yet");
 	else { p = put_s(p, st ? "saved OK (" : "SAVE FAILED ("); p = put_u(p, ns, 1, ' '); p = put_s(p, ")"); }
-	if (!(crash_log.magic == CRASH_MAGIC && crash_log.count) && board_stack_free()) {	// 1.3: the spare stack, for a report
+	if (crash_log.magic == CRASH_MAGIC && crash_log.stack_low < STACK_WARN) {	// EA7JRS: the stack came near its end (main.c)
+		p = t + strlen(t); p = put_s(p, "  Stack low "); p = put_u(p, crash_log.stack_low, 1, ' '); put_s(p, " B"); st = 0;
+	} else if (!(crash_log.magic == CRASH_MAGIC && crash_log.count) && board_stack_free()) {	// 1.3: the spare stack, for a report
 		p = t + strlen(t); p = put_s(p, "  Stack "); p = put_u(p, board_stack_free() / 1024, 1, ' '); *p++ = '.'; p = put_u(p, board_stack_free() % 1024 * 10 / 1024, 1, '0'); put_s(p, "k");
 	}
 	RC_ADD(&f_tiny, 16, y + 22, t, st == 0 ? C_RED : C_DIM);
