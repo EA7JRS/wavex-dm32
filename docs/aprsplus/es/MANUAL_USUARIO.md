@@ -239,6 +239,7 @@ Notas: la BLU solo se recibe en USB (LSB se rechaza). Los límites de emisión d
 - **Share GPS**: tu posición en las llamadas DMR (GPS Info), en las emisiones D-STAR (D-PRS) y en las emisiones M17 (GNSS en la LSF).
 - **Frecuencia APRS**: *Settings > Zones & region > APRS*: las predefinidas, o **Custom** para teclear cualquier frecuencia de 2 m en kHz (144630 = 144,630 MHz, como en la India); la fila la muestra.
 - **Audio**: las tramas perdidas se rellenan con la última buena, cada vez más baja (DMR, M17, P25, NXDN, C4FM, D-STAR); la voz se filtra de 250 Hz a 3,5 kHz y se lleva a un nivel parejo; tras un corte en una llamada la radio espera un poco más antes de sonar (*Radio check* muestra *gaps* y el margen aprendido).
+- **Recepción analógica** (experimental): *Settings > Channel > **SSB filter*** y ***AM filter*** (1,7 kHz como antes, 2,5 o 3,0 kHz: voz más llena), *Settings > FM > **FM narrow*** (6,25 kHz para canales apretados o débiles) y ***RX DSP***: *Off* (como antes), *Clean* (filtro de voz y nivel parejo; en CW un filtro estrecho de 700 Hz), *+ Notch* (fuera silbidos fijos), *+ NR* (menos soplido), *Notch+NR*. Con RX DSP el audio llega unos 80 ms más tarde.
 - **Posiciones M17**: una radio M17 que envía su GNSS (OpenRTX) aparece en la lista APRS como oída por M17, con su mensaje de texto como comentario.
 
 <img src="../img/reflectors.png" width="200" alt="Reflectores">

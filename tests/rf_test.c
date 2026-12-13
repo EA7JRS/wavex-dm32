@@ -243,6 +243,28 @@ int main(void)
 		check("CW: the key does nothing in FM", pins[PIN_VHF_PA] && DAC_B == 1000, "");
 		rf_tx_off();
 	}
+	// EA7JRS: the receive filters (0x43) by mode: SSB and AM 1.7 / 2.5 / 3.0 kHz, FM narrow 12.5 or 6.25 kHz; the
+	// defaults as before
+	{
+		int n0 = nlog; rf_ssb(1); rf_tune_tone(144300000, 0, 0, 0);
+		check("SSB, default: 1.7 kHz as before (0x0048)", last(n0, 0x43) == 0x0048, logstr(n0));
+		n0 = nlog; rf_rx_filters(2, 0, 0); rf_tune_tone(144300000, 0, 0, 0);
+		check("SSB filter 3.0 kHz (0x3048)", last(n0, 0x43) == 0x3048, logstr(n0));
+		n0 = nlog; rf_rx_filters(1, 0, 0); rf_tune_tone(144300000, 0, 0, 0);
+		check("SSB filter 2.5 kHz (0x2048)", last(n0, 0x43) == 0x2048, logstr(n0));
+		rf_ssb(0);
+		n0 = nlog; rf_rx_filters(0, 1, 0); rf_tune_tone(118100000, 0, 0, 0);
+		check("AM (air band) filter 2.5 kHz (0x2048)", last(n0, 0x43) == 0x2048, logstr(n0));
+		n0 = nlog; rf_rx_filters(0, 0, 0); rf_tune_tone(118100000, 0, 0, 0);
+		check("AM default: 1.7 kHz as before", last(n0, 0x43) == 0x0048, logstr(n0));
+		n0 = nlog; rf_tune_tone(145500000, 0, 0, 0);
+		check("FM narrow default: as before", last(n0, 0x43) == (section == 'B' ? 0x3048 : 0x4008), logstr(n0));
+		n0 = nlog; rf_rx_filters(0, 0, 1); rf_tune_tone(145500000, 0, 0, 0);
+		check("FM narrow at 6.25 kHz", last(n0, 0x43) == (section == 'B' ? 0x2058 : 0x2018), logstr(n0));
+		n0 = nlog; rf_tune_tone(145500000, 1, 0, 0);
+		check("FM wide: untouched by the 6.25 kHz choice", last(n0, 0x43) == 0x3028, logstr(n0));
+		rf_rx_filters(0, 0, 0);
+	}
 	// EA7JRS: with the region known, only its amateur bands (PMR446 and GMRS are not, anywhere)
 	rf_tx_region(1);
 	check("Region 1: 145.500 and 433.500 yes; 147.000, 425.000, 446.00625 (PMR446) and 462.5625 (GMRS) no",

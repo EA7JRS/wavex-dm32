@@ -24,7 +24,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | Cable de programación | UART0, 115200 8N1 (conector K1) |
 | Flash de programa | 0xDC000 = 901 120 bytes para el firmware |
 | Tamaño del firmware | 885 568 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), unos 18 KB libres (WaveX 1.5 sola: unos 690 KB) |
-| RAM para la pila | 17 408 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 980 bytes; margen de 13 428 bytes (`tools/stack_depth.sh`) |
+| RAM para la pila | 15 928 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 980 bytes; margen de 11 948 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frecuencias y potencia
 
@@ -55,7 +55,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 |---|---|---|---|
 | FM | sí | sí | CTCSS (50 tonos) y DCS (104 códigos, normal e invertido), tono de RX y TX separados |
 | AM | sí | no | banda aérea y VFO |
-| BLU | sí (USB) | no | banda base del FD6818 |
+| BLU | sí (USB) | no | banda base del FD6818; filtro de 1,7 / 2,5 / 3,0 kHz (*Settings > Channel > SSB filter*) |
 | CW (A1A) | sí (BLU, nota de 700 Hz, decodificador Morse) | sí, experimental | portadora manipulada, flancos de coseno alzado de 5 ms, semi break-in de 0,8 s; solo en los tramos CW del plan de banda |
 | DMR Tier II | sí | sí | código de color 0-15, TS 1/2, llamadas de grupo y privadas, talker alias, textos (*Text format* de la 1.5: Standard, ETSI o TMS de Motorola; aquí el TMS con 16 CSBK de preámbulo), respuesta a comprobaciones y avisos de llamada, GPS Info / LRRP, roaming, reflectores DMR+ |
 | P25 fase 1 | sí | sí | C4FM con integración y descarga, Golay con decisión blanda (Chase), seguimiento de trunking |
@@ -264,7 +264,7 @@ Las filas de *Settings* (91 filas, `NSET <= 91`) se guardan en `saved` igual que
 | `x[176]` | (la fila *About*: nunca se escribe) |
 | `x[177]` | bit 0: *Auto channel* de LSD; bits 4-7: el prefijo de pasarela DMR+ |
 | `x[178..187]` | WaveX 1.5: los códigos de condado SAME (cuatro de 20 bits) |
-| flash `FLASH_XPLUS` / `FLASH_XPLUS2` (0xFBC000 / 0xFBD000) | el registro propio del fork (`src/xplus.c`), «LPS2» + contador, en dos sectores por turnos; se lee el más nuevo correcto (el registro anterior de un sector, «PLUS», se adopta): los dos MMSI (u32 LE), los saltos 41..56 de la zona WaveX y la frecuencia APRS personalizada |
+| flash `FLASH_XPLUS` / `FLASH_XPLUS2` (0xFBC000 / 0xFBD000) | el registro propio del fork (`src/xplus.c`), «LPS2» + contador, en dos sectores por turnos; se lee el más nuevo correcto (el registro anterior de un sector, «PLUS», se adopta): los dos MMSI (u32 LE, bytes 0-7), la frecuencia APRS personalizada (12-15) y las filas 91-94 de *Settings* (bytes 8-11): *SSB filter*, *AM filter*, *FM narrow*, *RX DSP* |
 | registro de fallos `stack_low` | la menor pila sobrante por debajo de 256 bytes (0xFFFF ninguna), se conserva tras un reinicio (`main.c` stack_watch) |
 | flash `FLASH_APRS` | el registro APRS: la disposición de la 1.5, `eai` en su byte libre y `eai_code` tras el grupo (un registro de la 1.5 se aprovecha) |
 
