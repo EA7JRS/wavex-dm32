@@ -232,6 +232,17 @@ static m17_text_t meta_txt;		// (EA7JRS: the META text, put together block by bl
 const char *m17_meta_text(void) { return meta_txt.done ? meta_txt.text : ""; }
 #define VQ2 8
 static uint8_t vq[VQ2][16]; static volatile uint32_t vq_h, vq_t;
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): frame repeat, as P25, NXDN, YSF and D-STAR do. A frame lost in the
+// stream (its Viterbi failed, or its number was skipped) is filled with the last good one, quieter each time (3/4, 1/2,
+// 1/4), up to three in a row; then a gap. vq_rep: 0 a frame as received, 1..3 a repeat
+static uint8_t vq_rep[VQ2], m17_last[16], have_last, reps; static uint16_t fn_exp;
+uint32_t m17_repeats;
+static void vq_push(const uint8_t *d, uint8_t rep)
+{
+	if (vq_h - vq_t >= VQ2) return;
+	memcpy(vq[vq_h % VQ2], d, 16); vq_rep[vq_h % VQ2] = rep; WX_SYNC(); vq_h++;
+}
+static void repeat_last(void) { if (have_last && reps < 3) { reps++; m17_repeats++; vq_push(m17_last, reps); } }
 static uint32_t last_frame_t;
 static uint16_t fn_prev; static int fn_run;
 // the LSF's contents: callsigns, CAN, and (EA7JRS) the META field: with no encryption, a GNSS position (subtype 1) or a
@@ -292,21 +303,23 @@ static void frame(const int8_t *s, int n)
 			lich_have = 0;
 		}
 	}
-	if (!(r & 1)) { m17.bad++; fn_run = 0; return; }
+	if (!(r & 1)) { m17.bad++; fn_run = 0; if (m17.active && have_last) { repeat_last(); fn_exp++; } return; }
 	// Noise can pass the sync and the Viterbi now and then: a real stream counts its frames up one by one, so
 	// nothing is played (and no call shows) until three frames in a row have numbers that follow on
 	if ((fn & 0x7FFF) == ((fn_prev + 1) & 0x7FFF)) { if (fn_run < 8) fn_run++; } else fn_run = 0;
 	fn_prev = fn & 0x7FFF;
 	if (fn_run < 2 && !m17.active) return;
 	m17.fn = fn; m17.active = 1; last_frame_t = board_ticks();
-	if (vq_h - vq_t < VQ2) { memcpy(vq[vq_h % VQ2], data, 16); WX_SYNC(); vq_h++; }
-	if (fn & 0x8000) m17.active = 0;			// the last frame of the stream
+	if (have_last) { unsigned gap = (unsigned)((fn - fn_exp) & 0x7FFF); if (gap >= 1 && gap <= 3) while (gap--) repeat_last(); }	// (EA7JRS: frames never seen)
+	vq_push(data, 0);
+	memcpy(m17_last, data, 16); have_last = 1; reps = 0; fn_exp = (uint16_t)((fn + 1) & 0x7FFF);
+	if (fn & 0x8000) { m17.active = 0; have_last = 0; }	// the last frame of the stream
 	(void)n;
 }
 static fsk4_cfg_t cfg = { 5, str_sync, 8, 192, frame, 0, 0, 1, 0, 0 };
 void m17_start(void)
 {
-	memset(&m17, 0, sizeof m17); meta_txt.have = meta_txt.want = meta_txt.done = 0; meta_txt.text[0] = 0; lich_have = 0; vq_h = vq_t = 0; fn_prev = 0x7FFF; fn_run = 0;
+	memset(&m17, 0, sizeof m17); meta_txt.have = meta_txt.want = meta_txt.done = 0; meta_txt.text[0] = 0; lich_have = 0; vq_h = vq_t = 0; fn_prev = 0x7FFF; fn_run = 0; have_last = 0; reps = 0;
 	dec_take();
 	fsk4_start(&cfg);
 	fsk4_pre = pre; fsk4_pre_syms = 192;	// (EA7JRS: the LSF frame before the first stream frame)
@@ -323,12 +336,14 @@ void m17_poll(void)
 			uint32_t t0 = board_ticks();
 			codec2_hifi_3200_decode(&dec, pcm, vq[vq_t % VQ2] + 8 * h);
 			codec_ms10 = (int)((board_ticks() - t0) / (TICK_MS / 10));
+			int rep = vq_rep[vq_t % VQ2];		// (EA7JRS: a repeat, quieter: 3/4, 1/2, 1/4)
+			if (rep) for (int i = 0; i < 160; i++) pcm[i] = (int16_t)(pcm[i] * (4 - rep) / 4);
 			voice_out(pcm);
 			m17.voice++;
 		}
 		WX_SYNC(); vq_t++;
 	}
-	if (m17.active && board_ticks() - last_frame_t > 400u * TICK_MS) { m17.active = 0; fn_run = 0; }
+	if (m17.active && board_ticks() - last_frame_t > 400u * TICK_MS) { m17.active = 0; fn_run = 0; have_last = 0; }
 }
 
 // ---- transmit: a preamble, the LSF, stream frames of two Codec 2 frames, the EOT ----
