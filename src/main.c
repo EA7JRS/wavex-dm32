@@ -66,7 +66,7 @@ int main(void)
 	c7_init(cal_tx_center());
 	codec_start();		// the voice codec from the slot to RAM (if the installer put one there)
 	rf_init();		// the receiver: which RF section, then idle
-	boot_jingle(ui_boot_sound(), !own_pic);	// the WaveX notes (Settings > Start-up sound), the waves over our picture
+	boot_jingle(ui_boot_sound(), 0);	// the WaveX notes (Settings > Start-up sound); EA7JRS: no waves, the APRS+ logo has its own
 	radio_init();		// the codeplug's channels, the receiver on the first channel
 	port_init();		// the cable: PC link, hotspot or KISS
 	read_battery();
