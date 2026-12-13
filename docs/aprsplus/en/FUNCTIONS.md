@@ -156,6 +156,14 @@ The demodulator took the sync polarity from where the frame before began (data, 
 
 D-STAR has its data sync only once a superframe (every 21 frames, 0.42 s). The demodulator looked for a sync at every third of a superframe and dropped the lock after three misses, so a single missed sync lost the superframe and the lock; now it looks only where the sync must be, a weaker match is enough there, and it keeps the lock over up to three missed superframes (1.7 s). The first lock still needs a full sync twice, so noise does not start anything. Measured with `tests/dstar_air_test.c` (GMSK, white noise, the radio's filters): voice frames right at C/N 7 dB 63 % → 98 %, at 5 dB 36 % → 79 %. Soft decision on the voice's Golay words was tried too and gave nothing measurable (+0.5 %), so it is not there. `src/fsk4.c` (`sync_every`), `src/dstar.c`.
 
+### 5.2.1b The start of every D-STAR and M17 transmission — in this fork
+
+D-STAR: when the first data sync is found, the 747 symbols before it (frame sync, the 660-bit radio header, the first voice frame) are sliced back from it and the header decoded (soft Viterbi). A good FCS shows the callsigns at once and proves the lock, so the voice plays from the first frame (before, the first superframe, about 0.4 s, was lost waiting for a second sync). Joined in the middle, the FCS fails and it works as before. M17: the LSF frame before the first stream frame is read the same way (the callsigns and META at once, not 240 ms later from the LICH), and a "sync" with the preamble right before it (the LSF's, the stream's upside down, or a match inside the LSF) is passed over, so the lock comes on the first stream frame and every voice frame plays (142 → 164 Codec 2 frames in `tests/m17_loop.c`). `src/fsk4.c` (`fsk4_pre`), `src/dstar.c`, `src/m17.c`.
+
+### 5.2.3 APRS: one or two bits put right — in this fork
+
+A 1200 bd frame whose FCS fails by one wrong bit, or two side by side (a wrong tone sample flips two bits through NRZI), is put right, as Dire Wolf's FIX_BITS does, and taken only if it then reads as an APRS frame (sane addresses, UI, PID F0, text). WA8LMF TNC Test CD at 8 kHz: track 1 949 → 976, track 2 918 → 935 (Dire Wolf 927), track 4 90 → 100; AX.25 in the noise of `tests/aprs_test.c` 27 → 37 and 11 → 25 of 40. `src/ax25.c` (`fix_bits`).
+
 ### 5.2.2 M17 GNSS and text (LSF META) — in this fork
 
 The LSF's META field, with no encryption, as OpenRTX and the M17 specification 2.x send it: subtype 1 a GNSS position (24-bit latitude and longitude, altitude, speed, bearing, station type), subtype 0 a text of up to four 13-character blocks. A position puts the station on the APRS list as one heard by M17 (and on NMEA waypoints, the map, GO TO, the group watch), with its META text as the comment. With Share GPS on, your own transmissions carry your GNSS position in their LSF (OpenRTX shows it). `src/m17meta.c`, `src/m17.c`, `tests/m17meta_test.c`.
