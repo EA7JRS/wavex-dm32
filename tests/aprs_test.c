@@ -149,6 +149,9 @@ static void test_air(void)
 			printf("  %5d", got[fec]);
 		}
 		printf("\n");
+		// EA7JRS: plain AX.25 with one or two bits put right (ax25.c fix_bits): 27 and 11 of 40 at 0.5 and 0.6 before
+		if (nz < 0.55) CHECK(got[0] >= 34, "AX.25 at noise 0.5 with bits put right: %d of 40 (27 without)", got[0]);
+		if (nz > 0.55 && nz < 0.65) CHECK(got[0] >= 20, "AX.25 at noise 0.6 with bits put right: %d of 40 (11 without)", got[0]);
 	}
 	printf("  slicer stats: AX.25 %u FX.25 %u IL2P %u corrected %u dupes %u\n", afsk_stats.frames[0], afsk_stats.frames[1], afsk_stats.frames[2], afsk_stats.fixed, afsk_stats.dupes);
 }
