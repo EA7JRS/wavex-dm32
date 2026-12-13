@@ -152,7 +152,7 @@ OK: GO TO. `*`: the card. Back: close. It chimes every 10 s for a minute; the sa
 
 <img src="../img/gps.png" width="200" alt="GPS"> <img src="../img/compass.png" width="200" alt="Compass">
 
-GPS app: fix, latitude, longitude, grid, altitude, speed, course and satellites by system. Down: the **compass**. Course up (`#`: north up, `0`: true / magnetic). With a destination (GO TO from an APRS card, a waypoint, VOR, 406 MHz beacon or DSC call) the arrow points to it, with distance, bearing, how much to turn and time left. The radio has no magnetometer: when you stand still the heading is that of your last movement.
+GPS app: fix, latitude, longitude, grid, altitude, speed, course and satellites by system. Down: the **compass**. Course up (`#`: north up, `0`: true / magnetic). With a destination (GO TO from an APRS card, a waypoint, 406 MHz beacon or DSC call) the arrow points to it, with distance, bearing, how much to turn and time left. The radio has no magnetometer: when you stand still the heading is that of your last movement.
 
 ### 7.1 To a chart plotter, a GPS navigator or a map program (NMEA out)
 
@@ -167,7 +167,7 @@ What the plotter gets besides your position:
 | APRS stations and objects as waypoints, named by their callsign | the APRS app's list (DSC ships, DMR / D-STAR / C4FM stations included) |
 | 406 MHz distress beacons as waypoints `406xxxxxx` | MARINE > Distress beacons (not self-tests) |
 | DSC calls (`$CDDSC`), as from a marine VHF radio | MARINE > Marine DSC |
-| The destination of GO TO (`$GPRMB`): range, bearing, closing speed | GO TO on a card, a waypoint, a VOR, a beacon or a DSC call |
+| The destination of GO TO (`$GPRMB`): range, bearing, closing speed | GO TO on a card, a waypoint, a beacon or a DSC call |
 
 Waypoints go out when a station is heard with a new position, and all of them again every 5 minutes. A line garbled by the GPS module is not passed on.
 
@@ -343,12 +343,11 @@ P1/P2: the frequency (434.000 MHz or the channel you are on). `*`: 4800 / 2400 B
 | Network | the radio on the computer's network |
 | GPS track | GPX over the cable |
 | Freq counter | strongest transmitter nearby |
-| **VOR ident** | the 20 nearest VORs; OK tunes and checks the ident; `#` GO TO |
 | Find channel, Reference, Flashlight, Save VFO, Clone to radio, Radio check, About | |
 
 WIRES-X, Reflectors and DMR check are in the **DV** tile (see 11).
 
-<img src="../img/tone.png" width="200" alt="Tone"> <img src="../img/vor.png" width="200" alt="VOR"> <img src="../img/morse_beacon.png" width="200" alt="CW beacon">
+<img src="../img/tone.png" width="200" alt="Tone"> <img src="../img/morse_beacon.png" width="200" alt="CW beacon">
 
 **CW beacon, fox and ARTS** (Morse app, Down): Up/Down a row, OK/P1/P2 change, `#` send now; any key stops it.
 

@@ -75,8 +75,6 @@ test: sim
 	./build/sats_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/region_test tests/region_test.c src/region.c
 	./build/region_test
-	gcc -O2 -Wall -Wextra -Isrc -o build/vor_test tests/vor_test.c -lm
-	./build/vor_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/same_test tests/same_test.c src/same.c src/mini.c
 	./build/same_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/led_test tests/led_test.c src/led.c

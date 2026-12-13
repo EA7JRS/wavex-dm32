@@ -154,7 +154,7 @@ OK: GO TO. `*`: la ficha. *Back*: cerrar. Suena cada 10 s durante un minuto; la 
 
 <img src="../img/gps.png" width="200" alt="GPS"> <img src="../img/compass.png" width="200" alt="Brújula">
 
-App GPS: posición, latitud, longitud, locator, altitud, velocidad, rumbo y satélites por sistema. Down: la **brújula**. Rumbo arriba (`#`: norte arriba, `0`: verdadero / magnético). Con un destino (GO TO desde una ficha APRS, un waypoint, un VOR, una radiobaliza o una llamada LSD) la flecha lo señala, con distancia, demora, cuánto girar y el tiempo que falta. La radio no tiene magnetómetro: parado, el rumbo es el de tu último movimiento.
+App GPS: posición, latitud, longitud, locator, altitud, velocidad, rumbo y satélites por sistema. Down: la **brújula**. Rumbo arriba (`#`: norte arriba, `0`: verdadero / magnético). Con un destino (GO TO desde una ficha APRS, un waypoint, una radiobaliza o una llamada LSD) la flecha lo señala, con distancia, demora, cuánto girar y el tiempo que falta. La radio no tiene magnetómetro: parado, el rumbo es el de tu último movimiento.
 
 ### 7.1 A un plotter, un navegador GPS o un programa de mapas (NMEA out)
 
@@ -169,7 +169,7 @@ Lo que recibe el plotter además de tu posición:
 | Estaciones y objetos APRS como waypoints, con su indicativo | la lista de la app APRS (incluidos barcos LSD y estaciones DMR / D-STAR / C4FM) |
 | Radiobalizas de 406 MHz como waypoints `406xxxxxx` | *MARINE > Distress beacons* (no las autopruebas) |
 | Llamadas LSD (`$CDDSC`), como desde una VHF marina | *MARINE > Marine DSC* |
-| El destino de GO TO (`$GPRMB`): distancia, demora, velocidad de aproximación | GO TO desde una ficha, un waypoint, un VOR, una radiobaliza o una llamada LSD |
+| El destino de GO TO (`$GPRMB`): distancia, demora, velocidad de aproximación | GO TO desde una ficha, un waypoint, una radiobaliza o una llamada LSD |
 
 Los waypoints salen cuando se oye una estación con una posición nueva, y todos otra vez cada 5 minutos. Una línea estropeada por el módulo GPS no se reenvía.
 
@@ -345,12 +345,11 @@ P1/P2: la frecuencia (434,000 MHz o el canal en que estés). `*`: 4800 / 2400 Bd
 | Network | la radio en la red del ordenador |
 | GPS track | GPX por el cable |
 | Freq counter | el transmisor más fuerte cercano |
-| **VOR ident** | los 20 VOR más cercanos; OK sintoniza y comprueba el indicativo; `#` GO TO |
 | Find channel, Reference, Flashlight, Save VFO, Clone to radio, Radio check, About | |
 
 *WIRES-X*, *Reflectors* y *DMR check* están en el icono **DV** (ver 11).
 
-<img src="../img/tone.png" width="200" alt="Tono"> <img src="../img/vor.png" width="200" alt="VOR"> <img src="../img/morse_beacon.png" width="200" alt="Baliza CW">
+<img src="../img/tone.png" width="200" alt="Tono"> <img src="../img/morse_beacon.png" width="200" alt="Baliza CW">
 
 **Baliza CW, zorro y ARTS** (app Morse, Down): Up/Down fila, OK/P1/P2 cambian, `#` envía ya; cualquier tecla la detiene.
 

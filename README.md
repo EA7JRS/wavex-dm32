@@ -85,7 +85,7 @@ This fork is WaveX **1.5** plus what Manuel, EA7JRS, has added from the [APRS Lo
 - **SSB step**: SSB tunes by Settings > Channel > SSB step (10 Hz to start, 100 Hz or 1 kHz) and shows to 10 Hz, labelled USB (LSB below 10 MHz: the usual side, not a filter). (The 10/8/6/4 m calling channels, the HF/6m preamp offset, the CB app and 27 MHz turning to AM by itself were taken out of this fork.)
 - **Debug log on the cable** (Settings > Cable = Debug log): what the radio is doing as text lines, 115200 8N1, for any serial terminal or the PC page: tuning, transmit with its power, signals and their level, the caller, and once a second the counts of the mode's decoder (frames, voice, what the error correction caught or refused, 4FSK syncs found and lost), APRS, pager, 406 MHz and SSTV. Written only as fast as the UART takes it, so nothing waits. The last 2 KB are kept in RAM: they come first, and with Cable = Network they are at `http://10.73.0.1/log`.
 - **Status bar**: an envelope while something is unread (an APRS message, a text, a page; it goes when its app is opened); the battery in the APRS LoRa+ tracker's colours (green from 50 %, yellow 30-50, orange 15-30, red below); the signal bars in the S-meter's colours and following the signal as it changes (grey when the tone or code keeps it muted); transmitting, red bars by the power going out (Low about 1 W: 1, Mid about 5 W: 3, High: 4), the channel's own power level included, also in the S-meter and its "TX Low / Mid / High".
-- **Start-up screen**: WaveX's antenna and waves with *WaveX+* (the APRS+ logo picture was taken out: 45 KB of flash; the fonts are no longer stored twice either: 39 KB). A picture of your own put in by the PC page still takes its place.
+- **Start-up screen**: WaveX's antenna and waves with *WaveX+* (the APRS+ logo picture was taken out: 45 KB of flash; the fonts are no longer stored twice either: 39 KB). **VOR ident taken out** (its worldwide VOR list: 43 KB of flash); the air band is still received in AM. A picture of your own put in by the PC page still takes its place.
 - **M17 voice no longer overruns the stack.** Codec 2's frame synthesis kept 5.6 KB of arrays on the stack: with what calls it, 7.7 KB, where this firmware has 4.3 KB (the original WaveX has more RAM to spare). The arrays now use the AMBE codec's state, idle while M17 plays. Also: Radio check's lines 64 characters (they were 96, 1.1 KB of stack), the KISS queue to the PC 512 bytes, D-STAR's D-PRS buffers shared. `tools/stack_depth.sh` adds up the deepest call chain from GCC's call graphs against the free stack: 3.8 KB needed with the deepest interrupt, 4.3 KB free.
 - **2 KB more RAM for the stack**: the 209 DCS code names (Settings > DCS) were built in RAM at start; they are now a table in flash.
 
@@ -184,7 +184,7 @@ In 1.5, each in WaveX's own way: satellites, weather (SAME, NOAA, APRS weather),
 - 🔁 **Any repeater offset** (±600 kHz, 1.6, 3, 5, 7.6, 12 MHz or a custom one) and **any DMR talk group** (type it in the Call app and press Group).
 - ⌨️ **Programmable keys**: SK1 short press, and SK1 / SK2 / P1 / P2 held.
 - 📍 **GPS track logger** with GPX export, **NOAA weather alert** (1050 Hz), **satellite pass alarm**, **sleep timer**.
-- 🏷 Talker alias send, battery saver, watchdog and crash log, antenna check, VOR ident, frequency counter (experimental).
+- 🏷 Talker alias send, battery saver, watchdog and crash log, antenna check, frequency counter (experimental).
 
 ## Why
 
@@ -204,7 +204,7 @@ The DM-32 has a colour screen, GPS, a DMR baseband and a fast processor, and the
 | 🧰 **WaveX CPS** | Plug in the cable and open [wavexradio.com/dm32/cps](https://wavexradio.com/dm32/cps): zones and channels (import from CHIRP), repeaters, satellites, contacts and the DMR ID database, settings, Studio and live tools, all without reinstalling. The classic [My radio](https://wavexradio.com/dm32/radio) page is still there, and the [Channel Manager](https://wavexradio.com/dm32/manager) works offline. |
 | 🌐 **Network on the cable** | The radio as a live web page at 10.73.0.1 over the programming cable, and rigctld on port 4532 for ham programs. Also MMDVM hotspot, KISS TNC and CAT. |
 | 📍 **GPS, APRS, waypoints** | Position, grid, compass, APRS with smart beaconing, waypoints with distance and direction, Share GPS over DMR. |
-| 📈 **Scope, signal graph, hunt** | Spectrum scope with waterfall, marker, S units and peak hold, needle S-meter, signal graph, fox hunt with mode detection and a list of what it found, tone finder, VOR. |
+| 📈 **Scope, signal graph, hunt** | Spectrum scope with waterfall, marker, S units and peak hold, needle S-meter, signal graph, fox hunt with mode detection and a list of what it found, tone finder. |
 | 📻 **Analog and extras** | FM with CTCSS/DCS, roger, 1750 Hz, air band receive (AM), wide receive to 1300 MHz, broadcast FM with RDS and presets, NOAA weather with SAME alerts, POCSAG and FLEX pagers, SSTV send and receive, SSDV, Morse with a CW beacon and fox. |
 
 Full list: **[docs/FEATURES.md](docs/FEATURES.md)**
