@@ -305,6 +305,8 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strcmp(t, "bootlogo")) { void boot_logo(void); boot_logo(); continue; }	// EA7JRS: pictures: the start-up screen
+			if (!strncmp(t, "setv:", 5)) { void ui_demo_set(int, int); int i = atoi(t + 5); const char *c = strchr(t, ','); ui_demo_set(i, c ? atoi(c + 1) : 0); for (int ms = 0; ms < 300; ms += 10) { radio_tick(10); ui_tick(10); } continue; }	// EA7JRS: tests: a Settings row set (setv:row,value)
+			if (!strcmp(t, "aprshz")) { printf("aprs=%u|", (unsigned)radio_aprs_hz()); continue; }	// EA7JRS: tests: the APRS frequency in use
 			if (!strcmp(t, "rxhz")) { printf("hz=%u|", (unsigned)rv.hz); continue; }	// EA7JRS: tests: the frequency shown
 			if (!strcmp(t, "txrf")) { int rf_transmitting(void); printf("tx=%d|", rf_transmitting()); continue; }	// EA7JRS: tests: transmitting now? (the RF side)
 			if (!strncmp(t, "mmsi1:", 6)) { void ui_demo_mmsi(int, uint32_t); ui_demo_mmsi(0, (uint32_t)atol(t + 6)); continue; }	// EA7JRS: tests: your first MMSI (Marine DSC)

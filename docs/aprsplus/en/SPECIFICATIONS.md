@@ -21,7 +21,7 @@
 | GPS | ATGM336H GNSS module on the board (GPS, GLONASS, BeiDou, Galileo; QZSS and NavIC as "other"), NMEA 0183 |
 | Programming cable | UART0, 115200 8N1 (K1 plug) |
 | Program flash | 0xDC000 = 901 120 bytes for the firmware |
-| Firmware size | 882 860 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), about 18 KB free (WaveX 1.5 alone: about 690 KB) |
+| Firmware size | 883 448 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), about 18 KB free (WaveX 1.5 alone: about 690 KB) |
 | RAM for the stack | 4 560 bytes free; deepest call chain plus deepest interrupt 3 952 bytes; margin 608 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frequencies and power

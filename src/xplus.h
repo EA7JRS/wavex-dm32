@@ -6,6 +6,6 @@
 #pragma once
 #include <stdint.h>
 
-enum { XP_MMSI1 = 0, XP_MMSI2 = 4, XP_ZSKIP = 8, XP_N = 16 };	// Marine DSC's two MMSIs (LE u32), the WaveX zone's skips 41..56
+enum { XP_MMSI1 = 0, XP_MMSI2 = 4, XP_ZSKIP = 8, XP_APRSHZ = 12, XP_N = 16 };	// Marine DSC's two MMSIs (LE u32), the WaveX zone's skips 41..56, the custom APRS frequency (Hz, LE u32)
 uint8_t *xplus(void);			// the bytes (loaded on first use)
 void xplus_save(void);			// after a change

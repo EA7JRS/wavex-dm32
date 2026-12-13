@@ -14,7 +14,7 @@ Cada función indica si ya está **en WaveX 1.5** (empezó aquí y WaveX la inco
 
 ### 1.1 La app APRS (WaveX 1.3, rehecha a partir de APRS LoRa+)
 
-Estaciones oídas (se guardan 16) con distancia y rumbo, tus propias balizas, mensajes, mapa y *Setup*. Emite en *Settings > Zones & region > **APRS*** (144,390, 144,800, 145,175, 144,575, 144,640, 144,930, 145,570, 145,525, 145,825 ISS, 144,660 Japón, 144,620 Corea del Sur) con la ruta de ***APRS path*** (WIDE1,2 / WIDE2-1 / WIDE2-2 / WIDE1-1 / ninguna; 145,825 siempre sale con `ARISS,WIDE2-1`).
+Estaciones oídas (se guardan 16) con distancia y rumbo, tus propias balizas, mensajes, mapa y *Setup*. Emite en *Settings > Zones & region > **APRS*** (144,390, 144,800, 145,175, 144,575, 144,640, 144,930, 145,570, 145,525, 145,825 ISS, 144,660 Japón, 144,620 Corea del Sur, o **Custom**: cualquier frecuencia de 144-148 MHz tecleada en kHz, como la 144,630 de la India; la fila la muestra) con la ruta de ***APRS path*** (WIDE1,2 / WIDE2-1 / WIDE2-2 / WIDE1-1 / ninguna; 145,825 siempre sale con `ARISS,WIDE2-1`).
 
 - Decodificación: Mic-E, posiciones comprimidas y sin comprimir, objetos, ítems, mensajes con ack, estado, telemetría, meteorología; FX.25 e IL2P además de AX.25.
 - Demodulador: tres decisores en paralelo (plano; cada tono frente a su propio nivel, como Dire Wolf; el audio con paso alto a 1 kHz, idea de la segunda vía de RadioFoundry). En la pista 2 del CD de WA8LMF (con deénfasis), antes 520 tramas, ahora 918. `src/afsk.c`, `src/ax25.c`, `src/fx25.c`, `src/il2p.c`.
