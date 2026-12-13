@@ -129,43 +129,7 @@ static void kiss_byte(int c)
 }
 
 // ---- PC link: AB CD cmd len(2, LE) payload sum8(cmd .. payload); the answer has cmd | 0x80 ----
-// ---- CAT: a Kenwood TS-2000 subset, so hamlib (rigctl / rigctld, model 2014), flrig and logging programs can read
-// and set the frequency, read the mode and S-meter and key the radio. Commands end in ';', answers too
-static char cat[40]; static int cat_n;
-static void cat_out(const char *s) { port_write((const uint8_t *)s, (int)strlen(s)); }
-static char *cat_u(char *p, uint32_t v, int w) { for (int i = w - 1; i >= 0; i--) { p[i] = (char)('0' + v % 10); v /= 10; } return p + w; }
-static int cat_mode(void) { return rv.am ? 5 : rv.mode == 9 ? 2 : rv.mode ? 9 : 4; }	// FM 4, AM 5, USB 2, digital as FSK 9
-static void cat_cmd(void)
-{
-	char o[48], *q = o;
-	uint32_t hz = rv.tx ? rv.tx_hz : rv.hz;
-	if (cat[0] == 'F' && (cat[1] == 'A' || cat[1] == 'B')) {
-		if (cat_n > 3) { uint32_t v = 0; for (int i = 2; i < cat_n && cat[i] >= '0' && cat[i] <= '9'; i++) v = v * 10 + (uint32_t)(cat[i] - '0'); if (v >= 16000000 && v <= rf_rx_max()) { radio_vfo(v); ui_refresh(); } return; }
-		*q++ = 'F'; *q++ = cat[1]; q = cat_u(q, hz, 11);
-	} else if (cat[0] == 'I' && cat[1] == 'F') {	// the status: frequency, step, RIT, TX, mode, ...
-		*q++ = 'I'; *q++ = 'F'; q = cat_u(q, hz, 11); memcpy(q, "0000+0000000000", 15); q += 15; *q++ = rv.tx ? '1' : '0';
-		*q++ = (char)('0' + cat_mode()); memcpy(q, "0000000", 7); q += 7;
-	} else if (cat[0] == 'M' && cat[1] == 'D') { if (cat_n > 2) return; *q++ = 'M'; *q++ = 'D'; *q++ = (char)('0' + cat_mode()); }
-	else if (cat[0] == 'S' && cat[1] == 'M') { memcpy(q, "SM0", 3); q += 3; q = cat_u(q, (uint32_t)(rv.level > 12 ? 12 : rv.level) * 30 / 12, 4); }
-	else if (cat[0] == 'T' && cat[1] == 'X') { if (!radio_ptt(1)) { cat_out("?;"); return; } ui_refresh(); return; }
-	else if (cat[0] == 'R' && cat[1] == 'X') { radio_ptt(0); ui_refresh(); return; }
-	else if (cat[0] == 'I' && cat[1] == 'D') { memcpy(q, "ID019", 5); q += 5; }
-	else if (cat[0] == 'P' && cat[1] == 'S') { memcpy(q, "PS1", 3); q += 3; }
-	else if (cat[0] == 'A' && cat[1] == 'I') { memcpy(q, "AI0", 3); q += 3; }
-	else if ((cat[0] == 'F' && (cat[1] == 'R' || cat[1] == 'T')) || (cat[0] == 'S' && cat[1] == 'P')) { if (cat_n > 2) return; *q++ = cat[0]; *q++ = cat[1]; *q++ = '0'; }
-	else if (cat[0] == 'S' && cat[1] == 'Q') { memcpy(q, "SQ0", 3); q += 3; q = cat_u(q, (uint32_t)rv.sq * 255 / 9, 3); }
-	else if (cat[0] == 'R' && cat[1] == 'M') { memcpy(q, "RM10000", 7); q += 7; }
-	else { cat_out("?;"); return; }
-	*q++ = ';'; *q = 0;
-	cat_out(o);
-}
-static void cat_byte(int c)
-{
-	if (c == ';') { if (cat_n >= 2) cat_cmd(); cat_n = 0; return; }
-	if (c == '\r' || c == '\n' || c == ' ') return;
-	if (c >= 'a' && c <= 'z') c -= 32;
-	if (cat_n < (int)sizeof cat - 1) cat[cat_n++] = (char)c; else cat_n = 0;
-}
+#include "cat.inc"
 static saved_t stage;
 static int staged;
 uint8_t port_sect[4096];	// also chans.c's write buffer

@@ -3848,6 +3848,8 @@ void ui_init(void)
 }
 
 void ui_refresh(void) { if (screen == S_HOME) home_draw(); else ui_redraw(); }
+// CAT (MD): the VFO's mode as Settings > Mode sets it (0 FM, 9 SSB, 10 AM); 0 if not on the VFO
+int ui_cat_mode(int v) { if (!radio_is_vfo() || v < 0 || v > 10) return 0; if (settings[SET_MODE].v != v) { settings[SET_MODE].v = (uint8_t)v; settings_apply(SET_MODE); } return 1; }
 void ui_redraw(void)
 {
 	switch (screen) {

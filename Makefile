@@ -97,6 +97,8 @@ test: sim
 	./build/conceal_test
 	gcc -O1 -w -Isrc -o build/txpace_test tests/txpace_test.c src/p25tx.c src/p25fec.c src/mbe/*.c src/mini.c -lm
 	./build/txpace_test
+	gcc -O2 -Wall -Wextra -Isrc -o build/cat_test tests/cat_test.c
+	./build/cat_test
 	gcc -O1 -w -Isrc -o build/nxdn_loop tests/nxdn_loop.c src/nxdn.c src/nxdntx.c src/nxdnfec.c src/fsk4.c src/ambe.c src/conceal.c src/mini.c -lm
 	./build/nxdn_loop
 	sh tests/rows_test.sh

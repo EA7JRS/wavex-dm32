@@ -81,6 +81,7 @@ int radio_sending_data(void);		// 1.5: a data transmission (a text, a reply, a p
 int radio_region(void);
 void radio_set_offset(int32_t hz);
 int radio_vfo_extras(void);		// 1.3: 1 the VFO has an offset, 2 a tone or code (to send or to listen for)
+void radio_cat_tune(uint32_t rx, uint32_t tx);	// CAT: the VFO on rx, transmitting on tx (kept 20 s after the last change)
 void radio_split(uint32_t rx, uint32_t tx, uint16_t tone);	// VFO split (satellites)	// VFO repeater offset (TX = RX + offset)
 uint32_t radio_tx_hz(void);
 void radio_repeater_mode(int m);	// 0 normal, 1 reverse, 2 talkaround
