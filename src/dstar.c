@@ -2,6 +2,9 @@
 // WaveX DM-32: D-STAR DV (dstar.h). From the JARL specification; DM32-nxdn-p25's dv_frame.c (GPL-3.0, lyra XE1POC) was
 // the reference for the header interleave (24 rows, rows 0-11 one bit longer) and the bit orders.
 #include "dstar.h"
+// EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
+#include "inbox.h"
+extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
 #include "fsk4.h"
 #include "voice.h"
 #include "board.h"
@@ -102,6 +105,7 @@ static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20):
 	} else if (type == 4 && n < 4) {	// the text message, 5 characters a block
 		for (int i = 0; i < 5; i++) dstar.text[5 * n + i] = (char)(blk[1 + i] >= 32 && blk[1 + i] < 127 ? blk[1 + i] : ' ');
 		dstar.text[20] = 0; txt_have |= (uint8_t)(1 << n);
+		if (txt_have == 0x0F && inbox_add) inbox_add(IN_DSTAR, dstar.my, dstar.text);	// (EA7JRS: the whole message)
 	}
 }
 static void voice_bits(int from)

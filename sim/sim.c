@@ -281,6 +281,12 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strcmp(t, "PTT")) { ui_ptt(1); continue; }
+			if (!strncmp(t, "inbox:", 6)) {	// EA7JRS: tests: a message into the inbox, inbox:<type>,<from>,<text> (_ for a space)
+				char f[16] = { 0 }, x[64] = { 0 }; const char *c1 = strchr(t + 6, ','); const char *c2 = c1 ? strchr(c1 + 1, ',') : 0;
+				if (c1 && c2) { int n = (int)(c2 - c1 - 1); if (n > 15) n = 15; memcpy(f, c1 + 1, (size_t)n); strncpy(x, c2 + 1, 63); for (char *q = x; *q; q++) if (*q == '_') *q = ' ';
+					void inbox_add(int, const char *, const char *); inbox_add(atoi(t + 6), f, x); }
+				continue;
+			}
 			if (!strcmp(t, "PTTUP")) { ui_ptt(0); continue; }
 			if (!strncmp(t, "t:", 2)) {	// let time pass: t:500 = half a second
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }

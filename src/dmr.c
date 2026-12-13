@@ -18,6 +18,9 @@
 #include "ambe.h"
 #include "voice.h"
 #include "mini.h"
+// EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
+#include "inbox.h"
+extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
 
 #define C7(o)	REG(0x11000000u + (o))
 #define TXRAM	((volatile uint8_t *)0x16000000u)
@@ -259,6 +262,7 @@ static void msg_add(const char *t)
 	m->src = data_src; m->dst = data_dst; m->group = (uint8_t)data_group; m->mine = 0;
 	strncpy(m->text, t, sizeof m->text - 1); m->text[sizeof m->text - 1] = 0;
 	dmr_msg_seq++;
+	if (inbox_add) { char c[12]; uint32_t v = data_src; int n = 0; char r[12]; do { r[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 10); for (int i = 0; i < n; i++) c[i] = r[n - 1 - i]; c[n] = 0; inbox_add(IN_DMR, c, m->text); }	// (EA7JRS: the sender's ID)
 }
 static void text16(const uint8_t *p, int n, int le, char *o, int max)	// UTF-16 to ASCII ('?' outside it)
 {

@@ -28,6 +28,7 @@
 #include "wxtext.h"
 #include "c7000.h"
 #include "voice.h"
+#include "inbox.h"
 #include "aprs.h"
 #include "pocsag.h"
 #include "sstv.h"
@@ -57,7 +58,7 @@ radio_view_t rv;
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
 static int set_par = -1, set_par_i, set_par_top;	// 1.2.1: a page opened from a row of a group (CTCSS, DCS): where to go back to
 static int screen, app_i, set_i, set_top, app_id = A_NONE, tool_i, page_last = -1;
@@ -1126,6 +1127,7 @@ static const app_t apps[] = {
 	{ "PAGER", IC_PAGER, C_PURPLE, A_PAGER }, { "DUAL", IC_DUAL, C_ORANGE, A_DUAL }, { "CLOCK", IC_RECENT, C_BLUE, A_CLOCK },
 	{ "SIGNALS", IC_PAGER, C_ORANGE, A_SIGNALS }, { "HUNT", IC_SCAN, C_RED, A_HUNT }, { "GAMES", IC_GAME, C_GREEN, A_GAME }, { "TOOLS", IC_TOOLS, C_GRAY, A_TOOLS }, { "GPS", IC_GPS, C_BLUE, A_GPS }, { "CB", IC_RADIO, C_ORANGE, A_CB },
 	{ "SSTV", IC_IMAGE, C_TEAL, A_SSTV },	// last, so the website's hide mask keeps its bits
+	{ "MESSAGES", IC_MAIL, C_GREEN, A_MSGS },	// EA7JRS: the inbox, APRS messages, the Pager, Text (after SSTV: the bits before keep theirs)
 };
 static const app_t dock[] = {
 	{ "CALL", IC_PHONE, C_GREEN, A_CALL }, { "TEXT", IC_CHAT, C_PURPLE, A_TEXT }, { "RADIO", IC_RADIO, C_BLUE, A_NONE },
@@ -1160,6 +1162,11 @@ static void tile(int i)
 	gfx_round_ring(cx - 27, y - 1, 54, 54, 14, sel ? 3 : 1, sel ? C_RING : under, c, under);	// Eric (#93), each pixel once
 	gfx_icon(cx - 15, y + 11, icons[APP(i).icon], ICON_SIZE, C_WHITE, c);
 	gfx_text_c(&f_tiny, cx, y + 54, APP(i).name, sel ? C_TEXT : C_DIM, under);	// (the page is cleared first: no fill under it)
+	if (APP(i).id == A_MSGS && inbox_unread()) {	// EA7JRS: the new messages, a red badge on the corner
+		char b[4]; int n = inbox_unread(); if (n > 9) { b[0] = '9'; b[1] = '+'; b[2] = 0; } else { b[0] = (char)('0' + n); b[1] = 0; }
+		gfx_round(cx + 14, y - 5, 18, 18, 9, C_RED, under);
+		gfx_text_c(&f_tiny, cx + 23, y - 2, b, C_WHITE, C_RED);
+	}
 }
 
 static void dock_draw(void)
@@ -2531,6 +2538,7 @@ static uint32_t miles10(int32_t la, int32_t lo)	// APRS+: on the great circle (g
 // ---- APRS: stations heard, a station's card, messages, the map, Setup (APRS+: aprs_ui.inc) ----
 #include "aprs_ui.inc"
 #include "nav.inc"
+#include "inbox.inc"		// EA7JRS: MESSAGES and its Inbox
 
 // ---- pager: POCSAG and FLEX pages on a pager frequency ----
 // 1.2: DAPNET's 439.9875 (amateur paging, Europe and beyond) and the frequency you were on (tune the VFO to your local
@@ -3034,6 +3042,8 @@ static void app_draw(void)
 	case A_WIRESX: wiresx_draw(1); return;
 	case A_GW: gw_open(); return;
 	case A_SSDV: ssdv_open(); return;
+	case A_MSGS: msgs_draw(); return;	// EA7JRS
+	case A_INBOX: inbox_draw(1); return;
 	case A_NET: net_draw(1); return;
 	case A_LIGHT: light_draw(); return;
 	case A_KEYTEST: keytest_draw(); return;
@@ -3071,7 +3081,7 @@ static void app_draw(void)
 
 static void open_app(int id)
 {
-	fm_from_key = 0; fm_list = 0;
+	fm_from_key = 0; fm_list = 0; msg_from = 0;	// (EA7JRS: MESSAGES sets it again after)
 	if (screen == S_APP && app_id == A_GW && id != A_GW) gw_leave();
 	if (screen == S_APP && app_id == A_SSDV && id != A_SSDV) ssdv_leave();
 	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); }	// (EA7JRS)
@@ -3168,6 +3178,7 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_FM && fm_list) { fm_list = 0; fm_draw_part(1); return; }
 	if (k == K_BACK && app_id == A_FM && fm_n) { fm_n = 0; fm_draw_part(0); return; }
 	if (k == K_BACK && app_id == A_P25 && p25_editing) { p25_editing = 0; p25_draw(0); return; }
+	if (k == K_BACK && app_id == A_INBOX && inbox_back()) return;	// EA7JRS
 	if (k == K_BACK && app_id == A_FM && fm_from_key) { fm_from_key = 0; screen = S_HOME; home_draw(); return; }
 	if (k == K_BACK && app_id == A_CHANNELS && ch_edit) { int n = (int)strlen(ch_name); if (n) ch_name[n - 1] = 0; else ch_edit = 0; ch_tap = -1; channels_draw(); return; }
 	if (k == K_BACK && app_id == A_CONTACTS && id_edit) { id_val /= 10; contacts_draw(); return; }
@@ -3181,6 +3192,7 @@ static void app_key(int k)
 		if (app_id == A_MORSE) { if (!morse_back()) open_app(A_TOOLS); return; }
 		if (app_id == A_DTMF) { if (!dtmf_back()) open_app(A_TOOLS); return; }
 		if (app_id == A_WIRESX) { if (!wiresx_back()) open_app(A_TOOLS); return; }
+		if (app_id == A_INBOX || (msg_from && (app_id == A_APRS || app_id == A_PAGER || app_id == A_TEXT))) { msgs_back(app_id); return; }	// EA7JRS: back to MESSAGES
 		if (app_id == A_GW) { if (!gw_back()) open_app(A_TOOLS); return; }
 		if (app_id == A_SSDV) { open_app(A_TOOLS); return; }
 		if (app_id == A_NET) { open_app(A_TOOLS); return; }
@@ -3192,6 +3204,11 @@ static void app_key(int k)
 		if (k == K_OK && codec_ready()) { toast("Testing codec..."); codec_selftest(); toast_ms = 0; radiochk_draw(1); }
 		break;
 	case A_DMRCHK: dmrchk_key(k); break;
+	case A_INBOX: inbox_key(k); break;	// EA7JRS
+	case A_MSGS:
+		if (k == K_UP || k == K_DOWN) { list_key(k); msgs_draw(); break; }
+		if (k == K_OK || (k >= K_1 && k <= K_4)) { int i = k == K_OK ? lst_i : k - K_1; if (i < 4) msgs_open(i); }
+		break;
 	case A_CLOCK:
 		if (ck_set) {			// the time typed
 			if (k >= K_0 && k <= K_9 && ck_n < 10) ck_dig[ck_n++] = (char)('0' + k - K_0);
@@ -4256,6 +4273,8 @@ void ui_tick(uint32_t ms)
 	tx_tap_ms += ms;
 	if (nument_want && screen == S_SETTINGS) { int w = nument_want; nument_want = 0; nument_open(w); }
 	{ static uint8_t once; if (!once) { once = 1; if (saved.x[136] == 1) radio_dual(1); } }	// 1.3: dual watch as it was at power-off
+	{ static uint32_t up_ms, ib_seq; up_ms += ms; inbox_clock(rv.hour, rv.minute, up_ms / 60000u);	// EA7JRS: the inbox's clock; a new message shows
+	  if (inbox_seq != ib_seq) { ib_seq = inbox_seq; if (screen == S_APPS) apps_draw(); else if (screen == S_APP && (app_id == A_INBOX || app_id == A_MSGS)) app_draw(); } }
 	keys11_tick(ms); star_tick(ms); gw_tick(ms); ssdv_tick(); mt_ms += ms; del_ms += ms; tr_clear_ms += ms; if (skip_ms < 999999) skip_ms += ms;
 	wx_same_tick(ms); wxalert_tick(ms); sleep11_tick(ms); pass_alarm_tick(ms);
 	dmrchk_track(ms);

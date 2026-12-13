@@ -341,7 +341,7 @@ Conventional P25 (Phase 1) receives and transmits on the ham bands; set your rad
 - <kbd>P1</kbd> / <kbd>P2</kbd>: left and right. <kbd>Up</kbd> / <kbd>Down</kbd>: rows. <kbd>OK</kbd> opens. <kbd>Back</kbd>: home.
 - Page 1: P25, SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT.
 - Page 2: WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES.
-- Page 3: TOOLS, GPS, CB, SSTV.
+- Page 3: TOOLS, GPS, CB, SSTV, MESSAGES.
 
 <kbd>Back</kbd> leaves an app. [Build your radio](https://wavexradio.com/dm32/build) can leave apps out.
 
@@ -459,6 +459,10 @@ Finds a nearby transmitter: it sweeps VHF and UHF and shows the strongest. <kbd>
 ### GAMES
 
 A few small games.
+
+### MESSAGES
+
+Everything received as text in one place. **Inbox**: APRS messages and bulletins, POCSAG and FLEX pages, DMR texts, WaveX texts and D-STAR text messages, newest first with the time; new ones bright, read ones dimmed, a red badge on the tile with how many are new. <kbd>OK</kbd> reads one, <kbd>Up</kbd> / <kbd>Down</kbd> the next, <kbd>&#35;</kbd> opens it in its own app. The last 16 are kept until power off. The tile also opens APRS messages, the Pager and Text; <kbd>Back</kbd> comes back to it.
 
 ### TOOLS
 
