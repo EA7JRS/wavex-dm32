@@ -20,6 +20,7 @@
 #include "icons.h"
 #include "radio.h"
 #include "xplus.h"
+#include "adsp.h"
 #include "rf.h"
 #include "rds.h"
 #include "flash.h"
@@ -161,6 +162,9 @@ static const char *const v_dgid[] = { "All", "01", "02", "03", "04", "05", "06",
 _Static_assert(sizeof v_dgid / sizeof v_dgid[0] == 100, "DG-ID 00-99");
 static const char *const v_light[] = { "10 s", "30 s", "1 min", "5 min", "Always" };
 static const char *const v_onoff[] = { "Off", "On" };
+static const char *const v_flt[] = { "1.7 kHz", "2.5 kHz", "3.0 kHz" };	// EA7JRS: SSB and AM receive filters
+static const char *const v_fmn[] = { "12.5k", "6.25k" };	// EA7JRS: FM narrow receive
+static const char *const v_adsp[] = { "Off", "Clean", "+ Notch", "+ NR", "Notch+NR" };	// EA7JRS: adsp.c
 static const char *const v_roger[] = { "Off", "On", "Long", "Low", "Melody" };	// 1.5 (Discord): longer, lower and three-note roger beeps
 static const char *const v_onrev[] = { "On", "Off" };
 static const char *const v_theme[] = { "WaveX", "Night red", "Black/orange", "Light", "Deep sea", "Graphite", "Contrast", "Pink", "Auto", "Green", "APRS+ auto", "APRS+ light", "APRS+ dark", "APRS+ amber", "APRS+ red", "APRS+ green", "APRS+ blue", "Outdoor" };	// 1.2: Green (Discord); APRS+: auto by the sun, light, dark, night in four colours
@@ -285,7 +289,7 @@ static const uint32_t tg_ids[] = { 91, 93, 3100, 92, 95, 8, 9, 2, 310, 311, 9990
 enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, SET_TS, SET_TG, SET_POWER, SET_TOT, SET_ROGER, SET_BUSY, SET_MIC,
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
-       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_SSBSTEP, SET_HFPRE, SET_DGRX, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, SET_ABOUT, NSET };	// (EA7JRS: SSB step and the rows after it, x[169..175]; About's x[176] is never written)	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_SSBSTEP, SET_HFPRE, SET_DGRX, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, SET_ABOUT, SET_SSBFLT, SET_AMFLT, SET_FMNRW, SET_ADSP, NSET };	// (EA7JRS: the last four in the fork's own sector, xplus.c bytes 8-11)	// (EA7JRS: SSB step and the rows after it, x[169..175]; About's x[176] is never written)	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 static setting_t settings[NSET] = {
 	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 12, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 4 },	// 1.1.3: 4 to start (2 before)
@@ -380,6 +384,11 @@ static setting_t settings[NSET] = {
 	[SET_DREPLY] = { "DMR replies", IC_P25, C_PURPLE, 2, v_onrev, 0 },	// 1.5 (#75): answer private-call requests, checks, alerts, texts (x[167])
 	[SET_TXTFMT] = { "Text format", IC_CHAT, C_PURPLE, 3, v_txtfmt, 0 },	// 1.5 (#75): DMR standard (UTF-16LE), ETSI (BE, as 1.4) or Motorola TMS texts (x[168])
 	[SET_ABOUT] = { "About", IC_RADIO, C_GRAY, 0, 0, 0 },
+	// EA7JRS: the analog receive filters and the analog DSP (rf.c rx43, adsp.c)
+	[SET_SSBFLT] = { "SSB filter", IC_SCOPE, C_YELLOW, 3, v_flt, 0 },
+	[SET_AMFLT] = { "AM filter", IC_SCOPE, C_YELLOW, 3, v_flt, 0 },
+	[SET_FMNRW] = { "FM narrow", IC_FM, C_PINK, 2, v_fmn, 0 },
+	[SET_ADSP] = { "RX DSP", IC_SCOPE, C_TEAL, 5, v_adsp, 0 },
 };
 // The IARU region for the band plan of what sends by itself: the one chosen, or (Auto) the one of the GPS position,
 // of the last position known, or of the time zone chosen in Settings while there has been no position
@@ -400,8 +409,9 @@ static void region_update(void) { int v = settings[SET_REGION].v; radio_set_regi
 static void toast(const char *s);
 static int vfo_clean(void); static void vfo_clean_note(int was);
 static int restoring;
-_Static_assert(NSET <= 91, "no room for another Settings row: x[151..176] is full (EA7JRS: x[177] Marine DSC's Auto channel and the DMR+ prefix; x[178..187]: 1.5's SAME county codes; the MMSIs and the WaveX zone skips 41..56 in their own flash, xplus.c)");
-static uint8_t *slot(int i) { return i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
+_Static_assert(NSET <= 95, "no room for another Settings row (EA7JRS: rows 91-94 in xplus bytes 8-11): x[151..176] is full (EA7JRS: x[177] Marine DSC's Auto channel and the DMR+ prefix; x[178..187]: 1.5's SAME county codes; the MMSIs and the WaveX zone skips 41..56 in their own flash, xplus.c)");
+static uint8_t *slot(int i) { if (i >= 91) return &xplus()[8 + i - 91];	// (EA7JRS: the fork's own sector)
+	return i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
 // 1.5: the new features' few bytes, packed (saved.x has 41 left): x[41..50] and, from x[187] down, x[166..187]. The
 // Settings rows take x[156..] going up (row 70 on), so a list kept from the top meets them last. A field is n bits from
 // bit b of x[at] on (little-endian bit order)
@@ -520,9 +530,11 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_VOX: case SET_DECODE: case SET_MDC: case SET_PERMIT: analog_apply(); break;
 	case SET_THEME: gfx_theme(v == 8 ? (rv.hour >= 7 && rv.hour < 19 ? 3 : 0) : v == 9 ? 8 : v == 17 ? 15 : v >= 10 ? aprs_theme(v) : v); if (!restoring) theme_redraw = 1; break;	// Auto: Light by day, WaveX at night	// the whole screen in the new colours
 	case SET_DLEVEL: voice_agc(v); break;
+	case SET_SSBFLT: case SET_AMFLT: case SET_FMNRW: radio_rx_filters(settings[SET_SSBFLT].v, settings[SET_AMFLT].v, settings[SET_FMNRW].v); break;	// EA7JRS
+	case SET_ADSP: adsp_set(v); if (!restoring && v) toast("RX DSP: analog audio, experimental"); break;
 	case SET_PIN: if (v && !restoring) { pin_new = 1; pin_n = 0; screen = S_PIN; pin_draw(); return; } break;	// a new PIN first
 	}
-	if (settings[i].n) { *slot(i) = v; if (!restoring) settings_dirty(); }
+	if (settings[i].n) { *slot(i) = v; if (!restoring) { settings_dirty(); if (i >= 91) xplus_save(); } }
 }
 static void settings_restore(void)	// at power-on: the saved values (if any) to every row
 {
@@ -3815,11 +3827,11 @@ static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Displ
 static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_RADIO };
 static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_GRAY };
 static const int8_t grp_rows[][20] = {	// (EA7JRS: 20, DMR & digital has 18 rows)
-	{ SET_MODE, SET_SQ, SET_STEP, SET_SSBSTEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, -1 },	// (EA7JRS: HF/6m preamp no longer shown)
+	{ SET_MODE, SET_SQ, SET_STEP, SET_SSBSTEP, SET_SSBFLT, SET_AMFLT, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, -1 },	// (EA7JRS: HF/6m preamp no longer shown)
 #ifdef WAVEX_VOX
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_VOX, SET_MDC, SET_DTMFLEAD, -1 },
 #else	// 1.5: no VOX for now (it is being reworked on the mic level the factory program reads)
-	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_MDC, SET_DTMFLEAD, -1 },
+	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_FMNRW, SET_ADSP, SET_MDC, SET_DTMFLEAD, -1 },
 #endif
 	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, SET_DREPLY, SET_TXTFMT, SET_DGRX, -1 },
 	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_PAGERMODE, SET_PAGEALERT, -1 },

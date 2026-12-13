@@ -267,6 +267,8 @@ void nxdn_start_rate(int r) {}
 void c7_dtmf(uint16_t l, uint16_t h) {} void c7_mic_pcm(int on) {}
 void voice_out(const int16_t *p) {}
 void voice_tone(const int16_t *p) { (void)p; }
+void voice_feed(const int16_t *p, int n) { (void)p; (void)n; } void voice_feed_reset(void) {} void voice_idle_check(void) {}
+void rf_rx_filters(int s, int a, int f) { (void)s; (void)a; (void)f; } void rf_dsp(int on) { (void)on; } int rf_dsp_on(void) { return 0; }
 uint32_t voice_gaps(void) { return 0; }
 int voice_margin_ms(void) { return 40; }
 int voice_room(void) { return 1; }

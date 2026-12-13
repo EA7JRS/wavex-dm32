@@ -59,6 +59,7 @@ int radio_zone_ch_other(void);		// on a channel, and another zone in channel mod
 int radio_zone_ch_jump(void);		// to that zone's first channel; 0 if there is none
 void radio_vfo(uint32_t hz);		// VFO mode on hz
 int radio_is_vfo(void);
+void radio_rx_filters(int ssb, int am, int fmn);	// EA7JRS: Settings > SSB filter, AM filter (0 1.7, 1 2.5, 2 3.0 kHz), FM narrower (6.25 kHz)
 int radio_cw(void);			// EA7JRS: the VFO is in Mode CW (A1A)
 void radio_cw_key(int down);		// EA7JRS: a Morse element: the carrier in Mode CW (A1A), else a 700 Hz tone on FM (MCW)
 int radio_sq_now(void);			// 1.1.3: the squelch in use (the channel's own, else the setting)
@@ -153,6 +154,7 @@ extern int recent_n;
 #define DEC_SSTV 16		// the SSTV app (sstv.c)
 #define DEC_AUDIO 32		// the FM audio to the computer (net.c, Network on the cable)
 #define DEC_SAME 64		// SAME headers (same.c): on the NOAA channels by themselves
+#define DEC_DSP 128		// EA7JRS: Analog DSP (adsp.c): the receive audio processed and played by the processor
 void radio_decoders(int mask);		// which decoders listen (their apps are open)
 const char *radio_beacon(void);		// send an APRS position now; what happened
 const char *radio_beacon_last(uint32_t *try_s, uint32_t *ok_s, int *by_dmr);	// 1.5: the last try's words (0: none) and seconds since it and since the last one sent

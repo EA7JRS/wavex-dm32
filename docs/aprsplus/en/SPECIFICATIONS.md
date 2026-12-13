@@ -22,7 +22,7 @@
 | Programming cable | UART0, 115200 8N1 (K1 plug) |
 | Program flash | 0xDC000 = 901 120 bytes for the firmware |
 | Firmware size | 885 568 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), about 18 KB free (WaveX 1.5 alone: about 690 KB) |
-| RAM for the stack | 17 408 bytes free; deepest call chain plus deepest interrupt 3 980 bytes; margin 13 428 bytes (`tools/stack_depth.sh`) |
+| RAM for the stack | 15 928 bytes free; deepest call chain plus deepest interrupt 3 980 bytes; margin 11 948 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frequencies and power
 
@@ -53,7 +53,7 @@
 |---|---|---|---|
 | FM | yes | yes | CTCSS (50 tones) and DCS (104 codes, normal and inverted), separate RX and TX tones |
 | AM | yes | no | air band and VFO |
-| SSB | yes (USB) | no | FD6818 baseband |
+| SSB | yes (USB) | no | FD6818 baseband; filter 1.7 / 2.5 / 3.0 kHz (Settings > Channel > SSB filter) |
 | CW (A1A) | yes (SSB, 700 Hz note, Morse decoder) | yes, experimental | carrier keyed, 5 ms raised-cosine edges, semi break-in 0.8 s; band plan CW segments only |
 | DMR Tier II | yes | yes | color code 0-15, TS 1/2, group and private calls, talker alias, texts (1.5's Text format: Standard, ETSI or Motorola TMS; TMS with 16 preamble CSBKs here), replies to checks and call alerts, GPS Info / LRRP, roaming, DMR+ reflectors |
 | P25 phase 1 | yes | yes | integrate-and-dump C4FM, soft-decision Golay (Chase), trunking follow |
@@ -262,7 +262,7 @@ Settings rows (91 rows, `NSET <= 91`) are kept in `saved` as WaveX 1.5 keeps the
 | `x[176]` | (About's row: never written) |
 | `x[177]` | bit 0: Marine DSC's Auto channel; bits 4-7: the DMR+ gateway prefix |
 | `x[178..187]` | WaveX 1.5: the SAME county codes (four of 20 bits) |
-| flash `FLASH_XPLUS` / `FLASH_XPLUS2` (0xFBC000 / 0xFBD000) | the fork's own record (`src/xplus.c`), "LPS2" + count, two sectors used in turn, the newest good one read (a one-sector "PLUS" record from before is taken over): the two MMSIs (LE u32), the WaveX zone's skips 41..56, the custom APRS frequency |
+| flash `FLASH_XPLUS` / `FLASH_XPLUS2` (0xFBC000 / 0xFBD000) | the fork's own record (`src/xplus.c`), "LPS2" + count, two sectors used in turn, the newest good one read (a one-sector "PLUS" record from before is taken over): the two MMSIs (LE u32, bytes 0-7), the custom APRS frequency (12-15), and Settings rows 91-94 (bytes 8-11): SSB filter, AM filter, FM narrow, RX DSP |
 | crash log `stack_low` | the least stack ever left over under 256 bytes (0xFFFF none), kept over a restart (`main.c` stack_watch) |
 | flash `FLASH_APRS` | the APRS record: 1.5's layout, `eai` in its spare byte and `eai_code` after the group (a 1.5 record is taken over) |
 

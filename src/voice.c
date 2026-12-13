@@ -153,6 +153,18 @@ void voice_out(const int16_t *pcm)
 	last_g = g;
 	put(tmp);
 }
+// EA7JRS: analog receive audio through the processor (adsp.c): any number of samples, gathered into 20 ms frames for
+// the same path as decoded voice (filter, level match, glide, limiter)
+static int16_t feed[160]; static int feed_n;
+void voice_feed(const int16_t *x, int n)
+{
+	while (n > 0) {
+		int k = 160 - feed_n < n ? 160 - feed_n : n;
+		memcpy(feed + feed_n, x, (size_t)k * 2); feed_n += k; x += k; n -= k;
+		if (feed_n == 160) { feed_n = 0; if (voice_room()) voice_out(feed); }
+	}
+}
+void voice_feed_reset(void) { feed_n = 0; }
 uint32_t voice_gaps(void) { return gaps; }
 int voice_margin_ms(void) { return (int)(want / 8); }
 void voice_idle_check(void) { if (playing && head - tail < 32 && board_ticks() - last_t > 200u * 84000u) on(0); }

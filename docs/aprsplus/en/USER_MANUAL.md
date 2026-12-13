@@ -237,6 +237,7 @@ Notes: SSB is received as USB only (LSB is refused). The radio's transmit limits
 - **Share GPS**: your position in DMR calls (GPS Info), D-STAR transmissions (D-PRS) and M17 transmissions (GNSS in the LSF).
 - **APRS frequency**: Settings > Zones & region > APRS: the presets, or **Custom** to type any 2 m frequency in kHz (144630 = 144.630 MHz, as in India); the row shows it.
 - **Audio**: lost frames are filled with the last good one, quieter each time (DMR, M17, P25, NXDN, C4FM, D-STAR); the voice is filtered to 250 Hz – 3.5 kHz and brought to an even level; after a gap in a call the radio waits a little longer before playing (Radio check shows *gaps* and the margin it learned).
+- **Analog receive** (experimental): Settings > Channel > **SSB filter** and **AM filter** (1.7 kHz as before, 2.5 or 3.0 kHz: fuller speech), Settings > FM > **FM narrow** (6.25 kHz for crowded or weak channels) and **RX DSP**: Off (as before), Clean (voice filter and even level; in CW a narrow 700 Hz filter), + Notch (steady whistles out), + NR (less hiss), Notch+NR. With RX DSP on the audio comes about 80 ms later.
 - **M17 positions**: an M17 radio that sends its GNSS (OpenRTX) shows on the APRS list as heard by M17, with its text message as the comment.
 
 <img src="../img/reflectors.png" width="200" alt="Reflectors">
