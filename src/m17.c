@@ -223,7 +223,10 @@ int m17_decode_stream(const int8_t *pld, uint8_t lich[6], uint16_t *fn, uint8_t 
 
 // ---- receive ----
 static const int8_t str_sync[8] = { -3, -3, -3, -3, 3, 3, -3, 3 };	// FF5D: dibits 11 11 11 11 01 01 11 01
-static struct codec2_hifi_dec dec;
+#include "dvmem.h"
+#define dec (*(struct codec2_hifi_dec *)dvmem)	// (EA7JRS: in the shared digital voice RAM, dvmem.h)
+_Static_assert(sizeof(struct codec2_hifi_dec) <= DVMEM_N, "dvmem");
+static void dec_take(void) { dvmem_owner = DV_M17; codec2_hifi_3200_dec_init(&dec); }
 static uint8_t lsf_rx[30]; static uint8_t lich_have;
 static m17_text_t meta_txt;		// (EA7JRS: the META text, put together block by block)
 const char *m17_meta_text(void) { return meta_txt.done ? meta_txt.text : ""; }
@@ -304,7 +307,7 @@ static fsk4_cfg_t cfg = { 5, str_sync, 8, 192, frame, 0, 0, 1, 0, 0 };
 void m17_start(void)
 {
 	memset(&m17, 0, sizeof m17); meta_txt.have = meta_txt.want = meta_txt.done = 0; meta_txt.text[0] = 0; lich_have = 0; vq_h = vq_t = 0; fn_prev = 0x7FFF; fn_run = 0;
-	codec2_hifi_3200_dec_init(&dec);
+	dec_take();
 	fsk4_start(&cfg);
 	fsk4_pre = pre; fsk4_pre_syms = 192;	// (EA7JRS: the LSF frame before the first stream frame)
 }
@@ -313,6 +316,7 @@ static int codec_ms10;
 int m17_codec_ms(void) { return codec_ms10; }
 void m17_poll(void)
 {
+	if (vq_h != vq_t && dvmem_owner != DV_M17) dec_take();	// (EA7JRS: another receiver had the RAM)
 	while (vq_h != vq_t && voice_room()) {
 		static int16_t pcm[160];
 		for (int h = 0; h < 2; h++) {

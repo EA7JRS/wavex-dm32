@@ -46,7 +46,7 @@ Al encender, la radio muestra el logo APRS+ sobre **WaveX+**.
 | Tecla | Pulsación | Mantener |
 |---|---|---|
 | PTT | hablar | – |
-| SK1 | de canal a VFO y luego por los modos (FM, AM, SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR) | en el VFO: vuelve a los canales |
+| SK1 | de canal a VFO FM → AM → SSB → **DV**: una lista de los modos digitales (DMR, D-STAR, C4FM, P25, NXDN 4800, NXDN 9600, M17; el último elegido resaltado; OK o su cifra), y vuelta a los canales | en el VFO: vuelve a los canales |
 | SK2 | radio FM comercial (RDS: nombre, tipo de programa, TP/TA, artista - título, hora, AF) | lo que se elija en *Settings > Keys* |
 | OK | las apps | – |
 | Back | borra una cifra | 1,5 s: bloquea / desbloquea el teclado |
@@ -68,7 +68,7 @@ OK en la pantalla principal. `1`-`9` abren un icono, `0` pasa de página, *Back*
 
 | Página | Apps |
 |---|---|
-| 1 | P25, SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
+| 1 | DV (P25 trunking, Reflectors, WIRES-X, DMR check), SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
 | 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES |
 | 3 | TOOLS, GPS, IMAGES (SSTV, SSDV), MARINE (LSD, radiobalizas, AIS) |
 
@@ -242,13 +242,13 @@ Notas: la BLU solo se recibe en USB (LSB se rechaza). Los límites de emisión d
 
 <img src="../img/reflectors.png" width="200" alt="Reflectores">
 
-***Tools > Reflectors*** en un canal digital:
+***DV > Reflectors*** en un canal digital:
 
 | Modo | Cómo |
 |---|---|
 | D-STAR | P1/P2 REF / XRF / DCS, las cifras el número, OK enlaza; desenlazar, info, eco |
 | M17 | P1/P2 M17- / URF, escribir, OK enlaza; UNLINK, INFO, ECHO |
-| YSF | salas WIRES-X (*Tools > WIRES-X*): P1 todas las salas, P2 salas FCS, OK conecta; o tres cifras y `#` para una sala FCS (290 → FCS00290, enviada en DTMF), cinco cifras y `#` una sala por su ID, `*` desconecta |
+| YSF | salas WIRES-X (*DV > WIRES-X*): P1 todas las salas, P2 salas FCS, OK conecta; o tres cifras y `#` para una sala FCS (290 → FCS00290, enviada en DTMF), cinco cifras y `#` una sala por su ID, `*` desconecta |
 | P25 / NXDN | el grupo de conversación es el reflector; 9999 desenlaza, 10 loro |
 | DMR | 4000 desenlaza, 9990 loro; **DMR+**: escribe 4001-4999, OK enlaza; *Link status* (5000); *Gateway prefix* para DMRGateway. Se habla en **TG9, TS2** |
 
@@ -313,13 +313,14 @@ P1/P2: la frecuencia (434,000 MHz o el canal en que estés). `*`: 4800 / 2400 Bd
 | **Morse** | escribir y enviar; **Down**: baliza CW, zorro y ARTS (abajo) |
 | S-meter | aguja, pico, comprobación de antena |
 | Waypoints | tres lugares, GO TO |
-| DTMF dialer, WIRES-X (ver 11) | |
-| **Reflectors** | ver 11 |
+| DTMF dialer | |
 | Network | la radio en la red del ordenador |
 | GPS track | GPX por el cable |
 | Freq counter | el transmisor más fuerte cercano |
 | **VOR ident** | los 20 VOR más cercanos; OK sintoniza y comprueba el indicativo; `#` GO TO |
-| Find channel, Reference, Flashlight, Save VFO, Clone to radio, Radio check, DMR check, About | |
+| Find channel, Reference, Flashlight, Save VFO, Clone to radio, Radio check, About | |
+
+*WIRES-X*, *Reflectors* y *DMR check* están en el icono **DV** (ver 11).
 
 <img src="../img/tone.png" width="200" alt="Tono"> <img src="../img/vor.png" width="200" alt="VOR"> <img src="../img/morse_beacon.png" width="200" alt="Baliza CW">
 
