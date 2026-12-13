@@ -9,7 +9,8 @@
 #define NALERT 3
 enum { AL_APRS, AL_406, AL_DSC };
 typedef struct {
-	uint8_t kind, pos, orange;		// (EA7JRS: orange an urgency, not a distress)
+	uint8_t kind, pos, col;			// (EA7JRS: col 1 orange, an urgency; 2 green, a DSC call for you)
+	uint16_t ch;				// (EA7JRS: DSC: the channel # listens on)
 	char key[16], title[20], who[20], l1[36], l2[36], l3[36];
 	int32_t la, lo;
 	uint8_t hour, minute;
@@ -20,7 +21,7 @@ static uint32_t al_ms, al_chimes;
 static struct { char key[16]; uint32_t s; } al_quiet[4];	// closed: not again for 10 minutes
 static uint32_t al_s;		// seconds, for the quiet time
 
-static color_t al_col(const alert_t *a) { return a->orange ? C_ORANGE : C_RED; }
+static color_t al_col(const alert_t *a) { return a->col == 1 ? C_ORANGE : a->col == 2 ? C_GREEN : C_RED; }
 static void al_where(char *p, const alert_t *a)	// "7.6 km 145 SE" from here, or "" without a fix
 {
 	*p = 0;
@@ -58,6 +59,7 @@ static void alert_draw(void)
 	gfx_text_round(6, 96, 208, 128, 14, C_CARD, C_BG, it, 5);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 240, a->pos ? "OK: GO TO" : "", C_TEXT, C_BG);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 258, "*: its card   Back: close", C_DIM, C_BG);
+	if (a->ch) { p = put_s(t, "#: listen on ch "); put_u(p, a->ch % 1000u, 2, '0'); gfx_text_c(&f_tiny, SAFE_W / 2, 276, t, C_GREEN, C_BG); }
 }
 static int al_quieted(const char *key)
 {
@@ -95,6 +97,7 @@ static void alert_key(int k)
 	const alert_t a = al_q[0];
 	if (k == K_BACK || k == K_0) { alert_close(); return; }
 	if (k == K_OK && a.pos) { alert_close(); nav_goto(2, a.who, a.la, a.lo); return; }
+	if (k == K_HASH && a.ch) { alert_close(); screen = S_APP; open_app(A_DSC); dsc_listen(a.ch); dsc_view = -1; dsc_draw(); return; }	// EA7JRS
 	if (k == K_STAR) {
 		alert_close();
 		if (a.kind == AL_406) { for (int i = 0; i < nb406; i++) if (!strcmp(b406_list[i].m.hexid, a.key)) { screen = S_APP; open_app(A_SAR); sar_sort(); for (int j = 0; j < nb406; j++) if (sar_order[j] == i) { sar_view = j; sar_sel = j; } sar_draw(); } }
@@ -122,19 +125,21 @@ static void alert_406(const b406_msg_t *m)
 	else put_s(a.l3, "No position in the message");
 	alert_push(&a);
 }
-static void alert_dsc(const dsc_call_t *c)	// EA7JRS: a DSC distress alert, relay or acknowledgement, or an urgency call
+static void alert_dsc(const dsc_call_t *c, int you)	// EA7JRS: a DSC distress alert, relay or acknowledgement, an urgency call, a call for you
 {
 	alert_t a; memset(&a, 0, sizeof a);
-	a.kind = AL_DSC; a.orange = c->fmt != DSC_FMT_DISTRESS && c->cat == DSC_CAT_URGENCY;
+	a.kind = AL_DSC; a.ch = (uint16_t)dsc_call_ch(c);
+	a.col = c->fmt == DSC_FMT_DISTRESS || c->cat == DSC_CAT_DISTRESS ? 0 : c->cat == DSC_CAT_URGENCY ? 1 : 2;
 	char m[12], *p; dsc_mmsi(m, dsc_ship(c));
 	p = put_s(a.key, "DSC"); put_s(p, m);
-	put_s(a.title, c->fmt == DSC_FMT_DISTRESS ? "DSC DISTRESS" : c->cat == DSC_CAT_DISTRESS ? (c->tc1 == 110 ? "DSC DISTRESS ACK" : "DSC DISTRESS RELAY") : "DSC URGENCY");
+	put_s(a.title, c->fmt == DSC_FMT_DISTRESS ? "DSC DISTRESS" : c->cat == DSC_CAT_DISTRESS ? (c->tc1 == 110 ? "DSC DISTRESS ACK" : "DSC DISTRESS RELAY") : c->cat == DSC_CAT_URGENCY ? "DSC URGENCY" : "DSC CALL FOR YOU");
 	p = put_s(a.who, "MMSI "); put_s(p, m);
 	dsc_what(a.l1, c, 1);
 	if (c->has_pos) { a.pos = 1; a.la = c->lat_e5; a.lo = c->lon_e5; p = put_coord(a.l2, c->lat_e5, 0); *p++ = ' '; put_coord(p, c->lon_e5, 1); }
 	else put_s(a.l2, c->fmt == DSC_FMT_DISTRESS || c->cat == DSC_CAT_DISTRESS ? "No position in the call" : "");
 	if (c->self != dsc_ship(c)) { p = put_s(a.l3, "by "); p = dsc_mmsi(p, c->self); p = put_s(p, " "); put_s(p, dsc_mmsi_kind(c->self)); }
 	else { p = put_s(a.l3, "Ch 70, "); put_s(p, dsc_mmsi_kind(c->self)); }
+	if (you) { if (!a.l2[0]) put_s(a.l2, dsc_cat_name(c->cat)); p = put_s(a.l3, "To you, "); dsc_mmsi(p, dsc_my(you - 1)); }
 	alert_push(&a);
 }
 static void alert_aprs(const char *call)

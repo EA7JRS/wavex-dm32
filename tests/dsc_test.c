@@ -103,6 +103,20 @@ int main(void)
 	k = ecc(m, k - 1);
 	check("a position out of range: refused", !dsc_parse(m, k, &c));
 
+	// channels and calls for us
+	check("ch 16: 156.800, ch 72: 156.625 (simplex)", dsc_ch_hz(16) == 156800000 && dsc_ch_hz(72) == 156625000);
+	check("ch 26: a ship hears 161.900 (duplex)", dsc_ch_hz(26) == 161900000);
+	check("ch 1078: 156.925 simplex, 2078: 161.525", dsc_ch_hz(1078) == 156925000 && dsc_ch_hz(2078) == 161525000);
+	check("ch 70: 156.525; 30 is not a channel", dsc_ch_hz(70) == DSC_CH70_HZ && !dsc_ch_hz(30));
+	k = indiv(m); dsc_parse(m, k, &c);
+	check("an individual call to 224123450: for 224123450", dsc_for_me(&c, 224123450, 0, 0, 0));
+	check("  not for 224123451, nor without an MMSI", !dsc_for_me(&c, 224123451, 0, 0, 0) && !dsc_for_me(&c, 0, 0, 0, 0));
+	{ uint8_t a[24]; int j = 0; a[j++] = 102; a[j++] = 102; a[j++] = 13; a[j++] = 70; a[j++] = 7; a[j++] = 2; a[j++] = 2;	// area NW corner 37N 007W, 2 x 2 degrees (to 35N 005W)
+	  a[j++] = 108; j = put_mmsi(a, j, "002241078"); a[j++] = 100; a[j++] = 126; a[j++] = 90; a[j++] = 0; a[j++] = 16; a[j++] = 126; a[j++] = 126; a[j++] = 126; a[j++] = 127; j = ecc(a, j);
+	  check("area call 37N 007W 2x2: valid", dsc_parse(a, j, &c) && c.has_area && c.area_la == 37 && c.area_lo == -7 && c.area_dla == 2 && c.area_dlo == 2);
+	  check("  for a ship at 36 31N 006 17W, not at 38N", dsc_for_me(&c, 224123450, 1, 3651666, -628333) && !dsc_for_me(&c, 224123450, 1, 3800000, -628333));
+	  check("  not without a position", !dsc_for_me(&c, 224123450, 0, 0, 0)); }
+
 	// over the air
 	dsc_tick_s(100);
 	k = alert(m); send(m, k, 0.5, 0.0, 1.0, 0, -1);
@@ -121,7 +135,7 @@ int main(void)
 	for (int si = 0; si < 5; si++) {
 		double sg = 0.1 + 0.05 * si; int got = 0;
 		for (int r = 0; r < 10; r++) { k = alert(m); m[14] = (uint8_t)r; k = ecc(m, k - 1); uint32_t before = dsc_calls - dsc_bad; dsc_tick_s(1000 + 1000 * (uint32_t)(si * 10 + r)); send(m, k, 0.5, sg, 1.0, 0, -1); if (dsc_calls - dsc_bad > before) got++; }
-		printf("     noise %.1f (SNR %.1f dB in 8 kHz): %d of 10\n", sg, 20 * log10(0.5 / sqrt(2) / sg), got);
+		printf("     noise %.2f (SNR %.1f dB in 8 kHz): %d of 10\n", sg, 20 * log10(0.5 / sqrt(2) / sg), got);
 		if (si == 0) check("noise 0.1: all 10", got == 10);
 		if (si == 1) check("noise 0.15: 8 or more", got >= 8);
 	}

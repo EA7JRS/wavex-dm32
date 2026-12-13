@@ -78,6 +78,34 @@ char *dsc_mmsi(char *p, uint32_t m)
 int dsc_alarm(const dsc_call_t *c) { return c->valid && (c->fmt == DSC_FMT_DISTRESS || c->cat == DSC_CAT_DISTRESS || c->cat == DSC_CAT_URGENCY); }
 uint32_t dsc_ship(const dsc_call_t *c) { return c->fmt != DSC_FMT_DISTRESS && c->distress ? c->distress : c->self; }
 
+// ---- marine VHF channels (ITU-R RR Appendix 18): what a ship hears on one. Ships send on 156.000 + 0.050 x n (1-28)
+// or 156.025 + 0.050 x (n - 60) (60-88); coast stations 4.6 MHz above on the duplex channels. 1xxx: the channel's ship
+// frequency used simplex, 2xxx its coast one (as M.493 writes them)
+uint32_t dsc_ch_hz(int ch)
+{
+	int coast = 0;
+	if (ch >= 2000 && ch < 3000) { coast = 2; ch -= 2000; } else if (ch >= 1000 && ch < 2000) { coast = 1; ch -= 1000; }
+	uint32_t hz;
+	if (ch >= 1 && ch <= 28) hz = 156000000u + 50000u * (uint32_t)ch;
+	else if (ch >= 60 && ch <= 88) hz = 156025000u + 50000u * (uint32_t)(ch - 60);
+	else return 0;
+	static const uint8_t simplex[] = { 6, 8, 9, 10, 13, 15, 16, 17, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77 };
+	int sx = 0; for (unsigned i = 0; i < sizeof simplex; i++) if (simplex[i] == ch) sx = 1;
+	if (coast == 2 || (!coast && !sx)) hz += 4600000u;
+	return hz;
+}
+// a call for this station: to its MMSI (individual, automatic), or an area call over where it is
+int dsc_for_me(const dsc_call_t *c, uint32_t mmsi, int have_pos, int32_t lat_e5, int32_t lon_e5)
+{
+	if (!c->valid || !mmsi) return 0;
+	if ((c->fmt == DSC_FMT_INDIV || c->fmt == DSC_FMT_AUTO) && c->addr == mmsi) return 1;
+	if (c->fmt == DSC_FMT_AREA && c->has_area && have_pos) {
+		int32_t n = c->area_la * 100000, w = c->area_lo * 100000;
+		return lat_e5 <= n && lat_e5 >= n - c->area_dla * 100000 && lon_e5 >= w && lon_e5 <= w + c->area_dlo * 100000;
+	}
+	return 0;
+}
+
 // ---- reading a call
 typedef struct { const uint8_t *s; int n, i; } rd_t;
 static int next(rd_t *r) { int v = r->i < r->n ? (r->s[r->i] == 0xFF ? -1 : r->s[r->i]) : -1; r->i++; return v; }

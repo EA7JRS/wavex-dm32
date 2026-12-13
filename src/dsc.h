@@ -44,6 +44,8 @@ const char *dsc_nature_name(int n);
 const char *dsc_tc1_name(int t);
 const char *dsc_mmsi_kind(uint32_t m);	// "coast station", "group", "SAR aircraft", "ship"...
 char *dsc_mmsi(char *p, uint32_t m);	// the 9 digits
+uint32_t dsc_ch_hz(int ch);		// a marine VHF channel: the frequency a ship hears (0: not one)
+int dsc_for_me(const dsc_call_t *c, uint32_t mmsi, int have_pos, int32_t lat_e5, int32_t lon_e5);	// to this MMSI, or an area call over it
 
 // tests: the 10-bit words, and calls built and sent as M.493 sends them
 int dsc_codeword(int sym);

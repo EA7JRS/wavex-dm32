@@ -276,6 +276,7 @@ int main(int argc, char **argv)
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }
 				continue;
 			}
+			if (!strcmp(t, "rxhz")) { printf("hz=%u|", (unsigned)rv.hz); continue; }	// EA7JRS: tests: the frequency shown
 			if (!strcmp(t, "txst")) { int rf_transmitting(void); printf("tx=%d|", rf_transmitting()); continue; }	// EA7JRS: tests: transmitting now?
 			if (!strcmp(t, "dscdemo")) {	// EA7JRS: pictures: a DSC distress alert off New York, then an individual call
 				void dsc_inject(const uint8_t *, int);

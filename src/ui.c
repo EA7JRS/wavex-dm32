@@ -369,7 +369,7 @@ static void region_update(void) { radio_set_region(ui_region()); }
 static void toast(const char *s);
 static int vfo_clean(void); static void vfo_clean_note(int was);
 static int restoring;
-_Static_assert(NSET <= 100, "no room for another Settings row: x[151..185] is full (x[186..187]: radio.c's WaveX zone skips 41..56)");
+_Static_assert(NSET <= 91, "no room for another Settings row: x[151..176] is full (x[177..185]: Marine DSC, dscapp.inc; x[186..187]: radio.c's WaveX zone skips 41..56)");
 static uint8_t *slot(int i) { return i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32 + i] : i < 40 ? &saved.x[160 + i] : i < 65 ? &saved.x[165 + i] : &saved.x[86 + i]; }	// 1.3: rows 65 and up at x[151..187] (they ran into the waypoints at x[230..253])	// (x[200..204]: the PIN)	// where row i is kept (x[64..121] are taken)
 static void analog_apply(void)
 {
@@ -4201,7 +4201,7 @@ void ui_tick(uint32_t ms)
 		int f = sar_tick(sa); sa = 0;
 		if (f >= 0 && b406_distress(&b406_list[f].m)) { led_emerg_rx = 1; alert_406(&b406_list[f].m); }
 		f = dsc_tick(100);			// and DSC calls on channel 70: distress and urgency announced
-		if (f >= 0 && dsc_alarm(&dsc_list[f].c)) { led_emerg_rx = 1; alert_dsc(&dsc_list[f].c); }
+		if (f >= 0 && (dsc_alarm(&dsc_list[f].c) || dsc_you(&dsc_list[f].c))) { if (dsc_alarm(&dsc_list[f].c)) led_emerg_rx = 1; alert_dsc(&dsc_list[f].c, dsc_you(&dsc_list[f].c)); }
 		alert_tick(100);
 	} }
 	if (live_acc >= 100 && !toast_ms) {
