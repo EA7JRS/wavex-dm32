@@ -2,13 +2,16 @@
 # Copyright (C) 2026 Manuel - EA7JRS. SPDX-License-Identifier: GPL-3.0-or-later
 # The world's coastline for the APRS map (src/coast_tab.h), from Natural Earth's 1:50m coastline (public domain,
 # naturalearthdata.com; ne_50m_coastline.geojson of github.com/nvkelso/natural-earth-vector), simplified
-# (Douglas-Peucker, TOL degrees) and stored as 0.01 degree steps: each line its start and bounding box, then a signed
-# byte pair (latitude, longitude) per step; a longer step is cut in pieces.
-# Islands under MIN degrees across are left out.
+# (Douglas-Peucker, TOL degrees) and stored as 0.01 degree steps: each line its start, its bounding box in whole
+# degrees (longitude in two-degree units) and its number of steps, 10 bytes; then a signed byte pair (latitude,
+# longitude) per step, the lines one after the other; a longer step is cut in pieces.
+# Islands under MIN degrees across are left out, and so are lines wholly south of SOUTH (Antarctica) or north of
+# NORTH (the Arctic islands): about 36 KB in all (it was 64 KB at 0.04 degrees with 20-byte heads, all latitudes).
 # Usage: gen_coast.py ne_50m_coastline.geojson > src/coast_tab.h
 import json, sys
-TOL = 0.04
+TOL = 0.06
 MIN = 0.2			# islands smaller than this (degrees across) are left out
+SOUTH, NORTH = -60, 72		# lines wholly beyond these latitudes are left out
 def dp(pts, tol):
     if len(pts) < 3: return pts
     keep = [False] * len(pts); keep[0] = keep[-1] = True
@@ -33,26 +36,30 @@ for f in d['features']:
         for lon, lat in s:
             v = (round(lat * 100), round(lon * 100))
             if not q or v != q[-1]: q.append(v)
-        if len(q) >= 2 and max(max(p[0] for p in q) - min(p[0] for p in q), max(p[1] for p in q) - min(p[1] for p in q)) >= MIN * 100: lines.append(q)
+        if len(q) < 2 or max(p[0] for p in q) < SOUTH * 100 or min(p[0] for p in q) > NORTH * 100: continue
+        if max(max(p[0] for p in q) - min(p[0] for p in q), max(p[1] for p in q) - min(p[1] for p in q)) >= MIN * 100: lines.append(q)
 heads, data = [], []
 for q in lines:
-    off = len(data) // 2
     la0, lo0 = q[0]; n = 0; pla, plo = la0, lo0
     for la, lo in q[1:]:
         while (la, lo) != (pla, plo):
             sla = max(-127, min(127, la - pla)); slo = max(-127, min(127, lo - plo))
             data += [sla, slo]; pla += sla; plo += slo; n += 1
     las = [p[0] for p in q]; los = [p[1] for p in q]
-    heads.append((la0, lo0, min(las), max(las), min(los), max(los), n, off))
+    fl = lambda v, u: v // u			# floor
+    cl = lambda v, u: -((-v) // u)		# ceiling
+    heads.append((la0, lo0, fl(min(las), 100), cl(max(las), 100), fl(min(los), 200), cl(max(los), 200), n))
 print('// SPDX-License-Identifier: GPL-3.0-or-later')
 print('// Made by tools/gen_coast.py from Natural Earth 1:50m coastline (public domain), simplified to %.3f degrees,' % TOL)
-print('// islands under %.2f degrees left out.' % MIN)
+print('// islands under %.2f degrees and lines wholly beyond %d..%d degrees of latitude left out.' % (MIN, SOUTH, NORTH))
 print('// %d lines, %d steps of 0.01 degree.' % (len(heads), len(data) // 2))
 print('#pragma once\n#include <stdint.h>')
-print('typedef struct { int16_t la0, lo0, la_min, la_max, lo_min, lo_max; uint16_t n; uint32_t off; } coast_line_t;')
+print('// A line: its start (0.01 degree), its box (latitude in degrees, longitude in two-degree units) and its steps,')
+print('// which follow the previous line\'s in coast_steps')
+print('typedef struct { int16_t la0, lo0; int8_t la_lo, la_hi, lo_lo, lo_hi; uint16_t n; } coast_line_t;')
 print('#define NCOAST %d' % len(heads))
 print('static const coast_line_t coast_lines[NCOAST] = {')
-for h in heads: print('\t{ %d, %d, %d, %d, %d, %d, %d, %d },' % h)
+for h in heads: print('\t{ %d, %d, %d, %d, %d, %d, %d },' % h)
 print('};')
 print('static const int8_t coast_steps[%d] = {' % len(data))
 for i in range(0, len(data), 32): print('\t' + ', '.join(str(v) for v in data[i:i + 32]) + ',')

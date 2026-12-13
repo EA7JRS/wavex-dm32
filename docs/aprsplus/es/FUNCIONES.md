@@ -19,7 +19,7 @@ Estaciones oídas (se guardan 16) con distancia y rumbo, tus propias balizas, me
 - Decodificación: Mic-E, posiciones comprimidas y sin comprimir, objetos, ítems, mensajes con ack, estado, telemetría, meteorología; FX.25 e IL2P además de AX.25.
 - Demodulador: tres decisores en paralelo (plano; cada tono frente a su propio nivel, como Dire Wolf; el audio con paso alto a 1 kHz, idea de la segunda vía de RadioFoundry). En la pista 2 del CD de WA8LMF (con deénfasis), antes 520 tramas, ahora 918. `src/afsk.c`, `src/ax25.c`, `src/fx25.c`, `src/il2p.c`.
 - *Setup*: baliza sí/no, perfil de baliza inteligente, formato (sin comprimir / comprimido / Mic-E), FEC (AX.25, FX.25, IL2P), símbolo elegido en una rejilla, emergencia (Mic-E Emergency cada minuto, OK dos veces).
-- Mapa con la costa (Natural Earth 1:50m, unos 4 km), las estaciones y las radiobalizas de 406 MHz oídas. `tools/gen_coast.py`.
+- Mapa con la costa (Natural Earth 1:50m, unos 6 km, de 60°S a 72°N; 36 KB de flash), las estaciones y las radiobalizas de 406 MHz oídas. `tools/gen_coast.py`.
 - Mensajes guardados en flash, textos rápidos (P1/P2), borrado, destinatario elegido entre las estaciones que admiten mensajes.
 
 ### 1.2 Vigilancia de grupo, GM y EAI — en WaveX 1.5 (EAI por mensaje: solo en este fork)
