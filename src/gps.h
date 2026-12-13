@@ -38,6 +38,15 @@ typedef struct {
 	uint8_t have_course;		// course10 is a real one (it has moved since power on)
 	uint16_t hdop10, pdop10;	// dilution of precision x 10, 0 not told
 	uint32_t age_s;			// seconds since the last fix (0 with a fix)
+	// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the heading for the compass, steadier at low speed; the position
+	// averaged while standing still; fixes that jump further than the speed allows left out; the module's own text
+	uint16_t hdg10;			// the heading shown (degrees x 10), filtered
+	uint8_t hdg_conf;		// 0 none yet, 1 from the movement (low speed: about 15 degrees), 2 the GPS course (moving)
+	uint8_t hdg_live;		// the heading is from now (not the last movement's)
+	uint16_t avg_n;			// fixes averaged while standing still (0 moving)
+	int32_t avg_la, avg_lo;		// their mean (1e-5 degrees)
+	uint16_t jumps;			// fixes left out since power on (a jump the speed can't explain)
+	char txt[28];			// the module's own words ($GPTXT, the first one: its type or firmware)
 } gps_t;
 
 extern gps_t gps;
@@ -50,4 +59,7 @@ enum { GPS_TIME_NONE, GPS_TIME_GPS, GPS_TIME_APRS, GPS_TIME_HAND, GPS_TIME_RDS }
 // given none (and a typed one stays until the GPS speaks). 1 taken.
 int gps_set_time(int src, int year, int month, int day, int hour, int minute, int second);
 void gps_tick(uint32_t ms);	// APRS+: the fix expires when the module stops sending it
+int gps_best(int32_t *la, int32_t *lo);	// EA7JRS: the position to keep (the average when standing still a while); 0 none
+int gps_error_m(void);			// EA7JRS: the position's likely error in metres from the HDOP (0 not known)
+void gps_setup(int systems, int motion);	// EA7JRS: the module set up (CASIC: ATGM336H), by board.c's gps_send
 int gps_good(void);		// APRS+: a fix good enough to send (3D or 2D, HDOP 5 or better when it is told)

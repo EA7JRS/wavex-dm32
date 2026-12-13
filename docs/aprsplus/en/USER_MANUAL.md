@@ -154,6 +154,10 @@ OK: GO TO. `*`: the card. Back: close. It chimes every 10 s for a minute; the sa
 
 GPS app: fix, latitude, longitude, grid, altitude, speed, course and satellites by system. Down: the **compass**. Course up (`#`: north up, `0`: true / magnetic). With a destination (GO TO from an APRS card, a waypoint, 406 MHz beacon or DSC call) the arrow points to it, with distance, bearing, how much to turn and time left. The radio has no magnetometer: when you stand still the heading is that of your last movement.
 
+**How far to trust it.** Below 10 km/h a GPS module's own course wanders 20 degrees and more, so walking, the heading is taken from the last 15 m or more you moved, and smoothed; from 10 km/h it is the GPS course. The Heading row of the compass says which: *GPS course, +-5* (green), *slow, +-15*, or *last movement* (standing still); the GPS screen marks the slow one with `~`. The corner shows **ERR**: the likely position error in metres (feet), HDOP x 5 m. Standing still, the fixes are averaged (up to 10 minutes' worth): the GPS screen shows that position, ERR drops (to a third after about 90 fixes; "avg" in green), and a waypoint saved "here" and your APRS beacon use it. Move 50 m and the average starts again. A fix that jumps further than your speed allows (a reflection off buildings, a glitch) is left out; three in a row are taken, as you really moved.
+
+**The GPS module (experimental).** Settings > Scan & more > *GPS systems*: As is, or GPS+BeiDou+GLONASS. *GPS motion*: As is, Walk, Car, Sea (the module's motion model, how much it smooths). Sent to the module (an ATGM336H, CASIC `$PCAS04` / `$PCAS11` commands) when it starts talking after power-on. "As is" sends nothing. The DM-32's GPS line was only ever read: if the module's receive pin is not wired these do nothing, and nothing else changes. Tell us if you see a difference.
+
 ### 7.1 To a chart plotter, a GPS navigator or a map program (NMEA out)
 
 1. Settings > Scan & more > **Cable = NMEA out**. The plotter or program: NMEA 0183 on the serial port, **115200** baud (set the plotter's port to that speed, or use a converter).

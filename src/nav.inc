@@ -132,7 +132,7 @@ static void nav_draw(int full)
 	}
 	int pos = gps.fix || gps.had_fix;
 	int decl10 = nav_decl10(), shift = nav_mag ? (decl10 + (decl10 < 0 ? -5 : 5)) / 10 : 0;	// true to the north chosen
-	int hdg = gps.have_course ? ((gps.course10 + 5) / 10 - shift + 720) % 360 : -1;
+	int hdg = gps.hdg_conf ? ((gps.hdg10 + 5) / 10 - shift + 720) % 360 : -1;	// (EA7JRS: filtered, gps.c; slow: from the movement)
 	int moving = gps.fix && gps.speed_kmh10 > 0;
 	int rot = nav_north || hdg < 0 ? 0 : hdg;	// what is at the top
 	int brg = -1; uint32_t m = 0;
@@ -164,12 +164,13 @@ static void nav_draw(int full)
 	if (!nav_kind) {
 		if (gps.fix && gps.alt_ok) *put_fix(t, u == 2 ? gps.alt_dm * 328 / 1000 : gps.alt_dm / 10, 0) = 0; else put_s(t, "--");
 		nav_corner(2, u == 2 ? "ALT ft" : "ALT m", t, vc);
-		if (gps.hdop10) { p = put_u(t, gps.hdop10 / 10, 1, ' '); *p++ = '.'; *put_u(p, gps.hdop10 % 10, 1, '0') = 0; } else put_s(t, "--");
-		nav_corner(3, "HDOP", t, gps.hdop10 > 50 ? C_RED : gps.hdop10 > 20 ? C_ORANGE : vc);
+		{ int e = gps_error_m();	// EA7JRS: the likely error, in metres (feet), from the HDOP and the average
+		if (e) *put_u(t, (uint32_t)(u == 2 ? e * 328 / 100 : e), 1, ' ') = 0; else put_s(t, "--");
+		nav_corner(3, u == 2 ? "ERR ft" : "ERR m", t, gps.hdop10 > 50 ? C_RED : gps.hdop10 > 20 ? C_ORANGE : gps.avg_n >= 10 ? C_GREEN : vc); }
 		if (pos) geo_locator(gps.lat_e5, gps.lon_e5, 6, t); else put_s(t, "--");
 		nav_row(0, "Grid", t, vc);
 		nav_var(t, pos, decl10); nav_row(1, "Variation", t, vc);
-		nav_row(2, "Heading", hdg < 0 ? "move to get one" : moving ? "GPS course" : "last movement", hdg < 0 ? C_ORANGE : C_DIM);	// 1.5: no magnetic compass, so the heading is the GPS course
+		nav_row(2, "Heading", hdg < 0 ? "move to get one" : !gps.hdg_live ? "last movement" : gps.hdg_conf == 2 ? "GPS course, +-5" : "slow, +-15", hdg < 0 ? C_ORANGE : gps.hdg_live && gps.hdg_conf == 2 ? C_GREEN : C_DIM);	// EA7JRS: how far to trust it	// 1.5: no magnetic compass, so the heading is the GPS course
 		nav_row(3, "", "GO TO: APRS, Waypoints", C_DIM);
 		return;
 	}

@@ -252,9 +252,10 @@ static void fill_pos(aprs_pos_t *qp)	// our position report from the GPS and the
 	aprs_pos_t q;
 	memset(&q, 0, sizeof q);
 	q.lat = gps.lat_e5; q.lon = gps.lon_e5;
+	gps_best(&q.lat, &q.lon);		// (EA7JRS: standing still, the averaged position)
 	int kmh = gps.speed_kmh10 / 10;
 	q.speed = kmh >= 3 ? kmh : -1;		// standing still: no course or speed (GPS wander)
-	q.course = kmh >= 3 ? (gps.course10 + 5) / 10 : -1;
+	q.course = kmh >= 3 && gps.hdg_conf ? (gps.hdg10 + 5) / 10 % 360 : -1;	// (EA7JRS: the filtered heading)
 	q.alt = aprs_cfg.alt && gps.fix && gps.alt_ok ? gps.alt_dm / 10 : APRS_NOALT;	// (only from a 3D fix)
 	if (aprs_cfg.sym && aprs_cfg.sym <= NSYMS) { q.sym_t = aprs_syms[aprs_cfg.sym - 1][0]; q.sym_c = aprs_syms[aprs_cfg.sym - 1][1]; }
 	else aprs_sym_for_ssid(saved.ssid, &q.sym_t, &q.sym_c);
