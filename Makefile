@@ -116,6 +116,8 @@ test: sim
 	gcc -O2 -w -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
 	./build/p25_air_test -c
 	sh tests/dscapp_test.sh
+	gcc -O2 -Wall -Wextra -DXPLUS_TEST -Isrc -o build/xplus_test tests/xplus_test.c src/xplus.c
+	./build/xplus_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/dsc_test tests/dsc_test.c src/dsc.c -lm
 	./build/dsc_test
 	python3 tests/asan_ui.py quick
