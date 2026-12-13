@@ -13,8 +13,16 @@ static const int8_t sn[64] = { 0,12,25,37,49,60,71,81,90,98,106,112,117,122,125,
 	81,71,60,49,37,25,12,0,-12,-25,-37,-49,-60,-71,-81,-90,-98,-106,-112,-117,-122,-125,-127,-127,-127,-125,-122,-117,
 	-112,-106,-98,-90,-81,-71,-60,-49,-37,-25,-12 };
 
+// The beeps' own level (Settings > Display & sound > Beep level; GitHub bug 33, OE1PNN: the beeps followed the
+// volume knob and got too loud). The knob is the speaker amplifier's, after the processor, so a beep can't be made
+// independent of it; its level can be set. 0 Mid (half, to start), 1 Low (a quarter), 2 High (as before)
+// (Copyright (C) 2026 Manuel - EA7JRS)
+static uint8_t beep_lvl;
+void beep_level(int v) { beep_lvl = (uint8_t)(v % 3); }
+int beep_scale(int a) { return beep_lvl == 2 ? a : a >> (beep_lvl ? 2 : 1); }
 static void note(uint32_t hz, uint32_t ms, int vol)	// one note (0 Hz: a rest), soft at both ends
 {
+	vol = beep_scale(vol);
 	static int16_t buf[160];
 	uint32_t n = ms * 8, i = 0, ph = 0, step = hz * 2097u;	// phase in 2^24 turns: 2^24 / 8000 = 2097
 	while (i < n) {

@@ -139,7 +139,10 @@ static void nav_draw(int full)
 	if (nav_kind && pos) { brg = (wp_bearing(nav_la, nav_lo) - shift + 720) % 360; m = nav_metres(); }
 	int dbrg = brg >= 0 && m < 30 ? -1 : brg;	// there: no direction to show
 	int key = rot | (hdg + 1) << 9 | (dbrg + 1) << 18 | moving << 28 | (nav_north && hdg >= 0) << 29;
-	if (key != nav_last) {
+	// The dial is redrawn whole when the course changes, each second on the move, and that long drawing kept the
+	// processor from the digital voice decoder, so frames were made up quieter (GitHub bug 35, OE1PNN: the receiver
+	// quieter with the compass open). While a signal is heard the dial waits; the figures go on
+	if (key != nav_last && (full || !rv.rx || nav_last < 0)) {
 		nav_last = key;
 		nav_dial(cx, cy, r, rot, hdg, moving, dbrg, gps.fix);
 		if (!pos) gfx_text_c(&f_small, cx, cy + 14, "Needs a GPS fix", C_ORANGE, NV_FACE);

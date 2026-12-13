@@ -426,7 +426,7 @@ The repeaters nearest you by GPS. Load them from [Repeaters](https://wavexradio.
 <tr><td align="center" valign="top" width="220"><img src="guide/pager.png" width="200" alt="PAGER."><br><sub>PAGER.</sub></td></tr>
 </table>
 
-POCSAG and FLEX pages (Settings \> Display & sound \> Pager mode, Page alert). <kbd>P1</kbd> / <kbd>P2</kbd>: the pager channel. <kbd>OK</kbd>: read. Your channel comes back when you leave.
+POCSAG and FLEX pages, receive only: pages are sent through a paging network (such as DAPNET), not from the radio (Settings \> Display & sound \> Pager mode, Page alert). <kbd>P1</kbd> / <kbd>P2</kbd>: the pager channel. <kbd>OK</kbd>: read. Your channel comes back when you leave.
 
 ### DUAL
 
@@ -559,7 +559,7 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 | Channel | Mode (FM, DMR, NXDN, P25, NXDN96, dPMR (RX), YSF, M17, D-STAR, SSB (RX), AM (RX)), Squelch, Step (2.5k to 25k), Width (Narrow, Wide), Offset, Auto offset, TX power, High power (Full, 5 W), TX limit, Busy lock. |
 | FM | CTCSS and DCS (pages with Receive and Transmit), Roger (Off, On, Long, Low, Melody), Roger level (High, Mid, Low), Mic TX (0-7), RX gain (-6 to +6 dB), MDC ID (Off, Start, End, Both), DTMF lead-in. |
 | DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming (Off, On, Keep TG), Roam below, Roam after, Talk tone, Mic TX (As FM or 0-7), RX AGC (Off, Auto), RX gain, Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes), Send alias, DMR replies (On, Off), Text format (Standard, ETSI, Motorola). |
-| Display & sound | Theme (with Outdoor), Brightness, Backlight, When idle (Dim, Dim + signal, Dark), LED (Off, RX / TX, RX/TX + blink, All), Clock (12 h, 24 h), Time zone (<kbd>&#35;</kbd>: the UTC offset), Start-up sound, End beep, Pager mode (POCSAG + FLEX, POCSAG only, FLEX only), Page alert. |
+| Display & sound | Theme (with Outdoor), Brightness, Backlight, When idle (Dim, Dim + signal, Dark), LED (Off, RX / TX, RX/TX + blink, All), Clock (12 h, 24 h), Time zone (<kbd>&#35;</kbd>: the UTC offset), Start-up sound, End beep, Beep level (Mid to start, Low, High: the beeps on the speaker; the volume knob still sets the speaker), Pager mode (POCSAG + FLEX, POCSAG only, FLEX only), Page alert. |
 | Lock & power | Auto lock, Power-on PIN (four digits asked at power-on), Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim. |
 | Scan & more | Resume (Carrier, 5 s, Stop), Scan (This zone, My zones, All zones), Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive (to 1300 MHz, receive only), Freq trim (-5.0 to +5.0 ppm in 0.1 ppm steps), GPS, Text alerts, Cable. |
 | Keys | SK1 key, SK2 key (with Roam now), SK1 hold, SK2 hold, P1 hold, P2 hold (see [The keys](#keys)). |

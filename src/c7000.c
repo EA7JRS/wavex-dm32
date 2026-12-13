@@ -176,9 +176,17 @@ void c7_tone(uint32_t hz)	// a single tone on the transmitter instead of the mic
 void c7_dtmf(uint16_t low, uint16_t high)	// a DTMF pair instead of the mic (0, 0 = off): the generator's digit 1 retuned
 {
 	if (!low) { c7_tone(0); return; }
-	c7_tone(high);					// (sets the deviation, the mode bit and starts the digit)
+	// The pair is set before the digit starts, with the generator stopped first (GitHub bugs 4 and 36, OE1PNN: the
+	// carrier went out with no tones). It was started on one tone and retuned while sending; the single tones (roger
+	// beep, 1750 Hz) are set before they start, and those are heard. (Copyright (C) 2026 Manuel - EA7JRS)
+	if (!tone_on) subvoice_saved = C7(SUBVOICE_COEF);
+	C7(TONE_SEND) = 0;
+	C7(SUBVOICE_COEF) = (subvoice_saved & ~0xFF00u) | ((uint32_t)tone_lvl << 8);
 	C7(FM_TONE1) = step_of(low) << 16 | (TONE1_DEF & 0xFFFF);
 	C7(FM_TONE3) = step_of(high) << 16 | (TONE3_DEF & 0xFFFF);
+	C7(FM_MOD) = C7(FM_MOD) | MOD_DTMF;
+	C7(TONE_SEND) = (1u << 7) | 1u;
+	tone_on = 1;
 }
 void c7_mic_pcm(int on) { C7(AUDIO_CONTROL) = on ? C7(AUDIO_CONTROL) | (1u << 4) : C7(AUDIO_CONTROL) & ~(1u << 4); }
 
