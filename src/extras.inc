@@ -2,9 +2,9 @@
 // ---- Tools and the extra tools: a scrolling Tools list; Signal graph, Tone scan, Morse; the repeater helpers
 // (reverse, talkaround) as Tools rows. Included by ui.c after the lists.
 
-enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_WIRESX, T_GW, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_DMRCHK, T_ABOUT, NTOOL };
+enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_WIRESX, T_GW, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_DMRCHK, T_ABOUT, NTOOL };
 static const char *const tool_name[NTOOL] = { "Signal graph", "Tone scan", "Reverse", "Talkaround", "Morse",
-	"S-meter", "Waypoints", "DTMF dialer", "WIRES-X", "Reflectors", "SSDV images", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
+	"S-meter", "Waypoints", "DTMF dialer", "WIRES-X", "Reflectors", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
 	"DMR check", "About WaveX" };
 static void tool_row(int i, char *a, char *b)
 {
@@ -20,6 +20,15 @@ static void tools_draw(void)
 	if (rv.battery_mv) { p = put_fix(p, rv.battery_mv / 10, 2); p = put_s(p, " V, "); p = put_u(p, rv.battery, 1, ' '); put_s(p, "%"); }
 	else put_s(p, "--");
 	list_draw("Tools", t);
+}
+
+// ---- EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): IMAGES, a home tile (the SSTV tile's place) with SSTV (receive
+// and send) and SSDV (FSK packet images); Back from either comes back here ----
+static void images_row(int i, char *a, char *b) { put_s(a, i ? "SSDV" : "SSTV"); put_s(b, ">"); }
+static void images_draw(void)
+{
+	if (lst_row != images_row || lst_n != 2) list_set(2, 0, images_row);
+	list_draw("Images", lst_i ? "Packet images (FSK)" : "Receive and send pictures");
 }
 
 // ---- Reference: pages of radio facts to look up in the field. Up/Down scroll, P1/P2 page ----
