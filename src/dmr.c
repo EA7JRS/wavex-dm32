@@ -7,6 +7,7 @@
 //  interrupt arms one burst (three LC headers, voice A-F, the terminator); the RF TX interrupt keys the RF and PA for
 //  the burst and the next timeslot interrupt unkeys it, so the radio hears the other slot.
 #include "dmr.h"
+#include "dmr_tms.h"
 #include "crypt.h"
 #include "t3.h"
 #include "hw.h"
@@ -276,12 +277,9 @@ static void data_done(void)
 			return;
 		}
 		if (dport == 5016) text16(u, un, 0, t, sizeof t);
-		else if (dport == 4007 && un > 4) {		// TMS: 2-octet length, header, maybe a sequence octet, then
-			int at = 2, hdr = u[at++];		// address size and address
-			if (hdr & 0x80) at++;
-			if ((hdr & 0x1F) != 0) return;		// an ACK, not text
-			at++;					// encoding octet
-			text16(u + at, un - at, 1, t, sizeof t);
+		else if (dport == 4007 && un > 4) {		// TMS (EA7JRS: dmr_tms.c; the text began an octet early before)
+			int ack, seq;
+			if (dmr_tms_parse(u, un, t, sizeof t, &ack, &seq) != 1) return;
 		} else return;
 		msg_add(t);
 	} else if (data_sap == 10 && n > 0) {		// defined short data: 8-bit text (ISO 8859-1 as ASCII)
