@@ -21,6 +21,7 @@
 #include "radio.h"
 #include "xplus.h"
 #include "rf.h"
+#include "rds.h"
 #include "flash.h"
 #include "settings.h"
 #include "p25.h"
@@ -2024,8 +2025,8 @@ static void clock_part(int full)
 		p = put_s(t, "UTC "); p = put_u(p, gps.hour, 2, '0'); *p++ = ':'; p = put_u(p, gps.minute, 2, '0'); *p++ = ':'; *put_u(p, gps.second, 2, '0') = 0;
 		line_c(&f_small, 121, 20, 121, t, C_TEXT);
 		// where it comes from, and how long it has run by itself
-		static const char *const src[4] = { "", "From the GPS", "From another station", "Set by hand" };
-		p = put_s(t, src[gps.time_src & 3]);
+		static const char *const src[5] = { "", "From the GPS", "From another station", "Set by hand", "From FM radio (RDS)" };
+		p = put_s(t, src[gps.time_src < 5 ? gps.time_src : 0]);
 		uint32_t a = gps.time_age_s;
 		if (gps.time_src == GPS_TIME_GPS && a < 3) p = put_s(p, ", in step");
 		else if (a < 90) { p = put_s(p, ", "); p = put_u(p, a, 1, ' '); p = put_s(p, " s ago"); }
@@ -2261,6 +2262,18 @@ static void scan_draw_part(int full)
 
 // ---- broadcast FM (SK2 anywhere) ----
 static int fm_rssi, fm_stereo, fm_chip = -1;
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the programme type's name (RDS in Regions 1 and 3, RBDS in the
+// Americas), as a receiver's 8-letter display shows it
+static const char *pty_name(int t)
+{
+	static const char *const eu[32] = { "", "News", "Affairs", "Info", "Sport", "Educate", "Drama", "Culture", "Science", "Varied",
+		"Pop M", "Rock M", "Easy M", "Light M", "Classics", "Other M", "Weather", "Finance", "Children", "Social", "Religion",
+		"Phone In", "Travel", "Leisure", "Jazz", "Country", "Nation M", "Oldies", "Folk M", "Document", "TEST", "Alarm !" };
+	static const char *const us[32] = { "", "News", "Inform", "Sports", "Talk", "Rock", "Cls Rock", "Adlt Hit", "Soft Rck", "Top 40",
+		"Country", "Oldies", "Soft", "Nostalga", "Jazz", "Classicl", "R & B", "Soft R&B", "Language", "Rel Musc", "Rel Talk",
+		"Persnlty", "Public", "College", "", "", "", "", "", "Weather", "Test", "ALERT!" };
+	return t < 0 || t > 31 ? "" : ui_region() == 2 ? us[t] : eu[t];
+}
 // RDS: the call letters (from the PI code, the first thing a station sends) big, then its name and text; only this
 // part is drawn again as the pieces come in
 static void fm_draw_rds(void)
@@ -2276,7 +2289,9 @@ static void fm_draw_rds(void)
 		if (call[0] && pss[0] && !memcmp(pss, call, strlen(call))) put_s(a, pss);	// the name already starts with the letters
 		else if (call[0]) { p = put_s(a, call); if (pss[0]) { p = put_s(p, "  "); put_s(p, pss); } }
 		else put_s(a, pss);
-		strncpy(b, rt, 47); b[47] = 0;
+		char ar[33], ti[33];		// EA7JRS: RT+ gives the artist and the title: shown as such
+		if (rds_rtplus(4, ar, sizeof ar) && rds_rtplus(1, ti, sizeof ti)) { p = put_s(b, ar); p = put_s(p, " - "); put_s(p, ti); b[47] = 0; }
+		else { strncpy(b, rt, 47); b[47] = 0; }
 		n = (int)strlen(b); while (n && b[n - 1] == ' ') b[--n] = 0;
 	}
 	gfx_fill(CARD_X + 8, 196, CARD_W - 16, 44, C_CARD);
@@ -2336,12 +2351,17 @@ static void fm_draw_part(int full)
 		p = put_u(p, (uint32_t)fm_rssi, 1, ' ');
 		if (bcast_pi()) {		// 1.3: the station's PI code (GitHub #34)
 			static const char hx[] = "0123456789ABCDEF"; uint16_t pi = bcast_pi();
-			p = put_s(t, fm_stereo ? "Stereo  " : "Mono  "); p = put_u(p, (uint32_t)fm_rssi, 1, ' '); p = put_s(p, "   PI ");
+			p = put_s(t, fm_stereo ? "Stereo " : "Mono "); p = put_u(p, (uint32_t)fm_rssi, 1, ' '); p = put_s(p, "  ");
 			for (int k = 12; k >= 0; k -= 4) *p++ = hx[(pi >> k) & 15];
 			*p = 0;
+			const char *pn = pty_name(rds_pty());	// EA7JRS: the programme type, and TP / TA
+			if (pn[0]) { p = put_s(p, "  "); p = put_s(p, pn); }
+			if (rds_ta()) put_s(p, "  TA"); else if (rds_tp()) put_s(p, "  TP");
 		}
 	} else put_s(t, "Off");
-	gfx_text_c(&f_small, SAFE_W / 2, 176, t, fm_on ? C_GREEN : C_DIM, C_CARD);
+	gfx_fill(CARD_X + 6, 176, CARD_W - 12, 18, C_CARD);
+	if (gfx_text_w(&f_small, t) <= CARD_W - 12) gfx_text_c(&f_small, SAFE_W / 2, 176, t, fm_on ? (rds_ta() ? C_ORANGE : C_GREEN) : C_DIM, C_CARD);
+	else gfx_text_c(&f_tiny, SAFE_W / 2, 179, t, fm_on ? (rds_ta() ? C_ORANGE : C_GREEN) : C_DIM, C_CARD);	// (EA7JRS: with the PTY: smaller)
 	fm_draw_rds();
 }
 static void fm_toggle(void)
@@ -2349,6 +2369,7 @@ static void fm_toggle(void)
 	if (fm_on) { bcast_off(); fm_on = 0; radio_hold(0); }
 	else {
 		radio_hold(1);
+		bcast_deemph50(ui_region() != 2);	// EA7JRS: 50 us outside the Americas
 		fm_on = bcast_on(fm_khz);
 		fm_chip = fm_on;
 		if (!fm_on) radio_hold(0);
@@ -2356,6 +2377,56 @@ static void fm_toggle(void)
 	if (screen == S_APP && app_id == A_FM) fm_draw_part(0);
 	else if (screen == S_HOME) { home_name(); if (!fm_on && fm_chip == 0) toast("FM chip didn't answer"); }
 	else toast(fm_on ? "FM radio on" : "FM radio off");
+}
+
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): what RDS brings besides the name and text, while the FM radio plays:
+// - the clock time (CT, once a minute): the radio's clock when no GPS time is there (Clock shows "From FM radio");
+// - traffic: a note when the station's TA comes on, or another network's (EON) with its frequency;
+// - alternative frequencies (AF): with the signal weak for 4 s, each AF is tried in turn (60 ms each) and the radio
+//   moves to the best if it is 8 or more stronger, then checks the PI there (back if it is another station); at
+//   most once every 20 s, as a car radio does
+static uint8_t fm_af_st, fm_af_i, fm_af_n; static int fm_af_best, fm_af_bi, fm_af_from_rssi; static uint32_t fm_af_ms, fm_af_low, fm_af_last, fm_af_khz[RDS_NAF], fm_af_home;	// (fm_af_last: from 0, the first try after 20 s)
+static void fm_rds_tick(uint32_t ms)
+{
+	{ int y, mo, d, h, mi, off; if (rds_ct(&y, &mo, &d, &h, &mi, &off) && gps_set_time(GPS_TIME_RDS, y, mo, d, h, mi, 0)) { (void)off; local_time(); time_known = 1; } }
+	static int ta_was;
+	int ta = rds_ta();
+	if (ta && !ta_was) toast_c("Traffic news", C_ORANGE);
+	ta_was = ta;
+	{ int i = rds_on_traffic(); const rds_on_t *o = rds_on(i);
+	  if (o) { char t[40], *p = put_s(t, "Traffic: "); for (int k = 0; k < 8 && o->ps[k] != ' '; k++) *p++ = o->ps[k];
+	    uint8_t f = o->mapped ? o->mapped : o->af;
+	    if (f) { uint32_t kz = 87500u + f * 100u; p = put_s(p, " "); p = put_u(p, kz / 1000, 1, ' '); *p++ = '.'; p = put_u(p, kz % 1000 / 100, 1, '0'); }
+	    *p = 0; toast_c(t, C_ORANGE); } }
+	fm_af_last += ms;
+	if (fm_af_st == 0) {			// listening: is it weak?
+		if (fm_rssi && fm_rssi < 25 && rds_pi()) fm_af_low += ms; else fm_af_low = 0;
+		if (fm_af_low < 4000 || fm_af_last < 20000) return;
+		fm_af_n = (uint8_t)rds_af(fm_af_khz, RDS_NAF);
+		if (!fm_af_n) { fm_af_last = 0; return; }
+		fm_af_home = fm_khz; fm_af_from_rssi = fm_rssi; fm_af_best = -1; fm_af_i = 0; fm_af_st = 1; fm_af_ms = 0;
+		bcast_af_tune(fm_af_khz[0]); return;
+	}
+	if (fm_khz != fm_af_home) { fm_af_st = 0; fm_af_last = 0; return; }	// tuned by hand meanwhile
+	fm_af_ms += ms;
+	if (fm_af_st == 1) {			// trying each: its level after 60 ms
+		if (fm_af_ms < 60) return;
+		int r = bcast_rssi(); if (r > fm_af_best && fm_af_khz[fm_af_i] != fm_af_home) { fm_af_best = r; fm_af_bi = fm_af_i; }
+		fm_af_ms = 0;
+		if (++fm_af_i < fm_af_n) { bcast_af_tune(fm_af_khz[fm_af_i]); return; }
+		if (fm_af_best >= fm_af_from_rssi + 8) { bcast_af_tune(fm_af_khz[fm_af_bi]); fm_af_st = 2; return; }
+		bcast_af_tune(fm_af_home); fm_af_st = 0; fm_af_last = 0; fm_af_low = 0; return;
+	}
+	if (fm_af_st == 2) {			// on the best: the same PI within 2 s, else back
+		uint16_t pn = rds_pi_now();
+		if (pn && pn == rds_pi()) {
+			fm_khz = fm_af_khz[fm_af_bi]; saved.fm_khz = fm_khz; settings_dirty();
+			char t[24], *p = put_s(t, "AF "); p = put_u(p, fm_khz / 1000, 1, ' '); *p++ = '.'; *put_u(p, fm_khz % 1000 / 100, 1, '0') = 0; toast(t);
+			if (screen == S_APP && app_id == A_FM) fm_draw_part(0);
+		} else if (fm_af_ms < 2000 && !(pn && pn != rds_pi())) return;
+		else bcast_af_tune(fm_af_home);
+		fm_af_st = 0; fm_af_last = 0; fm_af_low = 0;
+	}
 }
 
 // The FM button (SK2, below PTT): a full switch, not a toggle in the background. Off: open the FM radio screen and
@@ -4451,10 +4522,14 @@ void ui_tick(uint32_t ms)
 			if (settings[SET_SHAREPOS].v && since_ms >= 120000 && radio_share_position()) since_ms = 0;
 		}
 	}
-	if (fm_on && screen == S_APP && app_id == A_FM && !fm_n && !fm_list) {	// RDS every 10 ms: no group missed (11 a second)
+	if (fm_on) {	// RDS every 10 ms: no group missed (11 a second). EA7JRS: on any screen (the clock time, AF, traffic)
 		const char *ps, *rt; static uint32_t rc; int nw = bcast_rds(&ps, &rt);
 		rc += ms;
-		if (nw || (rc >= 1000 && !ps[0])) { rc = 0; fm_draw_rds(); }	// 1.5: with no name yet, the count once a second
+		if (screen == S_APP && app_id == A_FM && !fm_n && !fm_list) {
+			if (nw) { fm_draw_part(0); rc = 0; }
+			else if (rc >= 1000 && !ps[0]) { rc = 0; fm_draw_rds(); }	// 1.5: with no name yet, the count once a second
+		}
+		fm_rds_tick(ms);
 	}
 	detect_tick(ms);
 	{	// Auto lock (Settings): the keys lock after this long without a key (PTT still works)
