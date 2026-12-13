@@ -531,7 +531,7 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 |---|---||
 | Channel | Mode, Squelch, Step (2.5k to 25k), SSB step (10 Hz, 100 Hz, 1 kHz), Width (Narrow, Wide), Offset, ARS, TX power, High power, TX limit, Busy lock, HF/6m preamp (None, 10-25 dB: an external preamp's gain, taken off the signal readings below 100 MHz). |
 | FM | CTCSS and DCS (pages with Receive and Transmit), Roger (a beep at the end), Mic (0-7), VOX (Off, 1-5), MDC ID (Off, Start, End, Both). |
-| DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming, Talk tone, Digital level (Off, Auto), Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes), Send alias, DG-ID RX (C4FM: All, or only the transmissions with that DG-ID, 01-99, as Yaesu's). |
+| DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming, Talk tone, Digital level (Off, Auto), Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes, and in D-STAR voice as D-PRS), Send alias, DG-ID RX (C4FM: All, or only the transmissions with that DG-ID, 01-99, as Yaesu's). |
 | Display & sound | Theme, Brightness, Backlight, When idle (Dim, Dim + signal, Dark), LED (Off, RX / TX, RX/TX + blink), Clock (12 h, 24 h), Time zone, Start-up sound, End beep. |
 | Lock & power | Auto lock, Power-on PIN (four digits asked at power-on), Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim. |
 | Scan & more | Resume (Carrier, 5 s, Stop), Scan (This zone, My zones, All zones), Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive (to 1300 MHz, receive only), Freq trim, GPS, Text alerts, Cable. |
@@ -540,6 +540,8 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 | About | The version and the radio's ID. |
 
 **Cable** (Scan & more): PC link (for the PC pages), Hotspot, KISS TNC, CAT, NMEA out, Network, Debug log. It must be PC link for the PC pages (Debug log and KISS TNC let them connect too).
+
+**KISS TNC.** The frames your computer sends wait in a queue (about five) while the APRS channel is busy or the radio is transmitting, and go out as a TNC sends them: the channel clear for a slot time, then a chance of P/256 each slot. The KISS parameters TXDELAY, P, SlotTime and FullDuplex are taken. The KISS port picks the error correction: 0 as set in the APRS app, 1 plain AX.25, 2 FX.25, 3 IL2P. A frame that waits more than 30 s is dropped (the program on the computer sends it again).
 
 **Debug log** (Cable = Debug log): the radio writes what it is doing as text, 115200 8N1, for any serial terminal or the PC page's *Debug log* box: tuning, transmit and power, signals and their level, the caller, and once a second the counts of the mode's decoder (frames, voice, error correction, 4FSK syncs), APRS, pager, 406 MHz and SSTV. The last 2 KB are kept: they come first, and with Cable = Network they are at http://10.73.0.1/log.
 

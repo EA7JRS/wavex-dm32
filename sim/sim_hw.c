@@ -275,7 +275,7 @@ void port_kiss_ax25(const uint8_t *f, int n) { (void)f; (void)n; }
 int hotspot_on(void) { return 0; }
 #include "../src/m17.h"
 #include "../src/dstar.h"
-m17_state_t m17; dstar_state_t dstar; int dstar_tx_invert;
+m17_state_t m17; dstar_state_t dstar; int dstar_tx_invert; void (*dstar_gps_line)(const char *, int); char sim_dprs[100]; void dstartx_gps(const char *l) { strncpy(sim_dprs, l ? l : "", 99); }
 void m17_start(void) {} void m17_samples(const int16_t *x, int n) { (void)x; (void)n; } void m17_poll(void) {}
 char sim_m17_dst[10];
 void m17tx_start(const char *a, const char *b, uint8_t c) { (void)a; (void)c; strncpy(sim_m17_dst, b, 9); } void m17tx_pcm(const int16_t *x, int n) { (void)x; (void)n; }

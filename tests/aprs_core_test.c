@@ -12,13 +12,13 @@
 
 // ---- the radio, stubbed: frames "sent" are kept as TNC2 text ----
 radio_view_t rv; rf_status_t rf; saved_t saved;	// (gps and gps_good: the real gps.c)
-static char sent[16][200]; static int nsent, busy, beacons;
+static char sent[16][200]; static int nsent, busy, beacons, sent_fec[16];
 static uint32_t aprs_hz = 144800000;
 uint32_t radio_aprs_hz(void) { return aprs_hz; }
 int radio_aprs_raw(const uint8_t *f, int n)
 {
 	if (busy) return 0;
-	if (nsent < 16) ax25_to_tnc2(f, n, sent[nsent++], 200);
+	if (nsent < 16) { sent_fec[nsent] = aprs_tx_fec(); ax25_to_tnc2(f, n, sent[nsent++], 200); }
 	return 1;
 }
 const char *radio_beacon(void) { beacons++; aprs_beacon_now(); return "Beacon sent"; }
@@ -269,6 +269,52 @@ int main(void)
 	aprs_cfg.eai = 0;
 	aprs_inject("EA7TTA-9>APRS::EA7JRS-9 :EAI MAYDAY7{9", 0);
 	CHECK(!aprs_emergency_on(), "EAI off in Setup: nothing");
+	// EA7JRS: KISS from the computer: queued while the channel is busy, out once it is clear, none lost; the parameters;
+	// the KISS port picks the FEC. Only the KISS frames are counted (our own messages may still be retrying)
+	{
+		uint8_t f[100]; int n; aprs_cfg.digi = 0;
+		for (int i = 0; i < aprs_nmsgs; i++) aprs_msgs[i].state = MS_FAILED;	// (our earlier messages: no more retries here)
+		run(3000); nsent = 0;
+		rf.open = 1;					// someone is talking on the APRS frequency
+		n = ax25_from_tnc2("EA7KIS-1>APRS,WIDE1-1:>one", f, sizeof f); aprs_kiss_in(0x00, f, n);
+		n = ax25_from_tnc2("EA7KIS-1>APRS,WIDE1-1:>two", f, sizeof f); aprs_kiss_in(0x00, f, n);
+		run(5000);
+		CHECK(nsent == 0 && aprs_kiss_waiting() == 2, "busy channel: both wait (sent %d, waiting %d)", nsent, aprs_kiss_waiting());
+		rf.open = 0;
+		run(8000);
+		CHECK(nsent == 2 && find(">one") && find(">two") && aprs_kiss_waiting() == 0, "clear: both out (%d)", nsent);
+		// P = 0 waits slot after slot (a chance of 1 in 256); full duplex sends at once, busy or not
+		aprs_kiss_in(0x02, (const uint8_t *)"\x00", 1); nsent = 0;
+		n = ax25_from_tnc2("EA7KIS-1>APRS:>three", f, sizeof f); aprs_kiss_in(0x00, f, n);
+		run(1500);
+		CHECK(nsent == 0, "P = 0: still waiting after 1.5 s");
+		aprs_kiss_in(0x05, (const uint8_t *)"\x01", 1); rf.open = 1;
+		run(1000);
+		CHECK(nsent == 1 && find(">three"), "full duplex: out at once though busy");
+		aprs_kiss_in(0x05, (const uint8_t *)"\x00", 1); aprs_kiss_in(0x02, (const uint8_t *)"\xff", 1); rf.open = 0; run(3000);
+		// the KISS port: 1 AX.25, 2 FX.25, 3 IL2P, 0 the APRS app's
+		aprs_cfg.fec = FEC_FX25_32; nsent = 0;
+		n = ax25_from_tnc2("EA7KIS-1>APRS:>p0", f, sizeof f); aprs_kiss_in(0x00, f, n);
+		n = ax25_from_tnc2("EA7KIS-1>APRS:>p1", f, sizeof f); aprs_kiss_in(0x10, f, n);
+		n = ax25_from_tnc2("EA7KIS-1>APRS:>p2", f, sizeof f); aprs_kiss_in(0x20, f, n);
+		n = ax25_from_tnc2("EA7KIS-1>APRS:>p3", f, sizeof f); aprs_kiss_in(0x30, f, n);
+		run(12000);
+		CHECK(nsent == 4 && sent_fec[0] == FEC_FX25_32 && sent_fec[1] == FEC_AX25 && sent_fec[2] == FEC_FX25_16 && sent_fec[3] == FEC_IL2P,
+		      "KISS ports and FEC: %d sent, %d %d %d %d", nsent, sent_fec[0], sent_fec[1], sent_fec[2], sent_fec[3]);
+		CHECK(aprs_tx_fec() == FEC_FX25_32, "after them, the APRS app's FEC again");
+		aprs_cfg.fec = FEC_AX25;
+		// the queue holds 420 bytes; past that a frame is dropped and counted; one waiting over 30 s goes too
+		rf.open = 1; uint32_t d0 = aprs_kiss_drops;
+		for (int i = 0; i < 12; i++) { n = ax25_from_tnc2("EA7KIS-1>APRS,WIDE1-1,WIDE2-1:>a longer status text to fill the queue", f, sizeof f); aprs_kiss_in(0x00, f, n); }
+		CHECK(aprs_kiss_drops > d0 && aprs_kiss_waiting() >= 5, "full queue: %d waiting, %u dropped", aprs_kiss_waiting(), aprs_kiss_drops - d0);
+		int w = aprs_kiss_waiting(); run(31000);
+		CHECK(aprs_kiss_waiting() == w - 1, "the oldest dropped after 30 s (%d -> %d)", w, aprs_kiss_waiting());
+		rf.open = 0; run(60000);
+		CHECK(aprs_kiss_waiting() == 0, "all out once clear");
+		// a parameter frame and the return byte are not sent
+		nsent = 0; aprs_kiss_in(0x01, (const uint8_t *)"\x1e", 1); aprs_kiss_in(0xFF, 0, 0); run(2000);
+		CHECK(nsent == 0, "parameters are not sent");
+	}
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;
 }

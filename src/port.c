@@ -23,6 +23,7 @@
 #include "sats.h"
 #include "pcread.h"
 #include "dlog.h"
+#include "aprs.h"
 void net_out(const uint8_t *p, int n) { if (port_mode() == PORT_NET) port_write(p, n); }
 
 #define IRQ_UART0 12
@@ -121,7 +122,7 @@ static uint8_t kin[340]; static int kin_n, kin_esc, kin_on;
 static void kiss_byte(int c)
 {
 	if (c == 0xC0) {
-		if (kin_on && kin_n > 1 && (kin[0] & 0x0F) == 0) radio_aprs_raw(kin + 1, kin_n - 1);	// a data frame: send it
+		if (kin_on && kin_n >= 1) aprs_kiss_in(kin[0], kin + 1, kin_n - 1);	// EA7JRS: data (queued, sent with CSMA) or a parameter
 		kin_n = 0; kin_esc = 0; kin_on = 1;
 		return;
 	}

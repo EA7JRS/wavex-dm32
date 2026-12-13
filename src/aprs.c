@@ -3,6 +3,7 @@
 // WaveX DM-32: APRS (see aprs.h). The demodulator moved to afsk.c, the frames to ax25.c, the formats to aprs_fmt.c;
 // here: what the radio does with them. Defaults and limits follow the APRS LoRa+ tracker where they apply on 2 m FM.
 #include "aprs.h"
+#include "dprs.h"
 #include "afsk.h"
 #include "port.h"
 #include "c7000.h"
@@ -187,16 +188,19 @@ static void tone_bit(int tone, void *ctx)
 		if (++spin > 1000 && board_ticks() == t0) break;	// (the simulator's clock stands still)
 	if (!(++bits_out & 63)) wd_feed();	// FX.25 / IL2P frames can take a few seconds
 }
+// EA7JRS: a frame from the computer (KISS) may ask for its own FEC (its KISS port) and TX delay (KISS TXDELAY)
+static uint8_t tx_fec = 0xFF; static uint16_t tx_txd_ms;
+int aprs_tx_fec(void) { return tx_fec < FEC_N ? tx_fec : aprs_cfg.fec; }
 int aprs_send_raw(const uint8_t *f, int len)
 {
 	if (len < 16 || len > AX25_MAX) return 0;
 	uint8_t *c = (uint8_t *)f;		// (the frames are ours, or KISS's buffer)
 	ax25_normalize(c, len);			// the C bits the way IL2P rebuilds them, so its CRC matches
-	int lead = aprs_txd_ms[aprs_cfg.txd < N_TXD ? aprs_cfg.txd : 1] * 3 / 20;	// flags (or 0x55 bytes): 8 bits at 1200 baud
+	int lead = (tx_txd_ms ? tx_txd_ms : aprs_txd_ms[aprs_cfg.txd < N_TXD ? aprs_cfg.txd : 1]) * 3 / 20;	// flags (or 0x55 bytes): 8 bits at 1200 baud
 	tone_now = 1; bits_out = 0;
 	c7_tone(1200);
 	t_next = board_ticks();
-	ax25_tx_stream(c, len, aprs_cfg.fec, lead, tone_bit, 0);
+	ax25_tx_stream(c, len, aprs_tx_fec(), lead, tone_bit, 0);
 	c7_tone(0);
 	return 1;
 }
@@ -210,9 +214,8 @@ static int beacons_sent, status_due, beacon_due;
 static uint8_t txf[160];		// the frame being sent (beacons, status, messages, acks: one at a time)
 static uint32_t since_beacon = 0xFFFFFFF;	// the SmartBeaconing clock: any beacon restarts it (P2 too)
 static uint16_t last_course;
-static int pos_frame(uint8_t *f, int max)
+static void fill_pos(aprs_pos_t *qp)	// our position report from the GPS and the APRS app's settings
 {
-	char info[120], dest[8];
 	aprs_pos_t q;
 	memset(&q, 0, sizeof q);
 	q.lat = gps.lat_e5; q.lon = gps.lon_e5;
@@ -224,12 +227,37 @@ static int pos_frame(uint8_t *f, int max)
 	else aprs_sym_for_ssid(saved.ssid, &q.sym_t, &q.sym_c);
 	q.msg_cap = 1; q.dao = aprs_cfg.dao; q.mice = aprs_cfg.mice;
 	q.comment = aprs_cfg.comment;
+	*qp = q;
+}
+static int pos_frame(uint8_t *f, int max)
+{
+	char info[120], dest[8];
+	aprs_pos_t q; fill_pos(&q);
 	int fmt = aprs_cfg.fmt < FMT_N ? aprs_cfg.fmt : 0;
 	if (emerg_on) { fmt = FMT_MICE; q.mice = MICE_EMERG; q.comment = "EMERGENCY"; }	// Mic-E Emergency, and the word for those who read the text
 	int il = aprs_info_pos(&q, fmt, info, sizeof info, dest);
 	return frame(f, max, fmt == FMT_MICE ? dest : APRS_TOCALL, info, il, 1);
 }
 int aprs_beacon_frame(uint8_t *out, int max) { return pos_frame(out, max); }	// (the tests look at it)
+// EA7JRS: our position as a D-PRS line (GPS-A) for D-STAR's slow data: "CALL>APZWVX,DSTAR*:!position" in plain APRS
+// (not Mic-E: the tocall is ours), as ICOM radios send theirs. 0 without a fix or a callsign
+int aprs_dprs_line(char *out, int max)
+{
+	if (!gps.fix || !saved.call[0]) return 0;
+	char info[120], dest[8], t[170];
+	aprs_pos_t q; fill_pos(&q);
+	if (emerg_on) q.comment = "EMERGENCY";
+	int il = aprs_info_pos(&q, FMT_PLAIN, info, sizeof info, dest);
+	if (il <= 0 || il >= (int)sizeof info) return 0;
+	info[il] = 0;
+	char me[12]; aprs_my_call(me);
+	char *p = t; const char *w;
+	for (w = me; *w; ) *p++ = *w++;
+	for (w = ">" APRS_TOCALL ",DSTAR*:"; *w; ) *p++ = *w++;
+	for (int i = 0; i < il && p < t + sizeof t - 1; i++) *p++ = info[i];
+	*p = 0;
+	return dprs_make(t, out, max);
+}
 int aprs_beacon_now(void)
 {
 	int n = pos_frame(txf, sizeof txf);
@@ -260,8 +288,8 @@ static void st_update(const aprs_pkt_t *p, int kind)
 	int obj = p->type == AP_OBJECT || p->type == AP_ITEM;	// (a message only notes its sender as heard)
 	station_t *s = st_get(obj ? p->name : p->src);
 	s->count++; hhmm(&s->hour, &s->minute); s->kind = (uint8_t)kind;
-	strcpy(s->via, p->via);
-	if (p->via[0]) s->flags |= ST_DIGI; else s->flags &= (uint8_t)~ST_DIGI;
+	strcpy(s->via, kind >= RXK_C4FM ? "" : p->via);	// (EA7JRS: D-PRS's DSTAR* is not a digipeater)
+	if (s->via[0]) s->flags |= ST_DIGI; else s->flags &= (uint8_t)~ST_DIGI;
 	if (p->msg_cap) s->flags |= ST_MSG;
 	if (obj) { s->flags |= ST_OBJ; if (p->killed) s->flags |= ST_KILLED; else s->flags &= (uint8_t)~ST_KILLED; }
 	if (p->emergency) { if (!(s->flags & ST_EMERG)) strcpy(emerg_call, s->call); s->flags |= ST_EMERG; }	// (a new one: the alert)
@@ -416,8 +444,8 @@ static uint8_t ts_have; static uint16_t ts_cand; static uint32_t ts_cand_ms;	// 
 static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 {
 	(void)fixed;
-	aprs_frames++;
-	port_kiss_ax25(f, len);					// KISS mode: to the PC
+	int rf_heard = kind < RXK_C4FM;				// (EA7JRS: D-PRS and the like came by another mode)
+	if (rf_heard) { aprs_frames++; port_kiss_ax25(f, len); }	// KISS mode: to the PC
 	static aprs_pkt_t p;
 	if (!aprs_parse(f, len, &p)) return;
 	uint16_t h = hash(f, len);
@@ -425,7 +453,7 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 	if (!p.third) team_heard(p.src);			// the group watch: heard just now
 	// APRS+: the time, when the GPS has given none: a station's UTC time stamp, once a second packet agrees with the
 	// first within two minutes (one station with a wrong clock does not set ours)
-	if (!seen && !p.third && p.ts_h != 0xFF && (gps.time_src == GPS_TIME_NONE || gps.time_src == GPS_TIME_APRS)) {
+	if (rf_heard && !seen && !p.third && p.ts_h != 0xFF && (gps.time_src == GPS_TIME_NONE || gps.time_src == GPS_TIME_APRS)) {
 		int now = p.ts_h * 60 + p.ts_m, was = (int)((ts_cand + ts_cand_ms / 60000u) % 1440u), d = (now - was + 1440) % 1440;
 		if (ts_have && (d <= 2 || d >= 1438) && gps_set_time(GPS_TIME_APRS, 0, 0, 0, p.ts_h, p.ts_m, p.ts_s == 0xFF ? 30 : p.ts_s)) { ts_have = 0; changed = 1; }
 		else { ts_have = 1; ts_cand = (uint16_t)now; ts_cand_ms = 0; }
@@ -435,9 +463,9 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 		if (p.via[0]) { strcpy(aprs_digi_by, p.via); hhmm(&aprs_digi_h, &aprs_digi_m); changed = 1; }
 		return;
 	}
-	if (aprs_cfg.digi && !seen && rf.hz == radio_aprs_hz() && saved.call[0] && !p.third) digipeat(f, len);
+	if (aprs_cfg.digi && rf_heard && !seen && rf.hz == radio_aprs_hz() && saved.call[0] && !p.third) digipeat(f, len);
 	st_update(&p, kind);
-	if (p.type == AP_MSG || p.type == AP_ACK || p.type == AP_REJ || p.type == AP_BULLETIN || p.type == AP_QUERY) {
+	if (rf_heard && (p.type == AP_MSG || p.type == AP_ACK || p.type == AP_REJ || p.type == AP_BULLETIN || p.type == AP_QUERY)) {
 		char path[60];				// the path it came by: "SRC>DST,DIGI*,..." (for ?APRST)
 		int a = ax25_addr_end(f, len), k = 0;
 		k += ax25_get_addr(f + 7, path + k); path[k++] = '>';
@@ -592,34 +620,79 @@ static void team_message(const char *from, const char *text)	// a message to you
 	changed = 1;
 }
 void aprs_samples(const int16_t *x, int n) { afsk_samples(x, n); }
+static uint8_t inj_f[AX25_MAX];		// (aprs_inject and aprs_heard_tnc2: one buffer)
 void aprs_inject(const char *tnc2, int kind)	// the simulators and the web emulator: a frame as if heard
 {
-	static uint8_t f[AX25_MAX];
-	int n = ax25_from_tnc2(tnc2, f, sizeof f);
+	uint8_t *f = inj_f;
+	int n = ax25_from_tnc2(tnc2, f, sizeof inj_f);
 	if (n) on_frame(f, n, kind, 0);
 }
 // EA7JRS: a Yaesu radio's position heard in C4FM (its GPS inside the voice): on the list as a station, and for the
 // group watch, as an APRS beacon would be. Its symbol by the model: a car for the mobiles, a house for the FT-991A,
 // a repeater for the DR-1X / DR-2X, a person for the handhelds
-void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const char *radio)
+// EA7JRS: a station's position heard outside APRS (a Yaesu's GPS in C4FM, an ICOM's NMEA in D-STAR, a DMR radio's GPS
+// Info or LRRP): on the list, with how it came (kind) and a text, and for the group watch
+void aprs_heard_at(const char *call, int32_t lat_e5, int32_t lon_e5, int kind, const char *text, char sym_c)
 {
 	char k[10]; int n = 0;
 	while (n < 9 && call[n] && call[n] != ' ') { k[n] = call[n]; n++; }
 	k[n] = 0;
 	if (!n) return;
 	station_t *s = st_get(k);
-	s->count++; hhmm(&s->hour, &s->minute); s->kind = RXK_C4FM;
+	s->count++; hhmm(&s->hour, &s->minute); s->kind = (uint8_t)kind;
 	s->via[0] = 0; s->flags &= (uint8_t)~(ST_DIGI | ST_EMERG);
 	s->lat_e5 = lat_e5; s->lon_e5 = lon_e5; s->course = s->speed = -1; s->alt = -32768;
-	s->sym_t = '/';
-	s->sym_c = !radio ? '[' : radio[1] == 'T' && radio[2] == 'M' ? '>' : radio[0] == 'D' ? 'r' : !strcmp(radio, "FT-991A") ? '-' : '[';
-	char t[sizeof s->text]; char *p = t; const char *w = "C4FM ";
-	while (*w) *p++ = *w++;
-	for (w = radio ? radio : "Yaesu"; *w && p < t + sizeof t - 1; ) *p++ = *w++;
-	*p = 0; strcpy(s->text, t);
+	s->sym_t = '/'; s->sym_c = sym_c;
+	strncpy(s->text, text, sizeof s->text - 1); s->text[sizeof s->text - 1] = 0;
 	changed = 1;
 	team_heard(k);
 }
+// EA7JRS: a Yaesu radio's position heard in C4FM (its GPS inside the voice). Its symbol by the model: a car for the
+// mobiles, a house for the FT-991A, a repeater for the DR-1X / DR-2X, a person for the handhelds
+void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const char *radio)
+{
+	char t[28]; char *p = t; const char *w = "C4FM ";
+	while (*w) *p++ = *w++;
+	for (w = radio ? radio : "Yaesu"; *w && p < t + sizeof t - 1; ) *p++ = *w++;
+	*p = 0;
+	aprs_heard_at(call, lat_e5, lon_e5, RXK_C4FM, t, !radio ? '[' : (radio[1] == 'T' && radio[2] == 'M') ? '>' : radio[0] == 'D' ? 'r' : !strcmp(radio, "FT-991A") ? '-' : '[');
+}
+// EA7JRS: an APRS packet in TNC2 text heard outside APRS RF (D-PRS in D-STAR): parsed as one, but neither digipeated,
+// nor passed to KISS, nor answered (it did not come on the APRS frequency)
+void aprs_heard_tnc2(const char *tnc2, int kind)
+{
+	uint8_t *f = inj_f;
+	int n = ax25_from_tnc2(tnc2, f, sizeof inj_f);
+	if (n) on_frame(f, n, kind, 0);
+}
+
+// ---- EA7JRS: KISS from the computer. Its data frames wait in a queue instead of being lost when the channel is busy
+// or the radio is transmitting, and go out as a KISS TNC sends them: the channel heard clear for a slot time, then
+// sent with a chance of P / 256 each slot (p-persistence; full duplex: at once). The KISS parameters TXDELAY, P,
+// SlotTime and FullDuplex are taken (not kept over power off). The KISS port says the FEC: 0 the APRS app's, 1 plain
+// AX.25, 2 FX.25, 3 IL2P+CRC. 420 bytes hold five or six APRS frames; a frame waiting more than 30 s is dropped (the computer's software resends) ----
+static uint8_t kq[420]; static uint16_t kq_n;		// frames back to back: length (2), FEC (1), the frame
+static uint8_t k_txd, k_p = 63, k_slot = 10, k_full;	// TXDELAY (10 ms, 0: the APRS app's), P (0-255), SlotTime (10 ms)
+static uint32_t k_wait, k_age;
+uint32_t aprs_kiss_drops;
+void aprs_kiss_in(int cmd, const uint8_t *d, int n)
+{
+	int port = (cmd >> 4) & 15, c = cmd & 15;
+	if (cmd == 0xFF) return;					// return from KISS (stays in KISS here)
+	if (c != 0) {
+		if (n < 1) return;
+		if (c == 1) k_txd = d[0]; else if (c == 2) k_p = d[0]; else if (c == 3) k_slot = d[0]; else if (c == 5) k_full = d[0] != 0;
+		return;							// (4 TXtail and 6 SetHardware: nothing to do)
+	}
+	if (n < 16 || n > AX25_MAX) return;
+	if ((size_t)kq_n + 3u + (size_t)n > sizeof kq) { aprs_kiss_drops++; return; }
+	uint8_t fec = port == 1 ? FEC_AX25 : port == 2 ? FEC_FX25_16 : port == 3 ? FEC_IL2P : 0xFF;
+	kq[kq_n] = (uint8_t)n; kq[kq_n + 1] = (uint8_t)(n >> 8); kq[kq_n + 2] = fec;
+	memcpy(kq + kq_n + 3, d, (size_t)n);
+	kq_n = (uint16_t)(kq_n + 3 + n);
+}
+int aprs_kiss_waiting(void) { int k = 0; for (unsigned i = 0; i < kq_n; i += 3u + (unsigned)(kq[i] | kq[i + 1] << 8)) k++; return k; }
+static void kiss_pop(void) { unsigned l = 3u + (unsigned)(kq[0] | kq[1] << 8); memmove(kq, kq + l, kq_n - l); kq_n = (uint16_t)(kq_n - l); k_age = 0; }
 
 // ---- the timers: beacons, the queue, saving ----
 static uint32_t clear_ms, gap_ms = 0xFFFF, slot_ms = 200;
@@ -671,9 +744,23 @@ void aprs_tick(uint32_t ms)
 	int here = rf.hz == radio_aprs_hz();
 	if (here && rf.open) clear_ms = 0; else if (clear_ms < 0xFFFFFF) clear_ms += ms;
 	if (beacon_due && (beacon_due -= (int)ms) <= 0) beacon_due = -1;	// a query's answer: due now
+	if (kq_n && (k_age += ms) > 30000) { kiss_pop(); aprs_kiss_drops++; }	// (EA7JRS: KISS, too old)
 	if (rv.tx) return;
 	beacon_timers(ms);
 	if (digi_len && now_ms - digi_at > 5000) digi_len = 0;	// too late to be useful
+	if (kq_n && gap_ms >= 300 && (k_full || !here || clear_ms >= (uint32_t)k_slot * 10u)) {	// EA7JRS: KISS, p-persistence
+		if ((k_wait += ms) >= (uint32_t)k_slot * 10u) {
+			k_wait = 0;
+			if (k_full || rnd(256) <= k_p) {
+				unsigned l = (unsigned)(kq[0] | kq[1] << 8);
+				tx_fec = kq[2]; tx_txd_ms = (uint16_t)(k_txd * 10u);
+				int ok = radio_aprs_raw(kq + 3, (int)l);
+				tx_fec = 0xFF; tx_txd_ms = 0;
+				if (ok) { kiss_pop(); gap_ms = 0; slot_ms = 100 + rnd(400); }
+				return;
+			}
+		}
+	} else k_wait = 0;
 	if (gap_ms < 1500 || clear_ms < slot_ms) return;		// a gap after each of ours, the channel clear a moment
 	uint8_t *f = txf;
 	const int fmax = sizeof txf;

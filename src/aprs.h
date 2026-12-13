@@ -107,12 +107,19 @@ void aprs_cfg_dirty(void);		// saved a moment later
 void aprs_init(void);
 void aprs_samples(const int16_t *s, int n);	// 8 kHz receive audio
 void aprs_inject(const char *tnc2, int kind);	// the simulators: a frame in TNC2 text as if heard (kind: RXK_*)
-void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const char *radio);	// EA7JRS: a Yaesu radio's GPS in C4FM (radio: its model, 0 not known)
+void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const char *radio);
+void aprs_heard_at(const char *call, int32_t lat_e5, int32_t lon_e5, int kind, const char *text, char sym_c);	// EA7JRS: a position heard outside APRS
+void aprs_heard_tnc2(const char *tnc2, int kind);	// EA7JRS: an APRS packet heard outside APRS RF (D-PRS): listed, not digipeated nor answered
+int aprs_dprs_line(char *out, int max);	// EA7JRS: our position as a D-PRS line for D-STAR; 0 without a fix	// EA7JRS: a Yaesu radio's GPS in C4FM (radio: its model, 0 not known)
 void aprs_tick(uint32_t ms);		// from radio_tick: beacons, messages, acks, the digipeater, saving the settings
 int aprs_beacon_frame(uint8_t *out, int max);	// the position frame as it would go out now (no FCS); 0 none
 int aprs_beacon_now(void);		// the position frame out (the transmitter is already keyed on the APRS frequency)
 int aprs_send_raw(const uint8_t *frame, int len);	// a frame (no FCS) as tones, in the FEC set (its C bits set
 							// in place, the AX.25 2.0 way); the caller keys
+int aprs_tx_fec(void);			// EA7JRS: the FEC of the frame going out now (a KISS port's, or the APRS app's)
+void aprs_kiss_in(int cmd, const uint8_t *d, int n);	// EA7JRS: a KISS frame from the computer: its command byte, the rest
+int aprs_kiss_waiting(void);		// EA7JRS: KISS frames queued to send
+extern uint32_t aprs_kiss_drops;	// EA7JRS: KISS frames dropped (queue full, or waiting over 30 s)
 void aprs_set_path(int sel);		// 1.2: 0 WIDE1-1,WIDE2-1  1 WIDE2-1  2 WIDE2-2  3 WIDE1-1  4 none
 void aprs_my_call(char *out);		// "EA7JRS-9" (from Settings)
 const char *aprs_fec_name(int fec);

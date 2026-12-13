@@ -81,6 +81,20 @@ static int chunk; static uint32_t lock_n;
 #define VQ3 24
 static uint8_t vq[VQ3][9]; static volatile uint32_t vq_h, vq_t;
 static uint32_t last_t;
+// EA7JRS: the GPS blocks (mini-header 0x3n: D-PRS, or NMEA), gathered into lines; each line to dstar_gps_line
+void (*dstar_gps_line)(const char *line, int n);
+static char gps_rx[120]; static uint8_t gps_rn;
+static void gps_bytes(const uint8_t *d, int n)
+{
+	for (int i = 0; i < n; i++) {
+		char c = (char)d[i];
+		if (c == '\r' || c == '\n') {
+			if (gps_rn && dstar_gps_line) { gps_rx[gps_rn] = '\r'; dstar_gps_line(gps_rx, gps_rn + 1); }
+			gps_rn = 0;
+		} else if (c == '$' && gps_rn && gps_rx[gps_rn - 1] != '$') { gps_rn = 0; gps_rx[gps_rn++] = c; }	// a new sentence: the last one cut
+		else if (gps_rn < sizeof gps_rx - 2) gps_rx[gps_rn++] = c; else gps_rn = 0;
+	}
+}
 static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20): 5-byte blocks over two frames
 {
 	static uint8_t blk[6];
@@ -99,6 +113,8 @@ static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20):
 			memcpy(dstar.rpt2, slow_hdr + 3, 8); dstar.rpt2[8] = 0; dstar.flag1 = slow_hdr[0];
 			dstar.headers++; slow_have = 0;
 		}
+	} else if (type == 3 && n >= 1 && n <= 5) {	// EA7JRS: GPS data (D-PRS or NMEA)
+		gps_bytes(blk + 1, n);
 	} else if (type == 4 && n < 4) {	// the text message, 5 characters a block
 		for (int i = 0; i < 5; i++) dstar.text[5 * n + i] = (char)(blk[1 + i] >= 32 && blk[1 + i] < 127 ? blk[1 + i] : ' ');
 		dstar.text[20] = 0; txt_have |= (uint8_t)(1 << n);
@@ -133,7 +149,7 @@ static fsk4_cfg_t cfg = { 5, sync_syms, 24, 672, frame, 0, 0, 0, 0 };
 void dstar_start(void)
 {
 	for (int i = 0; i < 24; i++) sync_syms[i] = (int8_t)(gl(SLOW_SYNC, i) ? 3 : -3);
-	memset(&dstar, 0, sizeof dstar); vq_h = vq_t = 0; slow_have = txt_have = 0; lock_n = fsk4_syncs;
+	memset(&dstar, 0, sizeof dstar); vq_h = vq_t = 0; slow_have = txt_have = 0; lock_n = fsk4_syncs; gps_rn = 0;
 	mbe2400_dec_init(&dmem);
 	fsk4_start(&cfg);
 }
@@ -160,6 +176,7 @@ static volatile uint32_t p_head, p_tail;
 static uint8_t aq[8][9]; static volatile uint32_t a_head, a_tail;
 static uint8_t hdr_tx[41]; static char txt_tx[21];
 static int seq, tstate, twant_end, cycle;
+static char gps_tx[100]; static uint8_t gps_tn;	// (EA7JRS: the D-PRS line, dstartx_gps)
 static void bit(int b) { b ^= dstar_tx_invert; q[q_head % QN] = (uint8_t)(b ? 1 : 3); WX_SYNC(); q_head++; }	// 1: +3 (dibit 01), 0: -3
 static void bytes_lsb(const uint8_t *p, int nbits) { for (int i = 0; i < nbits; i++) bit(gl(p, i)); }
 void dstartx_start(const char *my, const char *ur, const char *text) { dstartx_start_via(my, ur, 0, 0, text); }
@@ -174,6 +191,7 @@ void dstartx_start_via(const char *my, const char *ur, const char *rpt1, const c
 	dstar_header_make(hdr_tx, m, sfx, ur && ur[0] ? ur : "CQCQCQ", rpt1 ? rpt1 : "DIRECT", rpt2 ? rpt2 : "DIRECT");
 	if (rpt1) { hdr_tx[0] = 0x40; uint16_t f = dstar_fcs(hdr_tx, 39); hdr_tx[39] = (uint8_t)f; hdr_tx[40] = (uint8_t)(f >> 8); }
 	memset(txt_tx, 0, sizeof txt_tx); if (text) strncpy(txt_tx, text, 20);
+	gps_tx[0] = 0; gps_tn = 0;		// (EA7JRS: dstartx_gps after this, if any)
 	q_head = q_tail = q_last = 0; p_head = p_tail = 0; a_head = a_tail = 0; seq = 0; tstate = 0; twant_end = 0; cycle = 0;
 	mbe2400_enc_init(&emem);
 	for (int k = 0; k < 64 * 2; k++) bit(!(k & 1));		// preamble 1010... (128 bits: the far end's squelch)
@@ -188,11 +206,19 @@ void dstartx_pcm(const int16_t *x, int n)
 	if (p_head - p_tail > 1024) p_tail = p_head - 1024;
 }
 void dstartx_stop(void) { twant_end = 1; }
+// EA7JRS: a GPS line (D-PRS) for this transmission, sent in the GPS blocks of the second and third superframes and then
+// every eighth pair (about every 3.4 s), between the text and the header
+void dstartx_gps(const char *line) { gps_tn = 0; if (!line) { gps_tx[0] = 0; return; } while (line[gps_tn] && gps_tn < sizeof gps_tx - 1) { gps_tx[gps_tn] = line[gps_tn]; gps_tn++; } gps_tx[gps_tn] = 0; }
 static void slow_tx(uint8_t out[3])	// the slow data of frame seq (1..20): text blocks in the first superframes, else the header
 {
 	uint8_t blk[6]; memset(blk, 0x66, 6);
 	int slot = (seq - 1) / 2;
+	int gc = cycle % 8, go = (gc - 1) * 50 + slot * 5;	// (EA7JRS: the GPS line in cycles 1 and 2 of every 8)
 	if (txt_tx[0] && cycle % 4 == 0 && slot < 4) { blk[0] = (uint8_t)(0x40 | slot); for (int i = 0; i < 5; i++) blk[1 + i] = (uint8_t)(txt_tx[5 * slot + i] ? txt_tx[5 * slot + i] : ' '); }
+	else if (gps_tn && (gc == 1 || gc == 2) && go < gps_tn) {
+		int n = gps_tn - go > 5 ? 5 : gps_tn - go;
+		blk[0] = (uint8_t)(0x30 | n); memcpy(blk + 1, gps_tx + go, (size_t)n);
+	}
 	else {
 		int off = slot * 5;
 		if (off < 41) { int n = 41 - off > 5 ? 5 : 41 - off; blk[0] = (uint8_t)(0x50 | n); memcpy(blk + 1, hdr_tx + off, (size_t)n); }

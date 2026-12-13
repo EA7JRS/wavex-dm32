@@ -424,6 +424,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_HIPOW: cal_set_high_full(v); break;	// EA7JRS
 	case SET_SSBSTEP: radio_ssb_step(ssbstep_hz[v < 3 ? v : 0]); break;	// EA7JRS
 	case SET_DGRX: ysf_dgid_rx = (uint8_t)(v < 100 ? v : 0); break;	// EA7JRS
+	case SET_SHAREPOS: radio_set_share_gps(v); break;	// EA7JRS: D-PRS and GPS Info too
 	case SET_HFPRE: rf_hf_preamp(hfpre_db[v < 5 ? v : 0]); if (!restoring && v) toast("Readings below 100 MHz less its gain"); break;	// EA7JRS
 	case SET_TOT: radio_set_tot(tot_s[v]); break;
 	case SET_ROGER: radio_set_roger(v); break;
