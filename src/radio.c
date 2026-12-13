@@ -15,6 +15,7 @@
 #include "bandplan.h"
 static int plan_ok(uint32_t hz, int kind, int automatic);	// EA7JRS: the band plan (below)
 static int share_gps;		// EA7JRS: Settings > Share GPS (radio_set_share_gps, below)
+static int sms_tms;		// EA7JRS: Settings > SMS format: Motorola TMS
 #include "board.h"
 #include "settings.h"
 #include "chans.h"
@@ -686,7 +687,7 @@ int radio_text_send(const char *t)
 		uint32_t tg = ch_tg();
 		int grp = ch_group();
 		if (!plan_ok(radio_tx_hz(), BP_DV, 0)) return 0;
-		if (!dmr_send_text(radio_tx_hz(), power_now(), tg ? tg : 9, grp, saved.dmr_id, t)) { why = "Can't send now"; return 0; }
+		if (!(sms_tms ? dmr_send_tms : dmr_send_text)(radio_tx_hz(), power_now(), tg ? tg : 9, grp, saved.dmr_id, t)) { why = "Can't send now"; return 0; }	// (EA7JRS: Motorola TMS by Settings)
 		sms_tx = 1; txing = 1; rv.tx = 1; changed = 1;
 		return 1;
 	}
@@ -1125,6 +1126,7 @@ int radio_ptt(int down)
 		if (crypt_tx_on() && (ham_hz(hz) || gmrs_hz(hz))) {
 			why = "No encryption on ham or GMRS"; return 0;
 		}
+		dmr_set_gps(share_gps && gps.fix && !crypt_tx_on(), gps.lat_e5, gps.lon_e5);	// EA7JRS: GPS Info (not with privacy: it would go in the clear)
 		if (!dmr_tx(1, hz, power_now(), tg ? tg : 9, grp, saved.dmr_id)) { why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band"; return 0; }
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 		return 1;
@@ -1558,6 +1560,19 @@ int radio_ysf_wx(int cmd, uint32_t room)
 }
 // EA7JRS: Settings > Share GPS also puts the position in D-STAR's slow data (D-PRS) and in DMR voice (GPS Info)
 void radio_set_share_gps(int on) { share_gps = on; }
+void radio_set_sms_tms(int on) { sms_tms = on; }
+// EA7JRS: a Motorola TMS to us that wants an ACK (a MOTOTRBO radio, or BrandMeister's SMS service, sends it again
+// until it has one): answered 1.5 s after it, when the radio is not transmitting
+static void tms_ack_tick(uint32_t ms)
+{
+	static uint32_t done_n, wait;
+	if (dmr_tms_ack_n == done_n) { wait = 0; return; }
+	if (!saved.dmr_id || dmr_tms_ack_for != saved.dmr_id) { done_n = dmr_tms_ack_n; return; }	// not to us
+	if ((wait += ms) < 1500 || txing || !dmr_active() || digital_now() != 1) return;
+	if (!plan_ok(radio_tx_hz(), BP_DV, 0)) { done_n = dmr_tms_ack_n; return; }
+	if (wait > 20000) { done_n = dmr_tms_ack_n; return; }		// no chance to send: given up
+	if (dmr_send_tms_ack(radio_tx_hz(), power_now(), dmr_tms_ack_to, saved.dmr_id, dmr_tms_ack_seq)) { done_n = dmr_tms_ack_n; sms_tx = 4; txing = 1; rv.tx = 1; changed = 1; }
+}
 // EA7JRS: a GPS line heard in D-STAR's slow data: D-PRS (an APRS packet) or an NMEA RMC sentence (the header's MY)
 static void dstar_gps(const char *l, int n)
 {
@@ -1709,8 +1724,35 @@ static int scan_digital(uint32_t ms, int call_on)
 	return 1;
 }
 
+// EA7JRS: a DMR radio's position (GPS Info in its voice, or an LRRP report) to the APRS list and the group watch, as
+// its callsign (the DMR ID list, else its talker alias, else the ID), once per radio or every 20 s
+static void dmr_pos_to_aprs(uint32_t ms)
+{
+	static uint32_t seen, last_id, age = 99999;
+	if (age < 99999) age += ms;
+	if (dmr_pos_seq == seen) return;
+	seen = dmr_pos_seq;
+	uint32_t id = dmr_pos_last;
+	const dmr_pos_t *p = dmr_pos_of(id);
+	if (!p || (id == last_id && age < 20000)) return;
+	last_id = id; age = 0;
+	char call[12] = { 0 }, name[16], t[28];
+	if (!iddb_find(id, call, name)) {
+		int n = 0;
+		if (dmr_call.src == id) while (n < 9 && dmr_call.alias[n] && dmr_call.alias[n] != ' ') { call[n] = dmr_call.alias[n]; n++; }
+		if (!n) { char d[12]; int k = 0; uint32_t v = id; do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < 9); while (k) call[n++] = d[--k]; }
+		call[n] = 0;
+	}
+	char *q = t; const char *w = "DMR ID ";
+	while (*w) *q++ = *w++;
+	{ char d[12]; int k = 0; uint32_t v = id; do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < 9); while (k) *q++ = d[--k]; }
+	*q = 0;
+	aprs_heard_at(call, p->lat_e5, p->lon_e5, RXK_DMR, t, '[');
+}
 void radio_tick(uint32_t ms)
 {
+	dmr_pos_to_aprs(ms);
+	tms_ack_tick(ms);
 	if ((dmr_transmitting() || phy_busy()) && !rf_transmitting()) radio_duty_add(ms);	// digital voice: counted here (EA7JRS)
 	if (dtmf_ms) { if (dtmf_ms <= ms) { dtmf_ms = 0; c7_dtmf(0, 0); } else dtmf_ms -= ms; }
 	// VOX (FM): the mic samples to the CPU while it is on; keys when speech starts and the channel is quiet

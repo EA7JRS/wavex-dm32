@@ -167,6 +167,10 @@ void dmr_stop(void) { sim_dmr = 0; }
 int dmr_active(void) { return sim_dmr; }
 static int sim_dmrtx;
 uint32_t sim_gw_dst; int sim_gw_grp;	// APRS+: the last destination sent (gateway tests)
+void dmr_set_gps(int on, int32_t a, int32_t b) { (void)on; (void)a; (void)b; }
+uint32_t dmr_tms_ack_to, dmr_tms_ack_for, dmr_tms_ack_n; uint8_t dmr_tms_ack_seq;
+int dmr_send_tms(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *t) { (void)a; (void)b; (void)c; (void)d; (void)e; (void)t; return 1; }
+int dmr_send_tms_ack(uint32_t a, int b, uint32_t c, uint32_t d, int e) { (void)a; (void)b; (void)c; (void)d; (void)e; return 1; }
 int dmr_tx(int on, uint32_t a, int b, uint32_t c, int d, uint32_t e) { sim_dmrtx = on; if (on) { sim_gw_dst = c; sim_gw_grp = d; }
 #ifndef WASM
 	if (on && getenv("SIM_DMRFAIL")) sim_dmrtx = 0;	// EA7JRS: tests: the repeater doesn't answer the wake-up
@@ -288,7 +292,7 @@ void dstartx_poll(void) {} void dstartx_stop(void) {} int dstartx_chunk(uint8_t 
 static int sim_wide; void rf_wide_rx(int on) { sim_wide = on; } void rf_hf_preamp(int db) { (void)db; } uint32_t rf_rx_max(void) { return sim_wide ? 1300000000u : 740000000u; }
 int rf_is_am(uint32_t hz) { return (hz >= 108000000u && hz < 136000000u) || (hz >= 26960000u && hz <= 27410000u); }
 int rf_is_air(uint32_t hz) { return hz >= 108000000u && hz < 136000000u; }
-dmr_pos_t dmr_pos[DMR_NPOS]; uint32_t dmr_pos_seq;
+dmr_pos_t dmr_pos[DMR_NPOS]; uint32_t dmr_pos_seq, dmr_pos_last;
 const dmr_pos_t *dmr_pos_of(uint32_t id) { static dmr_pos_t p = { 3187654, 4071280, -7400600 }; return id == p.id ? &p : 0; }
 int radio_share_position_sim;
 const char *port_clone(void) { return "No radio on the cable"; }
