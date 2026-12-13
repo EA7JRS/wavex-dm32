@@ -68,7 +68,7 @@ OK on the home screen. `1`-`9` open a tile, `0` the next page, Back home. The bo
 |---|---|
 | 1 | DV (P25 trunking, Reflectors, WIRES-X, DMR check), SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
 | 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, TOOLS |
-| 3 | GPS, IMAGES (SSTV, SSDV), MARINE (DSC, beacons, AIS) |
+| 3 | GPS, IMAGES (SSTV, SSDV), MARINE (DSC, beacons, AIS), MESSAGES |
 
 ## 4. Settings
 
@@ -237,6 +237,7 @@ Notes: SSB is received as USB only (LSB is refused). The radio's transmit limits
 - **Share GPS**: your position in DMR calls (GPS Info), D-STAR transmissions (D-PRS) and M17 transmissions (GNSS in the LSF).
 - **APRS frequency**: Settings > Zones & region > APRS: the presets, or **Custom** to type any 2 m frequency in kHz (144630 = 144.630 MHz, as in India); the row shows it.
 - **Audio**: lost frames are filled with the last good one, quieter each time (DMR, M17, P25, NXDN, C4FM, D-STAR); the voice is filtered to 250 Hz – 3.5 kHz and brought to an even level; after a gap in a call the radio waits a little longer before playing (Radio check shows *gaps* and the margin it learned).
+- **MESSAGES** (envelope tile, a red badge with the new ones): **Inbox** (everything received as text, newest first: APRS messages and bulletins, POCSAG and FLEX pages, DMR texts, WaveX texts, D-STAR and M17 text messages; OK reads it, # opens it in its app; 16 kept until power off), APRS messages, Pager, Text. Back returns to MESSAGES.
 - **Analog receive** (experimental): Settings > Channel > **SSB filter** and **AM filter** (1.7 kHz as before, 2.5 or 3.0 kHz: fuller speech), Settings > FM > **FM narrow** (6.25 kHz for crowded or weak channels) and **RX DSP**: Off (as before), Clean (voice filter and even level; in CW a narrow 700 Hz filter), + Notch (steady whistles out), + NR (less hiss), Notch+NR. With RX DSP on the audio comes about 80 ms later.
 - **M17 positions**: an M17 radio that sends its GNSS (OpenRTX) shows on the APRS list as heard by M17, with its text message as the comment.
 

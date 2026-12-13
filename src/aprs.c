@@ -3,6 +3,9 @@
 // WaveX DM-32: APRS (see aprs.h). The demodulator moved to afsk.c, the frames to ax25.c, the formats to aprs_fmt.c;
 // here: what the radio does with them. Defaults and limits follow the APRS LoRa+ tracker where they apply on 2 m FM.
 #include "aprs.h"
+// EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
+#include "inbox.h"
+extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
 #include "dprs.h"
 #include "afsk.h"
 #include "port.h"
@@ -416,6 +419,7 @@ static void got_message(const aprs_pkt_t *p, const char *path)
 		aprs_msg_t *m = msg_add();
 		strcpy(m->call, p->src); memcpy(m->id, p->to, 5); m->id[5] = 0; strcpy(m->text, p->text); m->state = MS_BULLETIN;
 		changed = 1; msgs_changed();
+		if (inbox_add) inbox_add(IN_APRS, p->src, p->text);	// (EA7JRS)
 		return;
 	}
 	if (!is_me(p->to)) return;				// ("EA7JRS" when your SSID is 0)
@@ -430,6 +434,7 @@ static void got_message(const aprs_pkt_t *p, const char *path)
 	aprs_msg_t *m = msg_add();
 	strcpy(m->call, p->src); strcpy(m->id, p->id); strcpy(m->text, p->text); m->state = MS_GOT;
 	msg_new++; changed = 1; msgs_changed();
+	if (inbox_add) inbox_add(IN_APRS, p->src, p->text);	// (EA7JRS)
 	team_message(p->src, p->text);			// "ping", and "EAI <code>" from the group
 }
 

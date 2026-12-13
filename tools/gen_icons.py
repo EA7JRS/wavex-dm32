@@ -163,6 +163,12 @@ def dual():
     d.polygon([(P(4), P(20)), (P(10), P(15)), (P(10), P(25))], fill=255)
     return im
 
+def mail():        # EA7JRS: MESSAGES, an envelope
+    im, d = new()
+    d.rounded_rectangle((P(3), P(7), P(27), P(23)), radius=P(2.5), fill=255)
+    d.line((P(4.2), P(8.6), P(15), P(16.6), P(25.8), P(8.6)), fill=0, width=W(2.2), joint="curve")
+    return im
+
 def phone():
     # a handset at 45 degrees: two ear/mouth pads joined by a curved grip
     im, d = new()
@@ -198,7 +204,7 @@ def anchor():     # EA7JRS: Marine (DSC, distress beacons, AIS): an anchor
 ICONS = [("radio", radio), ("scope", scope), ("scan", scan), ("chat", chat), ("contacts", contacts),
          ("recent", recent), ("zones", zones), ("channels", channels), ("gps", gps), ("aprs", aprs), ("sat", sat),
          ("fm", fm), ("weather", weather), ("repeat", repeat), ("tools", tools), ("settings", settings),
-         ("pager", pager), ("p25", p25), ("dual", dual), ("phone", phone), ("image", image), ("anchor", anchor)]
+         ("pager", pager), ("p25", p25), ("dual", dual), ("phone", phone), ("image", image), ("anchor", anchor), ("mail", mail)]
 
 def pack(im, s):
     b = bytearray()
