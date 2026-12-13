@@ -51,10 +51,16 @@ extern dmr_pos_t dmr_pos[DMR_NPOS];
 extern uint32_t dmr_pos_seq, dmr_pos_last;	// (EA7JRS: last: the ID the last report came from)
 const dmr_pos_t *dmr_pos_of(uint32_t id);	// 0 if none heard
 int dmr_send_text(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, const char *text);	// ETSI IP text
-int dmr_send_tms(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, const char *text);	// EA7JRS: Motorola TMS
-int dmr_send_tms_ack(uint32_t tx_hz, int power, uint32_t dst, uint32_t src, int seq);	// EA7JRS: our TMS ACK
-extern uint32_t dmr_tms_ack_to, dmr_tms_ack_for, dmr_tms_ack_n; extern uint8_t dmr_tms_ack_seq;	// EA7JRS: a TMS heard that wants an ACK (n counts them)
 void dmr_set_gps(int on, int32_t lat_e5, int32_t lon_e5);	// EA7JRS: GPS Info in our voice calls (Share GPS)
+// 1.5 (GitHub #75): with Baofeng's own firmware and the other makes: answers owed to private call requests, radio
+// checks, call alerts and confirmed texts (sent by dmr_reply_poll when allowed), what the screen says about them
+typedef struct { char kind; uint32_t from, seq; } dmr_ev_t;	// C private call request, L call alert, K our alert
+extern dmr_ev_t dmr_ev;						// acknowledged, P a radio check, Q our check answered
+extern uint32_t dmr_my_id;
+void dmr_set_my_id(uint32_t id);
+int dmr_reply_poll(uint32_t tx_hz, int power, int allowed);	// 1 if a reply went out now
+int dmr_send_check(uint32_t tx_hz, int power, uint32_t dst, int alert);	// a standard radio check (0) or call alert (1)
+void dmr_text_format(int f);			// texts sent as 0 Standard (UDP 5016, UTF-16LE), 1 ETSI (UTF-16BE), 2 Motorola TMS (UDP 4007)
 int dmr_send_position(uint32_t tx_hz, int power, uint32_t gateway, uint32_t src, int32_t lat_e5, int32_t lon_e5);	// APRS over DMR (LRRP)
 // the hotspot: every burst heard (kind: data type, or 0x100 | voice burst 1-6 = A-F, d its 12 / 27 bytes), and raw
 // bursts to send in direct-mode timing (type: data type with its 10 / 12 / 18 / 24 bytes, or 0x80 | voice index 0-5)

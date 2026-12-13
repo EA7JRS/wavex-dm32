@@ -25,6 +25,8 @@ int mdc_tones(uint8_t op, uint8_t arg, uint16_t unit, uint8_t tones[26]);
 // DTMF: the pair of a key, 0 if it isn't one
 int dtmf_pair(char key, uint16_t *low, uint16_t *high);
 
-// VOX: microphone samples in; vox_level 0 off, 1 (most sensitive) .. 5
-void vox_samples(const int16_t *x, int n);
-int vox_keyed(int level, uint32_t ms, int tx_level);	// main loop: 1 while speech is on (with a hang time); tx_level: the FD6818's mic reading while VOX transmits, else -1
+// VOX: the microphone's level in; vox_level 0 off, 1 (most sensitive) .. 5
+void vox_level_in(int v);	// 1.5: the mic level (ADC channel 1, 0..1023), every 10 ms while VOX is on (radio.c)
+int vox_keyed(int level, uint32_t ms, int tx);	// main loop: 1 while speech is on (with a hang time); tx: VOX is transmitting
+int vox_meter(void);		// 1.5: the mic level VOX reads now, -1 when none comes (the meter under Settings > FM > VOX)
+int vox_thr(int level);		// a VOX level's threshold (ADC units)

@@ -82,9 +82,9 @@ static int32_t row(uint32_t hz, int r)
 	return (t[i] << 4) + (((int32_t)t[i + 1] - t[i]) << 4) * (int32_t)rem / (int32_t)step;
 }
 
-// EA7JRS: High as the radio's FCC grant and EU type examination rate it, 5 W (the Mid drive), unless the full PA is
-// chosen (Settings > High power: 8-9 W, the PA's top)
-static uint8_t high_full;
+// 1.5 (PR #86, EA7JRS): Settings > Channel > High power. Full (to start, as the stock firmware): High drives the PA to
+// its top; 5 W: High gives what the radio's FCC grant and EU type examination rate it at (the Mid drive)
+static uint8_t high_full = 1;
 void cal_set_high_full(int on) { high_full = (uint8_t)(on != 0); }
 int cal_high_full(void) { return high_full; }
 uint16_t cal_drive(uint32_t hz, int level)

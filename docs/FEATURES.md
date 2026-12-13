@@ -1,47 +1,56 @@
-# WaveX DM-32 features (0.6.1)
+# WaveX DM-32 features
 
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
 
-## APRS group watch, Group page and EAI (EA7JRS, on 1.4)
-- [b] Group watch (ARTS-like, by APRS): five callsigns (* on a station's card), IN / OUT by time unheard (5 to 60 min) and by distance (5 to 100 km), a banner and chimes on the change; poll: "ping" to the silent ones; "ping" answered "pong, 73!" (as the tracker)
-- [b] Group page (5 in the list; after Yaesu's GM): members with distance, bearing and age; # radar (the map with the group only); OK the card (GO TO, message); * ping, 0 ping all, 1 a quick text to all IN
-- [b] EAI by message: "EAI <code>" from a member starts your emergency for 1 to 50 min, "EAI STOP <code>" ends it; answers "EAI ON nmin" / "EAI OFF"; no answer to a wrong code or sender; off by default
-- [b] Emergency signal on the channel: half-second beeps every 2.5 s, or the microphone open 50 s of every 60; "SOS DE call" in Morse at the start and every 10 min
-- [b] Man down: no key for 5 to 30 min starts the emergency, with a warning 30 s before
-- [b] IARU region for what sends by itself (CW beacon, fox, ARTS): Region 1 144-146 / 430-440 MHz, Region 2 144-148 / 222-225 / 420-450, Region 3 144-148 / 430-440; Auto by GPS, last position or time zone, or by hand; the narrower plan where the border is not a line
-- [b] APRS by satellite: 145.825 MHz with the path ARISS,WIDE2-1; 144.660 (Japan, 1200 baud) and 144.620 (South Korea) in the list
-- [b] Scope: the width on the label (+/-250 kHz, it showed the 12.5k step); frequency scale; a marker (* #, knob) with frequency and S level, OK listens there; P1 P2 signal to signal; S units in the S-meter colours, peak hold, noise floor; waterfall scaled to the noise; widths +/-100 kHz to +/-2 MHz with +/-1 MHz added (1 3), 5 centres on the marker, 0 pauses
-- [b] VOR: the 20 nearest of 3651 (OurAirports, public domain, 40 kB, no names) with distance, bearing and radio horizon; OK tunes (AM) with the Morse decoder; the ident heard against the one expected (dots and dashes); radial (magnetic, WMM) and bearing from the GPS, not measured; Up/Down next VOR, # GO TO
-- [b] Weather: SAME decoded (520.83 baud AFSK, 2 of 3 or majority) on the NOAA channels and during the background look (kept listening up to 20 s); the alert screen with event, originator, time, duration, areas, sender; county codes (up to 4, in their own flash sector): others kept dimmed and their 1050 Hz tone ignored; tests kept silent; pages NOAA (S-meters), alerts, APRS weather (nearest first, pressure), area; no NOAA heard: the radio stays and the APRS page opens
-- [b] LED "All" (led.c): TX red; emergency (yours, received until a key, weather alert) red 0.25 s on/off as the tracker's alarm; RX green; muted by tone or code orange; unread APRS message / text / page orange 1 s every 5 s as the tracker's message LED; scanning a green blink a second; screen dim: low battery red blink every 5 s, idle green blink
-- [b] Themes APRS+ auto / light / dark / amber / red / green / blue (gfx.c, the palettes of the S.A.T.-APRS+, Navtex and Wefax web pages): auto by the sun's altitude at the GPS or last position (geo_sun_alt; no position: 8-20 h); light maps the fixed colours to the page's darker ones; night maps every colour to its scale (accent, warning, danger, the rest by brightness)
-- [b] ARTS as Yaesu's: with the channel's or the VFO's DCS code, a poll of about a second every 25 s (15 / 30), IN RANGE / OUT OF RANGE (four polls unheard) with a banner and chimes, callsign in Morse every 10 min (Morse app > CW beacon > Mode: ARTS); not tried against a Yaesu
-- [b] Time with no GPS: from the UTC stamps of APRS stations (two packets within two minutes of each other; no date), or typed as local time and date (Clock, Down)
-- [b] SSDV images (Tools > SSDV images; ssdv.c, rs8.c): the APRS LoRa+ tracker's FSK (4800 Bd +/-1.2 kHz or 2400 Bd, sync 2D D4, the packet without its 0x55, either polarity), Reed-Solomon and CRC-32, decoded straight to pixels an MCU at a time, drawn 220 x 165 as packets come, the last image in flash (112 packets); tests in tests/ssdv_test.c
+## 1.5
+- [x] DMR with Baofeng's own firmware and other makes (#75): private call requests, radio checks (ETSI and Motorola forms) and call alerts answered; confirmed data acknowledged; Motorola TMS texts read and acknowledged; texts with their own header read. Settings > DMR & digital > DMR replies (On: answers only this radio's ID) and Text format (Standard, ETSI, Motorola); WaveX texts as in 1.4
+- [x] Radio check and call alert sent as the standard CSBKs; a request's copies shown once
+- [x] P25 receiver: integrate-and-dump C4FM, soft-decision Golay (Chase), syndrome table, NID flywheel; Radio check shows P25's DSP by part (EA7JRS, #85)
+- [x] P25: the scan passes encrypted calls; encrypted voice muted
+- [x] DMR roaming from Settings: Roaming On / Keep TG, Roam below, Roam after, Roam now (SK2 key); the card back on the channel's talk group after a call; DTMF lead-in (EA7JRS, #77, #66)
+- [x] dPMR receive: the caller's and the called ID from CCHs with a good CRC (#83)
+- [x] SSTV transmit: Robot 36/72, Martin M1/M2, Scottie S1/S2 with the VIS code, the start-up picture (whole or filling the frame) or a test card, the callsign in a bar and in Morse; FM, ham bands, not the satellite sub-bands; PC loopback test through the receiver
+- [x] SSTV receive starts on the VIS code in its mode; a Morse ID is no line sync; SSTV keeps the radio in FM while open (EA7JRS, #90, #88)
+- [x] FLEX pager 1600 bps 2-level (P2000), capcode filter, Pager mode and Page alert rows (remko janse, #60)
+- [x] FM radio presets: 10, # saves, * lists (remko janse, #65); RDS name piece by piece, PI from corrected blocks, 2B radio text
+- [x] Weather: SAME alerts for up to four counties, an alerts page, the NOAA channels with S-meters, APRS weather (EA7JRS, #56)
+- [x] Satellites: sorted by the next pass, pass to the second, sky and pointing pages, Doppler on both links, SO-50's 74.4 Hz (EA7JRS, #48)
+- [x] APRS by satellite (145.825, ARISS path), Japan 1200, South Korea (EA7JRS, #52); APRS QSY (#70); APRS+ themes (#58)
+- [x] APRS group watch: in / out of range, radar, ping and poll (answered only with Answer queries on), man down, emergency signal (EA7JRS, #71); My beacon page; Packet sound
+- [x] Scope: frequency scale, marker, S units, peak hold, noise floor, a waterfall scaled to it, pause (EA7JRS, #53)
+- [x] Hunt: a list of the six strongest signals found (1-6 listens, * clears); attenuator (0)
+- [x] VOR: the nearest VORs (OurAirports), tune, ident check, the radial from the GPS (EA7JRS, #54)
+- [x] SSDV images in FSK, 4800 / 2400 Bd, kept in flash (EA7JRS, #68)
+- [x] Tone finder: CTCSS and DCS from the flat audio (EA7JRS, #45)
+- [x] Morse app: CW beacon, fox and ARTS (EA7JRS, #44, #72), all Off until set
+- [x] Repeaters with their mode (48-byte records), tools/repeaters.html (EA7JRS, #69)
+- [x] IARU region (Auto from the GPS, or set) for what the radio sends by itself (EA7JRS, #50)
+- [x] Audio: Mic TX for FM and for the digital modes, FM RX gain, digital RX AGC and RX gain (EA7JRS, #78, #76); Roger Off / On / Long / Low / Melody and Roger level
+- [b] Mic meter while transmitting in the digital modes
+- [x] Transmit: High power Full (default, as stock) or 5 W; never 406.0-406.1 MHz; factory range to 470 MHz; 50 % duty over 6 min for automatic sends (EA7JRS, #86); Freq trim in 0.1 ppm (#67)
+- [x] Encryption refused on the ham bands of Region 1 only when the region is known
+- [x] Outdoor theme (#75), LED patterns (EA7JRS, #57), screens drawn without clearing first (EA7JRS, #80, #74), Settings rows in one size, the Apps screen ring (Eric, #93)
+- [x] Waypoints with an arrow, N E S W, distance and bearing; the compass asks to move for a heading; Time zone: # opens the UTC offset; the clock keeps counting when the GPS drops (EA7JRS, #46)
+- [x] Call app keeps P1, P2, Back and OK while transmitting; hands-free talk ends after 3 min with no TX limit; Key lock on a held key unlocks too; GPS app * turns the GPS on and off
+- [x] Signal path built at -O2 with queue barriers (EA7JRS, #81)
+- [x] make demo: the browser emulator served locally (Eric, #51)
+- [ ] VOX: taken out of 1.5 while it is rebuilt on the mic level the factory firmware reads (ADC channel 1); a level kept from 1.4 is cleared
 
-## Repeaters with their mode (EA7JRS, on 1.4)
-- [b] The Repeaters zone takes 48-byte records too: a channel record as your own channels' (mode FM / DMR / NXDN / P25 / YSF / M17 / D-STAR, receive and transmit tones, DMR color code, slot and talk group) and the position; the 32-byte list still works
-- [b] tools/repeaters.html: your own RepeaterBook export (CSV or JSON), or a CHIRP or Anytone CSV, read in the browser, nearest first from a position, sent over the cable (PC link, 'Q'); tools/test_repeaters.mjs checks it (node)
-- [b] The channel list says which digital mode (DMR, DS, YSF, P25, NXDN, M17) where it showed "D"
-
-## APRS QSY (EA7JRS, on 1.4)
-- [b] A station's or object's card shows the voice frequency it announces (APRS 1.2 FREQSPEC: "146.940MHz T100 -060 R25k", or an object named "146.94-R"): frequency, offset (the band's usual one when not said), tone (T to send, C both ways, D a DCS code, lower case narrow, Toff), range; 0 tunes the VFO there in FM with those as Settings rows (as the APRS LoRa+ tracker's QSY)
-
-## DMR roaming (EA7JRS, on 1.4; issue #66)
-- [b] Roaming now works from Settings: it used to start only after Trunking had been used, and on DMR it judged the repeater by the last FM reading (so a look began only after a wake-up wasn't answered)
-- [b] Settings > DMR > Roaming: Off / On / Keep TG: with Keep TG the talk group, slot and call type you were on go with you from repeater to repeater (the card says "TALKGROUP (roaming)"); a channel picked by hand ends it
-- [b] Roam below (-90 to -115 dBm) and Roam after (5 s to 2 min); a change only for a repeater 6 dB better (or when this one isn't heard); at most 32 repeaters looked at (the Repeaters zone is nearest first)
-- [b] A repeater that didn't answer a wake-up is left out for 5 minutes and the next best is taken
-- [b] SK2 key: Roam now
-- [b] The card goes back to the channel's talk group when a call ends with no destination (it showed TG 0)
-- [b] Settings > FM > DTMF lead-in: 0.3 to 2 s of carrier before the dialer's first digit (repeaters, EchoLink)
+### 1.5 in detail: DMR roaming (EA7JRS, #77; issue #66)
+- [x] Roaming now works from Settings: it used to start only after Trunking had been used, and on DMR it judged the repeater by the last FM reading (so a look began only after a wake-up wasn't answered)
+- [x] Settings > DMR > Roaming: Off / On / Keep TG: with Keep TG the talk group, slot and call type you were on go with you from repeater to repeater (the card says "TALKGROUP (roaming)"); a channel picked by hand ends it
+- [x] Roam below (-90 to -115 dBm) and Roam after (5 s to 2 min); a change only for a repeater 6 dB better (or when this one isn't heard); at most 32 repeaters looked at (the Repeaters zone is nearest first)
+- [x] A repeater that didn't answer a wake-up is left out for 5 minutes and the next best is taken
+- [x] SK2 key: Roam now
+- [x] The card goes back to the channel's talk group when a call ends with no destination (it showed TG 0)
+- [x] Settings > FM > DTMF lead-in: 0.3 to 2 s of carrier before the dialer's first digit (repeaters, EchoLink)
 - tests/roam_test.sh (needs build/sim): 10 checks
 
-## Audio settings that say RX or TX (EA7JRS, on 1.4; issue #76)
-- [b] Settings > FM > "Mic TX" (it was "Mic"): the microphone gain, for FM and, unless set apart, the digital modes
-- [b] Settings > DMR & digital > "Mic TX": the digital modes' own microphone gain (As FM, or 0-7), set when you key up in a digital mode
-- [b] Settings > DMR & digital > "RX AGC" (it was "Digital level"), and "RX gain": the decoded voice's fixed gain when the AGC is off (-6 to +12 dB)
+### 1.5 in detail: audio settings that say RX or TX (EA7JRS, #78; issue #76)
+- [x] Settings > FM > "Mic TX" (it was "Mic"): the microphone gain, for FM and, unless set apart, the digital modes
+- [x] Settings > DMR & digital > "Mic TX": the digital modes' own microphone gain (As FM, or 0-7), set when you key up in a digital mode
+- [x] Settings > DMR & digital > "RX AGC" (it was "Digital level"), and "RX gain": the decoded voice's fixed gain when the AGC is off (-6 to +12 dB)
 - [b] Transmitting FM, the home meter shows the microphone (the FD6818's mic amplitude, 6 dB a segment) in the S-meter's colours instead of the power level in red
 
 ## 1.4

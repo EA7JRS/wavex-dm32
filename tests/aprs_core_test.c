@@ -15,6 +15,7 @@ radio_view_t rv; rf_status_t rf; saved_t saved;	// (gps and gps_good: the real g
 static char sent[16][200]; static int nsent, busy, beacons, sent_fec[16];
 static uint32_t aprs_hz = 144800000;
 uint32_t radio_aprs_hz(void) { return aprs_hz; }
+int radio_aprs_rx_busy(void) { return 0; }
 int radio_aprs_raw(const uint8_t *f, int n)
 {
 	if (busy) return 0;
@@ -247,11 +248,16 @@ int main(void)
 	for (int i = 0; i < 20; i++) aprs_tick(100);
 	CHECK(aprs_team_event(ev) == TEAM_OUT && aprs_team[1].state == TEAM_OUT, "heard, but 50 km away with 5 km set");
 	aprs_cfg.team_km = 0;
-	// ping: asked and answered
-	nsent = 0;
+	// ping: answered only with Answer queries on (as ?APRS?: nobody else makes the radio transmit until chosen)
+	aprs_cfg.queries = 0; nsent = 0;
 	aprs_inject("EA7TTA-9>APRS::EA7JRS-9 :ping{7", 0);
+	for (int i = 0; i < 100; i++) aprs_tick(100);
+	{ int pong = 0; for (int i = 0; i < nsent; i++) if (strstr(sent[i], "pong")) pong = 1; CHECK(!pong, "ping not answered with Answer queries off"); }
+	aprs_cfg.queries = 1; nsent = 0;
+	aprs_inject("EA7TTA-9>APRS::EA7JRS-9 :ping{8", 0);
 	for (int i = 0; i < 100 && !strstr(sent[nsent ? nsent - 1 : 0], "pong"); i++) aprs_tick(100);
 	{ int pong = 0; for (int i = 0; i < nsent; i++) if (strstr(sent[i], ":EA7TTA-9 :pong, 73!")) pong = 1; CHECK(pong, "ping answered with pong (%d frames)", nsent); }
+	aprs_cfg.queries = 0;
 	// EAI by message: only from a member, only with the code
 	aprs_cfg.eai = 1; strcpy(aprs_cfg.eai_code, "MAYDAY7"); aprs_cfg.eai_min = 3;	// 5 min
 	aprs_emergency(0);

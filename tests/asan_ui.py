@@ -160,6 +160,20 @@ def main():
         for m in range(12): t += ['sk1', 't:200'] * (m + 1) + ['hold:sk1', 't:400', 'up', 't:100', 'PTT', 't:100', 'PTTUP', 't:100']
         t += ['#', 't:%d' % (3000 if QUICK else 20000), '#', 't:300']
         run('channel mode: every zone ticked, side %s' % side, t, dict(CH, SIM_POKE='v1=4,x211=1'))
+    # 3d. 1.5: the SSTV app's send page (#): every mode and picture, sent (the simulator runs the tones through without
+    # waiting), a key in the middle of a picture and of the Morse ID after it (scankey), the refusals (no callsign, the
+    # satellite band the app starts on, the TX limit, a digital VFO), with and without a start-up picture in the flash
+    boot = os.path.join(WORK, 'boot.bin')
+    img = bytearray(b'\xff' * (0x720000 + 16 + 240 * 320 * 2)); img[0x720000:0x720008] = b'WXBI' + struct.pack('<HH', 240, 320)
+    img[0x720010:] = bytes((i * 7) & 255 for i in range(240 * 320 * 2))
+    open(boot, 'wb').write(img)
+    for flash in ('/nonexistent', boot):
+        for poke, call in (('', ['mycall']), ('', []), ('v0=0,v11=1', ['mycall']), ('f=1,v0=1', ['mycall'])):
+            t = ['gps'] + call + ['t:300', 'open:21', 't:300', '#', 't:300', 'ok', 't:200', 'back', 't:200', '1', '4', '5', '5', '2', 'ok', 't:1600', '#', 't:300']
+            for m in range(7): t += ['ok' if m == 3 else 'down', 't:100', '*', 't:100']
+            t += ['#', 't:300', 'scankey:40', 'ok', 't:300', 'down', 'scankey:300', '#', 't:300', 'back', 't:300', '#', 'up', 'ok', 't:2000', 'back', 'back', 't:300']
+            env = dict(CH, SIM_FLASH=flash, **({'SIM_POKE': poke} if poke else {}))
+            run('SSTV send page, %s, %s%s' % ('a start-up picture' if flash == boot else 'no picture', 'callsign' if call else 'no callsign', ', ' + poke if poke else ''), t, env)
     # 4. Settings: every group, every row stepped through its values (both ways)
     for g in range(9):
         t = ['gps', 't:300', 'ok', 'p1', 'ok'] + ['down'] * g + ['ok', 't:200']

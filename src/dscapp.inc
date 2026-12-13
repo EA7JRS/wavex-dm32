@@ -5,17 +5,18 @@
 // yellow); a call's card has who called, who it is about, the nature of distress, the position (with distance and
 // bearing from your GPS), the time, the channel proposed and GO TO. A distress or urgency call opens the alert window
 // wherever you are; a call with a position goes to the APRS list as a ship (its MMSI). PTT does nothing here: channel
-// 70 is for DSC only, and this radio is not a marine one. Up to two MMSIs of your own (#, kept in saved.x[178..185]): a
+// 70 is for DSC only, and this radio is not a marine one. Up to two MMSIs of your own (#, kept in xplus.c's sector): a
 // call to one of them, or an area call over where you are, opens the alert window too, as "for you". # on a call (or in
 // its alert) listens on the channel it proposes (16 for distress and urgency without one); with Auto channel on (*,
-// saved.x[177]) the radio goes there by itself for those calls, as a marine radio does. Back, or 5 minutes without a
+// saved.x[177] bit 0) the radio goes there by itself for those calls, as a marine radio does. Back, or 5 minutes without a
 // signal, brings it back to channel 70. Receive only: no acknowledgement is sent. Included by ui.c after sar.inc ----
 static int dsc_moved, dsc_pv, dsc_pz, dsc_pi, dsc_sel, dsc_view = -1; static uint32_t dsc_ph, dsc_s, dsc_ms;
 static int dsc_order[NDSC];		// the list newest first
 static int dsc_listen_ch; static uint32_t dsc_lms;	// listening on a working channel (0: on channel 70), how long without a signal
 static int dsc_edit; static uint32_t dsc_num; static int dsc_num_n;	// the MMSI being typed (dsc_view -2): which, digits
-static uint32_t dsc_my(int i) { uint32_t v; memcpy(&v, &saved.x[178 + 4 * i], 4); return v > 999999999u ? 0 : v; }
-static void dsc_my_set(int i, uint32_t v) { memcpy(&saved.x[178 + 4 * i], &v, 4); settings_dirty(); }
+static uint32_t dsc_my(int i) { uint32_t v; memcpy(&v, xplus() + XP_MMSI1 + 4 * i, 4); return v > 999999999u ? 0 : v; }
+static void dsc_my_set(int i, uint32_t v) { memcpy(xplus() + XP_MMSI1 + 4 * i, &v, 4); xplus_save(); }
+#define DSC_AUTO ((int)xbits(177, 0, 1))	// Auto channel (x[177] bit 0)
 static int dsc_you(const dsc_call_t *c)	// 1 or 2: for one of your MMSIs (or an area call over you); 0 not
 {
 	for (int i = 0; i < 2; i++) if (dsc_for_me(c, dsc_my(i), gps.fix || gps.had_fix, gps.lat_e5, gps.lon_e5)) return i + 1;
@@ -106,7 +107,7 @@ static void dsc_list_draw(void)
 		gfx_fill(6 + 5, y + 10, 3, 34, col);
 	}
 	gfx_text_c(&f_tiny, SAFE_W / 2, 274, "OK: the call   #: my MMSI", C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 290, saved.x[177] ? "*: auto channel  On" : "*: auto channel  Off", saved.x[177] ? C_GREEN : C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 290, DSC_AUTO ? "*: auto channel  On" : "*: auto channel  Off", DSC_AUTO ? C_GREEN : C_DIM, C_BG);
 }
 static void dsc_card_draw(void)
 {
@@ -205,7 +206,7 @@ static void dsc_key(int k)
 		return;
 	}
 	if (k == K_HASH) { dsc_edit = 0; dsc_num = 0; dsc_num_n = 0; dsc_view = -2; dsc_draw(); return; }
-	if (k == K_STAR) { saved.x[177] = !saved.x[177]; settings_dirty(); dsc_list_draw(); return; }
+	if (k == K_STAR) { xbits_set(177, 0, 1, !DSC_AUTO); settings_dirty(); dsc_list_draw(); return; }
 	if (k == K_DOWN && ndsc) { dsc_sel = (dsc_sel + 1) % ndsc; dsc_list_draw(); return; }
 	if (k == K_UP && ndsc) { dsc_sel = (dsc_sel + ndsc - 1) % ndsc; dsc_list_draw(); return; }
 	if (k == K_OK && ndsc) { dsc_view = dsc_sel; dsc_draw(); return; }
@@ -223,7 +224,7 @@ static int dsc_tick(uint32_t ms)
 	if ((dsc_ms += ms) >= 1000) { dsc_ms -= 1000; dsc_s++; dsc_tick_s(dsc_s); }
 	int f = dsc_new();
 	if (f >= 0) dsc_aprs(&dsc_list[f].c);
-	if (f >= 0 && dsc_moved && saved.x[177] && !dsc_listen_ch) {	// Auto channel: as a marine radio, to a call for you or a distress
+	if (f >= 0 && dsc_moved && DSC_AUTO && !dsc_listen_ch) {	// Auto channel: as a marine radio, to a call for you or a distress
 		const dsc_call_t *c = &dsc_list[f].c;
 		int ch = dsc_call_ch(c);
 		if (ch && (dsc_you(c) || c->fmt == DSC_FMT_DISTRESS || c->cat == DSC_CAT_DISTRESS)) dsc_listen(ch);
@@ -237,3 +238,6 @@ static int dsc_tick(uint32_t ms)
 	}
 	return f;
 }
+
+void ui_demo_mmsi(int i, uint32_t v) { dsc_my_set(i, v); }	// (tests: sim.c)
+uint32_t ui_demo_mmsi_get(int i) { return dsc_my(i); }

@@ -12,5 +12,6 @@ extern phy_stats_t phy_stats;
 void phy_data_burst(void);	// call right before phy_tx_begin: a text burst, allowed on GMRS as FM is
 int phy_tx_begin(uint32_t tx_hz, int power, uint16_t dev_hz, uint8_t idle, phy_source_t src, phy_mic_t mic);
 void phy_poll(void);		// main loop: the watchdog
-int phy_busy(void);		// still transmitting (the last chunk and the idle tail included)
+int phy_busy(void);		// still transmitting (the last chunk and the idle tail included). Not a plain question: when
+				// the layer is off it also turns the modem's interrupts off (DMR's and VOX's), so only while it sends
 void phy_abort(void);

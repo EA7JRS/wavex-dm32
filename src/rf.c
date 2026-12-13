@@ -145,11 +145,12 @@ static void state_rx(void)
 	fd_wr(0x30, 0xBFF1);
 }
 
-static int trim_ppm;
-void rf_trim_ppm(int p) { trim_ppm = p; }
+static int trim_t;			// 1.5 (#67): the trim in 0.1 ppm (it was whole ppm)
+void rf_trim_ppm(int p) { trim_t = p * 10; }
+void rf_trim_tenths(int t) { trim_t = t < -50 ? -50 : t > 50 ? 50 : t; }
 static void set_freq(uint32_t hz)
 {
-	hz = (uint32_t)((int64_t)hz + (int64_t)hz * trim_ppm / 1000000);	// Settings > Freq trim (a crystal a little off)
+	hz = (uint32_t)((int64_t)hz + (int64_t)hz * trim_t / 10000000);	// Settings > Freq trim (a crystal a little off)
 	uint32_t f = (hz + 5) / 10;
 	fd_wr(0x30, 0x0000);
 	if (section == 'B') fd_wr(0x40, 0x34F0);
@@ -159,6 +160,24 @@ static void set_freq(uint32_t hz)
 	fd_wr(0x39, (uint16_t)(f >> 16));
 }
 
+// 1.5 (Nicola's #76: RX and TX audio set apart): Settings > FM > RX gain, -6..+6 dB on the FM (and AM) receive audio,
+// in the FD6818's AF gains (0x48, as the chip family's: bits 11:10 a first stage of 0 / -6 / -12 / -18 dB, bits 9:4 a
+// second of 0.5 dB steps). 0 dB leaves each section's own word. The digital modes write their own 0x48 (rf_dmr)
+static int fm_rx_db;
+static uint16_t af48(uint16_t base)
+{
+	if (!fm_rx_db) return base;
+	int g1 = (base >> 10) & 3, g2 = (base >> 4) & 63, dac = base & 15, half = g2 + 2 * fm_rx_db;	// the second stage first
+	while (half > 63 && g1 > 0) { g1--; half -= 12; }	// out of room: 6 dB less loss in the first stage
+	while (half < 0 && g1 < 3) { g1++; half += 12; }
+	if (half > 63) { dac += (half - 63 + 2) / 4; half = 63; }	// still out of room (section B starts at 0 dB there):
+	if (half < 0) { dac -= (-half + 2) / 4; half = 0; }		// the DAC gain after them, about 2 dB a step
+	dac = dac < 0 ? 0 : dac > 15 ? 15 : dac;
+	return (uint16_t)((base & 0xF000u) | (uint16_t)(g1 << 10) | (uint16_t)(half << 4) | (uint16_t)dac);
+}
+static int dmr_mode;
+static void fm_af(void) { fd_wr(0x48, af48(section == 'B' ? 0xB386 : 0xBBBF)); }	// (after the FM tables)
+void rf_fm_rx_db(int db) { fm_rx_db = db; if (section == 'A' || section == 'B') { if (!dmr_mode) fm_af(); } }
 static void load(char s)
 {
 	fd_wr(0x00, 0x8000);		// soft reset
@@ -168,6 +187,7 @@ static void load(char s)
 	for (int i = 0; i < 16; i++) fd_wr(0x09, gain09[i]);
 	if (s == 'A') { fd_table(a_post, N(a_post)); fd_table(a_fm, N(a_fm)); }
 	else { fd_table(b_tail, N(b_tail)); fd_table(b_fm, N(b_fm)); }
+	if (fm_rx_db) fd_wr(0x48, af48(s == 'B' ? 0xB386 : 0xBBBF));	// 1.5: Settings > FM > RX gain
 }
 
 static int locked(int ms)		// 0x0C bit 9: the synthesizer locked, three reads in a row
@@ -200,7 +220,9 @@ static void pa_safe(void)
 static int decode_route;
 // 1.1.3: VOX listening: the mic stays on the HR_C7000's codec (PTB14 = 0) while the speaker is off, so vox_samples()
 // hears the mic. With PTB14 = 1 (the mic on the FD6818's analog path, as an idle receiver had it) the codec heard no mic,
-// and VOX keyed on whatever the floating input read: on the newer radios it keyed after a PTT tap and never let go
+// and VOX keyed on whatever the floating input read: on the newer radios it keyed after a PTT tap and never let go.
+// 1.5: no longer used (rf_vox_listen isn't called): VOX reads the mic level on ADC channel 1 as the factory does, with
+// the mic where an idle receiver has it
 static int vox_route;
 static void speaker(int on)	// the receiver's audio to the speaker, amplifier on
 {
@@ -360,13 +382,19 @@ int rf_is_air(uint32_t hz) { return hz >= AIR_LO && hz < AIR_HI; }	// 1.3.1: the
 int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (!cb_fm && hz >= 26955000u && hz <= 27410000u); }	// (26.955: Poland's channel 1)
 void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10) { rf_tune_tone(hz, wide, ctcss_x10, 0); }
 
+// 1.5 (Discord, Eric: fox hunting close in): Hunt's attenuator. The band's LNA stays off, so a strong transmitter a
+// few metres away no longer fills the meter and its direction shows again; the FM receive paths only (the caller
+// retunes), never DMR's
+static int atten;
+void rf_atten(int on) { atten = on != 0; }
+int rf_atten_on(void) { return atten; }
 void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs)
 {
 	int am = rf_is_am(hz) || want_am;
 	if (open_now) { speaker(0); open_now = 0; }
 	pa_safe();
-	pin_out(PIN_UHF_LNA, hz >= UHF_FROM);
-	pin_out(PIN_VHF_LNA, hz < UHF_FROM);
+	pin_out(PIN_UHF_LNA, !atten && hz >= UHF_FROM);
+	pin_out(PIN_VHF_LNA, !atten && hz < UHF_FROM);
 	set_freq(hz);
 	fd_wr(0x43, am ? 0x0048 : wide ? 0x3028 : (section == 'B' ? 0x3048 : 0x4008));
 	if (am || want_ssb) rx_sub(0, 0); else rx_sub(ctcss_x10, dcs);	// 1.2.1: before the receiver is on
@@ -491,8 +519,8 @@ int rf_level(void)		// one quick signal reading at the current frequency (scope,
 void rf_quick_tune(uint32_t hz)	// retune without touching the audio or the tone (scope sweeps)
 {
 	if (section == '-') return;
-	pin_out(PIN_UHF_LNA, hz >= UHF_FROM);
-	pin_out(PIN_VHF_LNA, hz < UHF_FROM);
+	pin_out(PIN_UHF_LNA, !atten && hz >= UHF_FROM);
+	pin_out(PIN_VHF_LNA, !atten && hz < UHF_FROM);
 	set_freq(hz);
 	state_rx();
 	cur_hz = hz;
@@ -502,7 +530,7 @@ uint16_t rf_reg(uint8_t r) { return fd_rd(r); }
 
 // ---- transmit (FM) ----
 static int txing, tx_dcs;
-static uint32_t tx_since;		// EA7JRS: when this transmission began (millis), for the duty cycle
+static uint32_t tx_since;		// 1.5 (PR #86): when this transmission began (millis), for the duty cycle
 void radio_duty_add(uint32_t ms);
 static uint16_t tx_drive, r24;
 static uint32_t tx_hz;
@@ -515,7 +543,6 @@ void rf_vox_listen(int on)		// 1.1.3: see vox_route
 int rf_mic_level(void) { return txing && section != '-' ? (int)(fd_rd(0x64) & 0x7FFF) : -1; }	// 1.1.3: the FD6818's mic amplitude in FM TX
 // Battery saver (1.1): the receiver chip naps (register 0x30 off, 0x37 into its sleep setting, as the stock firmware
 // does it) and wakes with its own 0x37 value back; the caller retunes after waking
-static int dmr_mode;
 static uint16_t r37_awake; static int napping;
 void rf_sleep(int on)
 {
@@ -555,11 +582,10 @@ int tx_policy(void) { return txpol.mode <= 2 ? txpol.mode : 1; }	// anything unk
 #else
 #define IN_220(hz) 0
 #endif
-// EA7JRS: transmit only where the radio's FCC grant and EU type examination say it does (136-174 and 400-470 MHz,
-// 2AJGM-DM32UV / B2507035): the PA reaches 480 MHz, but 470-480 was never tested for it. (220 MHz only in a
-// -DWAVEX_TX220 build, as before)
-// EA7JRS: and never in 406.0-406.1 MHz, the Cospas-Sarsat distress beacons' band (ITU RR 5.266 / 5.267; the FCC grant
-// lists 400-406 and 406.1-470 MHz)
+// 1.5 (PR #86, EA7JRS): transmit only where the radio's FCC grant and EU type examination say it does (136-174 and
+// 400-470 MHz, 2AJGM-DM32UV / B2507035): the PA reaches 480 MHz, but 470-480 was never tested for it. (220 MHz only in
+// a -DWAVEX_TX220 build, as before.) And never in 406.0-406.1 MHz, the Cospas-Sarsat distress beacons' band (ITU RR
+// 5.266 / 5.267; the FCC grant lists 400-406 and 406.1-470 MHz)
 int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u && !(hz >= 406000000u && hz <= 406100000u)) || IN_220(hz); }
 // EA7JRS: with the IARU region known (region.c: GPS, the last position or the time zone), only that region's amateur
 // bands: Region 1 144-146 and 430-440 MHz, Region 2 144-148 and 420-450 (and 222-225), Region 3 144-148 and 430-440.
@@ -718,6 +744,7 @@ void rf_dmr(int on, uint32_t rx_hz)	// DMR receive on rx_hz (on), or back to FM 
 		cur_tone = 0xFFFF; cur_dcs = 0;
 	} else if (dmr_mode) {
 		if (section == 'B') { fd_wr(0x73, B_AFC_ON); fd_table(b_fm, N(b_fm)); } else fd_table(a_fm, N(a_fm));	// FM as before
+		if (fm_rx_db) fm_af();				// 1.5: Settings > FM > RX gain
 		cur_tone = 0xFFFF; b_af = 0;
 	}
 	dmr_mode = on;

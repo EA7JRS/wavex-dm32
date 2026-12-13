@@ -409,7 +409,8 @@ void p25_poll(void)
 		// looked for Golay words "beyond correction", which a perfect code never shows, so bad frames played as noise
 		int16_t *f = vf[vf_tail % NVF];
 		int what = conceal_imbe(&p25_conceal, f, vf_e0[vf_tail % NVF], vf_et[vf_tail % NVF]);
-		if (what == CONCEAL_MUTE) memset(pcm, 0, sizeof pcm); else imbe_decode(f, pcm);
+		// 1.5 (Discord): an encrypted call (no P25 keys here) is silence, not the noise its frames decode to
+		if (what == CONCEAL_MUTE || (p25.es_ok && p25.alg != 0x80)) memset(pcm, 0, sizeof pcm); else imbe_decode(f, pcm);
 		{ uint32_t dt = board_ticks() - t0, us = dt / 84u; if (us > p25_dec_us) p25_dec_us = us; p25_t_voc += dt; }
 		voice_out(pcm);
 		WX_SYNC(); vf_tail++;

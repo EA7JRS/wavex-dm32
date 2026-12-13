@@ -98,7 +98,9 @@ static void pcm_isr(void)
 	C7(0x3B0) = 0x10;
 	if (st == P_OFF || !mic) return;
 	static int16_t b[80];
-	for (int i = 0; i < 80; i++) b[i] = MIC[i];
+	int pk = c7_mic_pk;				// 1.5 (#76): the mic meter on digital transmit
+	for (int i = 0; i < 80; i++) { int v = MIC[i]; b[i] = (int16_t)v; if (v < 0) v = -v; if (v > pk) pk = v; }
+	c7_mic_pk = (uint16_t)(pk > 65535 ? 65535 : pk);
 	mic(b, 80);
 }
 

@@ -8,7 +8,6 @@
 //  the burst and the next timeslot interrupt unkeys it, so the radio hears the other slot.
 #include "dmr.h"
 #include "dmr_gps.h"
-#include "dmr_tms.h"
 #include "crypt.h"
 #include "t3.h"
 #include "hw.h"
@@ -194,13 +193,29 @@ void dmr_set_repeater(int on) { repeater = on; }
 // first, 0x04C11DB7 from 0, stored least significant octet first). Texts read: ETSI IP text (SAP 4, UDP to 5016,
 // UTF-16BE), Motorola TMS (UDP to 4007, its header, UTF-16LE) and ETSI defined short data (DPF 13, SAP 10).
 // Send: ETSI IP text, unconfirmed (a full IPv4 / UDP header, 12.x.y.z / 225.x.y.z addresses), after preamble CSBKs.
-uint32_t dmr_tms_ack_to, dmr_tms_ack_for, dmr_tms_ack_n; uint8_t dmr_tms_ack_seq;	// EA7JRS: a TMS that wants an ACK
 dmr_msg_t dmr_msgs[DMR_NMSG];
 int dmr_nmsg;
 uint32_t dmr_msg_seq;
 static uint8_t pkt[288];
-static int data_left, data_len, data_sap, data_dpf, data_group, data_pad;
+static int data_left, data_len, data_sap, data_dpf, data_group, data_pad, data_ns;
 static uint32_t data_src, data_dst;
+// 1.5 (GitHub #75: texts and private calls with Baofeng's own firmware): replies this radio owes another one (radio.c
+// sends them, when Settings > DMR & digital > DMR replies is on and it may transmit there): the answer to a private
+// call request, a radio check or a call alert (a CSBK), or the acknowledgement of a confirmed data packet
+uint32_t dmr_my_id;
+static uint8_t rp_b[10], rp_type; static uint32_t rp_at;		// the reply, its burst type (0x30 CSBK, 0x60 header), when asked
+static uint32_t tms_to, tms_at; static uint8_t tms_seq, tms_hi;	// a Motorola text's own acknowledgement owed (UDP 4007)
+static uint32_t dd_c, dd_src, dd_t;		// the last confirmed packet shown (a copy sent again is not shown twice)
+dmr_ev_t dmr_ev;							// what the screen says about them (seq counts)
+static void ev(char kind, uint32_t from)	// (the copies a request comes in, or one sent again within 1.5 s: shown once)
+{
+	static char lk; static uint32_t lf, lt;
+	uint32_t now = board_ticks();
+	if (kind == lk && from == lf && now - lt < 1500u * TICK_MS) { lt = now; return; }
+	lk = kind; lf = from; lt = now;
+	dmr_ev.kind = kind; dmr_ev.from = from; dmr_ev.seq++;
+}
+static void owe(const uint8_t *b, uint8_t type) { for (int i = 0; i < 10; i++) rp_b[i] = b[i]; rp_type = type; rp_at = board_ticks(); }
 static uint32_t crc32_dmr(const uint8_t *p, int n)
 {
 	uint32_t c = 0;
@@ -220,7 +235,7 @@ static void data_header(const volatile uint8_t *h)
 	data_dst = id24(h + 2); data_src = id24(h + 5);
 	if (data_dpf == 2) { data_left = h[8] & 0x7F; data_pad = (h[0] & 0x10) | (h[1] & 0x0F); }		// unconfirmed
 	else if (data_dpf == 13) { data_left = (h[0] & 0x30) | (h[1] & 0x0F); data_pad = h[9]; data_sap = 10; }	// defined short data
-	else if (data_dpf == 3) { data_left = h[8] & 0x7F; data_pad = (h[0] & 0x10) | (h[1] & 0x0F); }	// confirmed: blocks carry 2 extra octets
+	else if (data_dpf == 3) { data_left = h[8] & 0x7F; data_pad = (h[0] & 0x10) | (h[1] & 0x0F); data_ns = (h[9] >> 4) & 7; }	// confirmed: blocks carry 2 extra octets
 	else data_left = 0;
 	if (data_left > 24) data_left = 0;
 	data_len = 0;
@@ -254,11 +269,53 @@ static void text16(const uint8_t *p, int n, int le, char *o, int max)	// UTF-16 
 	}
 	o[k] = 0;
 }
+// 1.5 (GitHub #75: "a sender notification without the message"): a text in UTF-16 found wherever it starts, in either
+// byte order: the longest run of printable characters, as pairs with a zero byte on one side. Baofeng's, Hytera's and
+// Motorola's own formats put headers of their own before it (a request ID, addresses, a sequence octet), which the
+// fixed offsets read as the text: one octet off, every character came out wrong
+static int text_run(const uint8_t *p, int n, char *o, int max)
+{
+	int best = 0, bo = 0, bl = 0;
+	for (int le = 1; le >= 0; le--)		// (a tie: little-endian, Hytera's and Motorola's: one octet off, a run reads
+						// the same text but for its ends, where the wrong order takes in a checksum octet)
+		for (int s = 0; s < 2; s++) {
+			int run = 0, at = s;
+			for (int i = s; i + 1 < n; i += 2) {
+				unsigned c = le ? (unsigned)(p[i] | p[i + 1] << 8) : (unsigned)(p[i] << 8 | p[i + 1]);
+				int ok = (c >= 32 && c < 127) || c == 10 || c == 13 || (c >= 0xA0 && c < 0x100);
+				if (ok) { if (!run) at = i; run++; if (run > best) { best = run; bo = at; bl = le; } } else run = 0;
+			}
+		}
+	if (best < 1) return 0;
+	int k = 0;
+	for (int i = 0; i < best && k < max - 1; i++) {
+		const uint8_t *q = p + bo + 2 * i;
+		unsigned c = bl ? (unsigned)(q[0] | q[1] << 8) : (unsigned)(q[0] << 8 | q[1]);
+		if (c == 13 || c == 10) { if (k && o[k - 1] != ' ') o[k++] = ' '; continue; }	// (Motorola's start with CR LF)
+		o[k++] = (char)(c < 127 ? c : '?');
+	}
+	while (k && o[k - 1] == ' ') k--;
+	o[k] = 0;
+	return k;
+}
 static void data_done(void)
 {
 	char t[64];
 	int n = data_len - 4 - data_pad;			// the user octets
 	if (n <= 0 || crc32_dmr(pkt, data_len - 4) != (uint32_t)(pkt[data_len - 4] | pkt[data_len - 3] << 8 | pkt[data_len - 2] << 16 | (uint32_t)pkt[data_len - 1] << 24)) { dmr_stats.bad_data++; return; }
+	// 1.5: a confirmed packet to us: the sender waits for its acknowledgement (else it sends it again and says it
+	// failed). The response header: DPF 1, the same SAP, to the sender from us, no blocks; class 0 type 1 (ACK) with
+	// its N(S)
+	int dup = 0;
+	if (data_dpf == 3 && !data_group && dmr_my_id && data_dst == dmr_my_id) {
+		uint8_t r[10] = { 0x01, (uint8_t)(data_sap << 4), 0, 0, 0, 0, 0, 0, 0x00, (uint8_t)(0 << 6 | 1 << 3 | (data_ns & 7)) };
+		r[2] = (uint8_t)(data_src >> 16); r[3] = (uint8_t)(data_src >> 8); r[4] = (uint8_t)data_src;
+		r[5] = (uint8_t)(dmr_my_id >> 16); r[6] = (uint8_t)(dmr_my_id >> 8); r[7] = (uint8_t)dmr_my_id;
+		owe(r, 0x60);
+		{ uint32_t c = crc32_dmr(pkt, data_len - 4) | 1;	// (a copy sent again: acknowledged, not shown twice; dmr_poll forgets it after 10 s)
+		  dup = c == dd_c && data_src == dd_src;
+		  dd_c = c; dd_src = data_src; dd_t = board_ticks(); }
+	}
 	if (data_sap == 4 && n > 28 && (pkt[0] >> 4) == 4) {	// IPv4 / UDP
 		int ihl = (pkt[0] & 15) * 4;
 		if (pkt[9] != 17 || ihl + 8 > n) return;
@@ -275,27 +332,75 @@ static void data_done(void)
 			}
 			return;
 		}
-		if (dport == 5016) text16(u, un, 0, t, sizeof t);
-		else if (dport == 4007 && un > 4) {		// TMS (EA7JRS: dmr_tms.c; the text began an octet early before)
-			int ack, seq;
-			if (dmr_tms_parse(u, un, t, sizeof t, &ack, &seq) != 1) return;
-			if (ack && !data_group) { dmr_tms_ack_to = data_src; dmr_tms_ack_for = data_dst; dmr_tms_ack_seq = (uint8_t)seq; dmr_tms_ack_n++; }	// radio.c answers
+		if (dport == 5016) {
+			text16(u, un, 0, t, sizeof t);
+			// 1.5: not ETSI's plain UTF-16BE (Hytera's header and UTF-16LE, a byte order mark...): the text where it is
+			{ int L = (int)strlen(t), q = 0; for (int i = 0; i < L; i++) q += t[i] == '?';
+			  if (!(t[0] == '#' && t[1] == 'W') && (L * 2 < un - 8 || q * 4 > L)) text_run(u, un, t, sizeof t); }
+		} else if (dport == 4007 && un > 4) {		// TMS: 2-octet length, header, address size and address, then
+			int hdr = u[2], al = u[3];		// the sequence number (bit 7: an octet more), then the text
+			if ((hdr & 0x1F) != 0) return;		// an ACK, not text
+			// 1.5: the sender asked for an acknowledgement (bit 6): owed to it (Motorola's radios say the text failed
+			// without it), sent by dmr_reply_poll after the data's own
+			if ((hdr & 0x40) && !data_group && dmr_my_id && data_dst == dmr_my_id && 4 + al < un) {
+				tms_to = data_src; tms_at = board_ticks(); tms_seq = u[4 + al] & 0x1F;
+				tms_hi = (u[4 + al] & 0x80) && 5 + al < un ? (uint8_t)((u[5 + al] >> 5) & 3) : 0;
+			}
+			if (!text_run(u + 3, un - 3, t, sizeof t)) return;	// 1.5: the UTF-16LE text wherever the header ends
+		} else if (un >= 4) {				// 1.5: another port (a Hytera or Baofeng text): the UTF-16 in it, if any
+			if (text_run(u, un, t, sizeof t) < 2) return;
 		} else return;
-		msg_add(t);
+		if (!dup) msg_add(t);
 	} else if (data_sap == 10 && n > 0) {		// defined short data: 8-bit text (ISO 8859-1 as ASCII)
 		int k = 0;
 		for (int i = 0; i < n && k < (int)sizeof t - 1; i++) t[k++] = (char)(pkt[i] >= 32 && pkt[i] < 127 ? pkt[i] : '?');
 		t[k] = 0;
-		msg_add(t);
+		if (!dup) msg_add(t);
 	}
 }
-static void data_block(const volatile uint8_t *b)
+static void data_block(const volatile uint8_t *b, int size)
 {
-	int off = data_dpf == 3 ? 2 : 0, len = 12 - off;	// confirmed blocks: serial number and CRC-9 first
+	int off = data_dpf == 3 ? 2 : 0, len = size - off;	// confirmed blocks: serial number and CRC-9 first
 	for (int i = 0; i < len && data_len < (int)sizeof pkt; i++) pkt[data_len++] = b[off + i];
 	if (--data_left == 0) data_done();
 }
 
+// 1.5 (GitHub #75: private calls and checks from Baofeng's own firmware): the standard CSBKs another radio sends to
+// ours by its ID (ETSI TS 102 361-2; the radio check and call alert forms as RadioFoundry's dmr-data.md gives them),
+// octets 4-6 and 7-9 the two IDs. Answers are owed (owe), radio.c sends them
+static void csbk_rx(const volatile uint8_t *d)
+{
+	int op = d[0] & 0x3F, fid = d[1];
+	uint32_t a = id24(d + 4), b = id24(d + 7);
+	uint8_t r[10];
+	if (!dmr_my_id) return;
+	for (int i = 0; i < 10; i++) r[i] = d[i];
+	switch (op) {
+	case 0x04:				// UU_V_Req: a private call to us asks first ("No ACK" on its screen without an answer)
+		if (fid || a != dmr_my_id) return;
+		r[0] = 0x80 | 0x05; r[3] = 0x20;	// UU_Ans_Rsp, Proceed: to it, from us, the service options as asked
+		r[4] = d[7]; r[5] = d[8]; r[6] = d[9];
+		r[7] = (uint8_t)(dmr_my_id >> 16); r[8] = (uint8_t)(dmr_my_id >> 8); r[9] = (uint8_t)dmr_my_id;
+		owe(r, 0x30); ev('C', b);
+		return;
+	case 0x1F:				// a call alert to us: shown, and acknowledged (Ack_Rsp, the IDs swapped)
+		if (fid || a != dmr_my_id) return;
+		r[0] = 0x80 | 0x20; r[4] = d[7]; r[5] = d[8]; r[6] = d[9];
+		r[7] = (uint8_t)(dmr_my_id >> 16); r[8] = (uint8_t)(dmr_my_id >> 8); r[9] = (uint8_t)dmr_my_id;
+		owe(r, 0x30); ev('L', b);
+		return;
+	case 0x20:				// our call alert acknowledged
+		if (a == dmr_my_id) ev('K', b);
+		return;
+	case 0x24: {				// a radio check. Motorola's form (FID 0x10): 4-6 the checker, 7-9 the radio checked,
+		int moto = fid == 0x10, req = moto ? !(d[3] & 0x80) : (d[3] & 0x80) != 0;	// asked with 00 in octet 3;
+		uint32_t checked = moto ? b : a, checker = moto ? a : b;	// ETSI's (FID 0): 4-6 the radio checked, asked with 80
+		if (req && checked == dmr_my_id) { r[3] ^= 0x80; owe(r, 0x30); ev('P', checker); }	// the answer: the request, bit 7 turned
+		else if (!req && checker == dmr_my_id) ev('Q', checked);	// our check answered
+		return;
+	}
+	}
+}
 static void deframe(void)
 {
 	uint32_t info = C7(0x390);
@@ -343,7 +448,7 @@ static void deframe(void)
 		for (int i = 0; i < 27; i++) q[i] = VRAM[i];
 		vqb[vq_head % VQ] = (uint8_t)burst;
 		if (burst == 1) crypt_rx_burst_a(board_ticks() / TICK_MS);
-		WX_SYNC(); vq_head++;
+		WX_SYNC(); vq_head++;			// 1.5 (PR #81): the slot written before it is handed over
 		last_voice_t = board_ticks();
 		dmr_stats.bursts++;
 	} else if (dtype == 1 && crc_ok) {
@@ -357,9 +462,12 @@ static void deframe(void)
 	} else if (dtype == 6 && crc_ok) {		// a data header: a packet starts
 		if (want_ts && ts && ts != want_ts) return;
 		data_header(RXRAM);
-	} else if (dtype == 7 && data_left) {		// a rate 1/2 block of it
+	} else if ((dtype == 7 || dtype == 8 || dtype == 10) && data_left) {	// a block of it: rate 1/2, 3/4 (1.5), 1 (1.5)
 		if (want_ts && ts && ts != want_ts) return;
-		data_block(RXRAM);
+		data_block(RXRAM, dtype == 8 ? 18 : dtype == 10 ? 24 : 12);
+	} else if (dtype == 3 && crc_ok) {		// 1.5: a CSBK: a private call request, a radio check, a call alert
+		if (want_ts && ts && ts != want_ts) return;
+		csbk_rx(RXRAM);
 	} else if (dtype == 2 && crc_ok) {
 		if (want_ts && ts && ts != want_ts) return;
 		dmr_call.active = 0; voice_slot = -1;
@@ -498,7 +606,7 @@ static void tx_tick(void)
 			uint8_t v27[27];
 			for (int f = 0; f < 3; f++) {		// the 49 bits (privacy onto them), then the FEC
 				uint8_t bits[49];
-				if (tq_head != tq_tail) { const uint8_t *s = tq[tq_tail % TQ]; WX_SYNC(); tq_tail++; for (int i = 0; i < 49; i++) bits[i] = (uint8_t)((s[i >> 3] >> (7 - (i & 7))) & 1); }
+				if (tq_head != tq_tail) { const uint8_t *s = tq[tq_tail % TQ]; for (int i = 0; i < 49; i++) bits[i] = (uint8_t)((s[i >> 3] >> (7 - (i & 7))) & 1); WX_SYNC(); tq_tail++; }
 				else memcpy(bits, silence_bits, 49);
 				crypt_tx_frame(bits, tx_sf, tx_n * 3 + f);
 				ambe_encode(bits, v27 + 9 * f);
@@ -603,7 +711,9 @@ static void pcm_wr_isr(void)
 {
 	C7(0x3B0) = 0x10;
 	if (!txing) return;
-	for (int i = 0; i < 80; i++) micq[(mic_head + (uint32_t)i) & (MQ - 1)] = MIC[i];
+	int pk = c7_mic_pk;				// 1.5 (#76): the mic meter on digital transmit
+	for (int i = 0; i < 80; i++) { int v = MIC[i]; micq[(mic_head + (uint32_t)i) & (MQ - 1)] = (int16_t)v; if (v < 0) v = -v; if (v > pk) pk = v; }
+	c7_mic_pk = (uint16_t)(pk > 65535 ? 65535 : pk);
 	WX_SYNC(); mic_head += 80;
 	if (mic_head - mic_tail > MQ) mic_tail = mic_head - MQ;
 }
@@ -810,6 +920,62 @@ static int send_udp(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t
 	irq_restore(p);
 	return 1;
 }
+// 1.5 (GitHub #75): a reply owed (csbk_rx, data_done), sent once the other radio has stopped (70 ms with nothing
+// heard) and within 2 s of what asked for it: a CSBK twice in a row, a response header once. allowed 0 (Settings >
+// DMR replies off, a receive-only channel, the cable's hotspot): dropped
+static int send_reply(uint32_t tx_hz, int power, const uint8_t *b10, uint8_t type, int copies)
+{
+	if (!active || txing || rf.section == '-' || !tx_policy_ok(tx_hz, 1)) return 0;
+	nb = 0; bi = 0;
+	for (int k = 0; k < copies; k++) { memset(bd[nb], 0, 12); memcpy(bd[nb], b10, 10); bt[nb++] = type; }
+	spk_on(0);
+	rf_dmr_tx_setup(tx_hz, power);
+	tx_lc[6] = (uint8_t)(dmr_my_id >> 16); tx_lc[7] = (uint8_t)(dmr_my_id >> 8); tx_lc[8] = (uint8_t)dmr_my_id;
+	want_ts_tx = want_ts ? want_ts : 1; tx_failed = 0; wake_try = 0; data_mode = 1; parity = 0;
+	tx_state = T_DATA;
+	uint32_t p = irq_off();
+	if (!repeater) C7(0x400) = 0xC3;
+	else if (!tc_locked()) { C7(0x400) = 0xC3; tx_state = T_WAKE1; }
+	C7(0x408) = 0;
+	txing = 1; txk_t = board_ticks(); txk_try = 0;
+	irq_restore(p);
+	return 1;
+}
+int dmr_reply_poll(uint32_t tx_hz, int power, int allowed)
+{
+	uint32_t now = board_ticks();
+	if (!rp_type && tms_to) {		// a Motorola text's acknowledgement: 00 03 BF 00 and its sequence number
+		if (!allowed || now - tms_at > 5000u * TICK_MS) { tms_to = 0; return 0; }
+		if (txing || now - last_burst_t < 70u * TICK_MS) return 0;
+		uint8_t a[6] = { 0x00, 0x03, 0xBF, 0x00, tms_seq, 0 }; int an = 5;
+		if (tms_hi) { a[1] = 0x04; a[4] = (uint8_t)(0x80 | tms_seq); a[5] = (uint8_t)(tms_hi << 5); an = 6; }
+		uint32_t to = tms_to; tms_to = 0;
+		return send_udp(tx_hz, power, to, 0, dmr_my_id, 4007, a, an);
+	}
+	if (!rp_type) return 0;
+	if (!allowed || now - rp_at > 2000u * TICK_MS) { rp_type = 0; return 0; }
+	if (txing || now - last_burst_t < 70u * TICK_MS) return 0;
+	uint8_t b[10], t = rp_type;
+	for (int i = 0; i < 10; i++) b[i] = rp_b[i];
+	rp_type = 0;
+	return send_reply(tx_hz, power, b, t, t == 0x30 ? 2 : 1);
+}
+// 1.5: a standard radio check (ETSI form: octet 3 = 0x80, 4-6 the radio checked, 7-9 us) or call alert (4-6 it, 7-9
+// us) to dst, as Baofeng's own firmware and the other makes answer them; their answers come back as events Q / K
+int dmr_send_check(uint32_t tx_hz, int power, uint32_t dst, int alert)
+{
+	if (!dmr_my_id) return 0;
+	uint8_t b[10] = { (uint8_t)(0x80 | (alert ? 0x1F : 0x24)), 0x00, 0x00, (uint8_t)(alert ? 0x00 : 0x80),
+		(uint8_t)(dst >> 16), (uint8_t)(dst >> 8), (uint8_t)dst, (uint8_t)(dmr_my_id >> 16), (uint8_t)(dmr_my_id >> 8), (uint8_t)dmr_my_id };
+	return send_reply(tx_hz, power, b, 0x30, 2);
+}
+void dmr_set_my_id(uint32_t id) { dmr_my_id = id; }
+// 1.5 (GitHub #75): Settings > DMR & digital > Text format. 0 Standard: UTF-16LE on UDP 5016, what Anytone, TYT and
+// Baofeng's own firmware call "DMR standard" (KF7EEL's HBNet notes, from an AT-D878UV; ETSI TS 102 361-3 says big-
+// endian, which is 1 ETSI, as WaveX 1.4 sent: a radio reading little-endian showed the sender with an empty message).
+// 2 Motorola: TMS on UDP 4007. Every format is read whichever is set. WaveX's own ("#WX...") always go as 1.4 sent them
+static int txt_fmt;
+void dmr_text_format(int f) { txt_fmt = f; }
 int dmr_send_sig(uint32_t tx_hz, int power, uint32_t dst, uint32_t src, char kind)	// a call signal (private, not logged)
 {
 	static const char h[] = "#WXC ";
@@ -817,40 +983,30 @@ int dmr_send_sig(uint32_t tx_hz, int power, uint32_t dst, uint32_t src, char kin
 	for (int i = 0; i < 6; i++) { b[2 * i] = 0; b[2 * i + 1] = (uint8_t)(i < 5 ? h[i] : kind); }
 	return send_udp(tx_hz, power, dst, 0, src, 5016, b, 12);
 }
-static void msg_sent(uint32_t src, uint32_t dst, int group, const char *text);
 int dmr_send_text(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, const char *text)	// ETSI IP text
 {
-	uint8_t b[120]; int tl = 0;
-	while (text[tl] && tl < 60) { b[2 * tl] = 0; b[2 * tl + 1] = (uint8_t)text[tl]; tl++; }
-	if (!send_udp(tx_hz, power, dst, group, src, 5016, b, 2 * tl)) return 0;
-	msg_sent(src, dst, group, text);
-	return 1;
-}
-// EA7JRS: the same as a Motorola TMS (an ACK asked for when to a radio), and our TMS ACK; 16 preamble CSBKs
-int dmr_send_tms(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, const char *text)
-{
-	static uint8_t seq;
-	uint8_t b[132];
-	int m = dmr_tms_text(text, seq & 0x1F, !group, b, sizeof b);
-	udp_pre = 16; int ok = send_udp(tx_hz, power, dst, group, src, 4007, b, m); udp_pre = 4;
-	if (!ok) return 0;
-	seq++;
-	msg_sent(src, dst, group, text);
-	return 1;
-}
-int dmr_send_tms_ack(uint32_t tx_hz, int power, uint32_t dst, uint32_t src, int seq)
-{
-	uint8_t b[8]; int m = dmr_tms_ack(seq, b);
-	udp_pre = 16; int ok = send_udp(tx_hz, power, dst, 0, src, 4007, b, m); udp_pre = 4;
-	return ok;
-}
-static void msg_sent(uint32_t src, uint32_t dst, int group, const char *text)
-{
+	uint8_t b[128]; int tl = 0;
+	int f = text[0] == '#' && text[1] == 'W' && text[2] == 'X' ? 1 : txt_fmt;
+	if (f == 2) {			// 1.5 (GitHub #75): Motorola's TMS (UDP 4007): length, header A0 (sequence follows,
+		static uint8_t seq;	// no ACK asked), no address, the sequence number (5 bits, bit 7: one more octet:
+		int n = 4;		// its 2 high bits and encoding 4), then UTF-16LE (RadioFoundry's dmr-data.md 5.1)
+		b[2] = 0xA0; b[3] = 0x00; b[4] = (uint8_t)(0x80 | (seq & 0x1F)); b[5] = (uint8_t)(((seq >> 5) & 3) << 5 | 0x04);
+		seq = (uint8_t)((seq + 1) & 0x7F);
+		n = 6;
+		while (text[tl] && tl < 58) { b[n++] = (uint8_t)text[tl]; b[n++] = 0; tl++; }
+		b[0] = (uint8_t)((n - 2) >> 8); b[1] = (uint8_t)(n - 2);
+		udp_pre = 16; int ok = send_udp(tx_hz, power, dst, group, src, 4007, b, n); udp_pre = 4;	// EA7JRS: 16 preamble CSBKs (BrandMeister answers only those)
+		if (!ok) return 0;
+	} else {			// UTF-16 on UDP 5016: little-endian (Standard) or big-endian (ETSI)
+		while (text[tl] && tl < 60) { b[2 * tl + (f == 1)] = (uint8_t)text[tl]; b[2 * tl + (f != 1)] = 0; tl++; }
+		if (!send_udp(tx_hz, power, dst, group, src, 5016, b, 2 * tl)) return 0;
+	}
 	if (dmr_nmsg == DMR_NMSG) { memmove(&dmr_msgs[0], &dmr_msgs[1], sizeof dmr_msgs[0] * (DMR_NMSG - 1)); dmr_nmsg--; }
 	dmr_msg_t *m = &dmr_msgs[dmr_nmsg++];
 	m->src = src; m->dst = dst; m->group = (uint8_t)group; m->mine = 1;
 	strncpy(m->text, text, sizeof m->text - 1); m->text[sizeof m->text - 1] = 0;
 	dmr_msg_seq++;
+	return 1;
 }
 // APRS over DMR: a Motorola LRRP triggered location report (UDP 4001) to the gateway ID, private (RadioFoundry's
 // dmrLrrp.c: request ID 00000001, position token 0x51 with a 10 m radius). lat / lon in 1e-5 degree
@@ -989,6 +1145,7 @@ void dmr_poll(void)
 {
 	if (!active) return;
 	sys_stuck_check();
+	if (dd_c && board_ticks() - dd_t > 10000u * TICK_MS) dd_c = 0;	// 1.5 (the tick count comes round in 51 s)
 	if (txing) {					// encode whole 20 ms frames as the mic delivers them
 		while (mic_head - mic_tail >= CODEC_FRAME && tq_head - tq_tail < TQ) {
 			static int16_t pcm[CODEC_FRAME];
@@ -1016,7 +1173,7 @@ void dmr_poll(void)
 			else codec_decode(bits, pcm);
 			voice_out(pcm);
 		}
-		WX_SYNC(); vq_tail++;
+		WX_SYNC(); vq_tail++;			// (read before it is given back)
 		playing = 1;
 	}
 	voice_idle_check();

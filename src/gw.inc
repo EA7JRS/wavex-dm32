@@ -31,8 +31,10 @@ static uint32_t gw_num; static int gw_num_n, gw_num_what;	// a number: 0 a talk 
 static uint32_t gw_burst_ms;		// a command on the air: PTT up after 1.2 s
 static int gw_parrot;			// DMR: PTT talks to the parrot (9990) while this app is open
 static uint16_t gw_dmrp_last;		// EA7JRS: the DMR+ reflector last linked (shown on its row)
-// EA7JRS: DMR+ control numbers with DMRGateway's prefix (saved.x[50]: 0 none, 1-9: 4370 goes as 94370)
-static uint32_t dmrp_id(uint32_t n) { return saved.x[50] && saved.x[50] <= 9 ? saved.x[50] * 10000u + n : n; }
+// EA7JRS: DMR+ control numbers with DMRGateway's prefix (saved.x[177] bits 4-7: 0 none, 1-9: 4370 goes as 94370;
+// x[50] before 1.5, which takes it for the frequency trim's tenths)
+#define DMRP_PFX ((uint32_t)xbits(177, 4, 4))
+static uint32_t dmrp_id(uint32_t n) { return DMRP_PFX && DMRP_PFX <= 9 ? DMRP_PFX * 10000u + n : n; }
 
 static void gw_build(void)
 {
@@ -73,7 +75,7 @@ static void gw_row(int i, char *a, char *b)
 	case GR_DMRPARROT: put_s(a, "Parrot (9990)"); put_s(b, gw_parrot ? "On" : "Off"); break;
 	case GR_DMRPLINK: put_s(a, "DMR+ reflector"); if (gw_dmrp_last) put_u(b, gw_dmrp_last, 1, ' '); else put_s(b, ">"); break;
 	case GR_DMRPSTATUS: put_s(a, "Link status (5000)"); put_s(b, "Send"); break;
-	case GR_DMRPREFIX: put_s(a, "Gateway prefix"); if (saved.x[50] && saved.x[50] <= 9) { b[0] = (char)('0' + saved.x[50]); b[1] = 0; } else put_s(b, "None"); break;
+	case GR_DMRPREFIX: put_s(a, "Gateway prefix"); if (DMRP_PFX && DMRP_PFX <= 9) { b[0] = (char)('0' + DMRP_PFX); b[1] = 0; } else put_s(b, "None"); break;
 	}
 }
 static int dref_first(int k) { return k == 0 ? 0 : k == 1 ? DREF_N_REF : DREF_N_REF + DREF_N_XRF; }
@@ -195,7 +197,7 @@ static void gw_choose(void)
 	case GR_DMRPARROT: gw_parrot = !gw_parrot; radio_call_target(gw_parrot ? 9990 : 0); toast(gw_parrot ? "PTT: talk to the parrot" : "Parrot off"); break;
 	case GR_DMRPLINK: gw_num_what = 2; gw_num = 0; gw_num_n = 0; gw_v = 4; break;
 	case GR_DMRPSTATUS: gw_send(0, dmrp_id(5000), "Asking the server..."); return;
-	case GR_DMRPREFIX: saved.x[50] = (uint8_t)(saved.x[50] >= 9 ? 0 : saved.x[50] + 1); settings_dirty(); break;
+	case GR_DMRPREFIX: xbits_set(177, 4, 4, DMRP_PFX >= 9 ? 0 : DMRP_PFX + 1); settings_dirty(); break;
 	}
 	gw_draw(1);
 }
