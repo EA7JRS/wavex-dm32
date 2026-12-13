@@ -157,6 +157,10 @@ static void msgs_save(void)
 	flash_save(aprs_store.seq & 1 ? FLASH_APMSG : FLASH_APMSG2, &aprs_store, sizeof aprs_store);
 }
 static void msgs_changed(void) { msgs_dirty = 1; msgs_wait = 0; }
+// EA7JRS (OE1PNN point 26): a message of yours delivered (1: acked) or not (2: rejected, or no ack after the last try),
+// counted for the screens to say so (ui.c: a toast and a sound)
+uint32_t aprs_out_seq; uint8_t aprs_out_kind; char aprs_out_call[10];
+static void aprs_outcome(int kind, const char *call) { aprs_out_kind = (uint8_t)kind; strncpy(aprs_out_call, call, 9); aprs_out_call[9] = 0; aprs_out_seq++; }
 
 // ---- small things ----
 static uint32_t now_ms, rnd_s = 0x2545F491u;
@@ -384,7 +388,7 @@ static void got_ack(const char *from, const char *id, int rej)
 {
 	for (int i = 0; i < aprs_nmsgs; i++) {
 		aprs_msg_t *m = &aprs_msgs[i];
-		if (m->state == MS_SENDING && !strcmp(m->call, from) && !strcmp(m->id, id)) { m->state = rej ? MS_REJECTED : MS_ACKED; changed = 1; msgs_changed(); }
+		if (m->state == MS_SENDING && !strcmp(m->call, from) && !strcmp(m->id, id)) { m->state = rej ? MS_REJECTED : MS_ACKED; changed = 1; msgs_changed(); aprs_outcome(rej ? 2 : 1, from); }
 	}
 }
 static void query(const aprs_pkt_t *p, const char *path)	// ?APRSP ?APRSS ?APRSD ?APRST ?PING? and the general ?APRS?
@@ -913,7 +917,7 @@ void aprs_tick(uint32_t ms)
 	for (int i = 0; i < aprs_nmsgs; i++) {			// your messages: again after 30, 60, 120, 240 s until acknowledged
 		aprs_msg_t *m = &aprs_msgs[i];
 		if (m->state != MS_SENDING || (int32_t)(now_ms - m->next_ms) < 0) continue;
-		if (m->tries >= 5) { m->state = MS_FAILED; changed = 1; msgs_changed(); continue; }
+		if (m->tries >= 5) { m->state = MS_FAILED; changed = 1; msgs_changed(); aprs_outcome(2, m->call); continue; }
 		n = aprs_info_msg(m->call, m->text, m->id, info, sizeof info);
 		n = frame(f, fmax, APRS_TOCALL, info, n, 1);
 		if (n && send(f, n)) { m->tries++; m->next_ms = now_ms + (30000u << (m->tries - 1)); changed = 1; }

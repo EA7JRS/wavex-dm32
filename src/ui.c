@@ -868,6 +868,7 @@ static void pc_tick(void)			// from ui_tick: back to the screen it was on
 // issue #74: the home screen's parts are drawn in place, never cleared first (a clear and then the text shows on the
 // panel as a blink). The cards themselves only on a full drawing
 static int home_full;
+static uint32_t call_last, call_hold;	// EA7JRS (point 32): the last DMR caller, shown this many ms after the call ends
 static void home_name(void)
 {
 	char t[80];
@@ -1189,9 +1190,10 @@ static void home_side_b(void)
 		if (rv.rx && dmr_call.emergency) { p = put_s(t, "EMERGENCY  "); put_u(p, rv.src, 1, ' '); }
 		else if (rv.rx && dmr_call.alias[0] && !iddb_has(rv.src)) { p = put_s(t, dmr_call.alias); const dmr_pos_t *ps = dmr_pos_of(rv.src); if (ps) { char w[80]; char *q = put_caller(w, rv.src, 1); (void)q; char *d = w; while (*d && !(d[0] == ' ' && d[1] == ' ' && d[2] >= '0' && d[2] <= '9')) d++; if (*d) put_s(p, d); } }
 		else if (rv.rx && rv.src) { p = put_s(t, "From "); put_caller(p, rv.src, 1); }
+		else if (call_hold && call_last) { p = put_s(t, "Last: "); put_caller(p, call_last, 1); }	// EA7JRS (OE1PNN point 32): who it was, 5 s after the call
 		else if (!codec_ready()) put_s(t, "No voice codec installed");
 		else { p = put_s(t, "My ID "); if (radio_dmr_id()) put_u(p, radio_dmr_id(), 1, ' '); else put_s(p, "not set"); }
-		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx && dmr_call.emergency ? C_RED : rv.rx ? C_TEXT : C_DIM);
+		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx && dmr_call.emergency ? C_RED : rv.rx || (call_hold && call_last) ? C_TEXT : C_DIM);
 	} else {
 		// EA7JRS: the side not on the receiver: which and why, its channel and frequency, its mode and what it listens for
 		// (tone or code; DMR colour code, slot, talk group). While dual watch has the other side on the receiver, this
@@ -2772,6 +2774,14 @@ static void repeaters_draw(void)
 }
 
 // ---- recent: every signal heard ----
+static char *recent_when(char *p, const recent_t *r)	// "13 Dec 14:05" (EA7JRS: the date when known)
+{
+	static const char *const mo[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+	if (r->day && r->month >= 1 && r->month <= 12) { p = put_u(p, r->day, 1, ' '); *p++ = ' '; p = put_s(p, mo[r->month - 1]); *p++ = ' '; }
+	int h = r->hour;
+	if (!settings[SET_HOURS].v) h = h % 12 ? h % 12 : 12;
+	p = put_u(p, (uint32_t)h, 1, ' '); *p++ = ':'; return put_u(p, r->minute, 2, '0');
+}
 static void recent_row(int i, char *a, char *b)
 {
 	const recent_t *r = &recent[i];
@@ -2780,9 +2790,38 @@ static void recent_row(int i, char *a, char *b)
 	char *p = put_u(a, (uint32_t)h, 1, ' '); *p++ = ':'; p = put_u(p, r->minute, 2, '0'); *p++ = ' ';
 	strncpy(p, r->name, 8); p[8] = 0;
 	p = put_freq(b, r->hz, 3); p = put_s(p, " ");
-	p = put_u(p, r->secs, 1, ' '); put_s(p, "s");
+	p = put_u(p, r->secs, 1, ' '); p = put_s(p, "s");
+	if (r->src && r->name[0] && (r->name[0] < '0' || r->name[0] > '9')) { p = put_s(p, "  ID "); put_u(p, r->src, 1, ' '); }	// (EA7JRS: the ID when a callsign or alias is shown)
 }
-static void recent_draw(void) { list_draw("Recent", recent_n ? (recent[lst_i].src ? "OK: go there   #: call this ID" : "OK: go to that frequency") : ""); if (!recent_n) empty_card(IC_RECENT, C_ORANGE, "Nothing heard yet", "Signals the radio hears show here"); }
+// EA7JRS (OE1PNN point 28): * shows a call whole: callsign and name (the ID database), DMR ID, date and time, frequency,
+// how long and how strong; # calls back, OK goes there
+static int rec_view = -1;
+static void recent_card(void)
+{
+	const recent_t *r = &recent[rec_view];
+	char t[80], *p, c8[8] = { 0 }, n16[16] = { 0 };
+	int db = r->src && iddb_find(r->src, c8, n16);
+	app_title("Recent");
+	gfx_round(CARD_X, 52, CARD_W, 200, 14, C_CARD, C_BG);
+	if (db) { p = t; for (int i = 0; i < 7 && c8[i] && c8[i] != ' '; i++) *p++ = c8[i]; *p = 0; } else strcpy(t, r->name[0] ? r->name : "?");
+	gfx_item_t it[7]; int n = 0; char l[6][48];
+	strcpy(l[0], t); it[n++] = (gfx_item_t){ &f_med, 16, 62, C_TEXT, l[0] };
+	if (db && n16[0]) { memcpy(l[1], n16, 16); l[1][16] = 0; it[n++] = (gfx_item_t){ &f_small, 16, 94, C_CYAN, l[1] }; }
+	if (r->src) { p = put_s(l[2], "DMR ID "); put_u(p, r->src, 1, ' '); it[n++] = (gfx_item_t){ &f_small, 16, 120, C_TEXT, l[2] }; }
+	p = recent_when(l[3], r); (void)p; it[n++] = (gfx_item_t){ &f_small, 16, 146, C_TEXT, l[3] };
+	p = put_freq(l[4], r->hz, 4); put_s(p, " MHz"); it[n++] = (gfx_item_t){ &f_small, 16, 172, C_TEXT, l[4] };
+	p = put_u(l[5], r->secs, 1, ' '); p = put_s(p, " s"); if (r->dbm < 0 && r->dbm > -140) { p = put_s(p, "   "); *p++ = '-'; p = put_u(p, (uint32_t)(r->dbm < 0 ? -r->dbm : r->dbm), 1, ' '); put_s(p, " dBm"); }
+	it[n++] = (gfx_item_t){ &f_small, 16, 198, C_DIM, l[5] };
+	gfx_text_panel(CARD_X + 4, 58, CARD_W - 8, 190, C_CARD, it, n);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 262, r->src ? "#: call back   OK: go there" : "OK: go there", C_TEXT, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 280, "Up Dn: next   Back: the list", C_DIM, C_BG);
+}
+static void recent_draw(void)
+{
+	if (rec_view >= 0 && rec_view < recent_n) { recent_card(); return; }
+	rec_view = -1;
+	list_draw("Recent", recent_n ? (recent[lst_i].src ? "OK: go  #: call  *: details" : "OK: go there   *: details") : ""); if (!recent_n) empty_card(IC_RECENT, C_ORANGE, "Nothing heard yet", "Signals the radio hears show here");
+}
 
 // ---- distance on the ground, flat-earth (fine for radio range): 0.1 miles ----
 __attribute__((unused)) static uint32_t isqrt64(uint64_t v) { uint64_t r = 0, b = (uint64_t)1 << 62; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return (uint32_t)r; }
@@ -3466,6 +3505,7 @@ static void app_key(int k)
 	if (app_id == A_DVMODE && k != K_BACK) { dvmode_key(k); return; }	// EA7JRS: the mode button's digital voice list
 	if (k == K_BACK && app_id == A_DVMODE) { screen = S_HOME; home_draw(); return; }
 	if (k == K_BACK && app_id == A_INBOX && inbox_back()) return;	// EA7JRS
+	if (k == K_BACK && app_id == A_RECENT && rec_view >= 0) { rec_view = -1; gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG); status_bar(); recent_draw(); return; }	// EA7JRS: the card, back to the list
 	if (k == K_BACK && app_id == A_FM && fm_from_key) { fm_from_key = 0; screen = S_HOME; home_draw(); return; }
 	if (k == K_BACK && app_id == A_CHANNELS && ch_edit) { int n = (int)strlen(ch_name); if (n) ch_name[n - 1] = 0; else ch_edit = 0; ch_tap = -1; channels_draw(); return; }
 	if (k == K_BACK && app_id == A_CONTACTS && id_edit) { id_val /= 10; contacts_draw(); return; }
@@ -3822,6 +3862,13 @@ static void app_key(int k)
 		list_key(k); repeaters_draw();
 		break;
 	case A_RECENT:
+		if (rec_view >= 0) {	// EA7JRS: a call shown whole
+			if (k == K_BACK) { rec_view = -1; gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG); status_bar(); recent_draw(); return; }
+			if (k == K_UP || k == K_DOWN) { int nv = rec_view + (k == K_DOWN ? 1 : -1); if (nv >= 0 && nv < recent_n) { rec_view = nv; lst_i = nv; recent_draw(); } return; }
+			if (k != K_OK && k != K_HASH) return;
+			lst_i = rec_view; rec_view = -1;
+		}
+		if (k == K_STAR && lst_n) { rec_view = lst_i; recent_draw(); return; }
 		if (k == K_OK && lst_n) {	// EA7JRS (bug 29): a channel of the zone in use on that frequency is chosen before the VFO
 			uint32_t hz = recent[lst_i].hz; int z = radio_zone(), n = radio_is_vfo() ? 0 : zone_len(z), i = 0;
 			for (; i < n; i++) if (zone_chan(z, i)->rx == hz) break;
@@ -4597,6 +4644,7 @@ static void local_time(void)
 	rv.hour = (uint8_t)(mins / 60);
 	rv.minute = (uint8_t)(mins % 60);
 	if (dated) { lt_day = (uint8_t)ldd; lt_month = (uint8_t)lm; lt_year = (uint8_t)(ly - 2000); } else lt_day = 0;	// (no date to show)
+	rv.day = lt_day; rv.month = lt_day ? lt_month : 0;	// (EA7JRS: for Recent)
 	lt_dst = (uint8_t)dst;
 }
 
@@ -4772,6 +4820,24 @@ void ui_tick(uint32_t ms)
 		if (f >= 0 && (dsc_alarm(&dsc_list[f].c) || dsc_you(&dsc_list[f].c))) { if (dsc_alarm(&dsc_list[f].c)) led_emerg_rx = 1; alert_dsc(&dsc_list[f].c, dsc_you(&dsc_list[f].c)); }
 		alert_tick(100);
 		msg_watch(); call_watch(100);	// EA7JRS: the message and missed-call window (OE1PNN bugs 41, 42)
+		{	// EA7JRS (point 32): the DMR caller kept on the card 5 s after the call, even a short one
+			static uint8_t was_rx;
+			if (rv.mode == 1 && rv.rx && rv.src) call_last = rv.src;
+			if (was_rx && !rv.rx && call_last) call_hold = 5000;
+			else if (call_hold && (call_hold = call_hold > 100 ? call_hold - 100 : 0) == 0 && screen == S_HOME) home_side_b();
+			was_rx = rv.rx;
+		}
+		{	// EA7JRS (point 26): your APRS message delivered or not: said, with a sound (not with Msg window Off or silent)
+			static uint32_t seen; static uint8_t started;
+			if (!started) { started = 1; seen = aprs_out_seq; }
+			if (aprs_out_seq != seen) {
+				seen = aprs_out_seq;
+				char t[48], *p = put_s(t, aprs_out_kind == 1 ? "Delivered to " : "Not delivered: "); put_s(p, aprs_out_call);
+				toast(t);
+				int v = settings[SET_MSGPOP].v;
+				if (v <= 1) { if (aprs_out_kind == 1) { beep_tone(1319, 80); beep_tone(1760, 120); } else { beep_tone(440, 300); } beep_done(); }
+			}
+		}
 	} }
 	if (live_acc >= 100 && !toast_ms) {
 		live_acc = 0;

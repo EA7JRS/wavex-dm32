@@ -1376,7 +1376,7 @@ static void heard(int open, int dbm)
 		recent_t *r = &recent[0];
 		memset(r, 0, sizeof *r);
 		strncpy(r->name, rv.name, 12);	// (EA7JRS: side B's name while B is on the receiver: its own state)
-		r->hz = rf.hz; r->hour = rv.hour; r->minute = rv.minute; r->dbm = (int16_t)dbm;
+		r->hz = rf.hz; r->hour = rv.hour; r->minute = rv.minute; r->day = rv.day; r->month = rv.month; r->dbm = (int16_t)dbm;
 		if (recent_n < NRECENT) recent_n++;
 		heard_on = 1; heard_ms = 0;
 	} else if (open) {
@@ -2271,7 +2271,7 @@ void radio_tick(uint32_t ms)
 				while (d) { int dig = (int)(v / d % 10); if (dig || st || d == 1) { *p++ = (char)('0' + dig); st = 1; } d /= 10; }
 				*p = 0;
 				{ char c8[8], n16[16]; if (iddb_find(dmr_call.src, c8, n16)) memcpy(rc->name, c8, 8); }	// the callsign, when the ID database has it
-				rc->hz = rf.hz; rc->src = dmr_call.src; rc->hour = rv.hour; rc->minute = rv.minute;
+				rc->hz = rf.hz; rc->src = dmr_call.src; rc->hour = rv.hour; rc->minute = rv.minute; rc->day = rv.day; rc->month = rv.month;
 				if (recent_n < NRECENT) recent_n++;
 			}
 			changed = 1;
