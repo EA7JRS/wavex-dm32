@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings.h"
+#include "xplus.h"
 #include "flash.h"
 #include "mini.h"
 
@@ -72,6 +73,7 @@ void settings_load(void)
 void settings_dirty(void) { dirty = 1; wait_ms = 0; }
 void settings_flush(void)
 {
+	xplus_flush();			// (EA7JRS)
 	if (!dirty) return;
 	saved.check = sum(&saved);
 	rec.s = saved; rec.seq = seq + 1; rec.seq_check = ~rec.seq;
@@ -86,6 +88,7 @@ void settings_flush(void)
 }
 void settings_tick(uint32_t ms)
 {
+	xplus_tick(ms);			// (EA7JRS: the fork's own sector, a change made often)
 	if (!dirty) return;
 	wait_ms += ms;
 	if (wait_ms >= 2000) settings_flush();	// 2 s after the last change: one write for a run of changes

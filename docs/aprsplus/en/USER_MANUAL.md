@@ -58,6 +58,25 @@ At start-up the radio shows the APRS+ logo over **WaveX+**.
 
 The **status bar** at the top shows the clock, the GPS pin (green with a fix), an **envelope** while an APRS message, a text or a page is unread, the **signal bars** in the S-meter's colours (grey when a tone or code mutes the signal; red bars by the output power while transmitting) and the **battery** in colour: green from 50 %, yellow 30-50 %, orange 15-30 %, red below.
 
+### Sides A and B, dual watch
+
+The red **A** or **B** on the home screen is the side on the receiver. `*` swaps the two sides. **Each side is a whole radio of its own**: its channel or VFO frequency, and the VFO's mode (CW too), squelch, step, width, offset and ARS, CTCSS / DCS tones, DMR colour code, slot and talk group, and power. A setting changed on one side stays on that side. The second card shows the other side: its frequency, channel and name, its mode, and what it listens for (tone or code; colour code, slot and talk group on DMR).
+
+**Dual watch** (the DUAL app, `OK`) also listens to the other side. While the side in use is quiet, the radio takes a short look at the other side: every 0.3 s, or every second when the side in use is digital, so its decoder keeps its sync.
+
+- **When the other side is heard**, the radio switches to it completely. Its own decoder, tone or code and squelch are used, and its name shows in orange on top ("B: …"). The second card then shows the side the radio will come back to.
+- **Mixed modes work.** One side can be FM and the other DMR, or any other combination. A digital side has 1.5 s to show a call; a carrier with no call (a repeater's idle carrier) is left alone for 5 s.
+- **Dual hold** (Settings > Scan & more): how long the other side stays after it goes quiet: *3 s* (to start), *5 s*, *10 s*, *Short* (as WaveX: at once) or *1 s*.
+- **Dual TX** (Settings > Scan & more): PTT talks on *Side A* (the side in use, to start), or on the side that is *Heard*, while it is on the receiver.
+- **Any key** while the other side is on the receiver brings the side in use back first, and then acts there.
+
+In the DUAL app, `Up` / `Down` pick the other side's channel (or VFO step) and `P1` / `P2` its zone. Dual watch stays on after power-off.
+
+**Channels are kept.**
+- A talk group picked in Contacts, or typed in the Call app, while on a DMR channel is called **on that channel**, until another channel is chosen. Before, the radio went to the VFO.
+- Recent calls picks the channel of the zone in use on that frequency before the VFO.
+- Leaving SSTV puts the radio back on the channel or VFO it was on.
+
 ## 3. The apps
 
 OK on the home screen. `1`-`9` open a tile, `0` the next page, Back home. The bottom row: CALL, TEXT, RADIO (home), SETUP (Settings).
@@ -81,7 +100,7 @@ OK, then SETUP (gear). Up/Down pick a row, OK/P2 next value, P1 previous, Back l
 | DMR & digital | Color code, Timeslot, Talkgroup, Trunking, **Roaming** (Off / On / Keep TG), **Roam below**, **Roam after**, Talk tone, **Mic TX** (digital), **RX AGC**, **RX gain**, Decoders, Call freq, **Share GPS**, **Text format** (Standard / ETSI / Motorola), Send alias, **DG-ID RX** |
 | Display & sound | Theme (**APRS+ auto, light, dark, amber, red, green, blue**), Brightness, Backlight, When idle, **LED** (All), Clock, Time zone, Start-up sound, End beep |
 | Lock & power | Auto lock, Power-on PIN, Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim |
-| Scan & more | Resume, Scan, Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive, Freq trim, GPS, Text alerts, **Cable**, **KISS on** (APRS / Channel), **NMEA talker** (As sent / GP), **NMEA waypoints** (Off / GPWPL / Kenwood), **AIS alarm** (Off / CPA 0.5, 1, 2 nm) |
+| Scan & more | Resume, Scan, Priority ch., **Dual hold**, **Dual TX**, Scan at start, Weather alert, GPS track, Pass alarm, Wide receive, Freq trim, GPS, Text alerts, **Cable**, **KISS on** (APRS / Channel), **NMEA talker** (As sent / GP), **NMEA waypoints** (Off / GPWPL / Kenwood), **AIS alarm** (Off / CPA 0.5, 1, 2 nm) |
 | Keys | SK1 key, SK2 key, SK1 hold, SK2 hold, P1 hold, P2 hold |
 | Zones & region | WaveX zone, Old zones, Time zone, **Region** (Auto, IARU R1/R2/R3), **APRS** frequency, **APRS path** |
 | About | version, CPU, DSP/FPU |

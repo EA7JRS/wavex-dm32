@@ -323,7 +323,8 @@ static int vfo, zone, idx, mon, hold, scanning, dual;
 // these. A zone of yours keeps its tick in the channel store (the zone entry's flags, chans.c), so it stays with the
 // zone; the others in saved.x[26..27]: bit 0 WaveX, 1 Memories, 2 Repeaters, 3.. the old radio's zones, 15 a personal
 // list. With no zone ticked everything is as before: Up / Down go round one zone ----
-static int zone0_shown = 1;		// (Settings can hide the WaveX zone: then it is in no ring)
+static int zone0_hidden;		// (Settings can hide the WaveX zone: then it is in no ring) (EA7JRS: zero-init, .data is full)
+#define zone0_shown (!zone0_hidden)
 static int zbit(int z)
 {
 	if (z < 3) return z;
@@ -356,7 +357,7 @@ static int ring_next(int z, int dir)	// the next zone of the ring that way (z it
 	for (int i = 0; i < zc; i++) { k = dir > 0 ? (k + 1) % zc : (k + zc - 1) % zc; if (ch_ring(k)) return k; }
 	return z;
 }
-static uint32_t vfo_hz = 146520000, step_hz = 12500, b_hz = 446000000;
+static uint32_t vfo_hz = 146520000, step_hz = 12500;
 static uint8_t vfo_wide = 1;
 static uint16_t vfo_tone, vfo_rtone;	// 1.2.1: what the VFO sends, and what it listens for (one value did both)
 static int32_t vfo_offset;
@@ -373,7 +374,8 @@ static int p25_tx;			// 0 off, 1 talking, 2 PTT released: the last frames and th
 static int p25_rekeys;			// test4: times this over was keyed up again after the physical layer stalled
 static int ptt_again;			// test4: PTT pressed again while an over was ending
 static int nx_tx;			// NXDN, the same
-static int on_b;			// dual watch: listening on side B right now
+static int on_b;			// dual watch: side B on the receiver right now (EA7JRS: its whole state, A kept in sa)
+static uint8_t no_tune;			// EA7JRS: the other side being set up: tune() and remember() wait
 static uint32_t dual_ms;
 static int tonefind_on;			// the Tone app is listening for a CTCSS tone or DCS code on the flat audio (tap 11)
 static int b406_on;			// EA7JRS: Distress beacons: 406 MHz beacons from the flat discriminator audio (tap 13)
@@ -387,8 +389,6 @@ uint16_t radio_p25_nac(void) { return p25_tx_nac; }
 uint16_t radio_p25_tg(void) { return p25_tx_tg; }
 int radio_p25_tx(void) { return p25_tx; }
 static int changed = 1;
-static char b_name[17] = "70CM CALL";
-static uint8_t b_am;		// 1.3: side B is a channel set to AM (GitHub #35: dual watch looked at it in FM)
 
 int radio_zone(void) { return zone; }
 int radio_index(void) { return idx; }
@@ -442,6 +442,7 @@ const char *radio_tx_why(void) { return why; }
 uint32_t radio_tx_seconds(void) { return tx_ms / 1000; }
 static void remember(void)	// what the radio is on, for the next power-on
 {
+	if (no_tune || on_b) return;	// (EA7JRS: the other side, not the one in use)
 	saved.vfo = (uint8_t)vfo; saved.zone = (uint8_t)zone; saved.idx = (uint8_t)idx; saved.x[122] = (uint8_t)(idx >> 8); saved.vfo_hz = vfo_hz;
 	settings_dirty();
 }
@@ -453,9 +454,103 @@ int radio_changed(void) { int c = changed; changed = 0; return c; }
 // EA7JRS (#66): with Roaming: Keep TG, the talk group, slot and call type in use on a repeater reached by roaming are
 // the ones you brought (roam_keep); a channel picked by hand, or the VFO, ends it
 static uint8_t roam_keep, roam_k_ts, roam_k_grp; static uint32_t roam_k_tg;
-static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : zone_chan(zone, idx)->tg; }
+// EA7JRS (OE1PNN bug 29): a talk group picked in Contacts or typed in the Call app while on a DMR channel is called on
+// the channel itself, until another channel or the VFO is chosen (it took the radio to the VFO before)
+static uint32_t ch_over_tg;
+void radio_chan_tg(uint32_t tg) { ch_over_tg = tg; view(); }
+int radio_chan_dmr(void) { return !vfo && zone_chan(zone, idx)->digital == 1; }
+static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : ch_over_tg ? ch_over_tg : zone_chan(zone, idx)->tg; }
 static int ch_ts(void) { if (vfo) return vfo_ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
-static int ch_group(void) { if (vfo) return 1; return roam_keep ? roam_k_grp : zone_chan(zone, idx)->group; }
+static int ch_group(void) { if (vfo) return 1; return roam_keep ? roam_k_grp : ch_over_tg ? 1 : zone_chan(zone, idx)->group; }
+
+// ---- EA7JRS (Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later): the two sides, A and B, each a whole radio
+// state: the channel or VFO, and the VFO's frequency, mode, tones, offset, width, step, DMR colour code, slot and
+// talk group, power and squelch. The side in use is the radio's own variables; the other one waits in sb. Before,
+// only B's channel or frequency was kept (OE1PNN, bug 34: a setting changed on A showed on B too; CW came back as
+// FM), and dual watch looked at B as FM without its tone (bug 25: a DMR B was never heard, and a DMR A was
+// broken by every look at B). Dual watch now puts B's whole state on the receiver when B is heard (on_b, A kept in
+// sa), so B's own decoder, tone and squelch work, and PTT can talk on B ----
+typedef struct {
+	uint32_t hz, tg, step, ssb_step, otg; int32_t offset;
+	uint16_t idx, tone, rtone;
+	int16_t dmr, cc, ts;
+	uint8_t vfo, zone, wide, ssb, am, cw, rpt, power, sq, set;
+} side_t;
+static side_t sb, sa, sbuild;
+static void side_get(side_t *s)
+{
+	s->vfo = (uint8_t)vfo; s->zone = (uint8_t)zone; s->idx = (uint16_t)idx; s->hz = vfo_hz; s->step = step_hz; s->ssb_step = ssb_step;
+	s->wide = vfo_wide; s->tone = vfo_tone; s->rtone = vfo_rtone; s->offset = vfo_offset; s->dmr = (int16_t)vfo_dmr; s->cc = (int16_t)vfo_cc;
+	s->ts = (int16_t)vfo_ts; s->tg = vfo_tg; s->ssb = (uint8_t)vfo_ssb; s->am = (uint8_t)vfo_am; s->cw = (uint8_t)vfo_cw; s->rpt = (uint8_t)rpt_mode;
+	s->power = (uint8_t)power; s->sq = rv.sq; s->otg = ch_over_tg; s->set = 1;
+}
+static void side_put(const side_t *s)
+{
+	vfo = s->vfo; zone = s->zone; idx = s->idx; vfo_hz = s->hz; step_hz = s->step; ssb_step = s->ssb_step;
+	vfo_wide = s->wide; vfo_tone = s->tone; vfo_rtone = s->rtone; vfo_offset = s->offset; vfo_dmr = s->dmr; vfo_cc = s->cc;
+	vfo_ts = s->ts; vfo_tg = s->tg; vfo_ssb = s->ssb; vfo_am = s->am; vfo_cw = s->cw; rpt_mode = s->rpt;
+	power = s->power; rv.sq = s->sq; roam_keep = 0; ch_over_tg = s->otg;
+	if (!vfo && (zone >= zone_count() || idx >= zone_len(zone))) { zone = 0; idx = 0; }	// (a zone or channel that has gone)
+}
+// what a side is (for the home card and dual watch's look): its receive frequency, mode as rv.mode, receive tone,
+// width, AM, DMR colour code, slot and talk group, and its name
+static const chan_t *side_ch(const side_t *s) { return s->vfo ? 0 : zone_chan(s->zone, s->idx); }
+static uint32_t side_rx(const side_t *s) { const chan_t *c = side_ch(s); return c ? c->rx : s->hz; }
+static int side_mode(const side_t *s)
+{
+	const chan_t *c = side_ch(s); int d = c ? c->digital : s->dmr, m;
+	if (c) { m = d == 2 ? 3 : d == 3 ? 2 : d >= 4 ? d : d ? 1 : 0; if (!d && c->am == 2) m = 9; }
+	else m = s->cw ? 11 : s->ssb ? 9 : d == 2 ? 3 : d == 3 ? 2 : d >= 4 ? d : d ? 1 : 0;
+	if (m == 5) m = 0;
+	if (rf_is_air(side_rx(s))) m = 10;
+	else if (!m && (c ? c->am == 1 : s->am)) m = 10;
+	return m;
+}
+static int side_sq(const side_t *s) { const chan_t *c = side_ch(s); return c && c->sq ? c->sq - 1 : s->sq; }
+static int side_digital(const side_t *s) { int m = side_mode(s); return m >= 1 && m <= 8 && m != 5; }
+static uint16_t side_rtone(const side_t *s) { const chan_t *c = side_ch(s); return c ? c->rx_tone : s->rtone; }
+static void side_view(const side_t *s)
+{
+	const chan_t *c = side_ch(s);
+	strcpy(rv.b_name, c ? (c->name[0] ? c->name : "CHANNEL") : "VFO");
+	rv.b_hz = side_rx(s); rv.b_mode = (uint8_t)side_mode(s); rv.b_tone = side_rtone(s);
+	rv.b_cc = (uint8_t)(c ? c->cc : s->cc); rv.b_ts = (uint8_t)(c ? c->ts : s->ts); rv.b_tg = c ? c->tg : s->tg;
+	rv.b_ch = c ? (uint16_t)(s->idx + 1) : 0;
+}
+// The other side set up by the home screen (ui.c): begin puts it on the radio's variables (nothing tuned, nothing
+// remembered), the Settings rows and channel choice are applied to it, end keeps it and brings the side in use back
+void radio_side_build(int begin)
+{
+	if (begin) { side_get(&sbuild); if (sb.set) side_put(&sb); no_tune = 1; return; }
+	side_get(&sb); side_put(&sbuild); no_tune = 0; view();
+}
+static uint8_t b_peek, b_heard, dual_tx_b;
+static uint32_t b_hold, b_dry;	// (b_hold: Settings > Dual hold, applied at power-on)
+void radio_dual_hold(uint32_t ms) { b_hold = ms; }	// how long B stays after it goes quiet
+void radio_dual_tx(int heard) { dual_tx_b = (uint8_t)(heard != 0); }	// PTT: 0 side A, 1 the side on the receiver
+int radio_on_b(void) { return on_b; }
+static void b_back(int retune)	// dual watch: side A on the receiver again
+{
+	b_peek = 0;
+	if (!on_b) return;
+	on_b = 0; side_put(&sa);
+	if (retune) tune();
+	view();
+}
+void radio_b_back(void) { if (on_b || b_peek) { int p = b_peek; b_back(1); if (p) tune(); } }	// a key pressed: A again
+void radio_side_swap(void)	// * on the home screen: the other side is the one in use now
+{
+	if (on_b) { on_b = 0; b_peek = 0; sb = sa; }	// B on the receiver already: it stays, A is the other now
+	else { b_peek = 0; side_t t; side_get(&t); if (sb.set) side_put(&sb); sb = t; }
+	tune(); remember(); view();
+}
+int radio_side_other(int *v, int *z, int *i, uint32_t *hz)	// the other side's channel or VFO (0: none set up yet)
+{
+	const side_t *s = on_b ? &sa : &sb;
+	if (!s->set) return 0;
+	*v = s->vfo; *z = s->zone; *i = s->idx; *hz = s->hz;
+	return 1;
+}
 static void view(void)		// the home card
 {
 	if (vfo) {
@@ -478,8 +573,8 @@ static void view(void)		// the home card
 	rv.tx_hz = radio_tx_hz();
 	rv.wide = (uint8_t)radio_wide();
 	rv.am = (uint8_t)(rf_is_am(rv.hz) || (vfo ? vfo_am : zone_chan(zone, idx)->am == 1));	// 1.1.3: or a channel set to AM; 1.3: or the VFO
-	rv.scan = (uint8_t)scanning; rv.dual = (uint8_t)dual;
-	strcpy(rv.b_name, b_name); rv.b_hz = b_hz; rv.b_mode = b_am || rf_is_am(b_hz) ? 10 : 0;
+	rv.scan = (uint8_t)scanning; rv.dual = (uint8_t)(dual ? on_b ? 2 : 1 : 0);	// (EA7JRS: 2 while B is on the receiver)
+	if (on_b) side_view(&sa); else if (sb.set) side_view(&sb);	// the side not on the receiver (EA7JRS)
 	changed = 1;
 }
 static void tune_to(uint32_t hz, int wide, uint16_t tone)
@@ -760,7 +855,7 @@ void radio_hotspot(int on, uint32_t hz, int cc)	// the MMDVM hotspot owns the re
 int radio_power(void) { return power; }
 static void tune(void)
 {
-	if (txing) return;
+	if (txing || no_tune) return;
 	if (hot_on) {
 		tap_stop();
 		if (dmr_active()) dmr_stop();
@@ -894,19 +989,19 @@ void radio_set_dmr(int on, int cc, int ts, uint32_t tg)
 void radio_select(int z, int i)
 {
 	if (z < 0 || z >= zone_count() || !zone_len(z)) return;
-	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0; roam_keep = 0;
+	zone = z; idx = i % zone_len(z); vfo = 0; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0;
 	tune(); remember();
 }
 void radio_vfo(uint32_t hz)
 {
 	if (hz < 16000000 || hz > rf_rx_max()) return;
-	vfo = 1; vfo_hz = hz; rpt_mode = 0; roam_keep = 0;
+	vfo = 1; vfo_hz = hz; rpt_mode = 0; roam_keep = 0; ch_over_tg = 0;
 	tune(); remember();
 }
 void radio_toggle_vfo(void)
 {
 	if (!vfo) vfo_hz = zone_chan(zone, idx)->rx;
-	vfo = !vfo; roam_keep = 0;
+	vfo = !vfo; roam_keep = 0; ch_over_tg = 0;
 	tune(); remember();
 }
 void radio_step(int dir)
@@ -1045,6 +1140,7 @@ static uint8_t mic_fm_db = 10, mic_dig_db = 0xFF;
 void radio_mic(uint8_t fm_db, uint8_t dig_db) { mic_fm_db = fm_db; mic_dig_db = dig_db; if (!txing) c7_mic_gain(fm_db); }
 int radio_ptt(int down)
 {
+	if (down && !txing) { b_peek = 0; if (on_b && !dual_tx_b) b_back(1); }	// EA7JRS: dual watch: PTT on A, or on B while B is on the receiver (Dual TX)
 	if (down && !txing) { why = ""; c7_mic_gain(digital_now() && mic_dig_db != 0xFF ? mic_dig_db : mic_fm_db); }	// a new transmission: no leftover message (e.g. "Call update sent") when it ends
 	if (!down) {
 		ptt_again = 0;
@@ -1104,7 +1200,7 @@ int radio_ptt(int down)
 	uint32_t hz = radio_tx_hz();
 	uint16_t t = radio_tx_tone();
 	int type = t & 0x8000 ? (t & 0x4000 ? 3 : 2) : t ? 1 : 0;
-	if (dual) { on_b = 0; dual_ms = 0; rv.dual = 1; }	// 1.2: PTT talks on A and dual watch carries on after (it turned off: GitHub #25)
+	if (dual) { b_peek = 0; dual_ms = 0; }	// 1.2: dual watch carries on after (it turned off: GitHub #25)
 	if (digital_now() == 3 && trunk_on) { why = "Talking on a trunked system needs registration"; return 0; }
 	if (digital_now() && permit) permit_tone();
 	if (digital_now() == 3) {			// P25: the physical layer, voice from the IMBE encoder
@@ -1267,9 +1363,7 @@ void radio_rename(int i, const char *name)	// a memory's name (the Channels app,
 }
 void radio_monitor(int on) { mon = on; changed = 1; }
 void radio_hold(int on) { hold = on; rf_mute(on); if (!on) tune(); }
-void radio_set_b(uint32_t hz, const char *name, int am) { b_hz = hz; b_am = (uint8_t)(am != 0); strncpy(b_name, name, 16); b_name[16] = 0; view(); }
 
-static const char *on_b_name(void);
 // ---- recent: every signal heard (squelch opened), newest first ----
 recent_t recent[NRECENT];
 int recent_n;
@@ -1281,7 +1375,7 @@ static void heard(int open, int dbm)
 		memmove(&recent[1], &recent[0], sizeof recent[0] * (NRECENT - 1));
 		recent_t *r = &recent[0];
 		memset(r, 0, sizeof *r);
-		strncpy(r->name, on_b_name(), 12);
+		strncpy(r->name, rv.name, 12);	// (EA7JRS: side B's name while B is on the receiver: its own state)
 		r->hz = rf.hz; r->hour = rv.hour; r->minute = rv.minute; r->dbm = (int16_t)dbm;
 		if (recent_n < NRECENT) recent_n++;
 		heard_on = 1; heard_ms = 0;
@@ -1300,7 +1394,6 @@ static uint8_t level_of(int dbm)
 	return (uint8_t)(l > 15 ? 15 : l);	// APRS+: up to S9+60, as the APRS LoRa+ meter (was +30)
 }
 
-static const char *on_b_name(void) { return on_b ? b_name : rv.name; }
 
 // ---- scan ----
 static uint32_t scan_ms, scan_on_ms;
@@ -1382,7 +1475,7 @@ static void scan_next(void)
 void radio_scan(int on) { scanning = on; scan_ms = 0; scan_heard = 0; if (on) scan_peek(); else tune(); }
 
 // ---- dual watch: a look at side B every 300 ms while A is quiet ----
-void radio_dual(int on) { dual = on; on_b = 0; dual_ms = 0; if (!on) tune(); view(); }
+void radio_dual(int on) { if (!on) b_back(0); dual = on; b_peek = 0; dual_ms = 0; b_dry = 0; tune(); view(); }
 // EA7JRS (issue #88: SSTV heard on other radios, not here): while an app decodes the FM audio, the receiver stays in FM
 // on its frequency: a VFO left in DMR or another digital mode took the audio (the modem has the receiver), and dual
 // watch or a scan hopping away turned the decoders off. All back as they were when the app closes
@@ -1391,8 +1484,8 @@ void radio_force_fm(int on)
 	on = on != 0;
 	if (on == force_fm) return;
 	force_fm = on;
-	if (on) { if (scanning) radio_scan(0); fm_was_dual = dual; if (dual) { dual = 0; on_b = 0; } }
-	else if (fm_was_dual) { dual = 1; on_b = 0; dual_ms = 0; }
+	if (on) { if (scanning) radio_scan(0); fm_was_dual = dual; if (dual) { b_back(0); dual = 0; } }
+	else if (fm_was_dual) { dual = 1; b_peek = 0; dual_ms = 0; }
 	tune(); view();
 }
 
@@ -1488,7 +1581,7 @@ static const uint32_t noaa_hz[7] = { 162400000, 162425000, 162450000, 162475000,
 // whichever zone the scan starts in (it worked only from one of your zones before, and left the Memories out);
 // 2 "All zones": the WaveX zone (unless Settings hides it) and the Repeaters too
 // 1.3: with zones in channel mode (the ZONES app's ticks), "My zones" is those: one list of the zones in use
-void radio_scan_zone0(int shown) { zone0_shown = shown; }
+void radio_scan_zone0(int shown) { zone0_hidden = !shown; }
 static int scan_ring(int z)
 {
 	if (zone_len(z) <= 0) return 0;
@@ -1900,6 +1993,48 @@ static void dv_tick(uint32_t ms)
 	if (radio_ptt(1)) { dv_auto = 1; dv_idle = 0; }
 	else { dstartx_mute = 0; dstartx_data = 0; dv_hold = 5000; }	// can't (no callsign, out of band...): again in 5 s
 }
+// ---- dual watch (EA7JRS: rewritten for bug 25 and point 31): while the side in use is quiet, a 60 ms look at B
+// every 300 ms (1 s when the side in use is digital, so its decoder keeps its sync). The look listens on B's
+// frequency with B's own tone or code if B is analog, plain if B is digital (the noise squelch opens on any carrier,
+// as the scan does). Heard: B's whole state goes on the receiver (its decoder, tone, squelch, name on the card).
+// A digital B has 1.5 s to show a call; if none comes (a repeater's idle carrier) B is left alone for 5 s. B stays
+// while heard and for the hold time after (Settings > Scan & more > Dual hold), then A again. PTT talks on A, or on
+// the side on the receiver (Settings > Scan & more > Dual TX). Not while scanning, trunking, roaming on a hotspot ----
+static void b_look(void)
+{
+	uint32_t hz = side_rx(&sb);
+	tap_stop(); if (dmr_active()) dmr_stop();
+	rf_ssb(0); rf_am(side_mode(&sb) == 10);
+	if (side_digital(&sb)) rf_tune(hz, 1, 0);
+	else tune_to(hz, side_ch(&sb) ? side_ch(&sb)->wide : sb.wide, side_rtone(&sb));
+	rf.hz = hz; b_peek = 1; dual_ms = 0;
+}
+static void b_enter(void)
+{
+	b_peek = 0; side_get(&sa); side_put(&sb); on_b = 1; b_heard = !side_digital(&sb); dual_ms = 0;
+	tune(); view();
+}
+static void dual_tick(uint32_t dt, int busy)	// busy: the side on the receiver hears something (its squelch, its call)
+{
+	if (!dual || !sb.set || scanning || hot_on || t3_on || trunk_on || force_fm || wxa_alert) return;
+	b_dry = b_dry > dt ? b_dry - dt : 0;
+	if (on_b) {
+		if (busy) { dual_ms = 0; b_heard = 1; return; }
+		dual_ms += dt;
+		if (dual_ms >= (b_heard ? b_hold : 1500u)) { if (!b_heard) b_dry = 5000; dual_ms = 0; b_back(1); changed = 1; }
+		return;
+	}
+	if (b_peek) {
+		dual_ms += dt;
+		if (rf.open && !(side_digital(&sb) && b_dry)) { b_enter(); changed = 1; return; }
+		if (dual_ms >= 60) { b_peek = 0; dual_ms = 0; tune(); }	// back to the side in use
+		return;
+	}
+	if (busy) { dual_ms = 0; return; }
+	dual_ms += dt;
+	if (dual_ms >= (digital_now() || rf.carrier ? 1000u : 300u)) b_look();	// 1.2.1: a second for a carrier whose code is still being read
+}
+
 void radio_tick(uint32_t ms)
 {
 	dmr_pos_to_aprs(ms);
@@ -2090,6 +2225,7 @@ void radio_tick(uint32_t ms)
 		}
 		if (on != rv.rx) { rv.rx = on; rv.level = rv.rx ? 9 : 0; changed = 1; }
 		if (tap_mode != 7 && tap_mode != 10 && tap_mode != 12 && scan_digital(ms, on)) changed = 1;	// (the Text, Pager and SSDV taps have no "call")
+		if (tap_mode >= 2 && tap_mode <= 9 && tap_mode != 7) dual_tick(ms, on);	// EA7JRS: dual watch with a digital side in use (bug 25)
 		return;
 	}
 	if (dmr_active()) {			// DMR: the modem does the work; show the call
@@ -2147,6 +2283,7 @@ void radio_tick(uint32_t ms)
 			recent[0].name[sizeof recent[0].name - 1] = 0;
 		}
 		if (scan_digital(ms, on)) changed = 1;
+		if (!t3_on) dual_tick(ms, on);	// EA7JRS: dual watch with DMR in use (bug 25: B was never looked at)
 		return;
 	}
 	if (txing) {
@@ -2159,7 +2296,7 @@ void radio_tick(uint32_t ms)
 	if (acc < 20) return;
 	uint32_t dt = acc; acc = 0;
 	if (!scanning && idle_extra(dt)) return;
-	rf_poll(mon ? -1 : sq_now());	// (1.3: Monitor is told apart from squelch 0: it opens past a tone or code too)
+	rf_poll(mon ? -1 : b_peek ? side_sq(&sb) : sq_now());	// (EA7JRS: a look at B: B's squelch) (1.3: Monitor is told apart from squelch 0: it opens past a tone or code too)
 	// 1.1.3: the meter shows S0 while the squelch is shut (as the UV-32 does), and takes off whatever this radio's
 	// quiet reading here sits over the usual -112 dBm: an empty channel showed S5-S6, and S8-S9 where a radio reads high
 	int md = rf.dbm;
@@ -2168,8 +2305,10 @@ void radio_tick(uint32_t ms)
 	// nothing at all (S0), as if the radio were deaf. It is "blocked": the meter shows it and the home screen says why
 	uint8_t rx = rf.open, blocked = !rx && rf.carrier && !scanning && !digital_now() && radio_tone() != 0;
 	uint8_t lv = rx || blocked ? level_of(md) : 0;
-	heard(rx, rf.dbm);
-	if (rx != rv.rx || lv != rv.level || blocked != rv.blocked) { rv.rx = rx; rv.level = lv; rv.blocked = blocked; changed = 1; }
+	if (!b_peek) {	// (EA7JRS: a 60 ms look at B is not the side in use)
+		heard(rx, rf.dbm);
+		if (rx != rv.rx || lv != rv.level || blocked != rv.blocked) { rv.rx = rx; rv.level = lv; rv.blocked = blocked; changed = 1; }
+	}
 	if (scanning) {
 		// a signal stops the scan; it moves on 3 s after the signal ends, or after 80 ms on a quiet channel
 		// (a digital channel: its decoder takes over when found, and the signal level says when it has ended)
@@ -2192,20 +2331,7 @@ void radio_tick(uint32_t ms)
 		if (scan_ms >= (scan_heard ? 3000u : 80u)) { scan_ms = 0; scan_heard = 0; scan_next(); }
 		return;
 	}
-	if (dual) {
-		dual_ms += dt;
-		if (on_b) {
-			if (rf.open) dual_ms = 0;
-			else if (dual_ms >= 60) { on_b = 0; dual_ms = 0; tune(); }	// back to A
-		} else if (!rf.open && dual_ms >= (rf.carrier ? 1000u : 300u)) {	// 1.2.1: a second for a carrier whose code is still being read
-			on_b = 1; dual_ms = 0;
-			rf_ssb(0); rf_am(b_am);	// 1.3: AM when side B is a channel set to AM (#35); air band is AM by its frequency
-			rf_tune(b_hz, 1, 0);	// side B: no tone
-		}
-		// 1.2: the screen shows B only while B is heard: it flipped to B for every 60 ms look, several times a second (#25)
-		uint8_t dv = (uint8_t)(on_b && rf.open ? 2 : 1);
-		if (rv.dual != dv) { rv.dual = dv; changed = 1; }
-	}
+	dual_tick(dt, rx);
 }
 
 int radio_measure(uint32_t hz)		// tune, let the receiver settle, read the signal (the weather search)

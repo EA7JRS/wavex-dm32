@@ -129,7 +129,16 @@ int radio_scanning(void);
 void radio_force_fm(int on);		// EA7JRS: FM on the frequency while an app decodes its audio (no digital mode, dual watch, scan)
 void radio_dual(int on);
 int radio_dual_on(void);
-void radio_set_b(uint32_t hz, const char *name, int am);
+// EA7JRS: sides A and B, each a whole radio state (radio.c side_t)
+void radio_side_build(int begin);	// 1: the other side on the radio's variables (nothing tuned); 0: kept, back to this side
+void radio_side_swap(void);		// * : the other side in use now
+int radio_side_other(int *vfo, int *z, int *i, uint32_t *hz);	// the other side's channel or VFO (0: none yet)
+int radio_on_b(void);			// dual watch has B on the receiver now
+void radio_b_back(void);		// a key pressed: side A on the receiver again
+void radio_dual_hold(uint32_t ms);	// how long B stays after it goes quiet
+void radio_dual_tx(int heard);		// PTT: 0 side A, 1 the side on the receiver
+void radio_chan_tg(uint32_t tg);	// EA7JRS: a talk group called on the DMR channel in use (0: the channel's own)
+int radio_chan_dmr(void);		// on a DMR channel (not the VFO)
 
 // Band scope: n samples of the signal around the frequency, step apart
 #define SCOPE_N 41

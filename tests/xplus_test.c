@@ -45,8 +45,8 @@ int main(void)
 	check("saving again after it", xplus()[XP_MMSI1] == 11);
 	// the record from before: "PLUS", the bytes, its sum (FNV-1a), one sector
 	memset(mem, 0xFF, sizeof mem);
-	struct { uint32_t magic; uint8_t b[XP_N]; uint32_t sum; } o = { 0x53554C50u, { 0 }, 0 };
-	o.b[XP_APRSHZ] = 0x5A; uint32_t h = 2166136261u; for (int i = 0; i < XP_N; i++) h = (h ^ o.b[i]) * 16777619u; o.sum = h;
+	struct { uint32_t magic; uint8_t b[XP_N2]; uint32_t sum; } o = { 0x53554C50u, { 0 }, 0 };
+	o.b[XP_APRSHZ] = 0x5A; uint32_t h = 2166136261u; for (int i = 0; i < XP_N2; i++) h = (h ^ o.b[i]) * 16777619u; o.sum = h;
 	memcpy(mem[0], &o, sizeof o);
 	RESTART();
 	check("the record from before taken over", xplus()[XP_APRSHZ] == 0x5A);
@@ -56,6 +56,27 @@ int main(void)
 	mem[1][10] ^= 1;			// the newest copy damaged: the other one
 	RESTART();
 	check("a damaged newest copy: the one before", xplus()[XP_APRSHZ] == 0x5A && xplus()[XP_MMSI2] == 0);
+	// EA7JRS: the 16-byte record with its count ("LPS2", 5.x) taken over into the 48 bytes
+	memset(mem, 0xFF, sizeof mem);
+	struct { uint32_t magic, seq; uint8_t b[XP_N2]; uint32_t sum; } o2 = { 0x3253504Cu, 5, { 0 }, 0 };
+	o2.b[XP_MMSI1] = 0x33; o2.b[XP_APRSHZ] = 0x44; h = 2166136261u ^ 5; for (int i = 0; i < XP_N2; i++) h = (h ^ o2.b[i]) * 16777619u; o2.sum = h;
+	memcpy(mem[1], &o2, sizeof o2);
+	RESTART();
+	check("the 16-byte record taken over, the new bytes zero", xplus()[XP_MMSI1] == 0x33 && xplus()[XP_APRSHZ] == 0x44 && xplus()[XP_SIDE] == 0 && xplus()[XP_N - 1] == 0);
+	xplus()[XP_N - 1] = 0x77; xplus_save();
+	RESTART();
+	check("  and the new bytes saved and read back", xplus()[XP_N - 1] == 0x77 && xplus()[XP_MMSI1] == 0x33);
+	// saved later: nothing written until 3 s after the last change, then once
+	xplus()[XP_SIDE] = 1; xplus_later(); xplus_tick(2000);
+	xplus()[XP_SIDE] = 2; xplus_later(); xplus_tick(2900);
+	RESTART();
+	check("later: not yet written within 3 s of the last change", xplus()[XP_SIDE] == 0);
+	xplus()[XP_SIDE] = 2; xplus_later(); xplus_tick(3000);
+	RESTART();
+	check("later: written 3 s after", xplus()[XP_SIDE] == 2);
+	xplus()[XP_SIDE] = 3; xplus_later(); xplus_flush();
+	RESTART();
+	check("flush: written at once (power off)", xplus()[XP_SIDE] == 3);
 	printf(fails ? "xplus_test: %d of %d failed\n" : "xplus_test: all %d passed\n", fails ? fails : n, n);
 	return fails != 0;
 }

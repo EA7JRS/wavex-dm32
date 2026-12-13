@@ -9,21 +9,28 @@
 #include "flash.h"
 
 #define XP_MAGIC 0x53554C50u	// "PLUS": the one-sector record before
-#define XP_MAGIC2 0x3253504Cu	// "LPS2": with its count
+#define XP_MAGIC2 0x3253504Cu	// "LPS2": with its count (16 bytes)
+#define XP_MAGIC3 0x3353504Cu	// "LPS3": 48 bytes (EA7JRS: the two sides' settings)
 typedef struct { uint32_t magic, seq; uint8_t b[XP_N]; uint32_t sum; } xp_rec_t;
 static xp_rec_t xp;
-static uint8_t xp_read;
-static uint32_t xp_sum(const xp_rec_t *r) { uint32_t h = 2166136261u ^ r->seq; for (unsigned i = 0; i < sizeof r->b; i++) h = (h ^ r->b[i]) * 16777619u; return h; }
+static uint8_t xp_read, xp_due;
+static uint32_t xp_wait;
+static uint32_t xp_hash(uint32_t h, const uint8_t *b, int n) { for (int i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u; return h; }
+static uint32_t xp_sum(const xp_rec_t *r) { return xp_hash(2166136261u ^ r->seq, r->b, XP_N); }
 static int xp_get(uint32_t addr, xp_rec_t *r)	// 1: a good record there
 {
 	if (!flash_read(addr, r, sizeof *r)) return 0;
-	if (r->magic == XP_MAGIC2) return r->sum == xp_sum(r);
+	if (r->magic == XP_MAGIC3) return r->sum == xp_sum(r);
+	if (r->magic == XP_MAGIC2) {	// 16 bytes, with its count: taken over, the rest zero
+		struct { uint32_t magic, seq; uint8_t b[XP_N2]; uint32_t sum; } o;
+		if (!flash_read(addr, &o, sizeof o) || o.sum != xp_hash(2166136261u ^ o.seq, o.b, XP_N2)) return 0;
+		memset(r, 0, sizeof *r); r->magic = XP_MAGIC3; r->seq = o.seq; memcpy(r->b, o.b, XP_N2); r->sum = xp_sum(r);
+		return 1;
+	}
 	if (addr != FLASH_XPLUS) return 0;
-	struct { uint32_t magic; uint8_t b[XP_N]; uint32_t sum; } o;	// before: no count
-	if (!flash_read(addr, &o, sizeof o) || o.magic != XP_MAGIC) return 0;
-	uint32_t h = 2166136261u; for (unsigned i = 0; i < sizeof o.b; i++) h = (h ^ o.b[i]) * 16777619u;
-	if (o.sum != h) return 0;
-	r->magic = XP_MAGIC2; r->seq = 0; memcpy(r->b, o.b, sizeof r->b); r->sum = xp_sum(r);
+	struct { uint32_t magic; uint8_t b[XP_N2]; uint32_t sum; } o;	// before: no count
+	if (!flash_read(addr, &o, sizeof o) || o.magic != XP_MAGIC || o.sum != xp_hash(2166136261u, o.b, XP_N2)) return 0;
+	memset(r, 0, sizeof *r); r->magic = XP_MAGIC3; r->seq = 0; memcpy(r->b, o.b, XP_N2); r->sum = xp_sum(r);
 	return 1;
 }
 uint8_t *xplus(void)
@@ -38,9 +45,13 @@ uint8_t *xplus(void)
 void xplus_save(void)
 {
 	xplus();
-	xp.magic = XP_MAGIC2; xp.seq++; xp.sum = xp_sum(&xp);
+	xp_due = 0;
+	xp.magic = XP_MAGIC3; xp.seq++; xp.sum = xp_sum(&xp);
 	flash_save(xp.seq & 1 ? FLASH_XPLUS2 : FLASH_XPLUS, &xp, sizeof xp);	// (one sector erase each: changes are rare)
 }
+void xplus_later(void) { xp_due = 1; xp_wait = 0; }
+void xplus_tick(uint32_t ms) { if (xp_due && (xp_wait += ms) >= 3000) xplus_save(); }	// 3 s after the last change
+void xplus_flush(void) { if (xp_due) xplus_save(); }
 #ifdef XPLUS_TEST
 void xplus_test_reload(void) { xp_read = 0; }	// (tests/xplus_test.c: a restart)
 #endif

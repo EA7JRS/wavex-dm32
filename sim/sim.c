@@ -307,6 +307,7 @@ int main(int argc, char **argv)
 					void inbox_add(int, const char *, const char *); inbox_add(atoi(t + 6), f, x); }
 				continue;
 			}
+			if (!strcmp(t, "rvab")) { printf("%d %s %u %d t%u sq%d / %s %u %d t%u|", rv.dual, rv.name, (unsigned)rv.hz, rv.mode, (unsigned)radio_tx_tone(), rv.sq, rv.b_name, (unsigned)rv.b_hz, rv.b_mode, (unsigned)rv.b_tone); continue; }	// EA7JRS: tests: dual watch and the two sides
 			if (!strcmp(t, "rfhz")) { printf("%u %d %d|", (unsigned)rf.hz, rv.mode, rv.tx); continue; }	// EA7JRS: tests: what the receiver is tuned to, the mode, transmitting
 			if (!strcmp(t, "PTTUP")) { ui_ptt(0); continue; }
 			if (!strncmp(t, "t:", 2)) {	// let time pass: t:500 = half a second
