@@ -563,8 +563,10 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 | Lock & power | Auto lock, Power-on PIN (four digits asked at power-on), Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim. |
 | Scan & more | Resume (Carrier, 5 s, Stop), Scan (This zone, My zones, All zones), Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive (to 1300 MHz, receive only), Freq trim (-5.0 to +5.0 ppm in 0.1 ppm steps), GPS, Text alerts, Cable. |
 | Keys | SK1 key, SK2 key (with Roam now), SK1 hold, SK2 hold, P1 hold, P2 hold (see [The keys](#keys)). |
-| Zones & region | WaveX zone and Old zones (shown or hidden), Time zone, Region (Auto from the GPS, or IARU Region 1, 2, 3: for what the radio sends by itself), APRS (the frequency for your region), APRS path, CB band. |
+| Zones & region | WaveX zone and Old zones (shown or hidden), Time zone, Region (Auto from the GPS, or IARU Region 1, 2, 3: for what the radio sends by itself), APRS (the frequency for your region), APRS path, CB band. Region (Auto, IARU R1-R3) is also the band plan the notes below follow. |
 | About | The version and the radio's ID. |
+
+**Band plan notes.** On 2 m and 70 cm the radio tells you, once, when the frequency you would transmit on is in a segment of your IARU region's band plan that is not for that mode: "CW / SSB / beacons segment / Not for FM voice in Region 1", "FM wide (25 kHz) / 12 kHz channels here in Region 1". It says it again when you key, and transmits anyway: band plans are voluntary in most countries. Choosing an APRS frequency that is not a data one gives "Not a data frequency in Region 1".
 
 **Cable** (Scan & more): PC link (for the PC pages), Hotspot, KISS TNC, CAT, NMEA out, Network. It must be PC link for the PC pages.
 

@@ -12,6 +12,7 @@
 #include "tonefind.h"
 #include "same.h"
 #include "region.h"
+#include "bandplan.h"
 #include "fmath.h"
 #include "fonts.h"
 #include "icons.h"
@@ -407,7 +408,9 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	switch (i) {
 	case SET_SQ: rv.sq = v; break;
 	case SET_TZ: if (v == TZ_CUSTOM && !restoring) nument_want = 3; region_update(); break;	// 1.3: type the offset
-	case SET_APRSF: radio_set_aprs_hz(aprs_hz_of[v < 11 ? v : 0]); break;	// 1.1.3
+	case SET_APRSF: radio_set_aprs_hz(aprs_hz_of[v < 11 ? v : 0]);	// 1.1.3
+		if (!restoring) { const char *n = bandplan_note(ui_region(), aprs_hz_of[v < 11 ? v : 0], BP_DATA, 0); if (n) toast(n); }	// the band plan: a note
+		break;
 	case SET_APATH: aprs_set_path(v); break;	// 1.2
 	case SET_REGION: region_update(); break;
 	case SET_PAGERMODE: pager_mode = v; break;
@@ -3881,6 +3884,7 @@ void ui_ptt(int down)
 	}
 	if (screen == S_HOME) { home_live(); }
 	else if (down && !(screen == S_APP && (app_id == A_CALL || app_id == A_DMRCHK))) toast("Transmitting");
+	if (down) { const char *n = bandplan_note(ui_region(), radio_tx_hz(), radio_digital() ? BP_DV : BP_FM, radio_digital() ? 0 : rv.wide); if (n) toast(n); }	// the band plan: a note, it goes anyway
 }
 // 1.3: the first time a signal shows up muted by the tone or code on a frequency: what that is and how to hear it
 static void blocked_note(void)
@@ -3893,7 +3897,25 @@ static void blocked_note(void)
 	put_s(p, "\nHold * to hear it");
 	toast(t);
 }
-static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter(); home_info(); blocked_note(); }
+// The band plan of the region as a note (bandplan.c; Copyright (C) 2026 Manuel - EA7JRS): once each time the transmit
+// frequency comes into a segment that is not for this mode (FM voice, or digital voice on a digital channel), on the
+// home screen, and again on PTT. Nothing is stopped: band plans are voluntary in most countries
+static const char *plan_note_of(void)
+{
+	if (!rv.tx_hz || rv.am || rv.mode == 9) return 0;		// receive only, AM, SSB
+	return bandplan_note(ui_region(), rv.tx_hz, radio_digital() ? BP_DV : BP_FM, radio_digital() ? 0 : rv.wide);
+}
+static void plan_note(void)
+{
+	static char told[96];
+	if (rv.scan || rv.tx || screen != S_HOME || toast_ms) return;
+	const char *n = plan_note_of();
+	if (!n) { told[0] = 0; return; }
+	if (!strcmp(n, told)) return;
+	strcpy(told, n);
+	toast(n);
+}
+static void home_live(void) { home_name(); home_freq(); home_pills(); home_meter(); home_info(); blocked_note(); plan_note(); }
 
 // ---- which mode a signal is (after Hunt finds it): each digital mode tried for 0.8 s while the signal is on, the
 // first whose frames are found is kept; none: FM ----
