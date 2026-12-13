@@ -68,9 +68,9 @@ static int cwb_key(const char *s)		// the text as tone on the air (the radio alr
 		const char *c = cwb_code(*s);
 		if (!c) continue;
 		for (; *c; c++) {
-			c7_tone(700);
+			radio_cw_key(1);		// (EA7JRS: the carrier in Mode CW, else the 700 Hz tone)
 			int ok = cwb_wait(*c == '-' ? dot * 3 : dot);
-			c7_tone(0);
+			radio_cw_key(0);
 			if (!ok || !cwb_wait(dot)) return 0;
 		}
 		if (!cwb_wait(dot * 2)) return 0;
@@ -84,6 +84,7 @@ static void cwb_send(void)			// one beacon (or the fox's minute), now
 	if (!saved.call[0]) { cwb_note = "Set your callsign first"; return; }
 	while (keys_scan() != K_NONE) delay_ms(10);	// (the key that asked for it)
 	if (!radio_ham_tx()) { static const char *const n[4] = { "Ham bands only", "Not a ham band in Region 1", "Not a ham band in Region 2", "Not a ham band in Region 3" }; cwb_note = n[radio_region() & 3]; return; }	// (radio_ptt lets GMRS voice through; a CW beacon is not for there)
+	if (radio_cw()) { cwb_note = "Beacon and fox: FM (CW needs an operator)"; return; }	// (EA7JRS: Mode CW is attended only)
 	if (!radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
 	cwb_el = 0;
 	ok = cwb_wait(300);
@@ -122,6 +123,7 @@ static void arts_poll(void)
 {
 	while (keys_scan() != K_NONE) delay_ms(10);
 	if (!radio_ham_tx()) { cwb_note = "Ham bands only"; return; }	// (as the beacon: #44's check)
+	if (radio_cw()) { cwb_note = "ARTS needs FM (DCS), not Mode CW"; return; }	// (EA7JRS)
 	if (!radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
 	if (arts_id_ms >= 600000 && saved.call[0]) {	// who it is, every 10 minutes
 		char t[24]; arts_id_ms = 0;

@@ -562,6 +562,26 @@ static void ramp(uint16_t from, uint16_t to, int steps, int us)
 {
 	for (int i = 1; i <= steps; i++) { DAC_B = (uint32_t)(from + ((int32_t)to - from) * i / steps); delay_us((uint32_t)us); }
 }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): CW (A1A), an unmodulated carrier keyed on and off. rf_cw_next(1) before
+// rf_tx_on: the transmitter comes up with its audio off, no tone and the PA off (key up); rf_cw_key keys it. Each edge
+// is a raised cosine of 5 ms on the PA drive (no key clicks: a hard edge spreads kilohertz); with the key up the PA's
+// select line is off too, so only the synthesizer's own leak is left. Experimental: to be checked on the bench
+static uint8_t cw_next, cw_tx, cw_down;
+void rf_cw_next(int on) { cw_next = (uint8_t)(on != 0); }
+static void cw_edge(int up)	// 5 ms: 20 steps of 250 us
+{
+	static const uint8_t rc[20] = { 2, 6, 14, 24, 37, 53, 70, 88, 108, 127, 147, 167, 185, 202, 218, 231, 241, 249, 253, 255 };	// (1 - cos) / 2, x255
+	for (int i = 0; i < 20; i++) { DAC_B = (uint32_t)tx_drive * rc[up ? i : 19 - i] / 255u; delay_us(250); }
+}
+void rf_cw_key(int down)
+{
+	if (!txing || !cw_tx || (down != 0) == cw_down) return;
+	int uhf = tx_hz >= UHF_FROM;
+	if (down) { pin_out(uhf ? PIN_UHF_PA : PIN_VHF_PA, 1); cw_edge(1); }
+	else { cw_edge(0); DAC_B = 0; pin_out(uhf ? PIN_UHF_PA : PIN_VHF_PA, 0); }
+	cw_down = (uint8_t)(down != 0);
+}
+int rf_cw_keyed(void) { return cw_down; }
 
 // Key up on hz: tone 0 none, 1 CTCSS (value 0.1 Hz), 2 DCS, 3 DCS inverted (value octal code); power 0..2.
 // Refuses (0) when the RF section didn't lock at start-up or hz is outside the PA's bands (136-174, 400-470 MHz)
@@ -593,6 +613,7 @@ int tx_policy_ok(uint32_t hz, int digital)
 
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 {
+	int cw = cw_next; cw_next = 0;		// (EA7JRS: for this transmission only, whatever happens below)
 	if (section == '-' || txing) return 0;
 	if (!tx_policy_ok(hz, 0)) return 0;
 	if (!tx_hw_ok(hz)) return 0;
@@ -639,6 +660,12 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)
 		return 0;
 	}
 	DAC_PD &= ~0x02u;			// DAC B powered
+	cw_tx = (uint8_t)cw; cw_down = 0;
+	if (cw_tx) {				// EA7JRS: CW: no audio, the key up (rf_cw_key)
+		fd_wr(0x50, 0xBB18); DAC_B = 0;
+		txing = 1; tx_since = millis();
+		return 1;
+	}
 	pin_out(uhf ? PIN_UHF_PA : PIN_VHF_PA, 1);
 	ramp(0, tx_drive, 25, 200);		// 5 ms up: no key-up splatter
 	txing = 1; tx_since = millis();
@@ -657,7 +684,8 @@ int rf_tx_tail(void)
 void rf_tx_off(void)
 {
 	if (!txing) return;
-	ramp(tx_drive, 0, 50, 200);		// 10 ms down
+	if (cw_tx) { if (cw_down) cw_edge(0); cw_tx = 0; cw_down = 0; }	// (EA7JRS: CW: the drive is already down)
+	else ramp(tx_drive, 0, 50, 200);	// 10 ms down
 	delay_us(300);
 	pa_safe();
 	DAC_PD |= 0x02u;

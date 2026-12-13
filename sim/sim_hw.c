@@ -108,6 +108,7 @@ int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if ((
 int tx_policy(void) { return 0; }
 int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
 void rf_tx_off(void) { sim_tx = 0; }
+void rf_cw_next(int on) { (void)on; } void rf_cw_key(int down) { (void)down; } int rf_cw_keyed(void) { return 0; }
 int rf_transmitting(void) { return sim_tx; }
 uint16_t rf_tx_drive(void) { return 0; }
 void c7_init(uint8_t c) {}

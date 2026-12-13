@@ -15,6 +15,7 @@
 #include "../src/radio.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
+#include "../src/rf.h"
 void gps_power(int on) { (void)on; }
 void gps_poll(void) {}
 
@@ -281,6 +282,7 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strcmp(t, "PTT")) { ui_ptt(1); continue; }
+			if (!strcmp(t, "rfhz")) { printf("%u %d %d|", (unsigned)rf.hz, rv.mode, rv.tx); continue; }	// EA7JRS: tests: what the receiver is tuned to, the mode, transmitting
 			if (!strcmp(t, "PTTUP")) { ui_ptt(0); continue; }
 			if (!strncmp(t, "t:", 2)) {	// let time pass: t:500 = half a second
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }

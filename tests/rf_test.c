@@ -225,6 +225,24 @@ int main(void)
 	duty_got = 0; t_ms = 1000; rf_tx_on(146550000, 1, 0, 0, 0); t_ms = 4500; rf_tx_off();
 	snprintf(d, sizeof d, "counted %u ms", duty_got);
 	check("a 3.5 s transmission adds 3500 ms to the duty count (PR #86)", duty_got == 3500, d);
+	// EA7JRS: CW (A1A): the transmitter up with the key up (no drive, PA off, audio muted); the key brings the drive to
+	// its level and back; the next transmission is FM again, also after a refused one
+	{
+		int n0 = nlog; rf_cw_next(1); int ok = rf_tx_on(144050000, 0, 0, 0, 0);
+		check("CW: on the air with the key up (no drive, PA off, audio muted)", ok && DAC_B == 0 && !pins[PIN_VHF_PA] && last(n0, 0x50) == 0xBB18, logstr(n0));
+		rf_cw_key(1);
+		check("CW: key down: the PA on at its drive", DAC_B == 1000 && pins[PIN_VHF_PA] && rf_cw_keyed(), "");
+		rf_cw_key(0);
+		check("CW: key up: no drive, PA off", DAC_B == 0 && !pins[PIN_VHF_PA] && !rf_cw_keyed(), "");
+		rf_cw_key(1); rf_tx_off();
+		check("CW: off with the key down: drive down, PA off", DAC_B == 0 && !pins[PIN_VHF_PA], "");
+		rf_cw_next(1); rf_tx_on(500000000, 0, 0, 0, 0);		// refused (no PA there)
+		rf_tx_on(146550000, 0, 0, 0, 0);
+		check("CW: once only: the next transmission is FM (PA on, driven)", pins[PIN_VHF_PA] && DAC_B == 1000, "");
+		rf_cw_key(0);
+		check("CW: the key does nothing in FM", pins[PIN_VHF_PA] && DAC_B == 1000, "");
+		rf_tx_off();
+	}
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);
 	return fails != 0;
 }
