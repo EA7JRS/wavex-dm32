@@ -324,6 +324,184 @@ static void test_repeater(uint32_t t0)
 	dmr_set_repeater(0);
 }
 
+// 1.5 (GitHub #75): what Baofeng's own firmware and the other makes send to a radio by its ID, and the answers owed
+static void csbk_in(const uint8_t *b10) { volatile uint8_t *r = RXRAM; for (int i = 0; i < 12; i++) r[i] = i < 10 ? b10[i] : 0; deframed(INFO_DATA(3, 1)); }
+#define ID3(x) (uint8_t)((x) >> 16), (uint8_t)((x) >> 8), (uint8_t)(x)
+static void test_csbk(uint32_t t0)
+{
+	const uint32_t me = 3187654, him = 3100001, other = 3100002;
+	fresh('A', 0, t0);
+	dmr_set_my_id(me);
+	rp_type = 0; tms_to = 0;
+	sender_on();
+	uint32_t s0 = dmr_ev.seq;
+	// a radio check, ETSI's form (FID 0, octet 3 = 80, 4-6 the radio checked): answered, the same with octet 3 = 00
+	{ uint8_t q[10] = { 0x80 | 0x24, 0x00, 0x00, 0x80, ID3(me), ID3(him) }; csbk_in(q);
+	  CHECK(dmr_ev.seq == s0 + 1 && dmr_ev.kind == 'P' && dmr_ev.from == him, "ETSI check: ev %c from %u", dmr_ev.kind, dmr_ev.from);
+	  CHECK(rp_type == 0x30 && rp_b[0] == 0xA4 && rp_b[1] == 0 && rp_b[3] == 0x00 && !memcmp(rp_b + 4, q + 4, 6), "ETSI answer: %02X %02X %02X", rp_b[0], rp_b[1], rp_b[3]); }
+	// not while the other radio may still send: 70 ms clear first
+	run_ms(30);
+	CHECK(dmr_reply_poll(441000000, 0, 1) == 0 && rp_type == 0x30, "30 ms after: waits");
+	run_ms(60);
+	uint32_t b0 = dmr_stats.tx_bursts;
+	CHECK(dmr_reply_poll(441000000, 0, 1) == 1 && dmr_transmitting() && rp_type == 0, "90 ms after: sent");
+	run_ms(400);
+	CHECK(dmr_stats.tx_bursts - b0 == 2 && bt[0] == 0x30 && bt[1] == 0x30 && !dmr_transmitting(), "the answer went twice as a CSBK, then the end: %u bursts, sending %d", dmr_stats.tx_bursts - b0, dmr_transmitting());
+	CHECK(TXRAM[0] == 0xA4 && TXRAM[3] == 0x00 && TXRAM[6] == (uint8_t)me && TXRAM[9] == (uint8_t)him, "the CSBK in TX RAM: %02X %02X", TXRAM[0], TXRAM[3]);
+	dmr_tx_cleanup();
+	// Motorola's form (FID 10, octet 3 = 00 asking, 4-6 the checker, 7-9 the radio checked): answered with 80
+	{ uint8_t q[10] = { 0x80 | 0x24, 0x10, 0x00, 0x00, ID3(him), ID3(me) }; csbk_in(q);
+	  CHECK(dmr_ev.kind == 'P' && dmr_ev.from == him && rp_type == 0x30 && rp_b[1] == 0x10 && rp_b[3] == 0x80 && !memcmp(rp_b + 4, q + 4, 6), "Motorola check: %c %u %02X", dmr_ev.kind, dmr_ev.from, rp_b[3]); }
+	// refused (DMR replies off, a receive-only channel): dropped, nothing sent
+	run_ms(100);
+	CHECK(dmr_reply_poll(441000000, 0, 0) == 0 && rp_type == 0 && !dmr_transmitting(), "not allowed: dropped");
+	// a check for another radio, an answer for another: nothing
+	s0 = dmr_ev.seq;
+	{ uint8_t q[10] = { 0x80 | 0x24, 0x00, 0x00, 0x80, ID3(other), ID3(him) }; csbk_in(q); }
+	{ uint8_t q[10] = { 0x80 | 0x24, 0x00, 0x00, 0x00, ID3(him), ID3(other) }; csbk_in(q); }
+	CHECK(dmr_ev.seq == s0 && rp_type == 0, "others' checks: nothing (%u events)", dmr_ev.seq - s0);
+	// the answer to our own check (ETSI: octet 3 = 00, 7-9 us), and Motorola's (80, 4-6 us)
+	{ uint8_t q[10] = { 0x80 | 0x24, 0x00, 0x00, 0x00, ID3(him), ID3(me) }; csbk_in(q); }
+	CHECK(dmr_ev.seq == s0 + 1 && dmr_ev.kind == 'Q' && dmr_ev.from == him && rp_type == 0, "our check answered (ETSI): %c %u", dmr_ev.kind, dmr_ev.from);
+	{ uint8_t q[10] = { 0x80 | 0x24, 0x00, 0x00, 0x00, ID3(him), ID3(me) }; run_ms(60); csbk_in(q); }
+	CHECK(dmr_ev.seq == s0 + 1, "its second copy: shown once (%u events)", dmr_ev.seq - s0);
+	run_ms(1600);
+	{ uint8_t q[10] = { 0x80 | 0x24, 0x10, 0x00, 0x80, ID3(me), ID3(him) }; csbk_in(q); }
+	CHECK(dmr_ev.seq == s0 + 2 && dmr_ev.kind == 'Q' && dmr_ev.from == him && rp_type == 0, "our check answered (Motorola): %c %u", dmr_ev.kind, dmr_ev.from);
+	// a private call asks first (UU_V_Req): Proceed (UU_Ans_Rsp, octet 3 = 20) to it, from us, its service options
+	{ uint8_t q[10] = { 0x80 | 0x04, 0x00, 0x24, 0x00, ID3(me), ID3(him) }; csbk_in(q);
+	  CHECK(dmr_ev.kind == 'C' && dmr_ev.from == him && rp_type == 0x30 && rp_b[0] == 0x85 && rp_b[2] == 0x24 && rp_b[3] == 0x20 && id24(rp_b + 4) == him && id24(rp_b + 7) == me, "private call: %c %02X %02X %02X", dmr_ev.kind, rp_b[0], rp_b[2], rp_b[3]); }
+	// too late (2 s): dropped
+	sender = 0; run_ms(2100);
+	CHECK(dmr_reply_poll(441000000, 0, 1) == 0 && rp_type == 0 && !dmr_transmitting(), "2 s later: dropped");
+	// a call alert to us: shown, acknowledged (Ack_Rsp, the IDs the other way); our own acknowledged: K
+	sender_on();
+	{ uint8_t q[10] = { 0x80 | 0x1F, 0x00, 0x00, 0x00, ID3(me), ID3(him) }; csbk_in(q);
+	  CHECK(dmr_ev.kind == 'L' && dmr_ev.from == him && rp_type == 0x30 && rp_b[0] == 0xA0 && id24(rp_b + 4) == him && id24(rp_b + 7) == me, "call alert: %c %02X", dmr_ev.kind, rp_b[0]); }
+	rp_type = 0;
+	{ uint8_t q[10] = { 0x80 | 0x20, 0x00, 0x00, 0x00, ID3(me), ID3(him) }; csbk_in(q); }
+	CHECK(dmr_ev.kind == 'K' && dmr_ev.from == him && rp_type == 0, "our alert acknowledged: %c", dmr_ev.kind);
+	// no ID set: nothing at all
+	dmr_set_my_id(0); s0 = dmr_ev.seq;
+	{ uint8_t q[10] = { 0x80 | 0x24, 0x00, 0x00, 0x80, ID3(me), ID3(him) }; csbk_in(q); }
+	CHECK(dmr_ev.seq == s0 && rp_type == 0, "no ID of our own: nothing");
+	dmr_set_my_id(me);
+	// a check of our own goes out as ETSI's CSBK, twice
+	sender = 0; run_ms(500); b0 = dmr_stats.tx_bursts;
+	CHECK(dmr_send_check(441000000, 0, him, 0) == 1, "check sent");
+	run_ms(400);
+	CHECK(dmr_stats.tx_bursts - b0 == 2 && TXRAM[0] == 0xA4 && TXRAM[3] == 0x80 && id24(TXRAM + 4) == him && id24(TXRAM + 7) == me, "our check: %u bursts, %02X %02X", dmr_stats.tx_bursts - b0, TXRAM[0], TXRAM[3]);
+	dmr_tx_cleanup();
+}
+// a data packet as the chip gives it: the header, then rate 1/2 blocks (12 octets; a confirmed one's 2 first are its
+// serial number and CRC-9), the CRC-32 at the end
+static void packet_in(int confirmed, uint32_t dst, uint32_t src, int ns, const uint8_t *user, int n)
+{
+	static uint8_t pk[24 * 12]; int bl = confirmed ? 10 : 12;
+	int blocks = (n + 4 + bl - 1) / bl, pad = blocks * bl - 4 - n;
+	memset(pk, 0, sizeof pk); memcpy(pk, user, (size_t)n);
+	uint32_t c = crc32_dmr(pk, n + pad);
+	pk[n + pad] = (uint8_t)c; pk[n + pad + 1] = (uint8_t)(c >> 8); pk[n + pad + 2] = (uint8_t)(c >> 16); pk[n + pad + 3] = (uint8_t)(c >> 24);
+	uint8_t h[10] = { (uint8_t)(((pad & 0x10) ? 0x10 : 0) | (confirmed ? 0x43 : 0x02)), (uint8_t)(4 << 4 | (pad & 0x0F)), ID3(dst), ID3(src), (uint8_t)(0x80 | blocks), (uint8_t)(confirmed ? (ns & 7) << 4 : 0) };
+	volatile uint8_t *r = RXRAM;
+	for (int i = 0; i < 12; i++) r[i] = i < 10 ? h[i] : 0;
+	run_ms(60); deframed(INFO_DATA(6, 1));
+	for (int k = 0; k < blocks; k++) {
+		for (int i = 0; i < 12; i++) r[i] = confirmed ? (i < 2 ? 0 : pk[k * 10 + i - 2]) : pk[k * 12 + i];
+		run_ms(60); deframed(INFO_DATA(7, 1));
+	}
+}
+static int udp_text(uint8_t *ip, uint32_t dst, uint32_t src, int port, const uint8_t *data, int dn)
+{
+	int n = 28 + dn; memset(ip, 0, (size_t)n);
+	ip[0] = 0x45; ip[2] = (uint8_t)(n >> 8); ip[3] = (uint8_t)n; ip[8] = 64; ip[9] = 17;
+	ip[12] = 12; ip[13] = (uint8_t)(src >> 16); ip[14] = (uint8_t)(src >> 8); ip[15] = (uint8_t)src;
+	ip[16] = 12; ip[17] = (uint8_t)(dst >> 16); ip[18] = (uint8_t)(dst >> 8); ip[19] = (uint8_t)dst;
+	ip[22] = (uint8_t)(port >> 8); ip[23] = (uint8_t)port; ip[24] = (uint8_t)((n - 20) >> 8); ip[25] = (uint8_t)(n - 20);
+	memcpy(ip + 28, data, (size_t)dn);
+	return n;
+}
+static void test_texts(uint32_t t0)
+{
+	const uint32_t me = 3187654, him = 3100001;
+	fresh('A', 0, t0);
+	dmr_set_my_id(me); rp_type = 0; tms_to = 0; dmr_nmsg = 0;
+	sender_on();
+	uint8_t ip[200], d[120]; int n, k;
+	// ETSI's text (UDP 5016, UTF-16BE), confirmed: shown, and the data acknowledged (response header, class 0 type 1, N(S))
+	k = 0; for (const char *s = "Hello WaveX"; *s; s++) { d[k++] = 0; d[k++] = (uint8_t)*s; }
+	n = udp_text(ip, me, him, 5016, d, k);
+	packet_in(1, me, him, 5, ip, n);
+	CHECK(dmr_nmsg == 1 && !strcmp(dmr_msgs[0].text, "Hello WaveX") && dmr_msgs[0].src == him, "ETSI text: %d '%s'", dmr_nmsg, dmr_nmsg ? dmr_msgs[0].text : "");
+	CHECK(rp_type == 0x60 && rp_b[0] == 0x01 && (rp_b[1] >> 4) == 4 && id24(rp_b + 2) == him && id24(rp_b + 5) == me && rp_b[9] == (1 << 3 | 5), "the ACK owed: %02X %02X %02X", rp_b[0], rp_b[1], rp_b[9]);
+	// the same packet again (our ACK was missed): acknowledged again, not shown twice
+	rp_type = 0;
+	packet_in(1, me, him, 5, ip, n);
+	CHECK(dmr_nmsg == 1 && rp_type == 0x60, "sent again: %d shown, ACK %02X", dmr_nmsg, rp_type);
+	sender = 0; run_ms(100); uint32_t b0 = dmr_stats.tx_bursts;
+	CHECK(dmr_reply_poll(441000000, 0, 1) == 1, "the ACK goes");
+	run_ms(300);
+	CHECK(dmr_stats.tx_bursts - b0 == 1 && bt[0] == 0x60 && !dmr_transmitting() && TXRAM[0] == 0x01 && TXRAM[9] == (1 << 3 | 5), "one response header: %u", dmr_stats.tx_bursts - b0);
+	dmr_tx_cleanup();
+	// Motorola's TMS (UDP 4007): length, header E0 (an ACK asked for), no address, sequence 8A 04, then UTF-16LE with CR LF
+	sender_on();
+	k = 0; d[k++] = 0; d[k++] = 0; d[k++] = 0xE0; d[k++] = 0x00; d[k++] = 0x8A; d[k++] = 0x04;
+	for (const char *s = "\r\nMoto 73"; *s; s++) { d[k++] = (uint8_t)*s; d[k++] = 0; }
+	d[1] = (uint8_t)(k - 2);
+	n = udp_text(ip, me, him, 4007, d, k);
+	packet_in(0, me, him, 0, ip, n);
+	CHECK(dmr_nmsg == 2 && !strcmp(dmr_msgs[1].text, "Moto 73"), "TMS text: '%s'", dmr_nmsg > 1 ? dmr_msgs[1].text : "");
+	CHECK(tms_to == him && tms_seq == 10 && tms_hi == 0 && rp_type == 0, "the TMS ACK owed: to %u seq %u", tms_to, tms_seq);
+	sender = 0; run_ms(100);
+	CHECK(dmr_reply_poll(441000000, 0, 1) == 1 && tms_to == 0, "the TMS ACK goes");
+	{ int ok = 0; for (int b = 0; b < nb; b++) if (bt[b] == 0x70 && bd[b][0] == 0x45) { const uint8_t *a = bd[b + 2]; ok = (bd[b + 1][10] << 8 | bd[b + 1][11]) == 4007 && a[4] == 0x00 && a[5] == 0x03 && a[6] == 0xBF && a[7] == 0x00 && a[8] == 0x0A; break; }
+	  CHECK(ok, "the TMS ACK: 00 03 BF 00 0A to UDP 4007"); }
+	run_ms(800); dmr_tx_cleanup();
+	// a text with a header of its own before the UTF-16LE (Hytera's, Baofeng's) on 5016: the text where it is
+	sender_on();
+	k = 0; d[k++] = 0x09; d[k++] = 0x00; d[k++] = 0xA1; d[k++] = 0x00; d[k++] = 0x1C; d[k++] = 0x00; d[k++] = 0x00; d[k++] = 0x01; d[k++] = 0x0A; d[k++] = 0x2F; d[k++] = 0xB0; d[k++] = 0xC6; d[k++] = 0x00; d[k++] = 0x0A; d[k++] = 0x2F; d[k++] = 0xB0; d[k++] = 0xC5;
+	for (const char *s = "Net at 8"; *s; s++) { d[k++] = (uint8_t)*s; d[k++] = 0; }
+	d[k++] = 0x5A; d[k++] = 0x03;
+	n = udp_text(ip, me, him, 5016, d, k);
+	packet_in(0, me, him, 0, ip, n);
+	CHECK(dmr_nmsg == 3 && !strcmp(dmr_msgs[2].text, "Net at 8"), "a header then UTF-16LE: '%s'", dmr_nmsg > 2 ? dmr_msgs[2].text : "");
+	// Baofeng's own and Anytone's "DMR standard": UTF-16LE on 5016, nothing before it
+	sender_on();
+	k = 0; for (const char *s = "Hello from stock"; *s; s++) { d[k++] = (uint8_t)*s; d[k++] = 0; }
+	n = udp_text(ip, me, him, 5016, d, k);
+	packet_in(0, me, him, 0, ip, n);
+	CHECK(dmr_nmsg == 4 && !strcmp(dmr_msgs[3].text, "Hello from stock"), "DMR standard (UTF-16LE) read: '%s'", dmr_nmsg > 3 ? dmr_msgs[3].text : "");
+	// ours: Standard (the setting's first value) little-endian, ETSI big-endian, WaveX's own "#WX..." big-endian always
+	sender = 0; run_ms(500);
+	dmr_text_format(0);
+	CHECK(dmr_send_text(441000000, 0, him, 0, me, "Hi") == 1, "Standard text sent");
+	{ int ok = 0; for (int b = 0; b < nb; b++) if (bt[b] == 0x70 && bd[b][0] == 0x45) { const uint8_t *a = bd[b + 2];
+		ok = (bd[b + 1][10] << 8 | bd[b + 1][11]) == 5016 && a[4] == 'H' && a[5] == 0 && a[6] == 'i' && a[7] == 0; break; }
+	  CHECK(ok, "Standard: 'H' 00 'i' 00 on UDP 5016"); }
+	run_ms(1200); dmr_tx_cleanup();
+	dmr_text_format(1);
+	CHECK(dmr_send_text(441000000, 0, him, 0, me, "Hi") == 1, "ETSI text sent");
+	{ int ok = 0; for (int b = 0; b < nb; b++) if (bt[b] == 0x70 && bd[b][0] == 0x45) { const uint8_t *a = bd[b + 2];
+		ok = (bd[b + 1][10] << 8 | bd[b + 1][11]) == 5016 && a[4] == 0 && a[5] == 'H' && a[6] == 0 && a[7] == 'i'; break; }
+	  CHECK(ok, "ETSI: 00 'H' 00 'i' on UDP 5016"); }
+	run_ms(1200); dmr_tx_cleanup();
+	dmr_text_format(2);
+	CHECK(dmr_send_text(441000000, 0, him, 0, me, "#WXH CH|1|1|0|0|1") == 1, "a shared channel sent");
+	{ int ok = 0; for (int b = 0; b < nb; b++) if (bt[b] == 0x70 && bd[b][0] == 0x45) { const uint8_t *a = bd[b + 2];
+		ok = (bd[b + 1][10] << 8 | bd[b + 1][11]) == 5016 && a[4] == 0 && a[5] == '#' && a[6] == 0 && a[7] == 'W'; break; }
+	  CHECK(ok, "WaveX's own text: ETSI on 5016 whatever the setting (WaveX 1.4 reads it)"); }
+	run_ms(1500); dmr_tx_cleanup();
+	// our own as TMS (Settings > Text format: Motorola): 4007, A0, no address, sequence, then UTF-16LE
+	sender = 0; run_ms(500);
+	dmr_text_format(2);
+	CHECK(dmr_send_text(441000000, 0, him, 0, me, "Hi") == 1, "TMS text sent");
+	{ int ok = 0; for (int b = 0; b < nb; b++) if (bt[b] == 0x70 && bd[b][0] == 0x45) { const uint8_t *a = bd[b + 2];
+		ok = (bd[b + 1][10] << 8 | bd[b + 1][11]) == 4007 && a[4] == 0x00 && a[5] == 8 && a[6] == 0xA0 && a[7] == 0x00 && (a[8] & 0x80) && a[9] == 0x04 && a[10] == 'H' && a[11] == 0 && bd[b + 3][0] == 'i' && bd[b + 3][1] == 0; break; }
+	  CHECK(ok, "TMS layout: 00 08 A0 00 8s 04 'H' 00 'i' 00"); }
+	run_ms(1200); dmr_tx_cleanup();
+	dmr_text_format(0);
+}
+
 int main(void)
 {
 	// the buffers the driver reaches by address: TX / RX RAM and the voice RAM (0x16000000), the mic's samples (0x18000000)
@@ -333,9 +511,9 @@ int main(void)
 	test_start();
 	for (unsigned i = 0; i < sizeof starts / sizeof starts[0]; i++) {
 		for (int s = 0; s < 2; s++) { test_tx("AB"[s], starts[i]); test_stall("AB"[s], starts[i]); test_rx("AB"[s], starts[i]); }
-		test_stuck(starts[i]); test_repeater(starts[i]);
+		test_stuck(starts[i]); test_repeater(starts[i]); test_csbk(starts[i]); test_texts(starts[i]);
 	}
 	if (fails) { printf("dmr_host: %d of %d checks FAILED\n", fails, checks); return 1; }
-	printf("dmr_host: %d checks passed (start-up words on both RF sections, a direct over, a key-up without slot ticks, receive and its restarts, a lost request, the repeater path left alone; with the clock wrapping)\n", checks);
+	printf("dmr_host: %d checks passed (start-up words on both RF sections, a direct over, a key-up without slot ticks, receive and its restarts, a lost request, the repeater path left alone, the standard CSBKs answered, texts in three formats; with the clock wrapping)\n", checks);
 	return 0;
 }

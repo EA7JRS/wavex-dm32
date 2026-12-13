@@ -153,10 +153,50 @@ static void test_air(void)
 	printf("  slicer stats: AX.25 %u FX.25 %u IL2P %u corrected %u dupes %u\n", afsk_stats.frames[0], afsk_stats.frames[1], afsk_stats.frames[2], afsk_stats.fixed, afsk_stats.dupes);
 }
 
+// 1.5: afsk_busy (APRS setup's Packet sound Off): on from the packet's preamble, off 150 ms after it, not on in noise
+static int16_t nz_buf[8000];
+static void noise_fill(double noise, int seed) { srand((unsigned)seed); for (int i = 0; i < 8000; i++) nz_buf[i] = (int16_t)(noise * 8000 * (((rand() + rand() + rand()) / (3.0 * RAND_MAX)) - 0.5) * 2); }
+static void test_busy(void)
+{
+	uint8_t f[400];
+	int n = ax25_from_tnc2("EA7JRS-9>APZWVX,WIDE1-1,WIDE2-1:=3630.50N/00612.25W>090/036/A=000123 WaveX DM-32 test", f, sizeof f);
+	ax25_normalize(f, n);
+	static uint8_t bits[2000];
+	for (int s = 0; s < 6; s++) {
+		double nz = s < 3 ? 0.0 : 0.45;
+		int nb = ax25_tx_bits(f, n, FEC_AX25, 30, bits, sizeof bits);
+		synth(bits, nb, nz, 1, 200 + s);
+		afsk_init(on_afsk); af_n = 0;
+		int first = -1, off = -1, end = nau - 800;	// (800 samples of noise on each side; 30 flags = 1600 samples)
+		for (int i = 0; i < nau; i++) { afsk_samples(audio + i, 1); if (afsk_busy() && first < 0) first = i; }
+		noise_fill(nz > 0 ? nz : 0.3, 300 + s);
+		for (int i = 0; i < 8000 && off < 0; i++) { afsk_samples(nz_buf + i, 1); if (!afsk_busy()) off = nau + i; }
+		CHECK(af_n == 1, "busy test %d: the frame decoded (%d)", s, af_n);
+		CHECK(first > 800 && first < 800 + 600, "busy test %d: on in the preamble (sample %d)", s, first);
+		CHECK(off > end + 1100 && off < end + (nz > 0 ? 6400 : 3200), "busy test %d: off %d ms after the packet", s, (off - end) / 8);
+		printf("  busy test %d (noise %.2f): on %d ms into the preamble, off %d ms after the packet\n", s, nz, (first - 800) / 8, (off - end) / 8);
+	}
+	{						// a packet too noisy to read: still over within 3 s of its flags
+		int nb = ax25_tx_bits(f, n, FEC_AX25, 30, bits, sizeof bits), first = -1, off = -1, t = 0;
+		synth(bits, nb, 0.7, 1, 77);
+		afsk_init(on_afsk); af_n = 0;
+		for (int i = 0; i < nau; i++, t++) { afsk_samples(audio + i, 1); if (afsk_busy() && first < 0) first = t; if (first >= 0 && off < 0 && !afsk_busy()) off = t; }
+		for (int k = 0; k < 4 && off < 0; k++) { noise_fill(0.7, 500 + k); for (int i = 0; i < 8000; i++, t++) { afsk_samples(nz_buf + i, 1); if (first >= 0 && off < 0 && !afsk_busy()) off = t; } }
+		printf("  busy, unreadable packet: %d frames, on at %d ms, off %d ms later\n", af_n, first / 8, first >= 0 ? (off - first) / 8 : -1);
+		CHECK(first >= 0 && off > first && off - first < 8000 * 33 / 10, "an unreadable packet: busy from %d, %d ms", first, (off - first) / 8);
+	}
+	for (int s = 0; s < 4; s++) {			// noise alone, 4 x 10 s: never a packet
+		afsk_init(on_afsk); int on = 0;
+		for (int k = 0; k < 10; k++) { noise_fill(0.4 + 0.2 * s, 400 + 10 * s + k); for (int i = 0; i < 8000; i++) { afsk_samples(nz_buf + i, 1); on += afsk_busy(); } }
+		CHECK(on == 0, "busy in noise alone (%.1f): %d samples", 0.4 + 0.2 * s, on);
+	}
+}
+
 int main(void)
 {
 	test_bits();
 	test_air();
+	test_busy();
 	aprs_fmt_tests(&checks, &fails);
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;

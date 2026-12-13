@@ -45,6 +45,8 @@ void delay_us(uint32_t us) { (void)us; }
 void delay_ms(uint32_t ms) { (void)ms; }
 uint32_t irq_off(void) { return 0; }
 void irq_restore(uint32_t p) { (void)p; }
+static uint32_t t_ms; uint32_t millis(void) { return t_ms; }	// 1.5 (PR #86): the transmit time counted for the 50 % limit
+static uint32_t duty_got; void radio_duty_add(uint32_t ms) { duty_got += ms; }
 // ---- the HR_C7000 and the calibration ----
 static int c7_tone_type = -1, c7_tx;
 void c7_tx_tone(int type, uint16_t value) { (void)value; c7_tone_type = type; }
@@ -217,6 +219,12 @@ int main(void)
 	check("all 50 tones: the word in 07 is Hz x 20.64888 (the tones from 210.7 Hz up overflowed before)", bad == 0, first);
 	// ---- the DCS words for some codes (the UV-32's and OpenDMR's table agree: 023 -> 763813, 172 -> 05F87A, 754 -> ...)
 	check("Golay words: 023 -> 763813, 172 -> 05F87A", dcs_word(0x13) == 0x763813 && dcs_word(0x7A) == 0x05F87A, "");
+	// ---- 1.5 (PR #86, EA7JRS): never in 406.0-406.1 MHz (the distress beacons), UHF up to 470, the time counted
+	check("406.0-406.1 MHz never transmits; 405.99 and 406.11 do (PR #86)", !tx_hw_ok(406000000u) && !tx_hw_ok(406025000u) && !tx_hw_ok(406100000u) && tx_hw_ok(405990000u) && tx_hw_ok(406110000u), "");
+	check("UHF transmits up to 470 MHz, not above (PR #86)", tx_hw_ok(470000000u) && !tx_hw_ok(470012500u) && !tx_hw_ok(479000000u) && tx_hw_ok(400000000u), "");
+	duty_got = 0; t_ms = 1000; rf_tx_on(146550000, 1, 0, 0, 0); t_ms = 4500; rf_tx_off();
+	snprintf(d, sizeof d, "counted %u ms", duty_got);
+	check("a 3.5 s transmission adds 3500 ms to the duty count (PR #86)", duty_got == 3500, d);
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);
 	return fails != 0;
 }
