@@ -203,6 +203,52 @@ int ax25_tx_stream(const uint8_t *f, int len, int fec, int lead, ax25_sink_fn si
 }
 
 // ---- receive ----
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): a frame whose FCS fails by one wrong bit, or two side by side (a wrong
+// tone sample flips two bits through NRZI), is put right, as Dire Wolf's FIX_BITS does: the FCS is linear, so the
+// difference between the FCS of the frame and the one received (the syndrome) is that of the wrong bits alone, and a
+// bit k bits before the end gives the register 0x8408 after k more zero bits. Only a frame that then reads as an APRS
+// one (sane addresses, UI, PID F0, text) is taken: 2 x 8 x len tries would let about one noise frame in 8 through.
+// The FCS's own bits wrong: the frame itself is right. Bits lost or added (bit stuffing) can't be put right this way
+int ax25_fix_bits = 1;
+static uint16_t crc_step(uint16_t c) { return c & 1 ? (uint16_t)((c >> 1) ^ 0x8408) : (uint16_t)(c >> 1); }
+static int sane(const uint8_t *f, int len)
+{
+	int a = ax25_addr_end(f, len);
+	if (!a || a > 70 || a + 3 > len || f[a] != 0x03 || f[a + 1] != 0xF0) return 0;
+	for (int i = 0; i < a; i += 7) {
+		int sp = 0;
+		for (int k = 0; k < 6; k++) {
+			uint8_t b = f[i + k]; char ch = (char)(b >> 1);
+			if (b & 1) return 0;
+			if (ch == ' ') { if (!k) return 0; sp = 1; continue; }
+			if (sp || !((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'))) return 0;
+		}
+		if (i + 7 < a && (f[i + 6] & 1)) return 0;
+	}
+	for (int i = a + 2; i < len; i++) { uint8_t b = f[i]; if (!(b == '\r' || b == '\n' || (b >= 0x1C && b <= 0x7F))) return 0; }
+	return 1;
+}
+static int fix_bits(uint8_t *f, int fl, uint16_t fcs)
+{
+	uint16_t s = (uint16_t)(ax25_fcs(f, fl) ^ fcs);
+	if (!s) return 0;
+	for (int b = 0; b < 16; b++) {			// the FCS's own bits: one, or two side by side
+		if (s == (uint16_t)(1u << b) || (b < 15 && s == (uint16_t)(3u << b))) return sane(f, fl);
+	}
+	uint16_t e = 0x8408, prev = 0;			// the last data bit, then back one bit at a time
+	for (int j = 8 * fl - 1; j >= 0; j--) {
+		int pair = j < 8 * fl - 1 && s == (uint16_t)(e ^ prev);
+		if (s == e || pair) {
+			f[j >> 3] ^= (uint8_t)(1 << (j & 7));
+			if (pair) f[(j + 1) >> 3] ^= (uint8_t)(1 << ((j + 1) & 7));
+			if (sane(f, fl)) return 1;
+			f[j >> 3] ^= (uint8_t)(1 << (j & 7));
+			if (pair) f[(j + 1) >> 3] ^= (uint8_t)(1 << ((j + 1) & 7));
+		}
+		prev = e; e = crc_step(e);
+	}
+	return 0;
+}
 static void hdlc_bit(ax25_rx_t *r, ax25_hdlc_t *h, int bit, int from_fx)
 {
 	if (bit) {
@@ -233,6 +279,9 @@ static void hdlc_bit(ax25_rx_t *r, ax25_hdlc_t *h, int bit, int from_fx)
 						r->frames[RXK_FX25]++; r->fixed++;	// only the Reed-Solomon code got this one
 						if (r->cb) r->cb(h->buf, fl, RXK_FX25, 1, r->ctx);
 					}
+				} else if (!from_fx && ax25_fix_bits && fix_bits(h->buf, fl, fcs)) {	// (EA7JRS: one or two bits put right)
+					r->frames[RXK_AX25]++; r->fixed++;
+					if (r->cb) r->cb(h->buf, fl, RXK_AX25, 1, r->ctx);
 				}
 			}
 		}

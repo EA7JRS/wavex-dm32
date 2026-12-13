@@ -231,6 +231,45 @@ const char *m17_meta_text(void) { return meta_txt.done ? meta_txt.text : ""; }
 static uint8_t vq[VQ2][16]; static volatile uint32_t vq_h, vq_t;
 static uint32_t last_frame_t;
 static uint16_t fn_prev; static int fn_run;
+// the LSF's contents: callsigns, CAN, and (EA7JRS) the META field: with no encryption, a GNSS position (subtype 1) or a
+// text (subtype 0)
+static void lsf_apply(const uint8_t *l)
+{
+	char was[10]; for (int i = 0; i < 10; i++) was[i] = m17.src[i];
+	m17_call_decode(l, m17.dst); m17_call_decode(l + 6, m17.src);
+	uint16_t type = (uint16_t)(l[12] << 8 | l[13]);
+	m17.can = (uint8_t)(type >> 7 & 15); m17.lsf_ok++;
+	int same = 1; for (int i = 0; i < 10 && (was[i] || m17.src[i]); i++) if (was[i] != m17.src[i]) { same = 0; break; }
+	if (!same) { meta_txt.text[0] = 0; meta_txt.have = meta_txt.want = meta_txt.done = 0; }
+	if (!(type >> 3 & 3)) {
+		int sub = type >> 5 & 3; m17_gnss_t g;
+		if (sub == 1 && m17_gnss_decode(l + 14, &g)) { m17.gps = g; m17.gps_seq++; }
+		else if (sub == 0) m17_text_add(&meta_txt, l + 14);
+	}
+}
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the LSF frame sent before the first stream frame (its sync 55F7, then
+// the whole LSF): read when the first stream sync is found, the callsigns and META show at once (from the LICH they
+// take six frames, 240 ms), and a good one proves the stream, so the voice plays from frame 0 (not from the third).
+// The stream's sync is short (8 symbols), the LSF's is its upside down, and the hunt takes either polarity, so before
+// the first stream frame a "sync" turns up now and then in the LSF frame or at its sync: one with the preamble
+// (+3 -3 ...) anywhere in the 192 symbols before it is too early, and is passed over; the stream's comes later, with
+// the LSF frame (and no preamble) before it
+static int pre(const int8_t *s, int n)
+{
+	static const int8_t lsf_sync[8] = { 3, 3, 3, 3, -3, -3, 3, -3 };	// 55F7: dibits 01 01 01 01 11 11 01 11
+	if (n != 192) return 0;
+	int run = 0; for (int i = 0; i < 191; i++) { run = s[i] * s[i + 1] == -9 ? run + 1 : 0; if (run >= 32) return 1; }	// (the preamble)
+	int bad = 0; for (int i = 0; i < 8; i++) bad += s[i] * lsf_sync[i] != 9;
+	if (bad > 2) return 0;
+	uint8_t l[30];
+	soft_rel = fsk4_rel_of(s + 8);
+	int ok = m17_decode_lsf(s + 8, l);
+	soft_rel = 0;
+	if (!ok) return 0;
+	lsf_apply(l); m17.lsf_frames++;
+	fn_prev = 0x7FFF; fn_run = 2;		// (the next frame, number 0, then plays)
+	return 0;
+}
 static void frame(const int8_t *s, int n)
 {
 	uint8_t lich[6], data[16]; uint16_t fn;
@@ -246,20 +285,7 @@ static void frame(const int8_t *s, int n)
 		if (cnt < 6) { memcpy(lsf_rx + 5 * cnt, lich, 5); lich_have |= (uint8_t)(1 << cnt); m17.lich_ok++; }
 		if (lich_have == 0x3F) {
 			uint16_t c = m17_crc(lsf_rx, 28);
-			if (lsf_rx[28] == (uint8_t)(c >> 8) && lsf_rx[29] == (uint8_t)c) {
-				char was[10]; for (int i = 0; i < 10; i++) was[i] = m17.src[i];
-				m17_call_decode(lsf_rx, m17.dst); m17_call_decode(lsf_rx + 6, m17.src);
-				uint16_t type = (uint16_t)(lsf_rx[12] << 8 | lsf_rx[13]);
-				m17.can = (uint8_t)(type >> 7 & 15); m17.lsf_ok++;
-				// EA7JRS: the META field: with no encryption, a GNSS position (subtype 1) or a text (subtype 0)
-				int same = 1; for (int i = 0; i < 10 && (was[i] || m17.src[i]); i++) if (was[i] != m17.src[i]) { same = 0; break; }
-				if (!same) { meta_txt.text[0] = 0; meta_txt.have = meta_txt.want = meta_txt.done = 0; }
-				if (!(type >> 3 & 3)) {
-					int sub = type >> 5 & 3; m17_gnss_t g;
-					if (sub == 1 && m17_gnss_decode(lsf_rx + 14, &g)) { m17.gps = g; m17.gps_seq++; }
-					else if (sub == 0) m17_text_add(&meta_txt, lsf_rx + 14);
-				}
-			}
+			if (lsf_rx[28] == (uint8_t)(c >> 8) && lsf_rx[29] == (uint8_t)c) lsf_apply(lsf_rx);
 			lich_have = 0;
 		}
 	}
@@ -280,6 +306,7 @@ void m17_start(void)
 	memset(&m17, 0, sizeof m17); meta_txt.have = meta_txt.want = meta_txt.done = 0; meta_txt.text[0] = 0; lich_have = 0; vq_h = vq_t = 0; fn_prev = 0x7FFF; fn_run = 0;
 	codec2_hifi_3200_dec_init(&dec);
 	fsk4_start(&cfg);
+	fsk4_pre = pre; fsk4_pre_syms = 192;	// (EA7JRS: the LSF frame before the first stream frame)
 }
 void m17_samples(const int16_t *x, int n) { fsk4_samples(x, n); }
 static int codec_ms10;

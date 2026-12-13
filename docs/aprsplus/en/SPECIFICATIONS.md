@@ -21,8 +21,8 @@
 | GPS | ATGM336H GNSS module on the board (GPS, GLONASS, BeiDou, Galileo; QZSS and NavIC as "other"), NMEA 0183 |
 | Programming cable | UART0, 115200 8N1 (K1 plug) |
 | Program flash | 0xDC000 = 901 120 bytes for the firmware |
-| Firmware size | 883 448 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), about 18 KB free (WaveX 1.5 alone: about 690 KB) |
-| RAM for the stack | 4 560 bytes free; deepest call chain plus deepest interrupt 3 952 bytes; margin 608 bytes (`tools/stack_depth.sh`) |
+| Firmware size | 885 568 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), about 18 KB free (WaveX 1.5 alone: about 690 KB) |
+| RAM for the stack | 4 536 bytes free; deepest call chain plus deepest interrupt 3 952 bytes; margin 584 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frequencies and power
 
@@ -59,8 +59,8 @@
 | P25 phase 1 | yes | yes | integrate-and-dump C4FM, soft-decision Golay (Chase), trunking follow |
 | NXDN 4800 / 9600 | yes | yes | soft Viterbi, soft Golay on AMBE+2 (4800) |
 | YSF (C4FM) | yes | yes | DN and VW; DG-ID RX filter; positions of Yaesu radios read; WIRES-X |
-| M17 | yes | yes | Codec 2 3200; soft Viterbi, Chase on the LICH; LSF META read (GNSS position, text) and GNSS sent with Share GPS |
-| D-STAR | yes | yes | AMBE; slow data: D-PRS, GPS-A / NMEA, D-RATS data; the lock rides over up to three missed superframe syncs |
+| M17 | yes | yes | Codec 2 3200; soft Viterbi, Chase on the LICH; the LSF frame read at the start; LSF META read (GNSS position, text) and GNSS sent with Share GPS |
+| D-STAR | yes | yes | AMBE; the radio header read at the start (soft Viterbi); slow data: D-PRS, GPS-A / NMEA, D-RATS data; the lock rides over up to three missed superframe syncs |
 | dPMR | yes | no | soft Golay on AMBE+2 (Mode shows "dPMR (RX)") |
 | APRS 1200 bd AFSK | yes | yes | AX.25, FX.25, IL2P; three slicers |
 | POCSAG | yes | no | pager app |
@@ -76,14 +76,16 @@
 
 | Test | Result |
 |---|---|
-| APRS, WA8LMF TNC Test CD at 8 kHz (`make tnccd`) | track 1: 949 frames; track 2 (de-emphasis): 918 (Dire Wolf 927); track 3: 100; track 4: 90 |
+| APRS, WA8LMF TNC Test CD at 8 kHz (`make tnccd`) | track 1: 976 frames; track 2 (de-emphasis): 935; track 3: 100; track 4: 100 (949, 918, 100, 90 without putting bits right; Dire Wolf 1.8 on the same files: 978, 927, 100, 99) |
+| APRS AX.25 in noise (`tests/aprs_test.c`) | of 40 at noise 0.5 / 0.6: 37 / 25 (27 / 11 without putting bits right) |
 | P25 voice played (`tests/p25_air_test.c`) | C/N 9 dB: 79 → 96 %; 8 dB: 57 → 87 %; 6 dB: 38 → 75 % (integrate and dump) |
 | M17 at C/N 3 dB (`tests/dig_air_test.c`) | 67 % → 74-80 % of frames |
 | NXDN 96 at 6 dB | 73 % → 90 % |
 | YSF frames with FICH right at 5 dB | 70 % → 89 % |
 | DSC (`tests/dsc_test.c`) | every call heard up to a noise σ of 0.15; 4/10 at 0.2; nothing false in 40 s of noise |
 | 406 MHz (`tests/b406_test.c`) | 37 of 40 bursts at C/N 10 dB with the beacon clock 1 % off |
-| D-STAR voice frames right (`tests/dstar_air_test.c`) | C/N 7 dB: 63 % → 98 %; 5 dB: 36 % → 79 % (the lock no longer lost with one missed sync); noise alone: nothing |
+| D-STAR voice frames right (`tests/dstar_air_test.c`) | C/N 7 dB: 63 % → 99 %; 5 dB: 36 % → 79 % (the lock no longer lost with one missed sync); clean: 98.6 % → 100 % (the radio header read at the start); noise alone: nothing |
+| M17 from the start (`tests/m17_loop.c`, `tests/dig_air_test.c`) | the LSF frame read at the start: every voice frame plays (142 → 164 Codec 2 frames); C/N 5 dB 97.0 → 98.5 %, 8 dB 97.0 → 99.7 % |
 | M17 META (`tests/m17meta_test.c`, `tests/m17_loop.c`) | 21 checks: GNSS and text as OpenRTX makes them read right; ours read back; over the LICH |
 | D-STAR slow data (`tests/dvdata_test.c`) | 545 bytes, every byte value, out the same; about 700 bit/s net |
 | NMEA (`tests/gps_test.c`, `tests/nmea_gen_test.c`, `tests/nmeaout_test.sh`) | 47 + 14 + 8 checks: RMC mode, GGA quality, GNS, ZDA, NavIC; sentences against checksums worked out apart |
