@@ -13,7 +13,7 @@
 #include "ax25.h"
 
 #ifndef AFSK_SLICERS
-#define AFSK_SLICERS 3		// (at most 3: the offsets in afsk.c)
+#define AFSK_SLICERS 3		// (at most 5: the offsets in afsk.c; the third reads the high-passed audio)
 #endif
 typedef void (*afsk_frame_fn)(const uint8_t *frame, int len, int kind, int fixed);
 void afsk_init(afsk_frame_fn cb);
