@@ -309,7 +309,7 @@ static void aprs_info_draw(void)
 		aprs_put_qsy(t, &q); aprs_info_line(&y, "QSY", t);
 		if (q.range_km && !st->phg_km) { int u = ui_units(), km = q.range_km; p = put_s(t, "about "); p = put_u(p, (uint32_t)(u == 2 ? (km * 621 + 500) / 1000 : u == 1 ? (km * 540 + 500) / 1000 : km), 1, ' '); put_s(p, unit_dist[u]); aprs_info_line(&y, "Range", t); }
 	  } }
-	p = put_s(t, st->via[0] ? st->via : "direct"); p = put_s(p, "  "); put_s(p, st->kind == RXK_FX25 ? "FX.25" : st->kind == RXK_IL2P ? "IL2P" : st->kind == RXK_C4FM ? "C4FM" : st->kind == RXK_DSTAR ? "D-STAR" : st->kind == RXK_DMR ? "DMR" : st->kind == RXK_DSC ? "DSC" : st->kind == RXK_AIS ? "AIS" : "AX.25");
+	p = put_s(t, st->via[0] ? st->via : "direct"); p = put_s(p, "  "); put_s(p, st->kind == RXK_FX25 ? "FX.25" : st->kind == RXK_IL2P ? "IL2P" : st->kind == RXK_C4FM ? "C4FM" : st->kind == RXK_DSTAR ? "D-STAR" : st->kind == RXK_DMR ? "DMR" : st->kind == RXK_DSC ? "DSC" : st->kind == RXK_AIS ? "AIS" : st->kind == RXK_M17 ? "M17" : "AX.25");
 	aprs_info_line(&y, "Heard", t);
 	p = aprs_put_when(t, st->hour, st->minute, st->up_min); p = put_s(p, "  x"); put_u(p, st->count, 1, ' ');
 	aprs_info_line(&y, "Last", t);

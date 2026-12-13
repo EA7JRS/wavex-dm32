@@ -205,6 +205,10 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strncmp(t, "dmrpos:", 7)) { extern uint32_t dmr_pos_seq, dmr_pos_last; dmr_pos_last = (uint32_t)atol(t + 7); dmr_pos_seq++; for (int ms = 0; ms < 200; ms += 10) radio_tick(10); ui_tick(400); ui_redraw(); continue; }	// EA7JRS: a DMR position report from this ID (sim_hw: 3187654 near New York)
+			if (!strncmp(t, "m17gps:", 7)) {	// EA7JRS: an M17 radio's GNSS META heard: m17gps:CALL,lat,lon,type[,text]
+				char cl[12] = { 0 }, tx[40] = { 0 }; double la = 0, lo = 0; int ty = 2; sscanf(t + 7, "%11[^,],%lf,%lf,%d,%39[^\n]", cl, &la, &lo, &ty, tx);
+				aprs_heard_m17(cl, (int32_t)(la * 1e5), (int32_t)(lo * 1e5), ty, ty == 1 ? 90 : -1, ty == 1 ? 50 : -1, 120, tx); ui_tick(400); ui_redraw(); continue;
+			}
 			if (!strncmp(t, "c4fm:", 5)) {	// EA7JRS: a Yaesu radio's GPS heard in C4FM: c4fm:CALL,lat,lon (degrees)
 				char cl[12] = { 0 }; double la = 0, lo = 0; sscanf(t + 5, "%11[^,],%lf,%lf", cl, &la, &lo);
 				void aprs_heard_c4fm(const char *, int32_t, int32_t, const char *); aprs_heard_c4fm(cl, (int32_t)(la * 1e5), (int32_t)(lo * 1e5), "FT5D"); ui_tick(400); ui_redraw(); continue;

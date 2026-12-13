@@ -125,11 +125,17 @@ static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20):
 		dstar.text[20] = 0; txt_have |= (uint8_t)(1 << n);
 	}
 }
+#ifdef DSTAR_TEST
+void dstar_test_voice(const uint8_t *v);	// tests/dstar_air_test.c: the frame as it goes to the vocoder
+#endif
 static void voice_bits(int from)
 {
 	if (vq_h - vq_t >= VQ3) return;
 	uint8_t *v = vq[vq_h % VQ3]; memset(v, 0, 9);
 	for (int i = 0; i < 72; i++) pl(v, i, gl(sfb, from + i));
+#ifdef DSTAR_TEST
+	dstar_test_voice(v);
+#endif
 	WX_SYNC(); vq_h++;
 }
 static int confirmed;
@@ -137,7 +143,7 @@ static void frame(const int8_t *s, int n)
 {
 	if (fsk4_syncs != lock_n) { lock_n = fsk4_syncs; chunk = 0; confirmed = 0; }
 	// noise matches the 24-symbol sync now and then: nothing plays until a second sync turns up a superframe later
-	if (chunk == 2 && fsk4_next_ok) confirmed = 1;
+	if (chunk == 2 && fsk4_next_ok == 1) confirmed = 1;	// (EA7JRS: a sync found in full, not a weak one where it must be)
 	for (int i = 0; i < 672; i++) pl(sfb, 672 * chunk + i, s[i] > 0);
 	if (chunk == 0 && confirmed) { dstar.active = 1; last_t = board_ticks(); }
 	int lo = 672 * chunk, hi = lo + 672;
@@ -150,7 +156,7 @@ static void frame(const int8_t *s, int n)
 	chunk = (chunk + 1) % 3;		// counted from the lock (a pattern like the sync can turn up in voice bits)
 	(void)n;
 }
-static fsk4_cfg_t cfg = { 5, sync_syms, 24, 672, frame, 0, 0, 0, 0 };
+static fsk4_cfg_t cfg = { 5, sync_syms, 24, 672, frame, 0, 0, 0, 0, 3 };	// (EA7JRS: the sync every third chunk)
 void dstar_start(void)
 {
 	for (int i = 0; i < 24; i++) sync_syms[i] = (int8_t)(gl(SLOW_SYNC, i) ? 3 : -3);

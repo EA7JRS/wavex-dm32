@@ -44,8 +44,9 @@ Sin hora del GPS, el reloj se pone con la hora UTC de dos estaciones APRS que co
 | D-PRS de D-STAR (GPS-A) o NMEA en los datos lentos | estación oída por D-STAR (`src/dprs.c`) |
 | Radios Yaesu C4FM con GPS (FT-2D, FT-3D, FT5D, FTM-400, FTM-300, FT-991A…) | estación oída por C4FM, con el modelo de la radio |
 | LSD marina con posición | un barco (su MMSI) |
+| Radios M17 con GNSS en el META de la LSF (OpenRTX: MD-UV380, Module17...) | estación oída por M17: casa, coche o persona según su tipo, rumbo, velocidad, altitud y su texto META |
 
-Todas tienen distancia, rumbo, GO TO y cuentan para el grupo. Con *Settings > DMR & digital > **Share GPS*** activado, tu posición va como GPS Info en tus llamadas DMR (una de cada cuatro supertramas, nunca con privacidad activada) y como D-PRS en tus emisiones D-STAR (tocall `APZWVX`, ruta `DSTAR*`).
+Todas tienen distancia, rumbo, GO TO y cuentan para el grupo. Con *Settings > DMR & digital > **Share GPS*** activado, tu posición va como GPS Info en tus llamadas DMR (una de cada cuatro supertramas, nunca con privacidad activada) y como D-PRS en tus emisiones D-STAR (tocall `APZWVX`, ruta `DSTAR*`), y como META GNSS en la LSF de tus emisiones M17 (como lo envía OpenRTX).
 
 ### 1.6 Ventana de alerta — solo en este fork
 
@@ -150,6 +151,14 @@ Formatos: [Especificaciones §5.7](ESPECIFICACIONES.md#57-nmea-out). `src/nmea_g
 ### 5.2 D-STAR mantiene el enganche — enviado a WaveX (PR #102)
 
 El demodulador tomaba la polaridad de la sincronía de donde empezaba la trama anterior (datos, porque D-STAR solo tiene sincronía cada tres tramas); ahora conserva la polaridad de la última sincronía hallada. Antes, con algunos indicativos, se perdía el enganche de 15 a 18 veces por emisión. `src/fsk4.c`, `tests/dstar_lock_test.c`.
+
+### 5.2.1 D-STAR aguanta sincronías perdidas — solo en este fork
+
+D-STAR solo tiene sincronía de datos una vez por supertrama (cada 21 tramas, 0,42 s). El demodulador la buscaba en cada tercio de supertrama y soltaba el enganche tras tres fallos, así que una sola sincronía perdida hacía perder la supertrama y el enganche. Ahora solo la busca donde tiene que estar, allí le basta una coincidencia más débil, y mantiene el enganche hasta tres supertramas perdidas (1,7 s). El primer enganche sigue pidiendo dos sincronías completas, así que el ruido no arranca nada. Medido con `tests/dstar_air_test.c` (GMSK, ruido blanco, los filtros de la radio): tramas de voz correctas a C/N 7 dB del 63 % al 98 %, a 5 dB del 36 % al 79 %. También se probó la decisión blanda en las palabras Golay de la voz y no dio nada medible (+0,5 %), así que no está. `src/fsk4.c` (`sync_every`), `src/dstar.c`.
+
+### 5.2.2 GNSS y texto de M17 (META de la LSF) — solo en este fork
+
+El campo META de la LSF, sin cifrado, como lo envían OpenRTX y la especificación M17 2.x: subtipo 1 una posición GNSS (latitud y longitud de 24 bits, altitud, velocidad, rumbo, tipo de estación), subtipo 0 un texto de hasta cuatro bloques de 13 caracteres. Una posición pone la estación en la lista APRS como oída por M17 (y en los waypoints NMEA, el mapa, GO TO y el grupo), con su texto META como comentario. Con Share GPS activado, tus emisiones llevan tu posición GNSS en la LSF (OpenRTX la muestra). `src/m17meta.c`, `src/m17.c`, `tests/m17meta_test.c`.
 
 ### 5.3 C4FM como en un Yaesu — enviado a WaveX
 

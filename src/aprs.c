@@ -740,6 +740,17 @@ void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const cha
 	*p = 0;
 	aprs_heard_at(call, lat_e5, lon_e5, RXK_C4FM, t, !radio ? '[' : (radio[1] == 'T' && radio[2] == 'M') ? '>' : radio[0] == 'D' ? 'r' : !strcmp(radio, "FT-991A") ? '-' : '[');
 }
+// EA7JRS: an M17 radio's position (its LSF's GNSS META): the symbol by its station type (a house fixed, a car mobile,
+// a person handheld), its course, speed and altitude when it sent them, and its META text if it sent one
+void aprs_heard_m17(const char *call, int32_t lat_e5, int32_t lon_e5, int type, int course, int speed_kmh, int alt_m, const char *text)
+{
+	char t[28]; char *p = t; const char *w = text && text[0] ? text : type == 1 ? "M17 mobile" : type == 0 ? "M17 fixed" : "M17 GNSS";
+	while (*w && p < t + sizeof t - 1) *p++ = *w++;
+	*p = 0;
+	aprs_heard_at(call, lat_e5, lon_e5, RXK_M17, t, type == 0 ? '-' : type == 1 ? '>' : '[');
+	station_t *s = st_get(call);
+	s->course = (int16_t)course; s->speed = (int16_t)speed_kmh; s->alt = (int16_t)alt_m;
+}
 // EA7JRS: an APRS packet in TNC2 text heard outside APRS RF (D-PRS in D-STAR): parsed as one, but neither digipeated,
 // nor passed to KISS, nor answered (it did not come on the APRS frequency)
 void aprs_heard_tnc2(const char *tnc2, int kind)

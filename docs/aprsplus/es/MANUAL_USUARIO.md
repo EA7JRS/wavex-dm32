@@ -236,7 +236,8 @@ Notas: la BLU solo se recibe en USB (LSB se rechaza). Los límites de emisión d
 - **Roaming DMR**: *Settings > DMR & digital > Roaming* = On o **Keep TG** (tu grupo y slot te siguen). *Roam below* / *Roam after* deciden cuándo cambiar. SK2 (si se asigna) o una tecla: *Roam now*.
 - **Textos DMR**: *Settings > DMR & digital > **Text format***: Standard, ETSI o **Motorola** (TMS, para radios MOTOTRBO y BrandMeister).
 - **C4FM**: *DG-ID RX* filtra por DG-ID (*All* = 00).
-- **Share GPS**: tu posición en las llamadas DMR (GPS Info) y en las emisiones D-STAR (D-PRS).
+- **Share GPS**: tu posición en las llamadas DMR (GPS Info), en las emisiones D-STAR (D-PRS) y en las emisiones M17 (GNSS en la LSF).
+- **Posiciones M17**: una radio M17 que envía su GNSS (OpenRTX) aparece en la lista APRS como oída por M17, con su mensaje de texto como comentario.
 
 <img src="../img/reflectors.png" width="200" alt="Reflectores">
 
