@@ -146,6 +146,7 @@ extern int recent_n;
 #define DEC_SSTV 16		// the SSTV app (sstv.c)
 #define DEC_AUDIO 32		// the FM audio to the computer (net.c, Network on the cable)
 #define DEC_SAME 64		// SAME headers (same.c): on the NOAA channels by themselves
+#define DEC_DSC 128		// EA7JRS: Marine DSC: channel 70 calls from the flat audio (dsc.c)
 void radio_decoders(int mask);		// which decoders listen (their apps are open)
 const char *radio_beacon(void);		// send an APRS position now; what happened
 const char *radio_beacon_last(uint32_t *try_s, uint32_t *ok_s, int *by_dmr);	// 1.5: the last try's words (0: none) and seconds since it and since the last one sent

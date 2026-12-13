@@ -1,0 +1,22 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Manuel - EA7JRS
+# Tools > Marine DSC (src/dscapp.inc), on the PC (needs build/sim): PTT never transmits in the app, on channel 70 or on
+# a working channel; your MMSIs (#, kept in xplus.c's flash sector) and Auto channel (*, x[177] bit 0). "dscdemo" hears a distress alert
+# then a call to 224123450 on ch 72; "rxhz" prints the frequency, "txrf" whether the radio is transmitting.
+sim=${SIM:-build/sim}; fails=0
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $2, want $3"; fails=$((fails+1)); fi; }
+tx() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "$2 PTT txrf PTTUP" /tmp/dscapp_test.rgb565 | grep -o 'tx=[01]'; }
+hz() { SIM_FLASH=/nonexistent SIM_POKE="$1" $sim "mmsi1:224123450 gps open:247 $2" /tmp/dscapp_test.rgb565 | grep -o 'hz=[0-9]*' | tr '\n' ' '; }
+M="v0=0"	# (your MMSI, 224123450, by the mmsi1: token)
+check "PTT on the home screen: transmits (the test works)" "$(tx v0=0 '')"      "tx=1"
+check "PTT in Marine DSC: nothing"                  "$(tx v0=0 open:247)"       "tx=0"
+check "the app tunes channel 70"                    "$(hz '' rxhz)"             "hz=156525000 "
+check "MMSI 1 typed: kept"                          "$(SIM_FLASH=/nonexistent $sim 'open:247 # 2 2 4 1 2 3 4 5 0 ok ok mymmsi' /tmp/dscapp_test.rgb565 | grep -o 'mmsi=[0-9]*')" "mmsi=224123450"
+check "a short MMSI is not kept"                    "$(SIM_FLASH=/nonexistent $sim 'open:247 # 2 2 4 ok back back mymmsi' /tmp/dscapp_test.rgb565 | grep -o 'mmsi=[0-9]*')" "mmsi=0"
+check "Auto channel off: stays on channel 70"       "$(hz $M 'dscdemo rxhz')"                 "hz=156525000 "
+check "Auto channel on: to ch 16 for the distress"  "$(hz $M,x177=1 'dscdemo rxhz')"         "hz=156800000 "
+check "# on the distress card: ch 16; Back: ch 70"  "$(hz $M 'dscdemo back down ok # rxhz back rxhz')" "hz=156800000 hz=156525000 "
+check "the call for you opens its card: # ch 72"   "$(hz $M 'dscdemo # rxhz')"            "hz=156625000 "
+check "PTT while listening on ch 16: nothing"       "$(SIM_FLASH=/nonexistent SIM_POKE=$M $sim 'mmsi1:224123450 gps open:247 dscdemo # PTT txrf PTTUP' /tmp/dscapp_test.rgb565 | grep -o 'tx=[01]')" "tx=0"
+[ $fails = 0 ] && echo "dscapp_test: all passed" || { echo "dscapp_test: $fails failed"; exit 1; }

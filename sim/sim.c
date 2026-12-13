@@ -261,6 +261,21 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strcmp(t, "dstartx")) { extern char sim_dstar_ur[9], sim_dstar_rpt1[9]; printf("%s|%s|", sim_dstar_rpt1, sim_dstar_ur); continue; }
+			if (!strcmp(t, "rxhz")) { printf("hz=%u|", (unsigned)rv.hz); continue; }	// EA7JRS: tests: the frequency shown
+			if (!strcmp(t, "txrf")) { int rf_transmitting(void); printf("tx=%d|", rf_transmitting()); continue; }	// EA7JRS: tests: transmitting now? (the RF side)
+			if (!strncmp(t, "mmsi1:", 6)) { void ui_demo_mmsi(int, uint32_t); ui_demo_mmsi(0, (uint32_t)atol(t + 6)); continue; }	// EA7JRS: tests: your first MMSI (Marine DSC)
+			if (!strcmp(t, "mymmsi")) { uint32_t ui_demo_mmsi_get(int); printf("mmsi=%u|", (unsigned)ui_demo_mmsi_get(0)); continue; }
+			if (!strcmp(t, "dscdemo")) {	// EA7JRS: pictures and tests: a DSC distress alert off New York, then a call to 224123450 on ch 72
+				void dsc_inject(const uint8_t *, int);
+				static const uint8_t al[] = { 112, 112, 22, 41, 23, 45, 60, 105, 14, 3, 10, 73, 51, 10, 42, 100, 127 };
+				static const uint8_t in[] = { 120, 120, 22, 41, 23, 45, 0, 100, 22, 49, 87, 65, 0, 100, 126, 90, 0, 72, 126, 126, 126, 117 };
+				uint8_t b[32]; int x = 0;
+				memcpy(b, al, sizeof al); for (int i = 1; i < (int)sizeof al; i++) x ^= al[i]; b[sizeof al] = (uint8_t)x; dsc_inject(b, (int)sizeof al + 1);
+				for (int k = 0; k < 10; k++) ui_tick(1000);
+				x = 0; memcpy(b, in, sizeof in); for (int i = 1; i < (int)sizeof in; i++) x ^= in[i]; b[sizeof in] = (uint8_t)x; dsc_inject(b, (int)sizeof in + 1);
+				for (int k = 0; k < 3; k++) ui_tick(100);
+				continue;
+			}
 			if (!strcmp(t, "gwtx")) { extern char sim_m17_dst[10]; extern uint32_t sim_gw_dst; extern int sim_gw_grp; printf("%s|%u%s|", sim_m17_dst, sim_gw_dst, sim_gw_grp ? "" : "p"); continue; }	// tests: the last M17 / TG destination	// tests: the last D-STAR header sent (EA7JRS)
 			if (!strcmp(t, "pagedemo")) {	// pictures: made-up FLEX pages in the Pager list (not real traffic)
 				void pager_add(uint32_t, uint8_t, uint8_t, uint8_t, const char *);

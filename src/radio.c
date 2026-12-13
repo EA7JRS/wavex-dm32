@@ -32,6 +32,7 @@
 #include "pocsag.h"
 #include "same.h"
 #include "ssdv.h"		// APRS+ (EA7JRS): SSDV images in FSK (tap 12)
+#include "dsc.h"
 #include "sstv.h"
 #include "tonefind.h"
 #include "region.h"
@@ -376,6 +377,7 @@ static uint32_t dual_ms;
 static int tonefind_on;			// the Tone app is listening for a CTCSS tone or DCS code on the flat audio (tap 11)
 static int pager_on;			// the Pager app is open: POCSAG from the flat discriminator audio (tap 10)
 static int ssdv_baud;			// APRS+ (EA7JRS): the SSDV app is open: FSK images from the flat audio (tap 12), 4800 or 2400 Bd
+static int dsc_on;			// EA7JRS: Marine DSC is open: channel 70 calls from the flat audio (tap 14)
 static int text_on, text_tx, sms_tx;	// text_on 1: the Text app (raw audio), 2: in the background (Text alerts, normal FM audio)	// the Text app listening (WaveX texts), a text going out, a DMR text going out
 int radio_sending_data(void) { return sms_tx || text_tx; }	// 1.5 (#76): a text, a reply or a position going out (no mic)
 void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx_tg = tg; }
@@ -768,6 +770,16 @@ static void tune(void)
 		c7_tap(1);
 		tap_mode = 12;
 		ssdvrx_start(ssdv_baud);
+		rf.hz = hz;
+		view();
+		return;
+	}
+	if (dsc_on && !digital_now()) {		// EA7JRS: Marine DSC: the flat audio (the speaker's high pass would tilt the tones)
+		uint32_t hz = rx_now();
+		tap_stop();
+		rf_dmr(1, hz);
+		c7_tap(1);
+		tap_mode = 14;
 		rf.hz = hz;
 		view();
 		return;
@@ -1325,6 +1337,8 @@ void radio_decoders(int mask)
 	dec_mask = mask | (sig_dec ? DEC_SIG : 0);
 	int p = (mask & DEC_PAGER) != 0;	// the Pager app takes the flat audio while it is open
 	if (p != pager_on) { pager_on = p; if (p) rf_decode(0); tune(); }
+	int d = (mask & DEC_DSC) != 0;	// EA7JRS: Marine DSC, the same way
+	if (d != dsc_on) { dsc_on = d; if (d) rf_decode(0); tune(); }
 }
 static void text_send_now(void)		// the queued text packet(s) on the physical layer
 {
@@ -1813,7 +1827,7 @@ void radio_tick(uint32_t ms)
 		for (int more = 0; n && more < 3; more++) {
 			if (tap_mode == 3) p25_samples(buf, n); else if (tap_mode == 5) dpmr_samples(buf, n); else if (tap_mode == 6) ysf_samples(buf, n);
 			else if (tap_mode == 8) m17_samples(buf, n); else if (tap_mode == 9) dstar_samples(buf, n); else if (tap_mode == 10) pocsag_samples(buf, n);
-			else if (tap_mode == 11) tonefind_samples(buf, n); else if (tap_mode == 12) ssdvrx_samples(buf, n);
+			else if (tap_mode == 11) tonefind_samples(buf, n); else if (tap_mode == 12) ssdvrx_samples(buf, n); else if (tap_mode == 14) dsc_samples(buf, n);
 			else if (tap_mode == 7) wxtext_samples(buf, n); else nxdn_samples(buf, n);
 			n = c7_audio_half(buf);
 		}
@@ -1829,6 +1843,7 @@ void radio_tick(uint32_t ms)
 		}
 		else if (tap_mode == 11) { if (n) tonefind_samples(buf, n); on = 0; }	// the tone finder
 		else if (tap_mode == 12) { if (n) ssdvrx_samples(buf, n); on = 0; }	// SSDV (EA7JRS)
+		else if (tap_mode == 14) { if (n) dsc_samples(buf, n); on = 0; }	// Marine DSC (EA7JRS)
 		else if (tap_mode == 7) {
 			if (n) wxtext_samples(buf, n);
 			{ static int hushed; int h = wxtext_hush(); if (h != hushed) { hushed = h; rf_mute(h); } }	// no warble on the speaker
