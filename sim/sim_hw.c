@@ -262,6 +262,9 @@ void nxdntx_stop(void) { sim_tx = 0; } int nxdntx_chunk(uint8_t o[36]) { return 
 void nxdn_start_rate(int r) {}
 void c7_dtmf(uint16_t l, uint16_t h) {} void c7_mic_pcm(int on) {}
 void voice_out(const int16_t *p) {}
+void voice_tone(const int16_t *p) { (void)p; }
+uint32_t voice_gaps(void) { return 0; }
+int voice_margin_ms(void) { return 40; }
 int voice_room(void) { return 1; }
 void voice_agc(int on) { (void)on; }
 void voice_gain_db(int db) { (void)db; }	// EA7JRS (#76)

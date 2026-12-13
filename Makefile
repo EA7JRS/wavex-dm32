@@ -79,6 +79,8 @@ test: sim
 	./build/vor_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/same_test tests/same_test.c src/same.c src/mini.c
 	./build/same_test
+	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Wno-int-to-pointer-cast -Isrc -o build/voice_test tests/voice_test.c -lm
+	./build/voice_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/ssdv_test tests/ssdv_test.c src/ssdv.c src/rs8.c -lm
 	./build/ssdv_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/sstvtx_test tests/sstvtx_test.c src/sstvtx.c src/sstv.c -lm

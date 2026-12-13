@@ -2790,8 +2790,9 @@ static void radiochk_draw(int full)
 		p = put_s(p, "  DSP "); p = put_u(p, dsp_load, 1, ' '); put_s(p, "%  ");
 	}
 	RC_ADD(&f_small, 16, y, t, C_TEXT); y += 24;
-	p = put_s(t, "Freq "); p = put_freq(p, rf.hz, 4); p = put_s(p, "  no-lock "); put_u(p, rf.pll_fail, 1, ' ');
-	RC_ADD(&f_small, 16, y, t, C_TEXT); y += 24;
+	p = put_s(t, "Freq "); p = put_freq(p, rf.hz, 4); p = put_s(p, "  no-lock "); p = put_u(p, rf.pll_fail, 1, ' ');
+	if (voice_gaps()) { p = put_s(p, "  gaps "); p = put_u(p, voice_gaps(), 1, ' '); p = put_s(p, "/"); p = put_u(p, (uint32_t)voice_margin_ms(), 1, ' '); put_s(p, "ms"); }	// EA7JRS: digital voice gaps, the start margin
+	RC_FIT(&f_small, 16, y, t, C_TEXT, 206); y += 24;
 	{ char ct[80]; p = put_s(ct, "Codec: "); strncpy(p, codec_status(), 50); p[50] = 0;
 	  RC_FIT(&f_tiny, 16, y + 2, ct, codec_ready() ? C_GREEN : C_ORANGE, 206); }
 	uint32_t ns; int st = settings_state(&ns);

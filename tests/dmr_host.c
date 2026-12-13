@@ -100,6 +100,10 @@ uint16_t cal_modcal(uint32_t hz) { (void)hz; return 0x4D4D; }
 void codec_decode(const uint8_t bits[49], int16_t pcm[CODEC_FRAME]) { (void)bits; memset(pcm, 0, sizeof(int16_t) * CODEC_FRAME); }
 void codec_encode(const int16_t pcm[CODEC_FRAME], uint8_t bits[49]) { (void)pcm; memset(bits, 0, 49); }
 int ambe_decode(const uint8_t *in9, uint8_t *bits49) { (void)in9; memset(bits49, 0, 49); return 0; }
+int ambe_decode_e0(const uint8_t *in9, uint8_t *bits49, int *e0) { *e0 = 0; return ambe_decode(in9, bits49); }	// EA7JRS: frame repeat (conceal.c, not under test here)
+#include "../src/conceal.h"
+void conceal_reset(conceal_t *c) { (void)c; }
+int conceal_ambe(conceal_t *c, uint8_t bits[49], int r, int e0) { (void)c; (void)bits; (void)r; (void)e0; return CONCEAL_PLAY; }
 void ambe_encode(const uint8_t *bits49, uint8_t *out9) { (void)bits49; memset(out9, 0, 9); }
 int crypt_tx_on(void) { return 0; }
 void crypt_rx_call(int p) { (void)p; }
