@@ -23,7 +23,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | GPS | módulo GNSS ATGM336H en placa (GPS, GLONASS, BeiDou, Galileo; QZSS y NavIC como «otros»), NMEA 0183 |
 | Cable de programación | UART0, 115200 8N1 (conector K1) |
 | Flash de programa | 0xDC000 = 901 120 bytes para el firmware |
-| Tamaño del firmware | 882 860 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), unos 18 KB libres (WaveX 1.5 sola: unos 690 KB) |
+| Tamaño del firmware | 883 448 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), unos 18 KB libres (WaveX 1.5 sola: unos 690 KB) |
 | RAM para la pila | 4 560 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 952 bytes; margen de 608 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frecuencias y potencia

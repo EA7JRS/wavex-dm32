@@ -143,6 +143,7 @@ test: sim
 	sh tests/dmrplus_test.sh
 	sh tests/dscapp_test.sh
 	sh tests/nmeaout_test.sh
+	sh tests/aprsfreq_test.sh
 	sh tests/aisin_test.sh
 	gcc -O2 -Wall -Wextra -Isrc -o build/bandplan_test tests/bandplan_test.c src/bandplan.c
 	./build/bandplan_test

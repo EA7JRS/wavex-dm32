@@ -212,8 +212,13 @@ static char *put_utc_off(char *p, int m)		// "UTC+5:45", "UTC-3", "UTC"
 	if (m % 60) { *p++ = ':'; p = put_u(p, (uint32_t)m % 60, 2, '0'); }
 	*p = 0; return p;
 }
-static const char *const v_aprsf[] = { "144.390", "144.800", "145.175", "144.575", "144.640", "144.930", "145.570", "145.525", "145.825", "144.660", "144.620" };	// 1.1.3: N. America, Europe, Australia, NZ, Japan, Argentina, Brazil, Thailand; the satellites (ISS), with the path ARISS,WIDE2-1; Japan at 1200 baud; South Korea
+static const char *const v_aprsf[] = { "144.390", "144.800", "145.175", "144.575", "144.640", "144.930", "145.570", "145.525", "145.825", "144.660", "144.620", "Custom" };	// 1.1.3: N. America, Europe, Australia, NZ, Japan, Argentina, Brazil, Thailand; the satellites (ISS), with the path ARISS,WIDE2-1; Japan at 1200 baud; South Korea
 static const uint32_t aprs_hz_of[] = { 144390000, 144800000, 145175000, 144575000, 144640000, 144930000, 145570000, 145525000, 145825000, 144660000, 144620000 };
+// EA7JRS: APRS on a frequency typed in (Custom, the last value: India's 144.630, or any other), kept in xplus.c's sector.
+// 144-148 MHz, as radio_set_aprs_hz takes it (the APRS of every region is on 2 m); 0 not typed yet
+#define APRSF_CUSTOM 11
+static uint32_t aprs_custom_hz(void) { uint32_t v; memcpy(&v, xplus() + XP_APRSHZ, 4); return v >= 144000000u && v <= 148000000u ? v : 0; }
+static uint32_t aprs_hz_now(int v) { uint32_t h = v == APRSF_CUSTOM ? aprs_custom_hz() : aprs_hz_of[v < 11 ? v : 0]; return h ? h : aprs_hz_of[0]; }
 static const char *const v_cbreg[] = { "US AM", "CEPT FM", "PL AM", "PL FM", "UK FM" };	// 1.1.3: CB receive (US/CEPT in AM, CEPT in FM, Poland, UK 27/81)
 static const char *const v_showhide[] = { "On", "Off" };	// (shown / hidden)
 static const char *const v_hours[] = { "12 h", "24 h" };
@@ -361,7 +366,7 @@ static setting_t settings[NSET] = {
 	[SET_ROAMLVL] = { "Roam below", IC_REPEAT, C_TEAL, 6, v_roamlvl, 0 },	// EA7JRS (#66): the repeater counts as gone under this
 	[SET_ROAMT] = { "Roam after", IC_REPEAT, C_TEAL, 6, v_roamt, 0 },	// and after this long
 	[SET_DTMFLEAD] = { "DTMF lead-in", IC_FM, C_PINK, 6, v_dtmflead, 0 },	// the dialer's carrier before the first digit
-	[SET_APRSF] = { "APRS", IC_APRS, C_GREEN, 11, v_aprsf, 0 },
+	[SET_APRSF] = { "APRS", IC_APRS, C_GREEN, 12, v_aprsf, 0 },	// (EA7JRS: 12 with Custom)
 	[SET_CBREG] = { "CB band", IC_RADIO, C_ORANGE, 5, v_cbreg, 0 },
 	[SET_ZWX] = { "WaveX zone", IC_ZONES, C_TEAL, 2, v_showhide, 0 },
 	[SET_ZOLD] = { "Old zones", IC_ZONES, C_GRAY, 2, v_showhide, 0 },
@@ -437,8 +442,9 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	switch (i) {
 	case SET_SQ: rv.sq = v; break;
 	case SET_TZ: if (v == TZ_CUSTOM && !restoring) nument_want = 3; region_update(); break;	// 1.3: type the offset
-	case SET_APRSF: radio_set_aprs_hz(aprs_hz_of[v < 11 ? v : 0]);	// 1.1.3
-		if (!restoring) { const char *n = bandplan_note(ui_region(), aprs_hz_of[v < 11 ? v : 0], BP_DATA, 0); if (n) toast(n); }	// EA7JRS: a note
+	case SET_APRSF: radio_set_aprs_hz(aprs_hz_now(v));	// 1.1.3
+		if (v == APRSF_CUSTOM && !restoring) { nument_want = 4; break; }	// EA7JRS: type it (or keep the one typed)
+		if (!restoring) { const char *n = bandplan_note(ui_region(), aprs_hz_now(v), BP_DATA, 0); if (n) toast(n); }	// EA7JRS: a note
 		break;
 	case SET_APATH: aprs_set_path(v); break;	// 1.2
 	case SET_REGION: region_update(); break;
@@ -1282,6 +1288,7 @@ void ui_demo_setting(int i, int v)	// the website's Studio preview: a Settings r
 void ui_demo_theme(int v) { settings[SET_THEME].v = (uint8_t)v; *slot(SET_THEME) = (uint8_t)v; settings_apply(SET_THEME); theme_redraw = 0; ui_redraw(); }	// pictures: a theme
 void ui_demo_tz(int v) { settings[SET_TZ].v = (uint8_t)v; *slot(SET_TZ) = (uint8_t)v; }	// the web demo: New York time
 int ui_demo_offs(void) { return settings[SET_OFFS].v; }	// tests: the Offset row (the automatic offset)
+void ui_demo_set(int i, int v) { if (i < 0 || i >= NSET) return; screen = S_SETTINGS; settings_draw(); settings[i].v = (uint8_t)v; *slot(i) = (uint8_t)v; settings_apply(i); }	// EA7JRS: tests: a Settings row picked, as on the radio
 static void about_draw(void);
 void ui_demo_open(int i)
 {
@@ -3739,6 +3746,8 @@ static const char *set_text(int i, const char **val, int *icon, color_t *col)
 	const setting_t *st = &settings[set_id(i)];
 	*icon = st->icon; *col = st->color;
 	if (set_id(i) == SET_TZ && st->v == TZ_CUSTOM) { put_utc_off(tzs, tz_custom()); *val = tz_custom() ? tzs + 3 : tzs; }	// 1.3: the offset itself ("+5:45")
+	else if (set_id(i) == SET_APRSF && st->v == APRSF_CUSTOM && aprs_custom_hz()) {	// EA7JRS: the frequency itself
+		uint32_t k = aprs_custom_hz() / 1000; char *q = put_u(rs, k / 1000, 1, ' '); *q++ = '.'; put_u(q, k % 1000, 3, '0'); *val = rs; }
 	else if (set_id(i) == SET_REGION && !st->v) { char *q = put_s(rs, "Auto: R"); *q++ = (char)('0' + ui_region()); *q = 0; *val = rs; }
 	else if (set_id(i) == SET_TRIM) {		// 1.5 (#67): "+1.3" (ppm: the hint says so; with it the name had no room)
 		int t = trim_tenths(), a = t < 0 ? -t : t; char *q = trs;
