@@ -69,8 +69,8 @@ OK en la pantalla principal. `1`-`9` abren un icono, `0` pasa de página, *Back*
 | Página | Apps |
 |---|---|
 | 1 | DV (P25 trunking, Reflectors, WIRES-X, DMR check), SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
-| 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES |
-| 3 | TOOLS, GPS, IMAGES (SSTV, SSDV), MARINE (LSD, radiobalizas, AIS) |
+| 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, TOOLS |
+| 3 | GPS, IMAGES (SSTV, SSDV), MARINE (LSD, radiobalizas, AIS) |
 
 ## 4. Ajustes
 
