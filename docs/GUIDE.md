@@ -340,8 +340,8 @@ Conventional P25 (Phase 1) receives and transmits on the ham bands; set your rad
 - <kbd>1</kbd>-<kbd>9</kbd>: open that tile. <kbd>0</kbd>: the next page.
 - <kbd>P1</kbd> / <kbd>P2</kbd>: left and right. <kbd>Up</kbd> / <kbd>Down</kbd>: rows. <kbd>OK</kbd> opens. <kbd>Back</kbd>: home.
 - Page 1: P25, SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT.
-- Page 2: WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES.
-- Page 3: TOOLS, GPS, CB, SSTV.
+- Page 2: WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, TOOLS.
+- Page 3: GPS, CB, SSTV.
 
 <kbd>Back</kbd> leaves an app. [Build your radio](https://wavexradio.com/dm32/build) can leave apps out.
 
@@ -455,10 +455,6 @@ What the FM decoders heard: DTMF, MDC-1200 and Morse. Turn on Settings \> DMR & 
 </table>
 
 Finds a nearby transmitter: it sweeps VHF and UHF and shows the strongest. <kbd>OK</kbd>: listen there; the radio then finds the signal's mode (DMR, P25, NXDN, YSF, M17 or D-STAR) from frames it can decode, or stays on FM. <kbd>&#35;</kbd>: fox mode (one frequency, strength only). It keeps the six strongest signals it found: <kbd>1</kbd>-<kbd>6</kbd> listens there, <kbd>&#42;</kbd> clears the list. <kbd>0</kbd>: the attenuator, for a transmitter close by.
-
-### GAMES
-
-A few small games.
 
 ### TOOLS
 

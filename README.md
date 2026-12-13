@@ -140,7 +140,6 @@ The DM-32 has a colour screen, GPS, a DMR baseband and a fast processor, and the
 | 📍 **GPS, APRS, waypoints** | Position, grid, compass, APRS with smart beaconing, waypoints with distance and direction, Share GPS over DMR. |
 | 📈 **Scope, signal graph, hunt** | Spectrum scope with waterfall, marker, S units and peak hold, needle S-meter, signal graph, fox hunt with mode detection and a list of what it found, tone finder, VOR. |
 | 📻 **Analog and extras** | FM with CTCSS/DCS, roger, 1750 Hz, air band and CB receive (AM), wide receive to 1300 MHz, broadcast FM with RDS and presets, NOAA weather with SAME alerts, POCSAG and FLEX pagers, SSTV send and receive, SSDV, Morse with a CW beacon and fox. |
-| 🎮 **Games** | Snake, Tetris, Flappy and Pac-Man. On a DMR radio. |
 
 Full list: **[docs/FEATURES.md](docs/FEATURES.md)**
 
