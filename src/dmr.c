@@ -19,6 +19,7 @@
 #include "ambe.h"
 #include "voice.h"
 #include "mini.h"
+#include "conceal.h"
 
 #define C7(o)	REG(0x11000000u + (o))
 #define TXRAM	((volatile uint8_t *)0x16000000u)
@@ -46,6 +47,7 @@ static void spk_on(int on) { if (!on) voice_stop(); playing = on; }
 // ---- receive: the interrupts keep what came; the main loop decodes ----
 #define VQ 16
 static uint8_t vq[VQ][27], vqb[VQ];
+static conceal_t dmr_ca;		// EA7JRS: frame repeat and mute (conceal.c), as NXDN and YSF
 static volatile uint32_t vq_head, vq_tail;
 static volatile uint32_t last_voice_t, last_burst_t;
 static volatile int following, voice_slot = -1;
@@ -152,7 +154,7 @@ static void got_lc(const volatile uint8_t *lc, int how)	// FLCO 0 group, 3 priva
 	dmr_call.emergency = (lc[2] & 0x80) != 0;
 	dmr_call.dst = id24(lc + 3);
 	dmr_call.src = src;
-	if (!dmr_call.active) last_voice_t = board_ticks();	// 1.1.3: the call's clock starts at its LC (dmr_poll)
+	if (!dmr_call.active) { last_voice_t = board_ticks(); conceal_reset(&dmr_ca); }	// 1.1.3: the call's clock starts at its LC (dmr_poll); EA7JRS: a new call, frame repeat from clean
 	dmr_call.filtered = (uint8_t)(dmr_call.group && !rxg_ok(dmr_call.dst));
 	dmr_call.active = 1;
 	dmr_call.seq++;
@@ -782,7 +784,7 @@ void dmr_start(uint32_t rx_hz, int cc, int ts)
 	c7_dmr_enter(cal_tx_center(), cal_modcal(rx_hz), cur_cc, cc_any);
 	rx_restart();
 	sys_seen = dmr_diag.sys_ints; sys_waiting = 0;	// the lost-request check starts over
-	memset(&dmr_call, 0, sizeof dmr_call);
+	memset(&dmr_call, 0, sizeof dmr_call); conceal_reset(&dmr_ca);
 	rxg_n = 0;				// 1.1.3: the caller sets the channel's list after this, if it has one
 	vq_head = vq_tail = 0;
 	active = 1;
@@ -1168,8 +1170,10 @@ void dmr_poll(void)
 		for (int f = 0; f < 3; f++) {
 			static uint8_t bits[49];
 			static int16_t pcm[CODEC_FRAME];
-			if (ambe_decode(b + 9 * f, bits) < 0) dmr_stats.bad_frames++;
+			int e0 = 0, r = ambe_decode_e0(b + 9 * f, bits, &e0);
+			if (r < 0) dmr_stats.bad_frames++;
 			if (!crypt_rx_frame(bits, burst, f)) memset(pcm, 0, sizeof pcm);	// encrypted without our key: quiet
+			else if (conceal_ambe(&dmr_ca, bits, r, e0) == CONCEAL_MUTE) memset(pcm, 0, sizeof pcm);	// (EA7JRS: as NXDN and YSF)
 			else codec_decode(bits, pcm);
 			voice_out(pcm);
 		}

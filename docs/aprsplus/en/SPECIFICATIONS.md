@@ -22,7 +22,7 @@
 | Programming cable | UART0, 115200 8N1 (K1 plug) |
 | Program flash | 0xDC000 = 901 120 bytes for the firmware |
 | Firmware size | 885 568 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), about 18 KB free (WaveX 1.5 alone: about 690 KB) |
-| RAM for the stack | 16 312 bytes free; deepest call chain plus deepest interrupt 3 960 bytes; margin 12 352 bytes (`tools/stack_depth.sh`) |
+| RAM for the stack | 16 160 bytes free; deepest call chain plus deepest interrupt 3 960 bytes; margin 12 200 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frequencies and power
 

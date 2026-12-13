@@ -1023,7 +1023,7 @@ static void permit_tone(void)		// two short beeps on the speaker before a digita
 	for (int k = 0; k < 2; k++) {
 		int hz = k ? 1500 : 1000;
 		for (int i = 0; i < 160; i++) f[i] = (int16_t)(i < 120 ? (((i * hz * 2 / 8000) & 1) ? 6000 : -6000) : 0);
-		voice_out(f);
+		voice_tone(f);
 	}
 	for (uint32_t t0 = board_ticks(); board_ticks() - t0 < 110u * 84000u;) {}
 }

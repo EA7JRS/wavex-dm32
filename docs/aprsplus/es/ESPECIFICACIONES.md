@@ -24,7 +24,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | Cable de programación | UART0, 115200 8N1 (conector K1) |
 | Flash de programa | 0xDC000 = 901 120 bytes para el firmware |
 | Tamaño del firmware | 885 568 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), unos 18 KB libres (WaveX 1.5 sola: unos 690 KB) |
-| RAM para la pila | 16 312 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 960 bytes; margen de 12 352 bytes (`tools/stack_depth.sh`) |
+| RAM para la pila | 16 160 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 960 bytes; margen de 12 200 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frecuencias y potencia
 

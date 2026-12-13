@@ -26,13 +26,13 @@ static void note(uint32_t hz, uint32_t ms, int vol)	// one note (0 Hz: a rest), 
 		}
 		uint32_t t0 = board_ticks();
 		while (!voice_room() && board_ticks() - t0 < 100u * TICK_MS) {}
-		voice_out(buf);
+		voice_tone(buf);
 	}
 }
 static void finish(void)		// let the queue play out, then the speaker off
 {
 	static const int16_t z[160];
-	for (int i = 0; i < 6; i++) { uint32_t t0 = board_ticks(); while (!voice_room() && board_ticks() - t0 < 100u * TICK_MS) {} voice_out(z); }
+	for (int i = 0; i < 6; i++) { uint32_t t0 = board_ticks(); while (!voice_room() && board_ticks() - t0 < 100u * TICK_MS) {} voice_tone(z); }
 	delay_ms(260);
 	voice_stop();
 }
