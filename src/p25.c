@@ -164,11 +164,16 @@ static void codeword(const uint8_t *cw, const uint8_t *rel)
 // (LDU1) or RS (24,16,9) (LDU2) over GF(64). Only clean blocks are taken: the RS syndromes must all be zero (data bits
 // as received, Hamming not used), so a noisy LC shows nothing rather than a wrong talkgroup.
 static uint16_t lc_pos[240];
+// (EA7JRS: the frame's bits, the header's and lc_init's marks in the shared digital voice RAM, dvmem.h: scratch, each
+// call fills what it reads)
+#include "dvmem.h"
+_Static_assert(1728 + 720 <= DVMEM_N, "dvmem");
+static uint8_t *p25_scratch(void) { dvmem_owner = DV_P25; return dvmem; }
 static uint8_t gexp[126], glog[64];
 static void lc_init(void)
 {
-	static uint8_t used[1728];
-	memset(used, 0, sizeof used);
+	uint8_t *used = p25_scratch();
+	memset(used, 0, 1728);
 	for (int i = 0; i < 114; i++) used[i] = 1;
 	for (int i = 70; i < 1728; i += 72) used[i] = used[i + 1] = 1;
 	for (int v = 0; v < 9; v++) for (int i = 0; i < 144; i++) used[voice_codeword_bits[v][i]] = 1;
@@ -221,7 +226,7 @@ static void frame_(const int8_t *s, int n);
 static void frame(const int8_t *s, int n) { uint32_t t0 = board_ticks(); frame_(s, n); p25_t_fec += board_ticks() - t0; }
 static void frame_(const int8_t *s, int n)
 {
-	static uint8_t bits[1728];
+	uint8_t *bits = p25_scratch();
 #ifdef P25_DEBUG
 	{ extern int printf(const char *, ...); for (int k = 0; k < 60; k++) printf("%d,", s[k]); printf("\n"); }
 #endif
@@ -337,7 +342,7 @@ void p25t_grant(uint32_t ch, uint16_t tg, uint32_t src, int full, uint8_t svc)
 
 static int head(const int8_t *sy, int n)
 {
-	static uint8_t hb[720];
+	uint8_t *hb = p25_scratch() + 1728;
 	for (int k = 0; k < n && k < 360; k++) { uint8_t d = dibit(sy[k]); hb[2 * k] = d >> 1; hb[2 * k + 1] = d & 1; }
 	// The NID through its BCH code: the nearest code word of the received NAC or the last good one with each frame
 	// type (the code corrects 11 bits, so a nearest word that close is the one sent)

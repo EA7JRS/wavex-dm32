@@ -2,10 +2,10 @@
 // ---- Tools and the extra tools: a scrolling Tools list; Signal graph, Tone scan, Morse; the repeater helpers
 // (reverse, talkaround) as Tools rows. Included by ui.c after the lists.
 
-enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_WIRESX, T_GW, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_DMRCHK, T_ABOUT, NTOOL };
+enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, NTOOL };
 static const char *const tool_name[NTOOL] = { "Signal graph", "Tone scan", "Reverse", "Talkaround", "Morse",
-	"S-meter", "Waypoints", "DTMF dialer", "WIRES-X", "Reflectors", "SSDV images", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
-	"DMR check", "About WaveX" };
+	"S-meter", "Waypoints", "DTMF dialer", "SSDV images", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
+	"About WaveX" };	// (EA7JRS: WIRES-X, Reflectors and DMR check are in the DV tile)
 static void tool_row(int i, char *a, char *b)
 {
 	put_s(a, tool_name[i]);
@@ -20,6 +20,23 @@ static void tools_draw(void)
 	if (rv.battery_mv) { p = put_fix(p, rv.battery_mv / 10, 2); p = put_s(p, " V, "); p = put_u(p, rv.battery, 1, ' '); put_s(p, "%"); }
 	else put_s(p, "--");
 	list_draw("Tools", t);
+}
+
+// ---- EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the DV home tile gathers the digital voice apps: P25 trunking,
+// the reflectors, WIRES-X rooms and the DMR check. Back from each goes back to DV, on its row ----
+static const struct { const char *name, *what; uint8_t app; } dv_apps[4] = {
+	{ "P25 trunking", "Systems, talk groups, NAC", A_P25 }, { "Reflectors", "M17, D-STAR, YSF, DMR rooms", A_GW },
+	{ "WIRES-X", "C4FM rooms", A_WIRESX }, { "DMR check", "Your ID on the air", A_DMRCHK } };
+static void dvapp_row(int i, char *a, char *b) { put_s(a, dv_apps[i].name); put_s(b, ">"); }
+static void dvapps_draw(void)
+{
+	if (lst_row != dvapp_row || lst_n != 4) list_set(4, 0, dvapp_row);
+	list_draw("Digital voice", dv_apps[lst_i < 4 ? lst_i : 0].what);
+}
+static void dvapps_back(int app)	// back from one of DV's apps: DV, on that app's row
+{
+	int i = 0; while (i < 3 && dv_apps[i].app != app) i++;
+	open_app(A_DV); list_set(4, i, dvapp_row); dvapps_draw();
 }
 
 // ---- Reference: pages of radio facts to look up in the field. Up/Down scroll, P1/P2 page ----

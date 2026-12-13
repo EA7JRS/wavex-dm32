@@ -57,7 +57,7 @@ radio_view_t rv;
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_DV, A_DVMODE, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
 static int set_par = -1, set_par_i, set_par_top;	// 1.2.1: a page opened from a row of a group (CTCSS, DCS): where to go back to
 static int screen, app_i, set_i, set_top, app_id = A_NONE, tool_i, page_last = -1;
@@ -1118,7 +1118,7 @@ static void home_draw(void)
 // ---- apps: pages of 3 x 3 tiles and a dock of four ----
 typedef struct { const char *name; uint8_t icon; color_t color; uint8_t id; } app_t;
 static const app_t apps[] = {
-	{ "P25", IC_P25, C_PURPLE, A_P25 }, { "SCOPE", IC_SCOPE, C_GREEN, A_SCOPE }, { "SCAN", IC_SCAN, C_RED, A_SCAN },
+	{ "DV", IC_P25, C_PURPLE, A_DV }, { "SCOPE", IC_SCOPE, C_GREEN, A_SCOPE }, { "SCAN", IC_SCAN, C_RED, A_SCAN },
 	{ "CONTACTS", IC_CONTACTS, C_BLUE, A_CONTACTS }, { "ZONES", IC_ZONES, C_TEAL, A_ZONES },
 	{ "CHANNELS", IC_CHANNELS, C_GREEN, A_CHANNELS }, { "RECENT", IC_RECENT, C_ORANGE, A_RECENT },
 	{ "APRS", IC_APRS, C_GREEN, A_APRS }, { "SAT", IC_SAT, C_ORANGE, A_SAT },
@@ -2068,6 +2068,7 @@ static void list_set(int n, int sel, row_fn f)
 	lst_top = lst_i >= LROWS ? lst_i - LROWS + 1 : 0;
 }
 
+static void app_leave(void);
 #include "extras.inc"
 #include "cwb.inc"
 
@@ -2293,8 +2294,8 @@ static void fm_button(void)
 	}
 }
 
-// The mode button (SK1, the first below PTT): Channel -> VFO FM -> SSB -> P25 -> DMR -> NXDN -> NXDN96 -> YSF -> M17 ->
-// D-STAR -> dPMR -> Channel (1.1.3: the whole 1.1.1 cycle again; 1.1.2 had cut it to four modes).
+// The mode button (SK1, the first below PTT): Channel -> VFO FM -> AM -> SSB -> DV (a list of the digital modes, EA7JRS)
+// -> Channel (1.1.3 stepped through every mode one by one; 1.1.2 had cut it to four modes).
 // Each step keeps the frequency; the VFO's mode is Settings > Mode, so it is saved like any setting.
 static int chan_zone(void)	// a zone with channels: the radio's own, else the first that has any; -1 none
 {
@@ -2326,12 +2327,13 @@ static void mode_button(void)
 		saved.v[SET_MODE] = 0; settings_dirty();
 		radio_toggle_vfo();
 	} else {
-		// 1.1.3: every mode again, as in 1.1.1 (1.1.2's short cycle hid YSF, M17, D-STAR, dPMR and SSB: GitHub #12):
-		// FM, AM (1.3), SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR, dPMR, then back to the channels
-		static const int8_t next[11] = { 10, 2, 4, 1, 6, -1, 7, 8, 5, 3, 9 };	// by Settings' Mode value
+		// EA7JRS: FM, AM, SSB, then the digital voice modes in one list (DV), then back to the channels; from a digital
+		// mode, back to the channels (1.1.3 stepped through every mode one by one)
+		static const int8_t next[11] = { 10, -1, -1, -1, -1, -1, -1, -1, -1, -2, 9 };	// by Settings' Mode value
 		int m = settings[SET_MODE].v;
 		int nx = m >= 0 && m < 11 ? next[m] : 0;
 		if (rf_is_air(rv.hz)) nx = -1;		// 1.3.1: the air band is AM only (the radio hears it as AM in any mode): back to the channels
+		if (nx == -2) { open_app(A_DVMODE); return; }
 		if (nx < 0) { to_channels(); home_draw(); if (!radio_is_vfo()) ch_note(); return; }
 		settings[SET_MODE].v = (uint8_t)nx;
 		settings_apply(SET_MODE);
@@ -2341,6 +2343,32 @@ static void mode_button(void)
 	// 1.3.1 (video IMG_0029): just onto the VFO from a channel: how to get back (a press here steps the mode)
 	if (entered && !was && radio_is_vfo() && !settings[SET_SK1L].v)
 		toast(rf_is_air(rv.hz) ? "VFO. SK1 again: the channel" : "VFO. Hold SK1: the channel");
+}
+
+// ---- EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the digital voice modes, the last step of the mode button (SK1):
+// Channel -> FM -> AM -> SSB -> this list -> Channel. The one picked last comes up lit; OK or its digit picks, Back
+// stays as it was, SK1 again goes on to the channels. Values are Settings' Mode ----
+static const struct { const char *name, *what; uint8_t mode; } dv_rows[8] = {
+	{ "DMR", "Tier II, color code and talk group", 1 }, { "D-STAR", "DV, 2400 MBE", 8 }, { "C4FM", "Yaesu System Fusion (YSF)", 6 },
+	{ "P25", "Phase 1, IMBE", 3 }, { "NXDN 4800", "6.25 kHz", 2 }, { "NXDN 9600", "12.5 kHz", 4 }, { "M17", "Codec 2, 3200", 7 },
+	{ "dPMR", "Receive only", 5 } };
+static uint8_t dv_last;			// the row picked last (zero: DMR)
+static void dv_row(int i, char *a, char *b) { a[0] = (char)('1' + i); a[1] = a[2] = ' '; put_s(a + 3, dv_rows[i].name); b[0] = 0; }
+static void dvmode_draw(void)
+{
+	if (lst_row != dv_row) list_set(8, dv_last, dv_row);
+	list_draw("DV mode", dv_rows[lst_i < 8 ? lst_i : 0].what);
+}
+static void dvmode_key(int k)
+{
+	if (k == K_UP || k == K_DOWN) { list_key(k); dvmode_draw(); return; }
+	if (k == K_SK1) { to_channels(); screen = S_HOME; home_draw(); if (!radio_is_vfo()) ch_note(); return; }
+	if (k == K_OK || (k >= K_1 && k <= K_8)) {
+		int i = k == K_OK ? lst_i : k - K_1;
+		dv_last = (uint8_t)i;
+		settings[SET_MODE].v = dv_rows[i].mode; settings_apply(SET_MODE);
+		screen = S_HOME; home_draw();
+	}
 }
 
 // ---- 1.1.2: sides A and B, as on the UV-32. * swaps them; each side keeps its own channel or VFO (frequency and
@@ -3034,6 +3062,8 @@ static void app_draw(void)
 	case A_WIRESX: wiresx_draw(1); return;
 	case A_GW: gw_open(); return;
 	case A_SSDV: ssdv_open(); return;
+	case A_DV: dvapps_draw(); return;	// EA7JRS
+	case A_DVMODE: dvmode_draw(); return;
 	case A_NET: net_draw(1); return;
 	case A_LIGHT: light_draw(); return;
 	case A_KEYTEST: keytest_draw(); return;
@@ -3168,6 +3198,8 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_FM && fm_list) { fm_list = 0; fm_draw_part(1); return; }
 	if (k == K_BACK && app_id == A_FM && fm_n) { fm_n = 0; fm_draw_part(0); return; }
 	if (k == K_BACK && app_id == A_P25 && p25_editing) { p25_editing = 0; p25_draw(0); return; }
+	if (app_id == A_DVMODE && k != K_BACK) { dvmode_key(k); return; }	// EA7JRS: the mode button's digital voice list
+	if (k == K_BACK && app_id == A_DVMODE) { screen = S_HOME; home_draw(); return; }
 	if (k == K_BACK && app_id == A_FM && fm_from_key) { fm_from_key = 0; screen = S_HOME; home_draw(); return; }
 	if (k == K_BACK && app_id == A_CHANNELS && ch_edit) { int n = (int)strlen(ch_name); if (n) ch_name[n - 1] = 0; else ch_edit = 0; ch_tap = -1; channels_draw(); return; }
 	if (k == K_BACK && app_id == A_CONTACTS && id_edit) { id_val /= 10; contacts_draw(); return; }
@@ -3177,11 +3209,12 @@ static void app_key(int k)
 	if (k == K_BACK && app_id == A_APRS && aprs_back_key()) return;	// APRS+: inside the APRS app (aprs_ui.inc)
 	if (app_id == A_LIGHT) { gfx_clear(C_BG); backlight(1); if (light_home) { light_home = 0; screen = S_HOME; home_draw(); } else open_app(A_TOOLS); return; }	// any key: the light off (the white border too)
 	if (k == K_BACK) {
-		if (app_id == A_RADIOCHK || app_id == A_DMRCHK || app_id == A_RSSI || app_id == A_TONE || app_id == A_REF || app_id == A_CLONE || app_id == A_SMETER || app_id == A_WAYPT) { if (app_id == A_TONE) tone_leave(0); open_app(A_TOOLS); return; }
+		if (app_id == A_DMRCHK || app_id == A_P25) { dvapps_back(app_id); return; }	// EA7JRS: back to DV
+		if (app_id == A_RADIOCHK || app_id == A_RSSI || app_id == A_TONE || app_id == A_REF || app_id == A_CLONE || app_id == A_SMETER || app_id == A_WAYPT) { if (app_id == A_TONE) tone_leave(0); open_app(A_TOOLS); return; }
 		if (app_id == A_MORSE) { if (!morse_back()) open_app(A_TOOLS); return; }
 		if (app_id == A_DTMF) { if (!dtmf_back()) open_app(A_TOOLS); return; }
-		if (app_id == A_WIRESX) { if (!wiresx_back()) open_app(A_TOOLS); return; }
-		if (app_id == A_GW) { if (!gw_back()) open_app(A_TOOLS); return; }
+		if (app_id == A_WIRESX) { if (!wiresx_back()) dvapps_back(A_WIRESX); return; }
+		if (app_id == A_GW) { if (!gw_back()) dvapps_back(A_GW); return; }
 		if (app_id == A_SSDV) { open_app(A_TOOLS); return; }
 		if (app_id == A_NET) { open_app(A_TOOLS); return; }
 		if (app_id == A_CHANNELS && zone_count() > 1) { open_app(A_ZONES); return; }
@@ -3192,6 +3225,10 @@ static void app_key(int k)
 		if (k == K_OK && codec_ready()) { toast("Testing codec..."); codec_selftest(); toast_ms = 0; radiochk_draw(1); }
 		break;
 	case A_DMRCHK: dmrchk_key(k); break;
+	case A_DV:			// EA7JRS: the DV tile's list
+		if (k == K_UP || k == K_DOWN) { list_key(k); dvapps_draw(); break; }
+		if (k == K_OK || (k >= K_1 && k <= K_4)) { int i = k == K_OK ? lst_i : k - K_1; if (i < 4) open_app(dv_apps[i].app); }
+		break;
 	case A_CLOCK:
 		if (ck_set) {			// the time typed
 			if (k >= K_0 && k <= K_9 && ck_n < 10) ck_dig[ck_n++] = (char)('0' + k - K_0);
@@ -3224,15 +3261,12 @@ static void app_key(int k)
 		case T_TONE: open_app(A_TONE); return;
 		case T_MORSE: open_app(A_MORSE); return;
 		case T_CHECK: open_app(A_RADIOCHK); return;
-		case T_DMRCHK: open_app(A_DMRCHK); return;
 		case T_REF: open_app(A_REF); return;
 		case T_LIGHT: open_app(A_LIGHT); return;
 		case T_CLONE: open_app(A_CLONE); return;
 		case T_SMETER: open_app(A_SMETER); return;
 		case T_WAYPT: open_app(A_WAYPT); return;
 		case T_DTMF: open_app(A_DTMF); return;
-		case T_WIRESX: open_app(A_WIRESX); return;
-		case T_GW: open_app(A_GW); return;
 		case T_SSDV: open_app(A_SSDV); return;
 		case T_NET: open_app(A_NET); return;
 		case T_TRACK: open_app(A_TRACKAPP); return;

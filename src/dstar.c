@@ -68,10 +68,14 @@ int dstar_header_decode(const uint8_t a0[83], uint8_t h[41])
 }
 
 // ---- the voice codec ----
-static mbe2400_state_t ds, es; static mbe_params_t dp, ep; static mbe_state_t ms; static mbe_frame_t fprev, fcur;
-static int32_t dbuf[MBE_BUF_WORDS]; static mbe_est_state_t est;
-static const mbe2400_mem_t dmem = { &ds, &dp, { &ms, &fprev, &fcur, dbuf } };
-static const mbe2400_enc_mem_t emem = { &es, &est, &ep, dbuf };	// the scratch shared: never both at once
+// (EA7JRS: the coder's memory in the shared digital voice RAM, dvmem.h)
+#include "dvmem.h"
+struct dsmem { int32_t dbuf[MBE_BUF_WORDS]; mbe2400_state_t ds, es; mbe_params_t dp, ep; mbe_state_t ms; mbe_frame_t fprev, fcur; mbe_est_state_t est; };
+_Static_assert(sizeof(struct dsmem) <= DVMEM_N, "dvmem");
+#define DM ((struct dsmem *)dvmem)
+static const mbe2400_mem_t dmem = { &DM->ds, &DM->dp, { &DM->ms, &DM->fprev, &DM->fcur, DM->dbuf } };
+static const mbe2400_enc_mem_t emem = { &DM->es, &DM->est, &DM->ep, DM->dbuf };	// the scratch shared: never both at once
+static void dec_take(void) { dvmem_owner = DV_DSTAR; mbe2400_dec_init(&dmem); }
 
 // ---- receive: the 4FSK path with two levels; chunks of a third of a superframe (672 bits), the data sync at the
 // start of the first ----
@@ -134,12 +138,13 @@ void dstar_start(void)
 {
 	for (int i = 0; i < 24; i++) sync_syms[i] = (int8_t)(gl(SLOW_SYNC, i) ? 3 : -3);
 	memset(&dstar, 0, sizeof dstar); vq_h = vq_t = 0; slow_have = txt_have = 0; lock_n = fsk4_syncs;
-	mbe2400_dec_init(&dmem);
+	dec_take();
 	fsk4_start(&cfg);
 }
 void dstar_samples(const int16_t *x, int n) { fsk4_samples(x, n); }
 void dstar_poll(void)
 {
+	if (vq_h != vq_t && dvmem_owner != DV_DSTAR) dec_take();	// (EA7JRS: another receiver had the RAM)
 	while (vq_h != vq_t && voice_room()) {
 		static int16_t pcm[MBE_FRAME_LEN];
 		uint8_t errs;
@@ -175,6 +180,7 @@ void dstartx_start_via(const char *my, const char *ur, const char *rpt1, const c
 	if (rpt1) { hdr_tx[0] = 0x40; uint16_t f = dstar_fcs(hdr_tx, 39); hdr_tx[39] = (uint8_t)f; hdr_tx[40] = (uint8_t)(f >> 8); }
 	memset(txt_tx, 0, sizeof txt_tx); if (text) strncpy(txt_tx, text, 20);
 	q_head = q_tail = q_last = 0; p_head = p_tail = 0; a_head = a_tail = 0; seq = 0; tstate = 0; twant_end = 0; cycle = 0;
+	if (dvmem_owner != DV_DSTAR) dec_take();	// (EA7JRS: the decoder's half too, for after the transmission)
 	mbe2400_enc_init(&emem);
 	for (int k = 0; k < 64 * 2; k++) bit(!(k & 1));		// preamble 1010... (128 bits: the far end's squelch)
 	static const uint16_t fs = 0x7650;			// frame sync, 15 bits
