@@ -119,6 +119,32 @@ int main(void)
 	gps_tick(60000);
 	CHECK(gps.hour == 9 && gps.minute == 24, "and it runs: %02d:%02d", gps.hour, gps.minute);
 
+	// NMEA 4.11: RMC's mode indicator, GGA's quality, GNS, ZDA, NavIC
+	memset(&gps, 0, sizeof gps);
+	feed("GNRMC,101500.000,A,3631.9000,N,00617.0000,W,0.0,,131226,,,E,V");
+	CHECK(!gps.fix, "RMC mode E (dead reckoning) is not a fix");
+	feed("GNRMC,101501.000,A,3631.9000,N,00617.0000,W,0.0,,131226,,,N,V");
+	CHECK(!gps.fix, "RMC mode N is not a fix");
+	feed("GNRMC,101502.000,A,3631.9000,N,00617.0000,W,0.0,,131226,,,D,V");
+	CHECK(gps.fix, "RMC mode D (differential) with status V (no navigational status) is a fix");
+	feed("GNRMC,101503.000,A,3631.9000,N,00617.0000,W,0.0,,131226,");
+	CHECK(gps.fix, "an RMC of NMEA 2.1 (no mode) is still a fix");
+	feed("GPGSA,A,3,02,05,13,18,,,,,,,,,1.6,0.9,1.3");
+	feed("GNGGA,101503.000,3631.9000,N,00617.0000,W,6,05,1.2,99.0,M,45.0,M,,");
+	CHECK(gps.quality == 0 && !gps.alt_ok, "GGA quality 6 (estimated): no altitude");
+	feed("GNGNS,101504.000,3631.9000,N,00617.0000,W,AAN,09,0.8,42.5,45.0,,,V");
+	CHECK(gps.quality == 1 && gps.used == 9 && gps.hdop10 == 8 && gps.alt_ok && gps.alt_dm == 425, "GNS: %d sats, hdop %d, alt %d", gps.used, gps.hdop10, (int)gps.alt_dm);
+	feed("GNGNS,101505.000,,,,,NNN,00,,,,,,V");
+	CHECK(gps.quality == 0 && !gps.alt_ok, "GNS with no system fixed");
+	memset(&gps, 0, sizeof gps);
+	feed("GPZDA,201530.00,14,12,2026,00,00");
+	CHECK(gps.have_time && gps.hour == 20 && gps.minute == 15 && gps.second == 30 && gps.day == 14 && gps.month == 12 && gps.year == 26, "ZDA sets the clock");
+	feed("GPZDA,000012.00,06,01,1980,00,00");
+	CHECK(gps.year == 26, "a ZDA of 1980 is not a time");
+	feed("GNGSA,A,3,03,07,,,,,,,,,,,1.6,0.9,1.3,6");
+	feed("GIGSV,1,1,02,03,40,120,38,07,25,250,33,0");
+	CHECK(gps.nsat == 2 && GPS_SYS(&gps.sat[0]) == 4, "NavIC (GI, system 6) as another system");
+
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;
 }

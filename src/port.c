@@ -4,6 +4,7 @@
 // latched the pad).
 #include <string.h>
 #include "port.h"
+#include "nmea_gen.h"
 #include "version.h"
 #include "hw.h"
 #include "board.h"
@@ -505,13 +506,23 @@ void port_poll(void)
 	}
 }
 
+// EA7JRS: only whole lines with a right checksum and at most 82 characters go out (a line garbled on the GPS's UART
+// went out too); with Settings > Scan & more > NMEA talker = GP, RMC, GGA, GLL, VTG and ZDA as GP for the programs that
+// only read $GPRMC / $GPGGA (the module sends GN). The radio's own sentences (nmeaout.inc) go between the GPS's lines
+static int nmea_gp;
+void port_nmea_talker(int gp) { nmea_gp = gp; }
 void port_nmea(char c)
 {
 	static uint8_t line[100]; static int n;
 	if (port_mode() != PORT_NMEA) { n = 0; return; }
-	if (n < (int)sizeof line) line[n++] = (uint8_t)c;
-	if (c == '\n') { if (line[0] == '$') port_write(line, n); n = 0; }
+	if (c == '$' || c == '!') n = 0;
+	if (n < (int)sizeof line) line[n++] = (uint8_t)c; else n = 0;
+	if (c == '\n') {
+		if (nmea_check(line, n)) { if (nmea_gp) nmea_to_gp(line, n); port_write(line, n); }
+		n = 0;
+	}
 }
+void port_nmea_out(const char *s, int n) { if (port_mode() == PORT_NMEA) port_write((const uint8_t *)s, n); }
 // ---- clone: this radio's settings and channels to another WaveX DM-32 over a radio-to-radio cable. This radio
 // plays the PC page's part (I, O, W, C); the other one just needs Cable = PC link. Its own identity stays: callsign,
 // SSID, DMR and NXDN IDs, privacy keys and PIN are not sent

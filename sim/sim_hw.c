@@ -274,7 +274,11 @@ void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3136001; dmr_sig.src = 
 int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { return 1; }
 const char *const port_names[8] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network", "Debug log", "D-RATS" };	// (as src/port.c: PORT_N of them)
 void port_set_mode(int m) { (void)m; }
+#ifdef WASM
 int port_mode(void) { return 0; }
+#else
+int port_mode(void) { return getenv("SIM_NMEA") ? 4 : 0; }	// EA7JRS: SIM_NMEA=1: the cable in NMEA out (PORT_NMEA, 4; tests)
+#endif
 void port_kiss_ax25(const uint8_t *f, int n) { (void)f; (void)n; }
 int hotspot_on(void) { return 0; }
 #include "../src/m17.h"
@@ -303,6 +307,12 @@ char dmr_offer[64]; uint32_t dmr_offer_from, dmr_offer_seq;
 void backlight_set(int a, int b, int c) {} void backlight_full(void) {} void backlight_hard_off(void) {}
 void ui_refresh_sim(void) {}
 void port_nmea(char c) { (void)c; }
+void port_nmea_talker(int gp) { (void)gp; }
+#ifdef WASM
+void port_nmea_out(const char *s, int n) { (void)s; (void)n; }
+#else
+void port_nmea_out(const char *s, int n) { if (getenv("SIM_NMEA")) printf("NMEA:%.*s", n, s); }	// EA7JRS: tests: what goes out
+#endif
 void ysftx_wx(const ysftx_cfg_t *c, const uint8_t u[20]) { (void)c; (void)u; } int ysftx_wx_unit(int cmd, uint32_t r, uint8_t s, uint8_t o[20]) { (void)r; (void)s; (void)o; return cmd >= 1 && cmd <= 3; }
 int net_up(void) { return 0; } uint32_t net_hits(void) { return 0; }
 void net_sstv_row(const uint16_t *px, int y0, int y1) { (void)px; (void)y0; (void)y1; }

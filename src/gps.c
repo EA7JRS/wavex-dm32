@@ -6,6 +6,10 @@
 //  - satellites kept one by one with a life of a few seconds: the list no longer depends on GPGSV opening the cycle
 //    (a module with no GPS satellites in its GSV never cleared it), and the same satellite on two signals counts once
 //  - the altitude only from a 3D fix; standing still, no speed and the course of the last movement (GPS wander)
+//  - NMEA 4.11: RMC's mode indicator (field 12, NMEA 2.3): an estimated (dead reckoning), manual, simulated or
+//    not-valid position is not a fix (field 13's V, "no navigational status", is what modules send with a good one); GGA's quality 6-8 (estimated, manual,
+//    simulator) gives no altitude; GNS (the multi-GNSS fix, sent by some modules instead of GGA) and ZDA (time and
+//    date); NavIC (GI, system ID 6) and QZSS (GQ, 5) as "other" systems
 #include "gps.h"
 #include "mini.h"
 
@@ -68,8 +72,8 @@ static int nfields(const char *s) { int n = 0; for (; *s && *s != '*'; s++) if (
 
 static uint8_t sys_of(char talker, int prn, int sysid)
 {
-	static const uint8_t by_id[6] = { 4, 0, 1, 3, 2, 4 };	// NMEA 4.10 system ID: 1 GPS, 2 GLONASS, 3 Galileo, 4 BeiDou, 5 QZSS
-	if (sysid >= 1 && sysid <= 5) return by_id[sysid];
+	static const uint8_t by_id[7] = { 4, 0, 1, 3, 2, 4, 4 };	// NMEA 4.11 system ID: 1 GPS, 2 GLONASS, 3 Galileo, 4 BeiDou, 5 QZSS, 6 NavIC
+	if (sysid >= 1 && sysid <= 6) return by_id[sysid];
 	switch (talker) {
 	case 'P': return prn >= 33 && prn <= 64 ? 4 : 0;	// (SBAS comes as GP 33..64)
 	case 'L': return 1;
@@ -123,7 +127,22 @@ static void parse(void)
 	quiet_ms = 0;
 	const char *type = line + 3;	// after "$GP"
 	char f[16], g[8];
-	if (!memcmp(type, "RMC", 3)) {
+	if (!memcmp(type, "ZDA", 3)) {	// time, day, month, year (4 digits): sets the clock as RMC does
+		char d[4], m[4], y[6];
+		field(line, 1, f, sizeof f); field(line, 2, d, sizeof d); field(line, 3, m, sizeof m); field(line, 4, y, sizeof y);
+		if (strlen(f) >= 6 && strlen(d) == 2 && strlen(m) == 2 && strlen(y) == 4) {
+			int yy = (y[2] - '0') * 10 + y[3] - '0';
+			if (y[0] == '2' && y[1] == '0' && yy >= 24 && yy < 80) {
+				gps.hour = (uint8_t)((f[0] - '0') * 10 + f[1] - '0');
+				gps.minute = (uint8_t)((f[2] - '0') * 10 + f[3] - '0');
+				gps.second = (uint8_t)((f[4] - '0') * 10 + f[5] - '0');
+				gps.day = (uint8_t)((d[0] - '0') * 10 + d[1] - '0');
+				gps.month = (uint8_t)((m[0] - '0') * 10 + m[1] - '0');
+				gps.year = (uint8_t)yy;
+				gps.have_time = gps.tod_ok = 1; gps.time_src = GPS_TIME_GPS; gps.time_age_s = 0; clk_ms = 0; clk_age_ms = 0;
+			}
+		}
+	} else if (!memcmp(type, "RMC", 3)) {
 		rmc_ms = 0;
 		// the time, only with a date that can be one (a module that has neither yet counts from 1980, or sends nothing):
 		// then it sets the clock, which runs by itself between sentences and after the last one (gps_tick)
@@ -145,6 +164,12 @@ static void parse(void)
 		field(line, 2, g, sizeof g);
 		field(line, 3, f, sizeof f);
 		gps.fix = g[0] == 'A' && f[0];
+		{	// NMEA 2.3 mode indicator: A autonomous, D differential, P precise, R / F RTK are fixes; E estimated (dead
+			// reckoning), M manual, S simulator, N not valid are not. (Field 13, 4.10's navigational status, is left alone:
+			// its V means "no status given", which the modules send with every good fix)
+			char md[4];
+			if (field(line, 12, md, sizeof md) && (md[0] == 'E' || md[0] == 'M' || md[0] == 'S' || md[0] == 'N')) gps.fix = 0;
+		}
 		if (gps.fix) {
 			field(line, 4, g, sizeof g); gps.lat_e5 = coord(f, g, 2);
 			field(line, 5, f, sizeof f); field(line, 6, g, sizeof g); gps.lon_e5 = coord(f, g, 3);
@@ -158,10 +183,20 @@ static void parse(void)
 		cycle();
 	} else if (!memcmp(type, "GGA", 3)) {
 		field(line, 6, f, sizeof f); gps.quality = (uint8_t)num(f, 0);
+		if (gps.quality > 5) gps.quality = 0;	// 6 estimated, 7 manual, 8 simulator: no position of its own
 		field(line, 7, f, sizeof f); gps.used = (uint8_t)num(f, 0);
 		if (field(line, 8, f, sizeof f)) gps.hdop10 = (uint16_t)scale(f, 1);
 		if (gps.quality && gps.mode != 2 && field(line, 9, f, sizeof f)) { gps.alt_dm = scale(f, 1); gps.alt_ok = 1; }
 		else if (!gps.quality || gps.mode == 2) gps.alt_ok = 0;	// a 2D fix has no altitude of its own
+	} else if (!memcmp(type, "GNS", 3)) {	// NMEA 3.0+: the fix of every system (mode letters, one per system)
+		char md[8]; int ok = 0;
+		field(line, 6, md, sizeof md);
+		for (const char *q = md; *q; q++) if (*q == 'A' || *q == 'D' || *q == 'P' || *q == 'R' || *q == 'F') ok = 1;
+		gps.quality = (uint8_t)(ok ? 1 : 0);
+		field(line, 7, f, sizeof f); gps.used = (uint8_t)num(f, 0);
+		if (field(line, 8, f, sizeof f)) gps.hdop10 = (uint16_t)scale(f, 1);
+		if (ok && gps.mode != 2 && field(line, 9, f, sizeof f)) { gps.alt_dm = scale(f, 1); gps.alt_ok = 1; }
+		else if (!ok || gps.mode == 2) gps.alt_ok = 0;
 	} else if (!memcmp(type, "GSA", 3)) {
 		int nf = nfields(line), sysid = 0;
 		field(line, 2, f, sizeof f); gps.mode = (uint8_t)num(f, 0);

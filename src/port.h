@@ -34,6 +34,8 @@ int cat_vfo(int b);			// < 0 reads; 1 = B
 uint16_t cat_tone(int rx, int set, uint16_t t);
 int cat_md(int set);			// 4 FM, 2 USB, 5 AM; < 0 reads
 void port_nmea(char c);			// a character from the GPS (sent on, whole lines, in NMEA mode)		// settings and channels to another WaveX DM-32 on the cable: "" done, else why not			// shows it if one is stored (main, before the UI)
+void port_nmea_talker(int gp);		// EA7JRS: NMEA out: RMC, GGA, GLL, VTG, ZDA as GP
+void port_nmea_out(const char *s, int n);	// EA7JRS: a sentence of the radio's own (Cable = NMEA out)
 // EA7JRS: D-RATS. Bytes from the computer wait here (in the KISS queue's memory: the two modes are never on together)
 // and go out in the slow data's data blocks of a D-STAR transmission the radio keys up by itself; the data blocks heard
 // go to the computer
