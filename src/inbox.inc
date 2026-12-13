@@ -47,7 +47,8 @@ static void inbox_draw(int full)
 		gfx_fill(0, 50, SAFE_W, 230, C_BG);
 		gfx_round(CARD_X, 52, CARD_W, 190, 14, C_CARD, C_BG);
 		text_fit(&f_med, 16, 62, m->from[0] ? m->from : "?", C_CYAN, C_CARD, 206);
-		p = put_u(t, m->hour, 2, '0'); *p++ = ':'; p = put_u(p, m->minute, 2, '0'); *p = 0;
+		p = t; if (m->day && m->month) { p = put_u(p, m->day, 1, ' '); *p++ = '/'; p = put_u(p, m->month, 1, ' '); *p++ = ' '; }	// (the date, when known: kept over power-off)
+		p = put_u(p, m->hour, 2, '0'); *p++ = ':'; p = put_u(p, m->minute, 2, '0'); *p = 0;
 		gfx_text_r(&f_small, 204, 66, t, C_DIM, C_CARD);
 		char ln[4][56]; int n = inb_wrap(m->text, ln);
 		for (int k = 0; k < n; k++) gfx_text(&f_small, 16, 100 + 26 * k, ln[k], C_TEXT, C_CARD);

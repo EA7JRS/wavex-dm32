@@ -2178,7 +2178,11 @@ static void list_row(int i)
 	int more = b[0] == '>' && !b[1], wb = more ? 6 : gfx_text_w(&f_small, b), tx = 16;	// 1.5: ">" is the chevron
 	if (lst_icon) { lst_icon(i, 14, y + (LROW_H - lst_icon_w) / 2, bg); tx = 14 + lst_icon_w + 6; }
 	if (!lst_small && gfx_text_w(&f_med, a) + wb + 14 <= 204 - tx) gfx_text(&f_med, tx, y + 10, a, nc, bg);
-	else gfx_text(&f_small, tx, y + 12, a, nc, bg);	// long: the smaller font so the two never meet
+	else {	// long: the smaller font so the two never meet (EA7JRS: and cut with ".." if it still runs into the right one)
+		int room = 204 - wb - 8 - tx, n = (int)strlen(a); if (n > 60) n = 60;
+		if (gfx_text_w(&f_small, a) > room) { while (n > 1 && (a[n] = 0, gfx_text_w(&f_small, a) + gfx_text_w(&f_small, "..") > room)) n--; a[n] = '.'; a[n + 1] = '.'; a[n + 2] = 0; }
+		gfx_text(&f_small, tx, y + 12, a, nc, bg);
+	}
 	if (more) chevron(198, y + (LROW_H - 11) / 2, sel ? C_SELTX : C_DIM, bg);
 	else gfx_text_r(&f_small, 204, y + 12, b, sel ? C_SELTX : C_DIM, bg);
 	if (!sel && !last && i + 1 != lst_i) gfx_fill(16, y + LROW_H - 1, 190, 1, C_SEP);
@@ -2790,9 +2794,7 @@ static void recent_row(int i, char *a, char *b)
 	if (!settings[SET_HOURS].v) h = h % 12 ? h % 12 : 12;
 	char *p = put_u(a, (uint32_t)h, 1, ' '); *p++ = ':'; p = put_u(p, r->minute, 2, '0'); *p++ = ' ';
 	strncpy(p, r->name, 8); p[8] = 0;
-	p = put_freq(b, r->hz, 3); p = put_s(p, " ");
-	p = put_u(p, r->secs, 1, ' '); p = put_s(p, "s");
-	if (r->src && r->name[0] && (r->name[0] < '0' || r->name[0] > '9')) { p = put_s(p, "  ID "); put_u(p, r->src, 1, ' '); }	// (EA7JRS: the ID when a callsign or alias is shown)
+	put_freq(b, r->hz, 3);	// (EA7JRS: how long, the ID and the rest on the card, *: the name gets the room)
 }
 // EA7JRS (OE1PNN point 28): * shows a call whole: callsign and name (the ID database), DMR ID, date and time, frequency,
 // how long and how strong; # calls back, OK goes there
@@ -4185,6 +4187,7 @@ static void about_draw(void)
 void ui_init(void)
 {
 	memcpy(settings, settings_rom, sizeof settings);	// (EA7JRS: the rows as they start)
+	inbox_load();		// (EA7JRS: messages and missed calls kept over power-off)
 	memset(&rv, 0, sizeof rv);
 	rv.ts = 1; rv.cc = 1; rv.tg = 91; strcpy(rv.tg_name, "WORLDWIDE");
 	settings_restore();
@@ -4646,6 +4649,7 @@ static void local_time(void)
 	rv.minute = (uint8_t)(mins % 60);
 	if (dated) { lt_day = (uint8_t)ldd; lt_month = (uint8_t)lm; lt_year = (uint8_t)(ly - 2000); } else lt_day = 0;	// (no date to show)
 	rv.day = lt_day; rv.month = lt_day ? lt_month : 0;	// (EA7JRS: for Recent)
+	inbox_date(rv.day, rv.month);
 	lt_dst = (uint8_t)dst;
 }
 

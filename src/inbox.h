@@ -8,7 +8,7 @@
 #include <stdint.h>
 enum { IN_APRS, IN_POCSAG, IN_FLEX, IN_DMR, IN_WAVEX, IN_DSTAR, IN_M17, IN_CALL, IN_NTYPES };	// IN_CALL: a missed DMR private call (OE1PNN bug 42)
 #define NINBOX 16
-typedef struct { uint8_t type, hour, minute, unread; uint32_t at_min; char from[12]; char text[54]; } inbox_t;
+typedef struct { uint8_t type, hour, minute, unread; uint32_t at_min; char from[12]; char text[54]; uint8_t day, month; } inbox_t;	// day, month: 0 not known
 extern inbox_t inbox[NINBOX];		// [0] the newest
 extern int ninbox;
 extern uint32_t inbox_seq;		// counts every message added
@@ -17,4 +17,8 @@ void inbox_add(int type, const char *from, const char *text);
 int inbox_unread(void);
 void inbox_read(int i);			// shown: no longer new
 const char *inbox_type_name(int type);	// "APRS", "POCSAG"...
-void inbox_clock(int hour, int minute, uint32_t minutes);	// the radio's clock (ui.c, every minute): stamps and the ten-minute check
+void inbox_clock(int hour, int minute, uint32_t minutes);
+void inbox_date(int day, int month);	// EA7JRS: the local date (0: not known), stamped on what comes in
+void inbox_load(void);			// EA7JRS: what was kept at power-off
+void inbox_tick(uint32_t ms);		// a change saved a minute later
+void inbox_flush(void);			// now, if something changed (power off)	// the radio's clock (ui.c, every minute): stamps and the ten-minute check
