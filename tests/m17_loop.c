@@ -36,10 +36,10 @@ int main(void)
 	unsigned v1 = m17.voice; int vo1 = vout;
 	extern uint32_t m17_repeats; m17_repeats = 0;
 	static int16_t au2[200000]; memcpy(au2, au, sizeof au2);
-	for (int n = na / 2; n < na / 2 + 330; n++) { rnd = rnd * 1103515245u + 12345u; au2[n] = (int16_t)(((int)(rnd >> 16) % 12000) - 6000); }
+	for (int n = na / 3; n < na / 3 + 330; n++) { rnd = rnd * 1103515245u + 12345u; au2[n] = (int16_t)(((int)(rnd >> 16) % 30000) - 15000); }
 	m17_start(); vout = 0;
 	for (int n = 0; n < na; n += 80) { m17_samples(au2 + n, na - n < 80 ? na - n : 80); tk += 840000; m17_poll(); }
-	printf("  a frame lost to noise: bad %u, repeats %u, voice %u (clean %u)\n", m17.bad, m17_repeats, m17.voice, v1);
+	printf("  a frame lost to noise: frames %u, bad %u, repeats %u, voice %u (clean %u)\n", m17.frames, m17.bad, m17_repeats, m17.voice, v1);
 	int rep_ok = m17.bad >= 1 && m17_repeats >= 1 && m17.voice + 2 >= v1 && vout + 2 >= vo1;
 	return !(rep_ok && m17.voice >= 160 && v1 >= 160 && m17.lsf_frames == 1 && !strcmp(m17.src, "N7WAV") && !strcmp(m17.dst, "@ALL") && gps_ok);
 }

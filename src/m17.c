@@ -308,6 +308,10 @@ static void frame(const int8_t *s, int n)
 	// nothing is played (and no call shows) until three frames in a row have numbers that follow on
 	if ((fn & 0x7FFF) == ((fn_prev + 1) & 0x7FFF)) { if (fn_run < 8) fn_run++; } else fn_run = 0;
 	fn_prev = fn & 0x7FFF;
+	// EA7JRS: in a call, a frame whose number does not follow on (more than three ahead, or behind) is noise that got
+	// through the Viterbi: it is not played, and its stop bit does not end the call; the last good one plays instead.
+	// Two in a row that follow each other are a new stream, taken
+	if (m17.active && have_last && fn_run < 1 && ((fn - fn_exp) & 0x7FFF) > 3) { m17.bad++; repeat_last(); fn_exp++; return; }
 	if (fn_run < 2 && !m17.active) return;
 	m17.fn = fn; m17.active = 1; last_frame_t = board_ticks();
 	if (have_last) { unsigned gap = (unsigned)((fn - fn_exp) & 0x7FFF); if (gap >= 1 && gap <= 3) while (gap--) repeat_last(); }	// (EA7JRS: frames never seen)
