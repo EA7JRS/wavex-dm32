@@ -244,8 +244,7 @@ App Weather, cuatro páginas (P1/P2): **NOAA** (siete canales con un S-metro cad
 | **LED All** — en la 1.5 | *Settings > Display & sound > LED* | emergencias en rojo intermitente, señal silenciada en naranja, no leídos dos destellos naranjas, barrido un destello corto, batería baja en rojo |
 | **Temas APRS+** — en la 1.5 | *Settings > Display & sound > Theme* | APRS+ automático (sol en tu posición), claro, oscuro y nocturno en ámbar, rojo, verde o azul |
 | **Audio RX/TX** — en la 1.5 | *Settings > FM / DMR & digital* | *Mic TX* para FM y otro para digital, *RX AGC*, *RX gain*, medidor del micrófono al emitir en FM |
-| **Recepción de 10/8/6/4 m** — enviado | zona WaveX, *Settings > Channel* | canales de llamada, paso de BLU, compensación de preamplificador HF/6 m |
-| **CB en AM / FM** — este fork | *Tools > CB*, `#` | AM o FM en los canales CB en cualquier momento; se mantiene hasta cambiar la banda CB en Ajustes (entonces vuelve el modo propio de esa banda); AM elegido a mano cubre también los canales 27/81 del Reino Unido; solo recepción |
+| **Ayudas para recibir HF / 6 m** | *Settings > Channel* | paso de BLU, compensación de preamplificador HF/6 m (los canales de llamada de 10/8/6/4 m y la app CB: quitados de este fork, por la flash) |
 | **High power** | *Settings > Channel > High power* | la fila de la 1.5 (Full / 5 W); este fork empieza en 5 W, lo que dicen las dos homologaciones |
 | **Logo de arranque** | al encender | logo APRS+ sobre *WaveX+*; solo en este fork (una imagen cargada desde la página de PC de WaveX lo sustituye) |
 

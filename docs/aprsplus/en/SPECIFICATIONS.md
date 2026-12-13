@@ -33,7 +33,6 @@
 | 16 MHz – 740 MHz | FM (wide 25 kHz / narrow 12.5 kHz), digital modes on VHF/UHF |
 | up to 1300 MHz | with Settings > Scan & more > *Wide receive* on (experimental) |
 | 108 – 136 MHz | AM only (air band, VOR) |
-| 10 m, 8 m, 6 m, 4 m | calling channels at the end of the WaveX zone, receive only: 28.500 SSB, 29.600 FM, 40.675 / 40.680 SSB, 50.110 / 50.150 SSB, 51.510 FM (R1), 52.525 FM (R2), 70.200 SSB, 70.450 FM |
 | SSB | USB (labelled LSB below 10 MHz as the usual side; it is not a sideband filter), receive only, 10 Hz / 100 Hz / 1 kHz step |
 
 ### 2.2 Transmit
@@ -260,7 +259,7 @@ Settings rows (91 rows, `NSET <= 91`) are kept in `saved` as WaveX 1.5 keeps the
 | `x[174]` | NMEA waypoints |
 | `x[175]` | AIS alarm |
 | `x[176]` | (About's row: never written) |
-| `x[177]` | bit 0: Marine DSC's Auto channel; bits 1-2: CB radio's AM / FM (0 as the CB band, 1 AM, 2 FM); bits 4-7: the DMR+ gateway prefix |
+| `x[177]` | bit 0: Marine DSC's Auto channel; bits 4-7: the DMR+ gateway prefix |
 | `x[178..187]` | WaveX 1.5: the SAME county codes (four of 20 bits) |
 | flash `FLASH_XPLUS` / `FLASH_XPLUS2` (0xFBC000 / 0xFBD000) | the fork's own record (`src/xplus.c`), "LPS2" + count, two sectors used in turn, the newest good one read (a one-sector "PLUS" record from before is taken over): the two MMSIs (LE u32), the WaveX zone's skips 41..56, the custom APRS frequency |
 | crash log `stack_low` | the least stack ever left over under 256 bytes (0xFFFF none), kept over a restart (`main.c` stack_watch) |

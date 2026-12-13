@@ -70,7 +70,7 @@ OK en la pantalla principal. `1`-`9` abren un icono, `0` pasa de página, *Back*
 |---|---|
 | 1 | P25, SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
 | 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES |
-| 3 | TOOLS, GPS, CB, SSTV |
+| 3 | TOOLS, GPS, SSTV |
 
 ## 4. Ajustes
 
@@ -85,7 +85,7 @@ OK y luego SETUP (el engranaje). Up/Down eligen fila, OK/P2 el valor siguiente, 
 | Lock & power | Auto lock, Power-on PIN, Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim |
 | Scan & more | Resume, Scan, Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive, Freq trim, GPS, Text alerts, **Cable**, **KISS on** (APRS / Channel), **NMEA talker** (As sent / GP), **NMEA waypoints** (Off / GPWPL / Kenwood), **AIS alarm** (Off / CPA 0,5, 1, 2 mn) |
 | Keys | SK1 key, SK2 key, SK1 hold, SK2 hold, P1 hold, P2 hold |
-| Zones & region | WaveX zone, Old zones, Time zone, **Region** (Auto, IARU R1/R2/R3), frecuencia **APRS**, **APRS path**, CB band |
+| Zones & region | WaveX zone, Old zones, Time zone, **Region** (Auto, IARU R1/R2/R3), frecuencia **APRS**, **APRS path** |
 | About | versión, CPU, DSP/FPU |
 
 ## 5. APRS
@@ -314,7 +314,6 @@ P1/P2: la frecuencia (434,000 MHz o el canal en que estés). `*`: 4800 / 2400 Bd
 | S-meter | aguja, pico, comprobación de antena |
 | Waypoints | tres lugares, GO TO |
 | DTMF dialer, WIRES-X (ver 11) | |
-| CB | los 40 canales, solo recepción; `#` AM / FM |
 | **Reflectors** | ver 11 |
 | **SSDV images**, **Distress beacons**, **Marine DSC** | ver 12, 13, 15 |
 | Network | la radio en la red del ordenador |
@@ -347,7 +346,7 @@ La radio rechaza el PTT y dice por qué cuando:
 - no es una banda de aficionado de tu región IARU («Not an amateur band in Region 1»). Ajusta *Settings > Zones & region > Region*, o déjalo en *Auto* (GPS, última posición o zona horaria);
 - el modo no cabe en el segmento del plan de bandas («Band plan: ...»); al entrar en un segmento así aparece una nota en la pantalla principal;
 - las emisiones automáticas esperan mientras los últimos 6 minutos sumen 3 minutos en el aire (ciclo de trabajo del 50 %). El PTT y las emergencias nunca esperan;
-- es un modo solo de recepción (AM, BLU, los canales de 10/8/6/4 m), el canal 70 o 406,0-406,1 MHz.
+- es un modo solo de recepción (AM, BLU), el canal 70 o 406,0-406,1 MHz.
 
 *High* da 5 W; *Settings > Channel > High power > Full* para el máximo del amplificador.
 

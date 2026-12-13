@@ -46,16 +46,16 @@ int main(void)
 	// the record from before: "PLUS", the bytes, its sum (FNV-1a), one sector
 	memset(mem, 0xFF, sizeof mem);
 	struct { uint32_t magic; uint8_t b[XP_N]; uint32_t sum; } o = { 0x53554C50u, { 0 }, 0 };
-	o.b[XP_ZSKIP] = 0x5A; uint32_t h = 2166136261u; for (int i = 0; i < XP_N; i++) h = (h ^ o.b[i]) * 16777619u; o.sum = h;
+	o.b[XP_APRSHZ] = 0x5A; uint32_t h = 2166136261u; for (int i = 0; i < XP_N; i++) h = (h ^ o.b[i]) * 16777619u; o.sum = h;
 	memcpy(mem[0], &o, sizeof o);
 	RESTART();
-	check("the record from before taken over", xplus()[XP_ZSKIP] == 0x5A);
+	check("the record from before taken over", xplus()[XP_APRSHZ] == 0x5A);
 	xplus()[XP_MMSI2] = 3; xplus_save();
 	RESTART();
-	check("  and saved on in the new way", xplus()[XP_ZSKIP] == 0x5A && xplus()[XP_MMSI2] == 3);
+	check("  and saved on in the new way", xplus()[XP_APRSHZ] == 0x5A && xplus()[XP_MMSI2] == 3);
 	mem[1][10] ^= 1;			// the newest copy damaged: the other one
 	RESTART();
-	check("a damaged newest copy: the one before", xplus()[XP_ZSKIP] == 0x5A && xplus()[XP_MMSI2] == 0);
+	check("a damaged newest copy: the one before", xplus()[XP_APRSHZ] == 0x5A && xplus()[XP_MMSI2] == 0);
 	printf(fails ? "xplus_test: %d of %d failed\n" : "xplus_test: all %d passed\n", fails ? fails : n, n);
 	return fails != 0;
 }

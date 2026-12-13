@@ -144,7 +144,6 @@ test: sim
 	sh tests/dscapp_test.sh
 	sh tests/nmeaout_test.sh
 	sh tests/aprsfreq_test.sh
-	sh tests/cbmod_test.sh
 	gcc -O2 -w -DYSFTX_TEST -Isrc -o build/wiresx_test tests/wiresx_test.c src/ysf_gps.c src/ysftx.c src/ambe.c src/golay_soft.c src/conceal.c src/p25fec.c -lm
 	./build/wiresx_test
 	gcc -O2 -Wall -Wextra -DXPLUS_TEST -Isrc -o build/xplus_test tests/xplus_test.c src/xplus.c
