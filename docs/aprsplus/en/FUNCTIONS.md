@@ -252,7 +252,7 @@ Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, 
 | **FM radio RDS** — this fork | FM radio (SK2) | programme type (RDS / RBDS by region), TP / TA (a note when traffic starts; another network's via EON, with its frequency), RT+ artist - title, clock time CT (the clock when there is no GPS time), AF: weak for 4 s → each AF tried 60 ms, moves if 8 stronger and the same PI, at most every 20 s; 50 µs de-emphasis outside the Americas. Blocks C and D have no error flags on the RDA5807: each is taken when it comes twice alike. `src/rds.c` |
 | **SSB step** | Settings > Channel | 10 Hz, 100 Hz or 1 kHz when tuning SSB (the 10/8/6/4 m calling channels, the HF/6m preamp offset, the CB app and 27 MHz turning to AM by itself: taken out of this fork) |
 | **High power** | Settings > Channel > High power | 1.5's row (Full / 5 W); this fork starts at 5 W, as both approvals rate the radio |
-| **Start-up logo** | start-up | APRS+ logo over *WaveX+*; in this fork only (a picture from WaveX's PC page still replaces it) |
+| **Start-up screen** | start-up | WaveX's antenna and waves over *WaveX+* (a picture from WaveX's PC page still replaces it) |
 
 ---
 
