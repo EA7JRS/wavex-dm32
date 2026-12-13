@@ -70,7 +70,8 @@ int main(int argc, char **argv)
 			int i = atoi(t + 1); char *e = strchr(t, '='); if (!e) continue;
 			if (t[0] == 'v' && i >= 0 && i < 24) saved.v[i] = (uint8_t)atoi(e + 1);
 			if (t[0] == 'x' && i >= 0 && i < 255) saved.x[i] = (uint8_t)atoi(e + 1);
-			if (t[0] == 'f') saved.vfo = (uint8_t)atoi(e + 1);		// f=1: the radio starts on the VFO (with the offset and tone poked)
+			if (t[0] == 'f') saved.vfo = (uint8_t)atoi(e + 1);
+			if (t[0] == 'd') saved.dmr_id = (uint32_t)atol(e + 1);	// EA7JRS: d=3136001, the DMR ID (PTT keys up on DMR)		// f=1: the radio starts on the VFO (with the offset and tone poked)
 			if (t[0] == 'm' && i >= 0 && i < NMEM) {	// a memory: m3=146520000
 				mem_t *m = &saved.mem[i]; memset(m, 0, sizeof *m); sprintf(m->name, "M%d", i); m->rx = m->tx = (uint32_t)atol(e + 1); m->wide = 1; m->used = 1;
 			}
