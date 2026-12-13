@@ -34,8 +34,8 @@ uint16_t rf_reg(uint8_t r);
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value);	// FM transmit; 0 if refused
 int rf_tx_tail(void);			// 1.2.1: a DCS transmission: the 134.4 Hz turn-off code on (1: the caller keeps the carrier 180 ms)
 void rf_sub_peek(void);			// 1.2.1: a look at the tone / code flags between rf_poll passes
-// Transmit range, as the installer set it (WXTXPOL in the image): 0 ham + GMRS (default), 1 listen only, 2 the radio's
-// full factory range. Digital modes are ham-only in mode 0 (they aren't allowed on GMRS).
+// Transmit range, as the installer set it (WXTXPOL in the image): 0 amateur bands (default; EA7JRS: GMRS taken out),
+// 1 listen only, 2 the radio's full factory range.
 int tx_policy(void);
 int tx_policy_ok(uint32_t hz, int digital);
 void rf_tx_off(void);
@@ -66,15 +66,13 @@ uint16_t bcast_pi(void);		// 1.3: the PI code itself, 0 until known
 uint32_t rf_rx_max(void);		// the top of receive: 740 MHz, or 1300 MHz with Wide receive on (experimental)
 void rf_wide_rx(int on);
 void rf_tx_region(int r);		// EA7JRS: the IARU region (1-3; 0 not known): transmit only on its amateur bands
-void rf_hf_preamp(int db);		// EA7JRS: an external preamp's gain, taken off the readings below 100 MHz
 void rf_trim_ppm(int ppm);		// the reference trim, -5..+5 ppm (receive and FM transmit tuning)
 void rf_trim_tenths(int t);		// 1.5 (#67): the same in 0.1 ppm, -50..+50
 void rf_fm_rx_db(int db);		// 1.5 (#76): FM / AM receive audio, -6..+6 dB (0: the section's own)
 void rf_atten(int on);			// 1.5: Hunt's attenuator: the band LNA off (strong signals close by)
 int rf_atten_on(void);
-void rf_cb_fm(int on);			// 1.1.3: CB in FM instead of AM
 int rf_is_air(uint32_t hz);		// 1.3.1: 108-136 MHz
-int rf_is_am(uint32_t hz);		// AM here: the air band and CB (26.965-27.405)
+int rf_is_am(uint32_t hz);		// AM here: the air band
 int bcast_rds(const char **ps, const char **rt);	// the station's RDS name and text (1: new)
 void bcast_rds_counts(uint16_t *groups, uint16_t *clean);	// 1.5: RDS groups heard since the tune, and the usable ones
 int bcast_status(uint32_t *khz, int *rssi, int *stereo, int *done);

@@ -60,7 +60,7 @@
 | YSF (C4FM) | yes | yes | DN and VW; DG-ID RX filter; positions of Yaesu radios read; WIRES-X |
 | M17 | yes | yes | Codec 2 3200; soft Viterbi, Chase on the LICH; the LSF frame read at the start; LSF META read (GNSS position, text) and GNSS sent with Share GPS |
 | D-STAR | yes | yes | AMBE; the radio header read at the start (soft Viterbi); slow data: D-PRS, GPS-A / NMEA, D-RATS data; the lock rides over up to three missed superframe syncs |
-| dPMR | yes | no | soft Golay on AMBE+2 (Mode shows "dPMR (RX)") |
+| dPMR | no | no | taken out of this fork (not amateur), as GMRS, MURS and PMR446 |
 | APRS 1200 bd AFSK | yes | yes | AX.25, FX.25, IL2P; three slicers |
 | POCSAG | yes | no | pager app |
 | SAME (NOAA) | yes | no | weather alerts |
@@ -252,7 +252,7 @@ Settings rows (91 rows, `NSET <= 91`) are kept in `saved` as WaveX 1.5 keeps the
 | `x[164]` | High power (1.5's row: 0 Full, 1 5 W; the fork starts at 5 W) |
 | `x[168]` | Text format (1.5: Standard, ETSI, Motorola) |
 | `x[169]` | SSB step |
-| `x[170]` | HF/6m preamp |
+| `x[170]` | (was HF/6m preamp; kept, unused) |
 | `x[171]` | DG-ID RX |
 | `x[172]` | KISS on |
 | `x[173]` | NMEA talker |

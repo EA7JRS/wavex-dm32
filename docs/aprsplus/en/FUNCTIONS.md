@@ -19,7 +19,7 @@ Stations heard (16 kept) with distance and bearing, your own beacons, messages, 
 - Decoding: Mic-E, compressed and plain positions, objects, items, messages with ack, status, telemetry, weather; FX.25 and IL2P besides plain AX.25.
 - Demodulator: three slicers in parallel (flat; each tone against its own level, as Dire Wolf; the audio high-passed at 1 kHz, the idea of RadioFoundry's second path). On the WA8LMF CD track 2 (de-emphasis), 520 frames before, 918 now. `src/afsk.c`, `src/ax25.c`, `src/fx25.c`, `src/il2p.c`.
 - Setup: beacon on/off, smart beaconing profile, format (plain / compressed / Mic-E), FEC (AX.25, FX.25, IL2P), symbol picked from a grid, emergency (Mic-E Emergency every minute, OK twice).
-- Map with the coastline (Natural Earth 1:50m, about 6 km, 60°S to 72°N; 36 KB of flash), stations and the 406 MHz beacons heard. `tools/gen_coast.py`.
+- Map with the stations and the 406 MHz beacons heard (the coastline was taken out of this fork for flash).
 - Messages stored in flash, quick texts (P1/P2), delete, recipient chosen from stations that take messages.
 
 ### 1.2 Group watch, GM and EAI — in WaveX 1.5 (EAI by message: this fork only)
@@ -142,7 +142,6 @@ Settings > Scan & more > Cable = **Debug log**. Text at 115200 8N1; the last 2 K
 | P25 | integrate-and-dump symbols (TIA-102.BAAA), IMBE Golay by Chase, noisy NID tolerated in a call |
 | M17 | Viterbi weighted by slicer confidence; LICH by Chase |
 | NXDN 4800 / 9600 | Viterbi weighted; NXDN 9600 with its own RRC filter (roll-off 0.2); AMBE+2 Golay by Chase (4800) |
-| dPMR | AMBE+2 Golay by Chase |
 | YSF | FICH and callsigns by soft Viterbi; DN voice by weighted majority of its three copies; VW voice by soft Golay |
 | D-STAR | hard (soft gained nothing: its losses are lost syncs) |
 
@@ -244,7 +243,7 @@ Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, 
 | **LED All** — in 1.5 | Settings > Display & sound > LED | emergencies red flash, muted signal orange, unread two orange blinks, scanning short blink, low battery red |
 | **Themes APRS+** — in 1.5 | Settings > Display & sound > Theme | APRS+ auto (sun at your position), light, dark, and night in amber, red, green or blue |
 | **Audio RX/TX** — in 1.5 | Settings > FM / DMR & digital | Mic TX for FM and its own for digital, RX AGC, RX gain, mic meter while transmitting FM |
-| **HF / 6 m receive aids** | Settings > Channel | SSB step, HF/6m preamp offset (the 10/8/6/4 m calling channels and the CB app: taken out of this fork, for flash) |
+| **SSB step** | Settings > Channel | 10 Hz, 100 Hz or 1 kHz when tuning SSB (the 10/8/6/4 m calling channels, the HF/6m preamp offset, the CB app and 27 MHz turning to AM by itself: taken out of this fork) |
 | **High power** | Settings > Channel > High power | 1.5's row (Full / 5 W); this fork starts at 5 W, as both approvals rate the radio |
 | **Start-up logo** | start-up | APRS+ logo over *WaveX+*; in this fork only (a picture from WaveX's PC page still replaces it) |
 

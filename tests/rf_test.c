@@ -233,7 +233,7 @@ int main(void)
 	rf_tx_region(2);
 	check("Region 2: 147.000 and 446.000 yes; GMRS 462.5625 no", tx_policy_ok(147000000u, 0) && tx_policy_ok(446000000u, 1) && !tx_policy_ok(462562500u, 0), "");
 	rf_tx_region(0);
-	check("region not known: as before (2 m, 420-450, GMRS in FM)", tx_policy_ok(446000000u, 0) && tx_policy_ok(462562500u, 0) && !tx_policy_ok(462562500u, 1), "");
+	check("region not known: 2 m and 420-450 as before, but no PMR446 and no GMRS (EA7JRS)", tx_policy_ok(147000000u, 0) && tx_policy_ok(442000000u, 1) && !tx_policy_ok(446006250u, 0) && !tx_policy_ok(446106250u, 1) && !tx_policy_ok(462562500u, 0), "");
 	printf(fails ? "FAILED: %d\n" : "all %d checks passed\n", fails ? fails : oks);
 	return fails != 0;
 }

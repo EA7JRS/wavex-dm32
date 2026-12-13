@@ -91,9 +91,9 @@ enum { EF_NAME, EF_RX, EF_TX, EF_MODE, EF_WIDE, EF_RXT, EF_TXT, EF_TG, EF_CC, EF
 static const char *const ef_label[EF_N] = { "Name", "Receive", "Transmit", "Mode", "Width", "RX tone", "TX tone", "Talk group", "Color code", "Timeslot", "Call",
 	"RX list", "Squelch", "Power", "Scan" };	// 1.3: Scan (in the scans, or left out)
 // 1.1.3: every mode (dPMR was missing), and AM / SSB receive (100 / 101 here: the record's flags, chan_t.am)
-static const uint8_t ed_modes[] = { 0, 100, 101, 1, 2, 3, 4, 5, 6, 7, 8 };
+static const uint8_t ed_modes[] = { 0, 100, 101, 1, 2, 3, 4, 6, 7, 8 };	// (EA7JRS: no 5, dPMR, taken out)
 #define ED_NMODES ((int)sizeof ed_modes)
-static const char *ed_mode_txt(int m) { static const char *const n[] = { "FM", "DMR", "NXDN", "P25", "NXDN96", "dPMR", "YSF", "M17", "D-STAR" }; return m == 100 ? "AM (RX)" : m == 101 ? "SSB (RX)" : n[m >= 0 && m <= 8 ? m : 0]; }
+static const char *ed_mode_txt(int m) { static const char *const n[] = { "FM", "DMR", "NXDN", "P25", "NXDN96", "FM", "YSF", "M17", "D-STAR" }; return m == 100 ? "AM (RX)" : m == 101 ? "SSB (RX)" : n[m >= 0 && m <= 8 ? m : 0]; }
 static int ed_mode_of(const chan_t *c) { return c->digital ? c->digital : c->am == 1 ? 100 : c->am == 2 ? 101 : 0; }
 static chan_t ed_c; static int ed_mz, ed_i, ed_typing; static char ed_buf[16];
 static int ed_back_app;
@@ -255,7 +255,7 @@ static int channels_key11(int k)	// 1: handled
 	if (k == K_5) {				// a new channel after this one: what the radio is on now
 		chan_t c; memset(&c, 0, sizeof c);
 		if (radio_is_vfo()) {
-			static const uint8_t rec[9] = { 0, 1, 3, 2, 4, 5, 6, 7, 8 };	// the card's modes (FM DMR P25 NXDN NXDN96 dPMR YSF M17 D-STAR) as the record's
+			static const uint8_t rec[9] = { 0, 1, 3, 2, 4, 0, 6, 7, 8 };	// the card's modes (FM DMR P25 NXDN NXDN96 - YSF M17 D-STAR) as the record's
 			c.rx = rv.hz; c.tx = radio_tx_hz(); c.rx_tone = radio_tone(); c.tx_tone = radio_tx_tone(); c.wide = (uint8_t)radio_wide();
 			c.digital = rv.mode <= 8 ? rec[rv.mode] : 0;	// 1.4: the VFO's mode (only DMR was kept: a P25 or NXDN frequency became an FM channel)
 			if (!c.digital && (rv.mode == 9 || rv.am)) c.am = rv.mode == 9 ? 2 : 1;	// SSB / AM (the air band): receive only

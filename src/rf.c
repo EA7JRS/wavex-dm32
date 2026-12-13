@@ -123,12 +123,6 @@ static const struct { uint16_t w; int8_t db; } am_gain[] = {
 };
 #define AM_TOP ((int)(sizeof am_gain / sizeof am_gain[0]) - 1)
 
-// EA7JRS: an external preamplifier for HF / 6 m (Settings > HF/6m preamp): its gain taken off the readings below
-// 100 MHz, so the meter, the squelch and the logs give what reaches the antenna. Only a number: the radio can't tell
-// whether one is fitted, nor power it
-static int hf_pre;
-void rf_hf_preamp(int db) { hf_pre = db; }
-static int pre_db(uint32_t hz) { return hz && hz < 100000000u ? hf_pre : 0; }
 static char section = '-';	// 'A', 'B' or '-' (no lock)
 static uint32_t cur_hz;
 static int cur_am, cur_wide, open_now, forced_mute;
@@ -376,10 +370,8 @@ static void rx_sub(uint16_t ctcss_x10, uint16_t dcs)
 static int wide_rx;
 void rf_wide_rx(int on) { wide_rx = on; }
 uint32_t rf_rx_max(void) { return wide_rx ? 1300000000u : 740000000u; }
-static int cb_fm;
-void rf_cb_fm(int on) { cb_fm = on; }		// 1.1.3: Settings > CB channels in FM (CEPT / Poland FM)
 int rf_is_air(uint32_t hz) { return hz >= AIR_LO && hz < AIR_HI; }	// 1.3.1: the air band alone (AM only there)
-int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (!cb_fm && hz >= 26955000u && hz <= 27410000u); }	// (26.955: Poland's channel 1)
+int rf_is_am(uint32_t hz) { return hz >= AIR_LO && hz < AIR_HI; }	// (EA7JRS: the air band only; CB's 27 MHz no longer turns to AM by itself)
 void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10) { rf_tune_tone(hz, wide, ctcss_x10, 0); }
 
 // 1.5 (Discord, Eric: fox hunting close in): Hunt's attenuator. The band's LNA stays off, so a strong transmitter a
@@ -453,7 +445,6 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 	int noise = r65 & 0xFF;
 	int dbm = (int)((r67 & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0);
 	if (cur_am || cur_ssb) { dbm -= am_gain[am_i].db; am_step(r67); }
-	dbm -= pre_db(cur_hz);
 	rf.rssi_raw = r67 & 0x1FF;
 	rf.noise = (uint8_t)noise;
 	rf.dbm = (int16_t)dbm;
@@ -513,7 +504,7 @@ void rf_poll(int sq)		// sq < 0: Monitor: open, whatever tone or code the channe
 int rf_level(void)		// one quick signal reading at the current frequency (scope, scan): dBm
 {
 	if (section == '-') return -160;
-	return (int)((fd_rd(0x67) & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0) - (cur_am ? am_gain[am_i].db : 0) - pre_db(cur_hz);
+	return (int)((fd_rd(0x67) & 0x1FF) >> 1) - 160 - (section == 'B' ? RSSI_B_DB : 0) - (cur_am ? am_gain[am_i].db : 0);
 }
 
 void rf_quick_tune(uint32_t hz)	// retune without touching the audio or the tone (scope sweeps)
@@ -589,9 +580,9 @@ int tx_policy(void) { return txpol.mode <= 2 ? txpol.mode : 1; }	// anything unk
 int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u && !(hz >= 406000000u && hz <= 406100000u)) || IN_220(hz); }
 // EA7JRS: with the IARU region known (region.c: GPS, the last position or the time zone), only that region's amateur
 // bands: Region 1 144-146 and 430-440 MHz, Region 2 144-148 and 420-450 (and 222-225), Region 3 144-148 and 430-440.
-// The US ranges below (and GMRS) let the radio send in Europe on 420-430 and 440-450 MHz (PMR446 among them) and on
-// 462 / 467 MHz, none of them amateur there. Every transmission comes through here (FM, DMR, the digital modes'
-// physical layer, the hotspot)
+// With none known yet, 144-148 and 420-450 MHz (amateur in one region or another) but never PMR446 (446.0-446.2 MHz,
+// licence-free in Europe) nor GMRS: both taken out of this fork, not amateur. Every transmission comes through here
+// (FM, DMR, the digital modes' physical layer, the hotspot)
 static int tx_reg;
 void rf_tx_region(int r) { tx_reg = r; }
 int region_ham(int region, uint32_t hz);	// region.c
@@ -602,9 +593,9 @@ int tx_policy_ok(uint32_t hz, int digital)
 	if (m == 2) return 1;
 	if (m == 1) return 0;
 	if (tx_reg >= 1 && tx_reg <= 3) return region_ham(tx_reg, hz);
-	if ((hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u) || IN_220(hz)) return 1;		// 2 m, 70 cm (and 1.25 m)
-	if (digital) return 0;
-	return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u);		// GMRS, FM only
+	(void)digital;
+	if (hz >= 446000000u && hz <= 446200000u) return 0;	// PMR446 (and dPMR446 / DMR446)
+	return (hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u) || IN_220(hz);	// 2 m, 70 cm (and 1.25 m)
 }
 
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)

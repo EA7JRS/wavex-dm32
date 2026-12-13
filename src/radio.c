@@ -28,7 +28,6 @@ static int share_gps;		// EA7JRS: Settings > Share GPS (radio_set_share_gps, bel
 #include "hw.h"
 #include "codec.h"
 #include "analog.h"
-#include "dpmr.h"
 #include "ysf.h"
 #include "ysftx.h"
 #include "wxtext.h"
@@ -58,14 +57,7 @@ static const chan_t builtin[] = {
 	CH("2M CALL", 146520000, W), CH("70CM CALL", 446000000, W), CH("APRS", 144390000, W), CH("ISS VOICE", 145800000, W),
 	CH("NOAA 1", 162550000, W), CH("NOAA 2", 162400000, W), CH("NOAA 3", 162475000, W), CH("NOAA 4", 162425000, W),
 	CH("NOAA 5", 162450000, W), CH("NOAA 6", 162500000, W), CH("NOAA 7", 162525000, W),
-	CH("GMRS 1", 462562500, W), CH("GMRS 2", 462587500, W), CH("GMRS 3", 462612500, W), CH("GMRS 4", 462637500, W),
-	CH("GMRS 5", 462662500, W), CH("GMRS 6", 462687500, W), CH("GMRS 7", 462712500, W),
-	CH("GMRS 8", 467562500, NW), CH("GMRS 9", 467587500, NW), CH("GMRS 10", 467612500, NW), CH("GMRS 11", 467637500, NW),
-	CH("GMRS 12", 467662500, NW), CH("GMRS 13", 467687500, NW), CH("GMRS 14", 467712500, NW),
-	CH("GMRS 15", 462550000, W), CH("GMRS 16", 462575000, W), CH("GMRS 17", 462600000, W), CH("GMRS 18", 462625000, W),
-	CH("GMRS 19", 462650000, W), CH("GMRS 20", 462675000, W), CH("GMRS 21", 462700000, W), CH("GMRS 22", 462725000, W),
-	CH("MURS 1", 151820000, NW), CH("MURS 2", 151880000, NW), CH("MURS 3", 151940000, NW),
-	CH("MURS 4", 154570000, W), CH("MURS 5", 154600000, W),
+	// (EA7JRS: the GMRS and MURS channels, 11-37 in WaveX, taken out of this fork: not amateur)
 	CH("MARINE 16", 156800000, W), CH("AIR GUARD", 121500000, W),
 };
 #define NBUILTIN ((int)(sizeof builtin / sizeof builtin[0]))
@@ -363,7 +355,7 @@ static int ring_next(int z, int dir)	// the next zone of the ring that way (z it
 	for (int i = 0; i < zc; i++) { k = dir > 0 ? (k + 1) % zc : (k + zc - 1) % zc; if (ch_ring(k)) return k; }
 	return z;
 }
-static uint32_t vfo_hz = 146520000, step_hz = 12500, b_hz = 462562500;
+static uint32_t vfo_hz = 146520000, step_hz = 12500, b_hz = 446000000;
 static uint8_t vfo_wide = 1;
 static uint16_t vfo_tone, vfo_rtone;	// 1.2.1: what the VFO sends, and what it listens for (one value did both)
 static int32_t vfo_offset;
@@ -394,7 +386,7 @@ uint16_t radio_p25_nac(void) { return p25_tx_nac; }
 uint16_t radio_p25_tg(void) { return p25_tx_tg; }
 int radio_p25_tx(void) { return p25_tx; }
 static int changed = 1;
-static char b_name[17] = "GMRS 1";
+static char b_name[17] = "70CM CALL";
 static uint8_t b_am;		// 1.3: side B is a channel set to AM (GitHub #35: dual watch looked at it in FM)
 
 int radio_zone(void) { return zone; }
@@ -470,6 +462,7 @@ static void view(void)		// the home card
 		if (!d && c->am == 2) rv.mode = 9;	// 1.1.3: an SSB channel
 		rv.ts = (uint8_t)ch_ts(); rv.cc = c->cc; rv.tg = ch_tg();
 	}
+	if (rv.mode == 5) rv.mode = 0;		// (EA7JRS: dPMR taken out: FM)
 	if (rf_is_air(rv.hz)) rv.mode = 10;	// 1.4: the air band is AM in any mode: the card shows it so (not a digital mode's lines)
 	rv.tone = radio_tone();
 	rv.tx_hz = radio_tx_hz();
@@ -491,9 +484,10 @@ static int digital_now(void)	// 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600
 {
 	if (force_fm) return 0;		// (EA7JRS: the channel's digital mode waits; it took the receiver and the audio)
 	if (rf_is_air(vfo ? vfo_hz : zone_chan(zone, idx)->rx)) return 0;
-	return vfo ? vfo_dmr : zone_chan(zone, idx)->digital;
+	int d = vfo ? vfo_dmr : zone_chan(zone, idx)->digital;
+	return d == 5 ? 0 : d;		// (EA7JRS: dPMR taken out of this fork: such a channel is heard as FM)
 }
-int radio_digital(void) { return digital_now(); }	// 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
+int radio_digital(void) { return digital_now(); }	// 6 YSF, 7 M17, 8 D-STAR (5 was dPMR)
 
 // ---- Gateways: hotspots and repeaters with Pi-Star / MMDVMHost and G4KLX's gateways (Copyright (C) 2026 Manuel -
 // EA7JRS). Settings x[28] D-STAR route (0 direct, 1 through a gateway), x[29] its module letter (0: B), x[30..37] the
@@ -698,7 +692,6 @@ int radio_text_send(const char *t)
 static uint32_t call_dst;
 void radio_call_target(uint32_t dst) { call_dst = dst; }
 static int ham_hz(uint32_t hz) { return (hz >= 144000000u && hz <= 148000000u) || (hz >= 222000000u && hz <= 225000000u) || (hz >= 420000000u && hz <= 450000000u); }	// 1.2.1: and 1.25 m
-static int gmrs_hz(uint32_t hz) { return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u); }	// 1.2.1
 int radio_call_ready(void) { return digital_now() == 1 && dmr_active() && saved.dmr_id; }
 // What sends by itself (the CW beacon, the fox) only does so on a band that is amateur in the IARU region the radio is
 // in (region.c; the interface says which: GPS, the last position, or the time zone chosen). 0: not told, any ham band
@@ -728,7 +721,7 @@ static int plan_ok(uint32_t hz, int kind, int automatic)
 static uint8_t tx_region_sure;
 void radio_region_sure(int sure) { tx_region_sure = (uint8_t)(sure != 0); }
 static int crypt_ham(uint32_t hz) { return tx_region == 1 && tx_region_sure ? region_ham(1, hz) : ham_hz(hz); }
-int radio_call_secure(void) { return crypt_tx_on() && !crypt_ham(radio_tx_hz()) && !gmrs_hz(radio_tx_hz()); }	// the voice is encrypted (never on ham bands or GMRS)
+int radio_call_secure(void) { return crypt_tx_on() && !crypt_ham(radio_tx_hz()); }	// the voice is encrypted (never on ham bands)
 int radio_call_signal(uint32_t dst, char kind)
 {
 	if (txing) { why = "Busy transmitting"; return 0; }
@@ -840,7 +833,7 @@ static void tune(void)
 		c7_tap(1);
 		voice_init();
 		tap_mode = digital_now() == 7 ? 8 : digital_now() == 8 ? 9 : digital_now();	// (tap 7 is WaveX TEXT)
-		if (tap_mode == 3) p25_start(); else if (tap_mode == 5) dpmr_start(); else if (tap_mode == 6) ysf_start();
+		if (tap_mode == 3) p25_start(); else if (tap_mode == 6) ysf_start();
 		else if (tap_mode == 8) m17_start(); else if (tap_mode == 9) dstar_start(); else nxdn_start_rate(tap_mode == 4);
 		rf.hz = hz;
 		view();
@@ -1119,7 +1112,6 @@ int radio_ptt(int down)
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 		return 1;
 	}
-	if (digital_now() == 5) { why = "dPMR: receive only"; return 0; }
 	if (digital_now() == 7 || digital_now() == 8) {	// M17 (Codec 2) / D-STAR (2400 MBE): our own codecs, the physical layer
 		if (!saved.call[0]) { why = "Set your callsign (APRS app)"; return 0; }
 		voice_stop();
@@ -1187,8 +1179,8 @@ int radio_ptt(int down)
 		if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 		// Encryption to hide the meaning is not allowed on the amateur bands, nor on GMRS: clear only there. 1.2.1: GMRS
 		// too (a factory-range build could send encrypted DMR on the GMRS channels)
-		if (crypt_tx_on() && (crypt_ham(hz) || gmrs_hz(hz))) {
-			why = "No encryption on ham or GMRS"; return 0;
+		if (crypt_tx_on() && crypt_ham(hz)) {
+			why = "No encryption on ham bands"; return 0;
 		}
 		dmr_set_gps(share_gps && gps.fix && !crypt_tx_on(), gps.lat_e5, gps.lon_e5);	// EA7JRS: GPS Info (not with privacy: it would go in the clear)
 		if (!dmr_tx(1, hz, power_now(), tg ? tg : 9, grp, saved.dmr_id)) { why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band"; return 0; }
@@ -1430,7 +1422,7 @@ void radio_decoders(int mask)
 static void text_send_now(void)		// the queued text packet(s) on the physical layer
 {
 	uint32_t hz = radio_tx_hz();
-	phy_data_burst();	// text bursts go where FM may (GMRS allows short data), not just the ham bands
+	phy_data_burst();	// text bursts go where FM may
 	if (phy_tx_begin(hz, power_now(), wxtext_dev(), 0x5F, wxtext_chunk, 0)) { text_tx = 1; txing = 1; rv.tx = 1; changed = 1; }
 	else { wxtext_refused(); why = tx_policy() == 1 ? "Listen-only install" : "Can't transmit here"; changed = 1; }
 }
@@ -2007,7 +1999,7 @@ void radio_tick(uint32_t ms)
 		// 1.4: every half the interrupt took (after a long pass several wait), up to four a pass
 		int n = c7_audio_half(buf);
 		for (int more = 0; n && more < 3; more++) {
-			if (tap_mode == 3) p25_samples(buf, n); else if (tap_mode == 5) dpmr_samples(buf, n); else if (tap_mode == 6) ysf_samples(buf, n);
+			if (tap_mode == 3) p25_samples(buf, n); else if (tap_mode == 6) ysf_samples(buf, n);
 			else if (tap_mode == 8) m17_samples(buf, n); else if (tap_mode == 9) dstar_samples(buf, n); else if (tap_mode == 10) pocsag_samples(buf, n);
 			else if (tap_mode == 11) tonefind_samples(buf, n); else if (tap_mode == 12) ssdvrx_samples(buf, n); else if (tap_mode == 13) b406_samples(buf, n); else if (tap_mode == 14) dsc_samples(buf, n);
 			else if (tap_mode == 7) wxtext_samples(buf, n); else nxdn_samples(buf, n);
@@ -2015,7 +2007,6 @@ void radio_tick(uint32_t ms)
 		}
 		uint8_t on;
 		if (tap_mode == 3) { if (n) p25_samples(buf, n); p25_poll(); on = p25.active; rv.nac = p25.nac; if (trunk_on) trunk_tick(ms); }
-		else if (tap_mode == 5) { if (n) dpmr_samples(buf, n); dpmr_poll(); on = dpmr.active; }
 		else if (tap_mode == 6) {
 			if (n) ysf_samples(buf, n);
 			ysf_poll(); on = ysf.active;

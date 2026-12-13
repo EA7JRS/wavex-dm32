@@ -19,7 +19,7 @@ Estaciones oídas (se guardan 16) con distancia y rumbo, tus propias balizas, me
 - Decodificación: Mic-E, posiciones comprimidas y sin comprimir, objetos, ítems, mensajes con ack, estado, telemetría, meteorología; FX.25 e IL2P además de AX.25.
 - Demodulador: tres decisores en paralelo (plano; cada tono frente a su propio nivel, como Dire Wolf; el audio con paso alto a 1 kHz, idea de la segunda vía de RadioFoundry). En la pista 2 del CD de WA8LMF (con deénfasis), antes 520 tramas, ahora 918. `src/afsk.c`, `src/ax25.c`, `src/fx25.c`, `src/il2p.c`.
 - *Setup*: baliza sí/no, perfil de baliza inteligente, formato (sin comprimir / comprimido / Mic-E), FEC (AX.25, FX.25, IL2P), símbolo elegido en una rejilla, emergencia (Mic-E Emergency cada minuto, OK dos veces).
-- Mapa con la costa (Natural Earth 1:50m, unos 6 km, de 60°S a 72°N; 36 KB de flash), las estaciones y las radiobalizas de 406 MHz oídas. `tools/gen_coast.py`.
+- Mapa con las estaciones y las radiobalizas de 406 MHz oídas (la línea de costa se quitó de este fork por la flash).
 - Mensajes guardados en flash, textos rápidos (P1/P2), borrado, destinatario elegido entre las estaciones que admiten mensajes.
 
 ### 1.2 Vigilancia de grupo, GM y EAI — en WaveX 1.5 (EAI por mensaje: solo en este fork)
@@ -142,7 +142,6 @@ Formatos: [Especificaciones §5.7](ESPECIFICACIONES.md#57-nmea-out). `src/nmea_g
 | P25 | símbolos por integración y descarga (TIA-102.BAAA), Golay de IMBE por Chase, NID con ruido tolerado durante una llamada |
 | M17 | Viterbi ponderado por la confianza del decisor; LICH por Chase |
 | NXDN 4800 / 9600 | Viterbi ponderado; NXDN 9600 con su propio filtro RRC (roll-off 0,2); Golay de AMBE+2 por Chase (4800) |
-| dPMR | Golay de AMBE+2 por Chase |
 | YSF | FICH e indicativos por Viterbi blando; voz DN por mayoría ponderada de sus tres copias; voz VW por Golay blando |
 | D-STAR | duro (lo blando no ganaba nada: sus pérdidas son sincronías perdidas) |
 
@@ -244,7 +243,7 @@ App Weather, cuatro páginas (P1/P2): **NOAA** (siete canales con un S-metro cad
 | **LED All** — en la 1.5 | *Settings > Display & sound > LED* | emergencias en rojo intermitente, señal silenciada en naranja, no leídos dos destellos naranjas, barrido un destello corto, batería baja en rojo |
 | **Temas APRS+** — en la 1.5 | *Settings > Display & sound > Theme* | APRS+ automático (sol en tu posición), claro, oscuro y nocturno en ámbar, rojo, verde o azul |
 | **Audio RX/TX** — en la 1.5 | *Settings > FM / DMR & digital* | *Mic TX* para FM y otro para digital, *RX AGC*, *RX gain*, medidor del micrófono al emitir en FM |
-| **Ayudas para recibir HF / 6 m** | *Settings > Channel* | paso de BLU, compensación de preamplificador HF/6 m (los canales de llamada de 10/8/6/4 m y la app CB: quitados de este fork, por la flash) |
+| **Paso de BLU** | *Settings > Channel* | 10 Hz, 100 Hz o 1 kHz al sintonizar BLU (los canales de llamada de 10/8/6/4 m, la compensación del preamplificador HF/6 m, la app CB y el paso automático a AM en 27 MHz: quitados de este fork) |
 | **High power** | *Settings > Channel > High power* | la fila de la 1.5 (Full / 5 W); este fork empieza en 5 W, lo que dicen las dos homologaciones |
 | **Logo de arranque** | al encender | logo APRS+ sobre *WaveX+*; solo en este fork (una imagen cargada desde la página de PC de WaveX lo sustituye) |
 

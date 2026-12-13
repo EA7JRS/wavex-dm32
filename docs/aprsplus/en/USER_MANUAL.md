@@ -44,7 +44,7 @@ At start-up the radio shows the APRS+ logo over **WaveX+**.
 | Key | Press | Hold |
 |---|---|---|
 | PTT | talk | – |
-| SK1 | channel → VFO, then through the modes (FM, AM, SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR, dPMR) | on the VFO: back to the channels |
+| SK1 | channel → VFO, then through the modes (FM, AM, SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR) | on the VFO: back to the channels |
 | SK2 | broadcast FM radio | as set in Settings > Keys |
 | OK | the apps | – |
 | Back | delete a digit | 1.5 s: lock / unlock the keys |
@@ -76,7 +76,7 @@ OK, then SETUP (gear). Up/Down pick a row, OK/P2 next value, P1 previous, Back l
 
 | Group | Rows (APRS+ ones in **bold**) |
 |---|---|
-| Channel | Mode, Squelch, Step, **SSB step** (10 Hz / 100 Hz / 1 kHz), Width, Offset, **ARS**, TX power, **High power** (Full / 5 W; starts at 5 W), TX limit, Busy lock, **HF/6m preamp** (none, 10-25 dB) |
+| Channel | Mode, Squelch, Step, **SSB step** (10 Hz / 100 Hz / 1 kHz), Width, Offset, **ARS**, TX power, **High power** (Full / 5 W; starts at 5 W), TX limit, Busy lock |
 | FM | CTCSS, DCS (separate receive and transmit), Roger, **Mic TX**, VOX, MDC ID, **DTMF lead-in** |
 | DMR & digital | Color code, Timeslot, Talkgroup, Trunking, **Roaming** (Off / On / Keep TG), **Roam below**, **Roam after**, Talk tone, **Mic TX** (digital), **RX AGC**, **RX gain**, Decoders, Call freq, **Share GPS**, **Text format** (Standard / ETSI / Motorola), Send alias, **DG-ID RX** |
 | Display & sound | Theme (**APRS+ auto, light, dark, amber, red, green, blue**), Brightness, Backlight, When idle, **LED** (All), Clock, Time zone, Start-up sound, End beep |

@@ -49,7 +49,6 @@
 #include "hotspot.h"
 #include "t3.h"
 #include "m17.h"
-#include "dpmr.h"
 #include "dstar.h"
 #include "cal.h"
 
@@ -124,7 +123,7 @@ static char *put_fix(char *p, int32_t v, int decimals)	// 4071280, 5 -> "40.7128
 	if (decimals) { *p++ = '.'; p = put_u(p, (uint32_t)v % d, decimals, '0'); }
 	return p;
 }
-static const char *mode_name(int m) { static const char *n[] = { "FM", "DMR", "P25", "NXDN", "NXDN96", "dPMR", "YSF", "M17", "D-STAR", "SSB", "AM" }; return n[m >= 0 && m < 11 ? m : 0]; }
+static const char *mode_name(int m) { static const char *n[] = { "FM", "DMR", "P25", "NXDN", "NXDN96", "FM", "YSF", "M17", "D-STAR", "SSB", "AM" }; return n[m >= 0 && m < 11 ? m : 0]; }
 static color_t mode_color(int m) { static const color_t c[] = { C_GREEN, C_BLUE, C_PURPLE, C_ORANGE, C_ORANGE, C_TEAL, C_PINK, C_RED, C_CYAN, C_YELLOW }; return c[m >= 0 && m < 10 ? m : 0]; }
 
 static uint8_t lt_day, lt_month, lt_year, lt_dst, time_known;
@@ -159,7 +158,6 @@ static const char *const v_aisalm[] = { "Off", "CPA 0.5 nm", "CPA 1 nm", "CPA 2 
 static const char *const v_dgid[] = { "All", "01", "02", "03", "04", "05", "06", "07", "08", "09", DG10("1"), DG10("2"), DG10("3"),
 	DG10("4"), DG10("5"), DG10("6"), DG10("7"), DG10("8"), DG10("9") };	// EA7JRS: the C4FM DG-ID listened for (All: Yaesu's 00)
 _Static_assert(sizeof v_dgid / sizeof v_dgid[0] == 100, "DG-ID 00-99");
-static const uint8_t hfpre_db[] = { 0, 10, 15, 20, 25 };
 static const char *const v_light[] = { "10 s", "30 s", "1 min", "5 min", "Always" };
 static const char *const v_onoff[] = { "Off", "On" };
 static const char *const v_roger[] = { "Off", "On", "Long", "Low", "Melody" };	// 1.5 (Discord): longer, lower and three-note roger beeps
@@ -276,7 +274,7 @@ static const uint16_t roamt_s[] = { 20, 30, 60, 120, 5, 10 };
 static const char *const v_dtmflead[] = { "0.3 s", "0.5 s", "0.8 s", "1 s", "1.5 s", "2 s" };
 static const uint16_t dtmflead_ms[] = { 300, 500, 800, 1000, 1500, 2000 };
 static const char *const v_mdc[] = { "Off", "Start", "End", "Both" };
-static const char *const v_mode[] = { "FM", "DMR", "NXDN", "P25", "NXDN96", "dPMR (RX)", "YSF", "M17", "D-STAR", "SSB (RX)", "AM (RX)" };	// 1.3: AM (receive, GitHub #35); 1.5: the receive-only ones say so (GitHub #75)
+static const char *const v_mode[] = { "FM", "DMR", "NXDN", "P25", "NXDN96", "FM", "YSF", "M17", "D-STAR", "SSB (RX)", "AM (RX)" };	// 1.3: AM (receive, GitHub #35); 1.5: the receive-only ones say so (GitHub #75)
 static const char *const v_cc[] = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15" };
 static const char *const v_ts[] = { "TS 1", "TS 2" };
 static const char *const v_tg[] = { "91", "93", "3100", "92", "95", "8", "9", "2", "310", "311", "9990", "9998", "Custom" };
@@ -312,7 +310,7 @@ static setting_t settings[NSET] = {
 	[SET_MICD] = { "Mic TX", IC_CONTACTS, C_BLUE, 9, v_micd, 0 },
 	[SET_DRXG] = { "RX gain", IC_P25, C_BLUE, 7, v_drxg, 0 },
 	[SET_SSBSTEP] = { "SSB step", IC_DUAL, C_GREEN, 3, v_ssbstep, 0 },	// EA7JRS (x[169])
-	[SET_HFPRE] = { "HF/6m preamp", IC_SCOPE, C_PURPLE, 5, v_hfpre, 0 },	// EA7JRS (x[170])
+	[SET_HFPRE] = { "HF/6m preamp", IC_SCOPE, C_PURPLE, 5, v_hfpre, 0 },	// EA7JRS (x[170]; no longer shown nor used, its byte kept)
 	[SET_DGRX] = { "DG-ID RX", IC_CONTACTS, C_TEAL, 100, v_dgid, 0 },	// EA7JRS (x[171]): C4FM heard only with this DG-ID, as Yaesu's
 	[SET_KISSF] = { "KISS on", IC_RADIO, C_BLUE, 2, v_kissf, 0 },	// EA7JRS (x[172]): KISS on the APRS frequency or on the channel tuned
 	[SET_NMEATK] = { "NMEA talker", IC_GPS, C_GREEN, 2, v_nmeatk, 0 },	// EA7JRS (x[173])
@@ -367,7 +365,7 @@ static setting_t settings[NSET] = {
 	[SET_ROAMT] = { "Roam after", IC_REPEAT, C_TEAL, 6, v_roamt, 0 },	// and after this long
 	[SET_DTMFLEAD] = { "DTMF lead-in", IC_FM, C_PINK, 6, v_dtmflead, 0 },	// the dialer's carrier before the first digit
 	[SET_APRSF] = { "APRS", IC_APRS, C_GREEN, 12, v_aprsf, 0 },	// (EA7JRS: 12 with Custom)
-	[SET_CBREG] = { "CB band", IC_RADIO, C_ORANGE, 5, v_cbreg, 0 },
+	[SET_CBREG] = { "CB band", IC_RADIO, C_ORANGE, 5, v_cbreg, 0 },	// (EA7JRS: no longer shown nor used, its byte kept)
 	[SET_ZWX] = { "WaveX zone", IC_ZONES, C_TEAL, 2, v_showhide, 0 },
 	[SET_ZOLD] = { "Old zones", IC_ZONES, C_GRAY, 2, v_showhide, 0 },
 	[SET_LED] = { "LED", IC_WEATHER, C_GREEN, 4, v_led, 1 },
@@ -449,7 +447,6 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_APATH: aprs_set_path(v); break;	// 1.2
 	case SET_REGION: region_update(); break;
 	case SET_PAGERMODE: pager_mode = v; break;
-	case SET_CBREG: rf_cb_fm(v == 1 || v == 3); break;	// (EA7JRS: the row is no longer shown, the CB app is gone: 27 MHz in AM)
 	case SET_ZOLD: radio_codeplug_hide(v); break;
 	case SET_ZWX: radio_scan_zone0(!v); break;	// 1.3: a hidden WaveX zone is not scanned by "All zones"
 	case SET_STEP: radio_set_step(step_hz[v]); break;
@@ -494,7 +491,6 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_SHAREPOS: radio_set_share_gps(v); break;	// EA7JRS: D-PRS and GPS Info too
 	case SET_NMEATK: port_nmea_talker(v == 1); break;	// EA7JRS
 	case SET_KISSF: radio_set_kiss_here(v == 1); if (!restoring && v == 1) toast("KISS on this channel: Winlink, packet"); break;	// EA7JRS
-	case SET_HFPRE: rf_hf_preamp(hfpre_db[v < 5 ? v : 0]); if (!restoring && v) toast("Readings below 100 MHz less its gain"); break;	// EA7JRS
 	case SET_TOT: radio_set_tot(tot_s[v]); break;
 	case SET_ROGER: radio_set_roger(v); break;
 	case SET_HIPOW: cal_set_high_full(v == 0); break;	// 1.5 (PR #86, EA7JRS): 0 Full (as stock), 1 5 W
@@ -975,10 +971,9 @@ static void home_info(void)
 	if (rv.mode == 1) { p = put_s(p, "TS"); p = put_u(p, rv.ts, 1, '0'); p = put_s(p, " CC"); put_u(p, rv.cc, 1, '0'); }
 	else if (rv.mode == 2) { static const char hx[] = "0123456789ABCDEF"; p = put_s(p, "NAC ");
 		*p++ = hx[(rv.nac >> 8) & 15]; *p++ = hx[(rv.nac >> 4) & 15]; *p++ = hx[rv.nac & 15]; *p = 0; }
-	else if (rv.am) put_s(p, rv.hz < 30000000 ? "AM  CB, RX only" : rv.hz >= 108000000 && rv.hz < 137000000 ? "AM air band" : "AM  RX only");
+	else if (rv.am) put_s(p, rv.hz >= 108000000 && rv.hz < 137000000 ? "AM air band" : "AM  RX only");
 	else if (rv.mode == 3) put_s(p, "NXDN 4800");
 	else if (rv.mode == 4) put_s(p, "NXDN 9600");
-	else if (rv.mode == 5) put_s(p, "dPMR 4800");
 	else if (rv.mode == 6) { p = put_s(p, "YSF  DG-ID "); put_u(p, ysf.dgid, 1, ' '); }
 	else if (rv.mode == 7) put_s(p, "M17 4800");
 	else if (rv.mode == 8) put_s(p, "D-STAR DV");
@@ -1130,14 +1125,6 @@ static void home_side_b(void)
 		SB_FIT(&f_med, 14, B_Y + 24, dstar.my[0] ? dstar.my : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
 		if (dstar.text[0]) put_s(t, dstar.text); else if (dstar.ur[0]) { p = put_s(t, "UR "); put_s(p, dstar.ur); } else { p = put_s(t, "My call "); put_s(p, saved.call[0] ? saved.call : "not set"); }
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
-	} else if (rv.mode == 5) {			// dPMR (receive only): the caller's ID from the header
-		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? "dPMR CALL" : "dPMR", rv.rx ? C_GREEN : C_DIM);
-		if (dpmr.id) { p = put_s(t, "From "); put_u(p, dpmr.id, 1, ' '); } else put_s(t, rv.rx ? "Voice" : "Listening");
-		SB_FIT(&f_med, 14, B_Y + 24, t, rv.rx ? C_CYAN : C_TEXT);
-		if (!codec_ready()) put_s(t, "No voice codec installed");	// 1.5 (#83): the called ID too, once both halves are in
-		else if (dpmr.to) { p = put_s(t, "To "); p = put_u(p, dpmr.to, 1, ' '); put_s(p, "   receive only"); }
-		else put_s(t, "Receive only");
-		SB_FIT(&f_small, 14, B_Y + 46, t, C_DIM);
 	} else if (rv.mode == 3 || rv.mode == 4) {	// NXDN: the caller from the VCALL
 		p = put_s(t, rv.rx ? "NXDN CALL   RAN " : "NXDN   RAN "); put_u(p, nxdn.ran, 1, ' ');
 		SB_FIT(&f_small, 14, B_Y + 6, t, rv.rx ? C_GREEN : C_DIM);
@@ -2390,7 +2377,7 @@ static void fm_button(void)
 }
 
 // The mode button (SK1, the first below PTT): Channel -> VFO FM -> SSB -> P25 -> DMR -> NXDN -> NXDN96 -> YSF -> M17 ->
-// D-STAR -> dPMR -> Channel (1.1.3: the whole 1.1.1 cycle again; 1.1.2 had cut it to four modes).
+// D-STAR -> Channel (1.1.3: the whole 1.1.1 cycle again; 1.1.2 had cut it to four modes; EA7JRS: dPMR taken out).
 // Each step keeps the frequency; the VFO's mode is Settings > Mode, so it is saved like any setting.
 static int chan_zone(void)	// a zone with channels: the radio's own, else the first that has any; -1 none
 {
@@ -2425,8 +2412,8 @@ static void mode_button(void)
 		radio_toggle_vfo();
 	} else {
 		// 1.1.3: every mode again, as in 1.1.1 (1.1.2's short cycle hid YSF, M17, D-STAR, dPMR and SSB: GitHub #12):
-		// FM, AM (1.3), SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR, dPMR, then back to the channels
-		static const int8_t next[11] = { 10, 2, 4, 1, 6, -1, 7, 8, 5, 3, 9 };	// by Settings' Mode value
+		// FM, AM (1.3), SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR, then back to the channels (EA7JRS: no dPMR, value 5)
+		static const int8_t next[11] = { 10, 2, 4, 1, 6, -1, 7, 8, -1, 3, 9 };	// by Settings' Mode value
 		int m = settings[SET_MODE].v;
 		int nx = m >= 0 && m < 11 ? next[m] : 0;
 		if (rf_is_air(rv.hz)) nx = -1;		// 1.3.1: the air band is AM only (the radio hears it as AM in any mode): back to the channels
@@ -2497,7 +2484,7 @@ static void star_tick(uint32_t ms)
 // 1.3 (GitHub #30): the side watched is the home screen's other side (the one * swaps to: any channel of any zone, or
 // a VFO frequency), where the app had a WaveX zone channel of its own. Up / Down step it through its zone, P1 / P2
 // through the zones. Dual watch stays on over power-off (saved.x[136]).
-static int dual_b = 11;		// WaveX zone index for the other side until one has been chosen (GMRS 1)
+static int dual_b = 1;		// WaveX zone index for the other side until one has been chosen (70CM CALL; EA7JRS: GMRS 1 before)
 static void side_show_other(void);
 static int zone_shown(int z);
 static void other_get(int *vfo, int *z, int *i, uint32_t *hz)
@@ -3713,7 +3700,7 @@ static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Displ
 static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_RADIO };
 static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_GRAY };
 static const int8_t grp_rows[][20] = {	// (EA7JRS: 20, DMR & digital has 18 rows)
-	{ SET_MODE, SET_SQ, SET_STEP, SET_SSBSTEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, SET_HFPRE, -1 },
+	{ SET_MODE, SET_SQ, SET_STEP, SET_SSBSTEP, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, -1 },	// (EA7JRS: HF/6m preamp no longer shown)
 #ifdef WAVEX_VOX
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_VOX, SET_MDC, SET_DTMFLEAD, -1 },
 #else	// 1.5: no VOX for now (it is being reworked on the mic level the factory program reads)
@@ -3883,6 +3870,7 @@ static void settings_key(int k)
 		else if (id == SET_TRIM) trim_set(k == K_HASH ? 0 : trim_tenths() + (k == K_P1 ? -1 : 1));	// 1.5 (#67): 0.1 ppm a press
 		else if (k == K_HASH) s->v = 0;			// #: off / the first value
 		else s->v = (uint8_t)((s->v + (k == K_P1 ? s->n - 1 : 1)) % s->n);
+		if (id == SET_MODE && s->v == 5) s->v = (uint8_t)(k == K_P1 ? 4 : 6);	// (EA7JRS: 5 was dPMR, taken out)
 		settings_apply(id);
 		if (screen != S_SETTINGS) return;		// (a new PIN: its own screen)
 		if (id == SET_TONE && s->v) { settings[SET_DCS].v = 0; settings_apply(SET_DCS); }	// one tone kind at a time
@@ -4621,13 +4609,13 @@ void ui_tick(uint32_t ms)
 			uint32_t s = nxdn.src ^ ((uint32_t)nxdn.dst << 16) ^ nxdn.ids ^ (rv.rx ? 0x80000000u : 0) ^ ((uint32_t)nxdn.ran << 24);
 			if (s != nsig) { nsig = s; home_side_b(); }
 		}
-		if (screen == S_HOME && (rv.mode == 5 || rv.mode == 7 || rv.mode == 8) && !entry[0] && !chn_entry[0] && !toast_ms) {	// dPMR, M17, D-STAR
+		if (screen == S_HOME && (rv.mode == 7 || rv.mode == 8) && !entry[0] && !chn_entry[0] && !toast_ms) {	// M17, D-STAR
 			static uint32_t osig;
 			uint32_t h = 5381;
 			const char *ss = rv.mode == 7 ? m17.src : rv.mode == 8 ? dstar.my : "";
 			for (; *ss; ss++) h = h * 33 + (uint8_t)*ss;
 			if (rv.mode == 8) for (ss = dstar.text; *ss; ss++) h = h * 33 + (uint8_t)*ss;
-			uint32_t s2 = h ^ (rv.rx ? 0x80000000u : 0) ^ (rv.mode == 5 ? dpmr.id ^ dpmr.to << 8 : 0) ^ (rv.mode == 7 ? (uint32_t)m17.can << 24 : 0) ^ (uint32_t)rv.mode << 28;
+			uint32_t s2 = h ^ (rv.rx ? 0x80000000u : 0) ^ (rv.mode == 7 ? (uint32_t)m17.can << 24 : 0) ^ (uint32_t)rv.mode << 28;
 			if (s2 != osig) { osig = s2; home_side_b(); }
 		}
 		if (screen == S_HOME && rv.mode == 2 && !entry[0] && !chn_entry[0] && !toast_ms) {
