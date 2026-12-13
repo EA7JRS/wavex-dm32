@@ -60,7 +60,7 @@
 | YSF (C4FM) | yes | yes | DN and VW; DG-ID RX filter; positions of Yaesu radios read; WIRES-X |
 | M17 | yes | yes | Codec 2 3200; soft Viterbi, Chase on the LICH; the LSF frame read at the start; LSF META read (GNSS position, text) and GNSS sent with Share GPS |
 | D-STAR | yes | yes | AMBE; the radio header read at the start (soft Viterbi); slow data: D-PRS, GPS-A / NMEA, D-RATS data; the lock rides over up to three missed superframe syncs |
-| dPMR | yes | no | soft Golay on AMBE+2 (Mode shows "dPMR (RX)") |
+| dPMR | no | no | taken out of this fork (not amateur), as GMRS, MURS and PMR446 |
 | APRS 1200 bd AFSK | yes | yes | AX.25, FX.25, IL2P; three slicers |
 | POCSAG | yes | no | pager app |
 | SAME (NOAA) | yes | no | weather alerts |

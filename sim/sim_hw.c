@@ -271,8 +271,6 @@ void voice_gain_db(int db) { (void)db; }	// EA7JRS (#76)
 void irq_set(int n, void (*f)(void)) {} void irq_enable(int n, int on) {}
 int dmr_emergency;
 void backlight(int on) {}
-#include "../src/dpmr.h"
-dpmr_state_t dpmr; void dpmr_start(void) {} void dpmr_samples(const int16_t *x, int n) {} void dpmr_poll(void) {}
 #include "../src/ysf.h"
 ysf_state_t ysf; uint8_t ysf_dgid_rx; ysf_wx_list_t *ysf_wx_list; void ysf_start(void) {} void ysf_samples(const int16_t *x, int n) {} void ysf_poll(void) {}
 #include "../src/ysftx.h"

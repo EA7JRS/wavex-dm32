@@ -142,7 +142,6 @@ Settings > Scan & more > Cable = **Debug log**. Text at 115200 8N1; the last 2 K
 | P25 | integrate-and-dump symbols (TIA-102.BAAA), IMBE Golay by Chase, noisy NID tolerated in a call |
 | M17 | Viterbi weighted by slicer confidence; LICH by Chase |
 | NXDN 4800 / 9600 | Viterbi weighted; NXDN 9600 with its own RRC filter (roll-off 0.2); AMBE+2 Golay by Chase (4800) |
-| dPMR | AMBE+2 Golay by Chase |
 | YSF | FICH and callsigns by soft Viterbi; DN voice by weighted majority of its three copies; VW voice by soft Golay |
 | D-STAR | hard (soft gained nothing: its losses are lost syncs) |
 

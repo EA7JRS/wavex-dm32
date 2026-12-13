@@ -16,7 +16,6 @@
 #include "dmr.h"
 #include "ysf.h"
 #include "dstar.h"
-#include "dpmr.h"
 #include "fsk4.h"
 #include "afsk.h"
 #include "pocsag.h"
@@ -45,7 +44,7 @@ static struct {
 	uint32_t hz, tx_hz; uint8_t mode, am, tx, rx;
 	uint32_t tx_ms, rx_ms, sec_ms, batt_ms;
 	m17_state_t m17; nxdn_state_t nx; uint32_t nx_fec; p25_state_t p25; dmr_stats_t dmr; ysf_state_t ysf;
-	dstar_state_t ds; dpmr_state_t dp; uint32_t syncs, lost;
+	dstar_state_t ds; uint32_t syncs, lost;
 	afsk_stats_t aprs; uint32_t pager, b406s, b406b, sstv;
 	uint32_t who;				// a hash of the last caller noted, so each call's caller is noted once
 } w;
@@ -60,7 +59,7 @@ static void who(const char *line, int n)
 
 static void snapshot(void)
 {
-	w.m17 = m17; w.nx = nxdn; w.nx_fec = nxdn_fec_ok; w.p25 = p25; w.dmr = dmr_stats; w.ysf = ysf; w.ds = dstar; w.dp = dpmr;
+	w.m17 = m17; w.nx = nxdn; w.nx_fec = nxdn_fec_ok; w.p25 = p25; w.dmr = dmr_stats; w.ysf = ysf; w.ds = dstar;
 	w.syncs = fsk4_syncs; w.lost = fsk4_lost; w.aprs = afsk_stats; w.pager = pocsag_syncs; w.b406s = b406_syncs; w.b406b = b406_bad;
 	w.sstv = sstv_count();
 }
@@ -89,11 +88,6 @@ static int mode_line(char *t)
 		p = cnt(p, "fec-ok", nxdn_fec_ok, &w.nx_fec, 0); p = cnt(p, "lich-bad", nxdn.bad_lich, &w.nx.bad_lich, 0);
 		p = cnt(p, "bad", nxdn.bad_frames, &w.nx.bad_frames, 0);
 		p = cnt(p, "cac", nxdn.cac_ok, &w.nx.cac_ok, 0); p = cnt(p, "cac-bad", nxdn.cac_bad, &w.nx.cac_bad, 0);
-		break;
-	case 5:
-		p = dl_s(p, "dPMR"); s = p;
-		p = cnt(p, "frames", dpmr.frames, &w.dp.frames, 0); p = cnt(p, "voice", dpmr.voice, &w.dp.voice, 0);
-		p = cnt(p, "bad", dpmr.bad, &w.dp.bad, 0);
 		break;
 	case 6:
 		p = dl_s(p, "YSF"); s = p;

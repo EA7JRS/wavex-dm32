@@ -62,7 +62,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | YSF (C4FM) | sí | sí | DN y VW; filtro DG-ID; posiciones de las radios Yaesu; WIRES-X |
 | M17 | sí | sí | Codec 2 3200; Viterbi blando, Chase en el LICH; la trama LSF leída al empezar; lee el META de la LSF (posición GNSS, texto) y envía la GNSS con Share GPS |
 | D-STAR | sí | sí | AMBE; la cabecera de radio leída al empezar (Viterbi blando); datos lentos: D-PRS, GPS-A / NMEA, datos de D-RATS; el enganche aguanta hasta tres sincronías de supertrama perdidas |
-| dPMR | sí | no | Golay blando en AMBE+2 (*Mode* muestra «dPMR (RX)») |
+| dPMR | no | no | quitado de este fork (no es de radioaficionado), como GMRS, MURS y PMR446 |
 | APRS AFSK 1200 bd | sí | sí | AX.25, FX.25, IL2P; tres decisores |
 | POCSAG | sí | no | app del buscapersonas |
 | SAME (NOAA) | sí | no | avisos meteorológicos |

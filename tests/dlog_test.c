@@ -15,7 +15,6 @@
 #include "dmr.h"
 #include "ysf.h"
 #include "dstar.h"
-#include "dpmr.h"
 #include "fsk4.h"
 #include "afsk.h"
 #include "pocsag.h"
@@ -24,7 +23,7 @@
 // what the watcher reads
 radio_view_t rv; rf_status_t rf;
 m17_state_t m17; nxdn_state_t nxdn; p25_state_t p25; dmr_stats_t dmr_stats; dmr_call_t dmr_call; ysf_state_t ysf;
-dstar_state_t dstar; dpmr_state_t dpmr; afsk_stats_t afsk_stats;
+dstar_state_t dstar; afsk_stats_t afsk_stats;
 uint32_t fsk4_syncs, fsk4_lost, pocsag_syncs, b406_syncs, b406_bad, nxdn_fec_ok;
 static uint32_t now_ms = 1500, pictures;
 uint32_t millis(void) { return now_ms; }

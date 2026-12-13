@@ -142,7 +142,6 @@ Formatos: [Especificaciones §5.7](ESPECIFICACIONES.md#57-nmea-out). `src/nmea_g
 | P25 | símbolos por integración y descarga (TIA-102.BAAA), Golay de IMBE por Chase, NID con ruido tolerado durante una llamada |
 | M17 | Viterbi ponderado por la confianza del decisor; LICH por Chase |
 | NXDN 4800 / 9600 | Viterbi ponderado; NXDN 9600 con su propio filtro RRC (roll-off 0,2); Golay de AMBE+2 por Chase (4800) |
-| dPMR | Golay de AMBE+2 por Chase |
 | YSF | FICH e indicativos por Viterbi blando; voz DN por mayoría ponderada de sus tres copias; voz VW por Golay blando |
 | D-STAR | duro (lo blando no ganaba nada: sus pérdidas son sincronías perdidas) |
 

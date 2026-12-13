@@ -580,9 +580,9 @@ int tx_policy(void) { return txpol.mode <= 2 ? txpol.mode : 1; }	// anything unk
 int tx_hw_ok(uint32_t hz) { return (hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u && !(hz >= 406000000u && hz <= 406100000u)) || IN_220(hz); }
 // EA7JRS: with the IARU region known (region.c: GPS, the last position or the time zone), only that region's amateur
 // bands: Region 1 144-146 and 430-440 MHz, Region 2 144-148 and 420-450 (and 222-225), Region 3 144-148 and 430-440.
-// The US ranges below (and GMRS) let the radio send in Europe on 420-430 and 440-450 MHz (PMR446 among them) and on
-// 462 / 467 MHz, none of them amateur there. Every transmission comes through here (FM, DMR, the digital modes'
-// physical layer, the hotspot)
+// With none known yet, 144-148 and 420-450 MHz (amateur in one region or another) but never PMR446 (446.0-446.2 MHz,
+// licence-free in Europe) nor GMRS: both taken out of this fork, not amateur. Every transmission comes through here
+// (FM, DMR, the digital modes' physical layer, the hotspot)
 static int tx_reg;
 void rf_tx_region(int r) { tx_reg = r; }
 int region_ham(int region, uint32_t hz);	// region.c
@@ -593,9 +593,9 @@ int tx_policy_ok(uint32_t hz, int digital)
 	if (m == 2) return 1;
 	if (m == 1) return 0;
 	if (tx_reg >= 1 && tx_reg <= 3) return region_ham(tx_reg, hz);
-	if ((hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u) || IN_220(hz)) return 1;		// 2 m, 70 cm (and 1.25 m)
-	if (digital) return 0;
-	return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u);		// GMRS, FM only
+	(void)digital;
+	if (hz >= 446000000u && hz <= 446200000u) return 0;	// PMR446 (and dPMR446 / DMR446)
+	return (hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u) || IN_220(hz);	// 2 m, 70 cm (and 1.25 m)
 }
 
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)

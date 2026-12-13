@@ -89,7 +89,7 @@ static void cwb_send(void)			// one beacon (or the fox's minute), now
 	int fox = CWB_MODE == 2, ok;
 	if (!saved.call[0]) { cwb_note = "Set your callsign first"; return; }
 	while (keys_scan() != K_NONE) delay_ms(10);	// (the key that asked for it)
-	if (!radio_ham_tx()) { cwb_note = cwb_noham(); return; }	// (radio_ptt lets GMRS voice through; a CW beacon is not for there)
+	if (!radio_ham_tx()) { cwb_note = cwb_noham(); return; }	// (a CW beacon: the amateur bands only)
 	radio_tx_kind(BP_TONE, cwb_auto);		// (EA7JRS: an FM tone, for the band plan)
 	if (!radio_duty_ok() || !radio_ptt(1)) { cwb_note = radio_tx_why(); return; }	// (EA7JRS: the duty cycle)
 	cwb_el = 0;
