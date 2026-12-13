@@ -222,9 +222,9 @@ The [zone editor](https://wavexradio.com/dm32/zones) makes zones and channels, i
 <tr><td align="center" valign="top" width="220"><img src="guide/home_sideb.png" width="200" alt="Side B in use."><br><sub>Side B in use.</sub></td><td align="center" valign="top" width="220"><img src="guide/dual.png" width="200" alt="The DUAL app."><br><sub>The DUAL app.</sub></td><td align="center" valign="top" width="220"><img src="guide/home_dual.png" width="200" alt="Dual watch on."><br><sub>Dual watch on.</sub></td></tr>
 </table>
 
-The red **A** or **B** shows the side in use. Each side keeps its own channel or VFO frequency and mode. <kbd>&#42;</kbd> swaps them; the second card shows the other side.
+The red **A** or **B** shows the side on the receiver. Each side is a whole radio of its own: its channel or VFO frequency, and the VFO's mode, squelch, step, width, offset, tones, DMR colour code, slot and talk group, and power. <kbd>&#42;</kbd> swaps them; the second card shows the other side, with its mode and what it listens for.
 
-**Dual watch** (the DUAL app, <kbd>OK</kbd>) listens to the other side too and switches to it when it hears something. In the app <kbd>Up</kbd> / <kbd>Down</kbd> pick the other side's channel and <kbd>P1</kbd> / <kbd>P2</kbd> its zone. PTT talks on side A, and dual watch carries on when you let go. It stays on after the radio is turned off and on.
+**Dual watch** (the DUAL app, <kbd>OK</kbd>) listens to the other side too, and when it hears it, puts that side's whole state on the receiver: its decoder, tone and squelch, so FM and DMR (or any digital mode) mix. A digital side in use is looked away from once a second only. Settings \> Scan & more \> **Dual hold**: how long the other side stays after it goes quiet (3 s to start); **Dual TX**: PTT talks on side A, or on the side heard. Any key brings the side in use back first. In the app <kbd>Up</kbd> / <kbd>Down</kbd> pick the other side's channel and <kbd>P1</kbd> / <kbd>P2</kbd> its zone. It stays on after the radio is turned off and on.
 
 <a id="talk"></a>
 

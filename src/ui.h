@@ -37,6 +37,9 @@ typedef struct {
 	uint8_t wide, am, scan, dual;	// dual: 1 on, 2 listening to B
 	uint8_t vox;			// 1.2: the transmission was keyed by VOX (the home screen says so)
 	uint8_t blocked;		// 1.3: a signal is here without the tone or code listened for (muted): the home screen says so
+	uint16_t b_tone, b_ch;		// EA7JRS: the other side's receive tone or code, channel number (0 VFO)
+	uint8_t b_cc, b_ts;		// and its DMR colour code and slot
+	uint32_t b_tg;			// and talk group
 } radio_view_t;
 
 extern radio_view_t rv;
