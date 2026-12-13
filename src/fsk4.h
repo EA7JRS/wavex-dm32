@@ -14,6 +14,10 @@ typedef struct {
 	int head_syms;
 	int rrc5;			// M17: the RRC (0.5) matched filter at 5 samples a symbol
 	int idump;			// EA7JRS: P25 (C4FM): integrate and dump over each symbol, clicks clipped
+	// EA7JRS: D-STAR: a real sync only every this many frames (its data sync starts every third 672-symbol chunk). The
+	// frames between are taken where they fall, with no sync looked for; only a missing real sync counts as a miss, and
+	// there, where it must be, a weaker match is enough (0 or 1: a sync every frame, as before)
+	int sync_every;
 } fsk4_cfg_t;
 void fsk4_start(const fsk4_cfg_t *cfg);
 void fsk4_samples(const int16_t *x, int n);
