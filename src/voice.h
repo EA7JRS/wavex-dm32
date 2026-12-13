@@ -5,6 +5,7 @@
 void voice_init(void);			// the 2 ms feeder timer (once)
 int voice_room(void);			// room for another 160-sample frame
 void voice_out(const int16_t *pcm);	// one 20 ms frame of decoded voice (filtered, level matched); playing starts after two are queued
+void voice_beep_level(int v);		// EA7JRS: 0 Mid, 1 Low, 2 High (Settings > Beep level)
 void voice_tone(const int16_t *pcm);	// EA7JRS: one 20 ms frame of a beep, as it is
 void voice_feed(const int16_t *x, int n);	// EA7JRS: analog audio through the processor (adsp.c), any length
 void voice_feed_reset(void);

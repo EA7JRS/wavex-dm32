@@ -113,7 +113,18 @@ static void put(const int16_t *pcm)
 	}
 	if (head - tail >= want) on(1);
 }
-void voice_tone(const int16_t *pcm) { voice_init(); put(pcm); }	// beeps: as they are
+// EA7JRS (OE1PNN bug 33): the beeps' own level (Settings > Display & sound > Beep level): the volume knob is the
+// speaker amplifier's, after the processor, so a beep can't be made independent of it; its level can be set
+static uint8_t beep_lvl;		// 0 Mid (half, to start), 1 Low (a quarter), 2 High (as they were)
+void voice_beep_level(int v) { beep_lvl = (uint8_t)(v % 3); }
+void voice_tone(const int16_t *pcm)	// beeps, at their level
+{
+	voice_init();
+	if (beep_lvl == 2) { put(pcm); return; }
+	static int16_t b[160]; int sh = beep_lvl ? 2 : 1;
+	for (int i = 0; i < 160; i++) b[i] = (int16_t)(pcm[i] >> sh);
+	put(b);
+}
 void voice_out(const int16_t *pcm)
 {
 	voice_init();
