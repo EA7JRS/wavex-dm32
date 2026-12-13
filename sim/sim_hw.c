@@ -42,7 +42,7 @@ uint16_t rf_reg(uint8_t r) { return 0; }
 int bcast_probe(void) { return 0x5804; }
 int bcast_on(uint32_t khz) { return 1; }
 void bcast_off(void) {}
-void bcast_tune(uint32_t khz) {}
+void bcast_tune(uint32_t khz) {} void bcast_af_tune(uint32_t khz) {} void bcast_deemph50(int on50) {} int bcast_rssi(void) { return 42; }
 void bcast_seek(int up) {}
 void bcast_volume(int v) {}
 const char *bcast_call(void) { return "WXFM"; } uint16_t bcast_pi(void) { return 0xB205; }

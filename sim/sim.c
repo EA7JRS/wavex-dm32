@@ -286,6 +286,15 @@ int main(int argc, char **argv)
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }
 				continue;
 			}
+			if (!strcmp(t, "rdsdemo")) {	// EA7JRS: pictures: a station's RDS as rds.c takes it (pop, TP, RT+ artist / title)
+				int rds_group(uint16_t, uint16_t, uint16_t, uint16_t, uint16_t);
+				const char *rt = "ADELE - HELLO   \r   ";
+				for (int pass = 0; pass < 2; pass++) {
+					for (int sg = 0; sg < 5; sg++) rds_group(0, 0xE211, (uint16_t)(0x2000 | 1 << 10 | 10 << 5 | sg), (uint16_t)((unsigned char)rt[sg * 4] << 8 | (unsigned char)rt[sg * 4 + 1]), (uint16_t)((unsigned char)rt[sg * 4 + 2] << 8 | (unsigned char)rt[sg * 4 + 3]));
+					rds_group(0, 0xE211, (uint16_t)(0x3000 | 1 << 10 | 10 << 5 | 22), 0, 0x4BD7);
+					rds_group(0, 0xE211, (uint16_t)(0xB000 | 1 << 10 | 10 << 5 | 1 << 4 | 1 << 3), (uint16_t)(4 << 13 >> 3 & 0 | (4 & 7) << 13 | 0 << 7 | 4 << 1), (uint16_t)(1 << 11 | 8 << 5 | 4));
+				}
+				ui_redraw(); continue; }
 			if (!strncmp(t, "rx:", 3)) { rv.rx = 1; rv.level = (uint8_t)atoi(t + 3); ui_redraw(); continue; }
 			int k = key_of(t);
 			if (k) ui_key(k);

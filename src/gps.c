@@ -213,6 +213,7 @@ int gps_set_time(int src, int year, int month, int day, int hour, int minute, in
 {
 	if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) return 0;
 	if (src == GPS_TIME_APRS && gps.time_src != GPS_TIME_NONE && gps.time_src != GPS_TIME_APRS) return 0;
+	if (src == GPS_TIME_RDS && gps.time_src != GPS_TIME_NONE && gps.time_src != GPS_TIME_APRS && gps.time_src != GPS_TIME_RDS) return 0;	// EA7JRS: RDS over none or APRS
 	if (year) {
 		if (year < 2024 || year > 2079 || month < 1 || month > 12 || day < 1 || day > month_days(year, month)) return 0;
 		gps.year = (uint8_t)(year - 2000); gps.month = (uint8_t)month; gps.day = (uint8_t)day; gps.have_time = 1;

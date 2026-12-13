@@ -58,6 +58,9 @@ int bcast_probe(void);			// the chip's ID (0x58xx) or 0 if it doesn't answer
 int bcast_on(uint32_t khz);		// power on and tune; 0 if the chip didn't answer
 void bcast_off(void);
 void bcast_tune(uint32_t khz);
+void bcast_af_tune(uint32_t khz);	// EA7JRS: an AF of the same station: its RDS name and lists kept
+void bcast_deemph50(int on50);		// EA7JRS: 50 us de-emphasis (Regions 1 and 3) from the next power-on
+int bcast_rssi(void);			// EA7JRS: the signal now (0-127), -1 off
 void bcast_seek(int up);
 void bcast_volume(int v);		// 0..15
 // status: the frequency it's on (after a seek), the signal 0..127, stereo, seek done
