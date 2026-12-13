@@ -2,10 +2,10 @@
 // ---- Tools and the extra tools: a scrolling Tools list; Signal graph, Tone scan, Morse; the repeater helpers
 // (reverse, talkaround) as Tools rows. Included by ui.c after the lists.
 
-enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_WIRESX, T_GW, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_DMRCHK, T_ABOUT, NTOOL };
+enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, NTOOL };
 static const char *const tool_name[NTOOL] = { "Signal graph", "Tone scan", "Reverse", "Talkaround", "Morse",
-	"S-meter", "Waypoints", "DTMF dialer", "WIRES-X", "Reflectors", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
-	"DMR check", "About WaveX" };
+	"S-meter", "Waypoints", "DTMF dialer", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
+	"About WaveX" };	// (EA7JRS: WIRES-X, Reflectors and DMR check are in the DV group)
 static void tool_row(int i, char *a, char *b)
 {
 	put_s(a, tool_name[i]);
@@ -22,19 +22,30 @@ static void tools_draw(void)
 	list_draw("Tools", t);
 }
 
-// ---- EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): two home tiles that gather apps. IMAGES: SSTV (receive and
+// ---- EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): three home tiles that gather apps. IMAGES: SSTV (receive and
 // send) and SSDV (FSK packet images); MARINE: Marine DSC (channel 70), the distress beacons (406 MHz, 121.5 homing)
-// and AIS from a receiver on the cable (its ships are in the APRS list). Back from each goes back to its group ----
-static const struct { const char *name, *what; int app; } group_rows[2][3] = {
-	{ { "SSTV", "Receive and send pictures", A_SSTV }, { "SSDV", "Packet images (FSK)", A_SSDV }, { 0, 0, 0 } },
-	{ { "Marine DSC", "Channel 70 calls, your MMSIs", A_DSC }, { "Distress beacons", "406 MHz, 121.5 homing", A_SAR }, { "AIS ships", "In the APRS list (cable)", A_APRS } } };
-static int group_of(void) { return app_id == A_MARINE; }
+// and AIS from a receiver on the cable (its ships are in the APRS list); DV: the digital voice apps, P25 trunking,
+// the reflectors, WIRES-X rooms and the DMR check. Back from each goes back to its group ----
+static const struct { const char *name, *what; int app; } group_rows[3][4] = {
+	{ { "SSTV", "Receive and send pictures", A_SSTV }, { "SSDV", "Packet images (FSK)", A_SSDV }, { 0, 0, 0 }, { 0, 0, 0 } },
+	{ { "Marine DSC", "Channel 70 calls, your MMSIs", A_DSC }, { "Distress beacons", "406 MHz, 121.5 homing", A_SAR }, { "AIS ships", "In the APRS list (cable)", A_APRS }, { 0, 0, 0 } },
+	{ { "P25 trunking", "Systems, talk groups, NAC", A_P25 }, { "Reflectors", "M17, D-STAR, YSF, DMR rooms", A_GW }, { "WIRES-X", "C4FM rooms, FCS by DTMF", A_WIRESX }, { "DMR check", "Your ID on the air", A_DMRCHK } } };
+static const uint8_t group_n[3] = { 2, 3, 4 };
+static int group_of(void) { return app_id == A_MARINE ? 1 : app_id == A_DV ? 2 : 0; }
 static void group_row(int i, char *a, char *b) { const char *w = group_rows[group_of()][i].what; put_s(a, group_rows[group_of()][i].name); put_s(b, w && w[0] ? ">" : ""); }
 static void group_draw(void)
 {
-	int g = group_of(), n = g ? 3 : 2;
+	int g = group_of(), n = group_n[g];
+	static const char *const title[3] = { "Images", "Marine", "Digital voice" };
 	if (lst_row != group_row || lst_n != n) list_set(n, 0, group_row);
-	list_draw(g ? "Marine" : "Images", group_rows[g][lst_i < n ? lst_i : 0].what);
+	list_draw(title[g], group_rows[g][lst_i < n ? lst_i : 0].what);
+}
+static void group_back(int app)		// back from one of the groups' apps to its list, on that app's row
+{
+	for (int g = 0; g < 3; g++) for (int i = 0; i < group_n[g]; i++) if (group_rows[g][i].app == app) {
+		open_app(g == 0 ? A_IMAGES : g == 1 ? A_MARINE : A_DV); list_set(group_n[g], i, group_row); group_draw(); return;
+	}
+	app_leave();
 }
 static void group_open(int i)
 {

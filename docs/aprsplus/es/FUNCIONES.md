@@ -175,13 +175,13 @@ El campo META de la LSF, sin cifrado, como lo envían OpenRTX y la especificaci�
 
 - **Roaming** (en WaveX 1.5; *Settings > DMR & digital > Roaming*: Off / On / Keep TG; *Roam below* −115…−90 dBm; *Roam after* 5 s…5 min; margen de 6 dB; un repetidor que no contesta se salta 5 min; SK2 o una tecla: *Roam now*). Enviado a WaveX.
 - **Formato de texto** (*Text format* de WaveX 1.5: Standard, ETSI o TMS de Motorola, con sus respuestas y acuses): este fork manda el TMS de Motorola tras 16 CSBK de preámbulo, porque el servicio de SMS de BrandMeister solo contesta a esos.
-- **Reflectores DMR+** en *Tools > Reflectors* (PR #105): enlace 4001-4999, estado 5000, desenlace 4000, prefijo de DMRGateway (9 → 94370 para `PCRewrite=2,94000,2,4000,1001`); recordatorio: DMR+ en TG9, TS2.
+- **Reflectores DMR+** en *DV > Reflectors* (PR #105): enlace 4001-4999, estado 5000, desenlace 4000, prefijo de DMRGateway (9 → 94370 para `PCRewrite=2,94000,2,4000,1001`); recordatorio: DMR+ en TG9, TS2.
 
 ### 5.5 Reflectores — en WaveX (DMR+: enviado, PR #105)
 
-*Tools > **Reflectors*** en un canal digital: enlazar, desenlazar, estado y eco para D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (salas WIRES-X, DG-ID), P25 y NXDN (el grupo de conversación es el reflector, 9999 desenlaza, 10 loro), DMR (4000 desenlaza, 9990 loro, DMR+). `src/gw.inc`.
+*DV > **Reflectors*** en un canal digital: enlazar, desenlazar, estado y eco para D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (salas WIRES-X, DG-ID), P25 y NXDN (el grupo de conversación es el reflector, 9999 desenlaza, 10 loro), DMR (4000 desenlaza, 9990 loro, DMR+). `src/gw.inc`.
 
-**Salas WIRES-X y FCS** — en este fork (*Tools > WIRES-X*, canal YSF, a través de un nodo con YSFGateway):
+**Salas WIRES-X y FCS** — en este fork (*DV > WIRES-X*, canal YSF, a través de un nodo con YSFGateway):
 
 - **P1: todas las salas** del nodo y **P2: salas FCS** (una búsqueda WIRES-X de «FCS»), de 20 en 20 con el total; Arriba/Abajo y OK conecta a la elegida; P1/P2 en la lista: las 20 anteriores / siguientes. La respuesta del nodo (cerca de 1 KB en hasta cuatro bloques) se lee según llega, con su suma de control, en la memoria de la cascada del analizador de espectro, así que no gasta RAM.
 - **Una sala FCS por su número**: tres cifras y `#` (290 → FCS00290). La radio envía las teclas DTMF `A290` dentro de su voz C4FM, como un equipo Yaesu, y YSFGateway enlaza esa sala FCS. Cinco cifras y `#` conectan una sala por su ID como antes; `*` desenlaza.
@@ -244,6 +244,7 @@ App Weather, cuatro páginas (P1/P2): **NOAA** (siete canales con un S-metro cad
 | **Temas APRS+** — en la 1.5 | *Settings > Display & sound > Theme* | APRS+ automático (sol en tu posición), claro, oscuro y nocturno en ámbar, rojo, verde o azul |
 | **Audio RX/TX** — en la 1.5 | *Settings > FM / DMR & digital* | *Mic TX* para FM y otro para digital, *RX AGC*, *RX gain*, medidor del micrófono al emitir en FM |
 | **Iconos IMAGES / MARINE** — este fork | inicio | IMAGES: SSTV, SSDV; MARINE: LSD, radiobalizas, barcos AIS (lista APRS). SSTV, SSDV y el receptor de 406 MHz comparten un búfer de 2 KB (`src/imgmem.h`, cada uno lo toma y empieza limpio): ~2,9 KB de RAM recuperados |
+| **Icono DV y paso DV** — este fork | inicio; SK1 | Icono DV (donde estaba P25): *P25 trunking*, *Reflectors*, *WIRES-X*, *DMR check*; *Back* vuelve a DV. SK1: canal → FM → AM → SSB → lista DV (DMR, D-STAR, C4FM, P25, NXDN 4800 / 9600, M17; el último elegido resaltado, OK o 1-7; *Back* deja el modo; SK1 otra vez → canales); desde un modo digital SK1 va a los canales. El decodificador Codec 2 de M17, el codificador MBE de D-STAR y los bits de trama de P25 funcionan de uno en uno (radio.c elige uno) y comparten un bloque de 11,6 KB (`src/dvmem.h`, cada uno lo toma y empieza limpio): ~8,2 KB de RAM recuperados |
 | **RDS de la radio FM** — este fork | radio FM (SK2) | tipo de programa (RDS / RBDS según la región), TP / TA (aviso al empezar el tráfico; el de otra red por EON, con su frecuencia), RT+ artista - título, hora CT (el reloj cuando no hay hora del GPS), AF: con señal débil 4 s prueba cada AF 60 ms y cambia si es 8 más fuerte y con el mismo PI, como mucho cada 20 s; deénfasis de 50 µs fuera de América. Los bloques C y D no traen marcas de error en el RDA5807: cada uno cuenta cuando llega dos veces igual. `src/rds.c` |
 | **Paso de BLU** | *Settings > Channel* | 10 Hz, 100 Hz o 1 kHz al sintonizar BLU (los canales de llamada de 10/8/6/4 m, la compensación del preamplificador HF/6 m, la app CB y el paso automático a AM en 27 MHz: quitados de este fork) |
 | **High power** | *Settings > Channel > High power* | la fila de la 1.5 (Full / 5 W); este fork empieza en 5 W, lo que dicen las dos homologaciones |

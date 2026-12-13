@@ -175,13 +175,13 @@ Settings > DMR & digital > **DG-ID RX**: only transmissions with that DG-ID are 
 
 - **Roaming** (in WaveX 1.5; Settings > DMR & digital > Roaming: Off / On / Keep TG; Roam below −115…−90 dBm; Roam after 5 s…5 min; 6 dB margin; a repeater that does not answer is skipped 5 min; SK2 or a key: Roam now). Sent to WaveX.
 - **Text format** (WaveX 1.5: Standard, ETSI or Motorola TMS, with its replies and acknowledgements): this fork sends Motorola TMS after 16 preamble CSBKs, as BrandMeister's SMS service answers only those.
-- **DMR+ reflectors** in Tools > Reflectors (PR #105): link 4001-4999, status 5000, unlink 4000, DMRGateway prefix (9 → 94370 for `PCRewrite=2,94000,2,4000,1001`); reminder: DMR+ on TG9, TS2.
+- **DMR+ reflectors** in DV > Reflectors (PR #105): link 4001-4999, status 5000, unlink 4000, DMRGateway prefix (9 → 94370 for `PCRewrite=2,94000,2,4000,1001`); reminder: DMR+ on TG9, TS2.
 
 ### 5.5 Reflectors — in WaveX (DMR+: sent, PR #105)
 
-Tools > **Reflectors** on a digital channel: link, unlink, status and echo for D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (WIRES-X rooms, DG-ID), P25 and NXDN (talk group = reflector, 9999 unlink, 10 parrot), DMR (4000 unlink, 9990 parrot, DMR+). `src/gw.inc`.
+DV > **Reflectors** on a digital channel: link, unlink, status and echo for D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (WIRES-X rooms, DG-ID), P25 and NXDN (talk group = reflector, 9999 unlink, 10 parrot), DMR (4000 unlink, 9990 parrot, DMR+). `src/gw.inc`.
 
-**WIRES-X and FCS rooms** — this fork (Tools > WIRES-X, YSF channel, through a node running YSFGateway):
+**WIRES-X and FCS rooms** — this fork (DV > WIRES-X, YSF channel, through a node running YSFGateway):
 
 - **P1: all rooms** of the node and **P2: FCS rooms** (a WIRES-X search for "FCS"), 20 at a time with the total; Up/Down and OK connects to the one picked; P1/P2 in the list: the 20 before / after. The node's reply (about 1 KB in up to four blocks) is read as it arrives, with its checksum, into the scope's waterfall memory, so it costs no RAM.
 - **An FCS room by its number**: type three digits and `#` (290 → FCS00290). The radio sends the DTMF keys `A290` in its C4FM voice, as a Yaesu radio does, and YSFGateway links that FCS room. Five digits and `#` connect a room by its ID as before; `*` unlinks.
@@ -244,6 +244,7 @@ Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, 
 | **Themes APRS+** — in 1.5 | Settings > Display & sound > Theme | APRS+ auto (sun at your position), light, dark, and night in amber, red, green or blue |
 | **Audio RX/TX** — in 1.5 | Settings > FM / DMR & digital | Mic TX for FM and its own for digital, RX AGC, RX gain, mic meter while transmitting FM |
 | **IMAGES / MARINE tiles** — this fork | home | IMAGES: SSTV, SSDV; MARINE: Marine DSC, Distress beacons, AIS ships (APRS list). SSTV, SSDV and the 406 MHz receiver share one 2 KB buffer (`src/imgmem.h`, each takes it and starts clean): ~2.9 KB of RAM back |
+| **DV tile and DV step** — this fork | home; SK1 | DV tile (where P25 was): P25 trunking, Reflectors, WIRES-X, DMR check; Back goes to DV. SK1: Channel → FM → AM → SSB → DV list (DMR, D-STAR, C4FM, P25, NXDN 4800 / 9600, M17; the last picked lit, OK or 1-7; Back stays; SK1 again → channels); from a digital mode SK1 goes to the channels. M17's Codec 2 decoder, D-STAR's MBE coder and P25's frame bits run one at a time (radio.c picks one) and share one 11.6 KB block (`src/dvmem.h`, each takes it and starts clean): ~8.2 KB of RAM back |
 | **FM radio RDS** — this fork | FM radio (SK2) | programme type (RDS / RBDS by region), TP / TA (a note when traffic starts; another network's via EON, with its frequency), RT+ artist - title, clock time CT (the clock when there is no GPS time), AF: weak for 4 s → each AF tried 60 ms, moves if 8 stronger and the same PI, at most every 20 s; 50 µs de-emphasis outside the Americas. Blocks C and D have no error flags on the RDA5807: each is taken when it comes twice alike. `src/rds.c` |
 | **SSB step** | Settings > Channel | 10 Hz, 100 Hz or 1 kHz when tuning SSB (the 10/8/6/4 m calling channels, the HF/6m preamp offset, the CB app and 27 MHz turning to AM by itself: taken out of this fork) |
 | **High power** | Settings > Channel > High power | 1.5's row (Full / 5 W); this fork starts at 5 W, as both approvals rate the radio |

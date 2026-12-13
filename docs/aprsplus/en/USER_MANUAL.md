@@ -44,7 +44,7 @@ At start-up the radio shows the APRS+ logo over **WaveX+**.
 | Key | Press | Hold |
 |---|---|---|
 | PTT | talk | – |
-| SK1 | channel → VFO, then through the modes (FM, AM, SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR) | on the VFO: back to the channels |
+| SK1 | channel → VFO FM → AM → SSB → **DV**: a list of the digital modes (DMR, D-STAR, C4FM, P25, NXDN 4800, NXDN 9600, M17; the last one picked lit; OK or its digit), then back to the channels | on the VFO: back to the channels |
 | SK2 | broadcast FM radio (RDS: name, programme type, TP/TA, artist - title, clock time, AF) | as set in Settings > Keys |
 | OK | the apps | – |
 | Back | delete a digit | 1.5 s: lock / unlock the keys |
@@ -66,7 +66,7 @@ OK on the home screen. `1`-`9` open a tile, `0` the next page, Back home. The bo
 
 | Page | Apps |
 |---|---|
-| 1 | P25, SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
+| 1 | DV (P25 trunking, Reflectors, WIRES-X, DMR check), SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
 | 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES |
 | 3 | TOOLS, GPS, IMAGES (SSTV, SSDV), MARINE (DSC, beacons, AIS) |
 
@@ -240,13 +240,13 @@ Notes: SSB is received as USB only (LSB is refused). The radio's transmit limits
 
 <img src="../img/reflectors.png" width="200" alt="Reflectors">
 
-**Tools > Reflectors** on a digital channel:
+**DV > Reflectors** on a digital channel:
 
 | Mode | How |
 |---|---|
 | D-STAR | P1/P2 REF / XRF / DCS, digits the number, OK link; unlink, info, echo |
 | M17 | P1/P2 M17- / URF, type, OK link; UNLINK, INFO, ECHO |
-| YSF | WIRES-X rooms (Tools > WIRES-X): P1 all rooms, P2 FCS rooms, OK connects; or three digits and `#` for an FCS room (290 → FCS00290, sent as DTMF), five digits and `#` a room ID, `*` off |
+| YSF | WIRES-X rooms (DV > WIRES-X): P1 all rooms, P2 FCS rooms, OK connects; or three digits and `#` for an FCS room (290 → FCS00290, sent as DTMF), five digits and `#` a room ID, `*` off |
 | P25 / NXDN | the talk group is the reflector; 9999 unlinks, 10 parrot |
 | DMR | 4000 unlinks, 9990 parrot; **DMR+**: type 4001-4999, OK links; *Link status* (5000); *Gateway prefix* for DMRGateway. Talk on **TG9, TS2** |
 
@@ -311,13 +311,14 @@ P1/P2: the frequency (434.000 MHz or the channel you are on). `*`: 4800 / 2400 B
 | **Morse** | type and send; **Down**: CW beacon, fox and ARTS (below) |
 | S-meter | needle, peak, antenna check |
 | Waypoints | three places, GO TO |
-| DTMF dialer, WIRES-X (see 11) | |
-| **Reflectors** | see 11 |
+| DTMF dialer | |
 | Network | the radio on the computer's network |
 | GPS track | GPX over the cable |
 | Freq counter | strongest transmitter nearby |
 | **VOR ident** | the 20 nearest VORs; OK tunes and checks the ident; `#` GO TO |
-| Find channel, Reference, Flashlight, Save VFO, Clone to radio, Radio check, DMR check, About | |
+| Find channel, Reference, Flashlight, Save VFO, Clone to radio, Radio check, About | |
+
+WIRES-X, Reflectors and DMR check are in the **DV** tile (see 11).
 
 <img src="../img/tone.png" width="200" alt="Tone"> <img src="../img/vor.png" width="200" alt="VOR"> <img src="../img/morse_beacon.png" width="200" alt="CW beacon">
 
