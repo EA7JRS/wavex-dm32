@@ -850,13 +850,31 @@ HOT static void sum_sines(int32_t *acc, const int32_t *amp, const uint32_t *th0,
 }
 
 // One 10 ms frame: Wo (1/40960 turn), voicing, log2 energy and LSPs to 80 samples
+// EA7JRS (WaveX DM-32, 2026): the frame's big arrays, about 5.6 KB, out of the stack: on the radio they took more stack
+// than there is (7.7 KB with what calls this, 3.7 KB free). The firmware lends the AMBE codec's state, idle while M17
+// plays (codec.c, c2_scratch); elsewhere a static copy
+struct synth_scratch {
+	int32_t are[NBIN + 1], aim[NBIN + 1], lp0[NBIN], lp1[NBIN];
+	int32_t acc[158];	// the sum of sinusoids for n = -78..79
+	int32_t amp[80];
+	uint32_t step[80], th0[80];
+};
+#ifdef C2_SCRATCH_EXTERNAL
+void *c2_scratch(unsigned bytes);
+_Static_assert(sizeof(struct synth_scratch) <= 0x1C00, "more than the AMBE codec's state (codec.c) holds");
+#define SCRATCH() ((struct synth_scratch *)c2_scratch(sizeof(struct synth_scratch)))
+#else
+static struct synth_scratch scratch_store;
+#define SCRATCH() (&scratch_store)
+#endif
 static void synth_frame(struct codec2_hifi_dec *d, int wo, uint32_t wo_bits, int voiced, int32_t le, const int16_t *lsp,
 			short *speech)
 {
-	int32_t ak[LPC + 1], are[NBIN + 1], aim[NBIN + 1], lp0[NBIN], lp1[NBIN];
+	struct synth_scratch *sc = SCRATCH();
+	int32_t ak[LPC + 1], *are = sc->are, *aim = sc->aim, *lp0 = sc->lp0, *lp1 = sc->lp1;
 	int32_t la[81];		// log2 of the harmonics' amplitudes, Q16
 	uint32_t phi[81];	// their phases, Q32 turns
-	int32_t acc[158];	// the sum of sinusoids for n = -78..79
+	int32_t *acc = sc->acc;	// the sum of sinusoids for n = -78..79
 	int32_t u[80];
 	int L = 20479 / wo;	// floor(pi/Wo); at Wo_min the reference computes 79.999, not 80
 	int32_t x[LPC];
@@ -939,8 +957,8 @@ static void synth_frame(struct codec2_hifi_dec *d, int wo, uint32_t wo_bits, int
 		if (la[m] > mxa)
 			mxa = la[m];
 	int sh = 15 - ((mxa + 65536) >> 16);
-	int32_t amp[80];
-	uint32_t step[80], th0[80];
+	int32_t *amp = sc->amp;
+	uint32_t *step = sc->step, *th0 = sc->th0;
 	int n = 0;
 	for (int m = 1; m <= L; m++) {
 		uint32_t a = la[m] > LOG_ZERO ? exp2_q(la[m] + 65536, sh) : 0;

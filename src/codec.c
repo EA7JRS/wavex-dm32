@@ -56,6 +56,10 @@ static void enc_start(void)
 	half_built = 2;
 }
 
+// EA7JRS: the AMBE state lent while M17 plays (Codec 2's frame synthesis, c2/codec2_hifi_3200_dec.c): its big arrays
+// took more stack than the radio has. Only one digital mode receives at a time; the next AMBE frame starts its decoder
+// or encoder afresh, as it does after the other one has had the state
+void *c2_scratch(unsigned bytes) { (void)bytes; half_built = 0; return state; }
 void codec_decode(const uint8_t bits[49], int16_t pcm[CODEC_FRAME])
 {
 	if (!ready) { memset(pcm, 0, CODEC_FRAME * 2); return; }

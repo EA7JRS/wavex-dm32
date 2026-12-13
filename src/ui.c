@@ -1277,8 +1277,8 @@ static void p25_draw(int full)
 		if (on) gfx_text_c(&f_tiny, SAFE_W / 2, 293, "Trunk call: 4 skip this TG  5 hold it", C_DIM, C_BG);
 	}
 	// issue #74: each part is drawn in one go (gfx_text_panel), the cards only on a full drawing: this runs each second
-	gfx_item_t it[6]; char bf[6][96]; int ni;
-#define P_ADD(f_, x_, y_, s_, c_) do { strncpy(bf[ni], s_, 95); bf[ni][95] = 0; it[ni] = (gfx_item_t){ f_, (int16_t)(x_), (int16_t)(y_), c_, bf[ni] }; ni++; } while (0)
+	gfx_item_t it[6]; char bf[6][64]; int ni;	// (EA7JRS: 64: the stack)
+#define P_ADD(f_, x_, y_, s_, c_) do { strncpy(bf[ni], s_, 63); bf[ni][63] = 0; it[ni] = (gfx_item_t){ f_, (int16_t)(x_), (int16_t)(y_), c_, bf[ni] }; ni++; } while (0)
 #define P_ADDC(f_, y_, s_, c_) P_ADD(f_, SAFE_W / 2 - gfx_text_w(f_, s_) / 2, y_, s_, c_)
 	// what PTT sends
 	ni = 0;
@@ -2606,8 +2606,8 @@ static void radiochk_draw(int full)
 	char t[96], *p;		// 1.3: 32 was too short for several of these lines (the last one with "Stack", a weak signal, big cable counts)
 	if (full) { app_title("Radio check"); gfx_round(CARD_X, 48, CARD_W, 262, 14, C_CARD, C_BG); }
 	// issue #74: the lines are gathered and the card's inside is drawn once (gfx_text_panel): no clear, no blink each second
-	gfx_item_t it[12]; char bf[12][96]; int ni = 0;
-#define RC_ADD(f_, x_, y_, s_, c_) do { strncpy(bf[ni], s_, 95); bf[ni][95] = 0; it[ni] = (gfx_item_t){ f_, (int16_t)(x_), (int16_t)(y_), c_, bf[ni] }; ni++; } while (0)
+	gfx_item_t it[12]; char bf[12][64]; int ni = 0;	// (EA7JRS: 64, not 96: a line shows 35 characters at most, and 1.1 KB of stack was the deepest call there is)
+#define RC_ADD(f_, x_, y_, s_, c_) do { strncpy(bf[ni], s_, 63); bf[ni][63] = 0; it[ni] = (gfx_item_t){ f_, (int16_t)(x_), (int16_t)(y_), c_, bf[ni] }; ni++; } while (0)
 #define RC_FIT(f_, x_, y_, s_, c_, r_) do { fit_item(&it[ni], bf[ni], f_, x_, y_, s_, c_, r_); ni++; } while (0)
 	int y = 52;
 	p = put_s(t, "RF section ");

@@ -103,7 +103,7 @@ void port_write(const uint8_t *p, int n)
 }
 
 // ---- KISS: frames heard queue here (the decoder may run at interrupt time), the main loop sends them ----
-static uint8_t kq[1024];
+static uint8_t kq[512];		// (EA7JRS: 512, was 1024: the UART empties it in 45 ms, and the RAM went to the stack)
 static volatile uint32_t kq_h, kq_t;
 void port_kiss_ax25(const uint8_t *f, int n)
 {

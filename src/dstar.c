@@ -83,7 +83,8 @@ static uint8_t vq[VQ3][9]; static volatile uint32_t vq_h, vq_t;
 static uint32_t last_t;
 // EA7JRS: the GPS blocks (mini-header 0x3n: D-PRS, or NMEA), gathered into lines; each line to dstar_gps_line
 void (*dstar_gps_line)(const char *line, int n);
-static char gps_rx[120]; static uint8_t gps_rn;
+static char gps_rx[120]; static uint8_t gps_rn;	// (also the line we send: gps_tx)
+#define gps_tx gps_rx
 static void gps_bytes(const uint8_t *d, int n)
 {
 	for (int i = 0; i < n; i++) {
@@ -176,7 +177,7 @@ static volatile uint32_t p_head, p_tail;
 static uint8_t aq[8][9]; static volatile uint32_t a_head, a_tail;
 static uint8_t hdr_tx[41]; static char txt_tx[21];
 static int seq, tstate, twant_end, cycle;
-static char gps_tx[100]; static uint8_t gps_tn;	// (EA7JRS: the D-PRS line, dstartx_gps)
+static uint8_t gps_tn;			// (EA7JRS: the D-PRS line's length, dstartx_gps; the line in gps_rx: D-STAR is simplex)
 static void bit(int b) { b ^= dstar_tx_invert; q[q_head % QN] = (uint8_t)(b ? 1 : 3); WX_SYNC(); q_head++; }	// 1: +3 (dibit 01), 0: -3
 static void bytes_lsb(const uint8_t *p, int nbits) { for (int i = 0; i < nbits; i++) bit(gl(p, i)); }
 void dstartx_start(const char *my, const char *ur, const char *text) { dstartx_start_via(my, ur, 0, 0, text); }
