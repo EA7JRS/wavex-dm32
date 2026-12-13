@@ -76,7 +76,9 @@ En la app *DUAL*, `Up` / `Down` eligen el canal (o el paso del VFO) del otro lad
 
 **Los canales se mantienen.**
 - Un grupo elegido en *Contacts*, o tecleado en la app *Call*, estando en un canal DMR se llama **en ese canal** hasta que se elija otro. Antes, la radio pasaba al VFO.
-- *Recent calls* elige el canal de la zona en uso con esa frecuencia antes que el VFO.
+- *Recent calls* elige el canal de la zona en uso con esa frecuencia antes que el VFO. Su lista muestra el ID DMR junto a un indicativo, y `*` muestra una llamada completa: indicativo y nombre (de la base de IDs), ID DMR, fecha y hora, frecuencia, duración y nivel; `#` devuelve la llamada, `OK` va allí.
+- Quien llamó por DMR sigue en la tarjeta de la pantalla principal 5 s después de la llamada («Last: …»), aunque haya sido corta.
+- Tu mensaje APRS entregado o no: un aviso en pantalla («Delivered to …» / «Not delivered: …») y un sonido (dos notas subiendo, o una grave), salvo con *Msg window* en *Off* o en silencio.
 - Al salir de SSTV, la radio vuelve al canal o VFO en el que estaba.
 
 ## 3. Las apps

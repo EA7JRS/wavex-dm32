@@ -74,7 +74,9 @@ In the DUAL app, `Up` / `Down` pick the other side's channel (or VFO step) and `
 
 **Channels are kept.**
 - A talk group picked in Contacts, or typed in the Call app, while on a DMR channel is called **on that channel**, until another channel is chosen. Before, the radio went to the VFO.
-- Recent calls picks the channel of the zone in use on that frequency before the VFO.
+- Recent calls picks the channel of the zone in use on that frequency before the VFO. Its list shows the DMR ID next to a callsign, and `*` shows a call whole: callsign and name (from the ID database), DMR ID, date and time, frequency, length and level; `#` calls back, `OK` goes there.
+- The DMR caller stays on the home card for 5 s after the call ("Last: …"), even after a short one.
+- Your APRS message delivered or not: a note on the screen ("Delivered to …" / "Not delivered: …") and a sound (two rising notes, or a low one), unless Msg window is Off or silent.
 - Leaving SSTV puts the radio back on the channel or VFO it was on.
 
 ## 3. The apps

@@ -151,7 +151,7 @@ uint32_t scope_step(void);
 
 // Recent: signals heard, newest first
 #define NRECENT 24
-typedef struct { char name[13]; uint32_t hz, src; uint8_t hour, minute; uint16_t secs; int16_t dbm; } recent_t;	// src: a DMR caller's ID
+typedef struct { char name[13]; uint32_t hz, src; uint8_t hour, minute, day, month; uint16_t secs; int16_t dbm; } recent_t;	// src: a DMR caller's ID; day, month (EA7JRS: 0 no date)
 extern recent_t recent[NRECENT];
 extern int recent_n;
 

@@ -40,6 +40,7 @@ typedef struct {
 	uint16_t b_tone, b_ch;		// EA7JRS: the other side's receive tone or code, channel number (0 VFO)
 	uint8_t b_cc, b_ts;		// and its DMR colour code and slot
 	uint32_t b_tg;			// and talk group
+	uint8_t day, month;		// EA7JRS: the local date (0: not known), for Recent
 } radio_view_t;
 
 extern radio_view_t rv;
