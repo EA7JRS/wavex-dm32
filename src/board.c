@@ -275,6 +275,15 @@ void gps_power(int on)
 		U_FCR(UART1) = 0x07;
 	}
 }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): a line to the module (its setup, gps.c gps_setup). The radio's
+// GPS line was read only; whether the module's receive pin is wired is not known, so this may reach nothing
+void gps_send(const char *s)
+{
+	for (; *s; s++) {
+		for (int i = 0; i < 100000 && !(U_USR(UART1) & 2u); i++) {}	// room in the FIFO
+		U_THR(UART1) = (uint8_t)*s;
+	}
+}
 void gps_poll(void)
 {
 	for (int n = 0; n < 64 && (U_LSR(UART1) & 1u); n++) { char c = (char)U_THR(UART1); gps_byte(c); port_nmea(c); }

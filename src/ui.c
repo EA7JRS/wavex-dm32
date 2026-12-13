@@ -172,6 +172,7 @@ static const char *const v_adsp[] = { "Off", "Clean", "+ Notch", "+ NR", "Notch+
 static const char *const v_dhold[] = { "3 s", "5 s", "10 s", "Short", "1 s" };	// EA7JRS: dual watch, B kept after it goes quiet (point 31)
 static const uint16_t dhold_ms[] = { 3000, 5000, 10000, 60, 1000 };
 static const char *const v_dtx[] = { "Side A", "Heard" };
+static const char *const v_gpssys[] = { "As is", "GPS+BDS+GLO" }, *const v_gpsdyn[] = { "As is", "Walk", "Car", "Sea" };	// EA7JRS: the GPS module set up (CASIC, experimental)
 static const char *const v_beeplvl[] = { "Mid", "Low", "High" };	// EA7JRS: the beeps' level (OE1PNN bug 33; High: as before)
 static const char *const v_msgpop[] = { "DMR, calls", "All", "Off", "DMR, silent", "All, silent" };	// EA7JRS: the message and missed-call window (OE1PNN bugs 41, 42)	// EA7JRS: dual watch, PTT talks on A or on the side heard
 static const char *const v_roger[] = { "Off", "On", "Long", "Low", "Melody" };	// 1.5 (Discord): longer, lower and three-note roger beeps
@@ -298,7 +299,7 @@ static const uint32_t tg_ids[] = { 91, 93, 3100, 92, 95, 8, 9, 2, 310, 311, 9990
 enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, SET_TS, SET_TG, SET_POWER, SET_TOT, SET_ROGER, SET_BUSY, SET_MIC,
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
-       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_SSBSTEP, SET_HFPRE, SET_DGRX, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, SET_ABOUT, SET_SSBFLT, SET_AMFLT, SET_FMNRW, SET_ADSP, SET_DHOLD, SET_DTX, SET_MSGPOP, SET_BEEPLVL, NSET };	// (EA7JRS: the last four in the fork's own sector, xplus.c bytes 8-11)	// (EA7JRS: SSB step and the rows after it, x[169..175]; About's x[176] is never written)	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_SSBSTEP, SET_HFPRE, SET_DGRX, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, SET_ABOUT, SET_SSBFLT, SET_AMFLT, SET_FMNRW, SET_ADSP, SET_DHOLD, SET_DTX, SET_MSGPOP, SET_BEEPLVL, SET_GPSSYS, SET_GPSDYN, NSET };	// (EA7JRS: the last four in the fork's own sector, xplus.c bytes 8-11)	// (EA7JRS: SSB step and the rows after it, x[169..175]; About's x[176] is never written)	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 // EA7JRS: the rows as they start, in flash; the working copy (settings[]) is made at power-on (ui_init). It was
 // initialised data, copied from flash into .data, which is full (past 3072 bytes the vectors' alignment takes 1 KB of stack)
 static setting_t settings[NSET];
@@ -405,6 +406,8 @@ static const setting_t settings_rom[NSET] = {
 	[SET_DTX] = { "Dual TX", IC_RADIO, C_TEAL, 2, v_dtx, 0 },
 	[SET_MSGPOP] = { "Msg window", IC_MAIL, C_GREEN, 5, v_msgpop, 0 },
 	[SET_BEEPLVL] = { "Beep level", IC_FM, C_PINK, 3, v_beeplvl, 0 },
+	[SET_GPSSYS] = { "GPS systems", IC_GPS, C_BLUE, 2, v_gpssys, 0 },
+	[SET_GPSDYN] = { "GPS motion", IC_GPS, C_BLUE, 4, v_gpsdyn, 0 },
 };
 // The IARU region for the band plan of what sends by itself: the one chosen, or (Auto) the one of the GPS position,
 // of the last position known, or of the time zone chosen in Settings while there has been no position
@@ -550,6 +553,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_DHOLD: radio_dual_hold(dhold_ms[v % 5]); break;	// EA7JRS
 	case SET_DTX: radio_dual_tx(v == 1); break;
 	case SET_BEEPLVL: voice_beep_level(v); break;
+	case SET_GPSSYS: case SET_GPSDYN: gps_setup(settings[SET_GPSSYS].v, settings[SET_GPSDYN].v); if (!restoring && v) toast("Sent to the GPS module (experimental)"); break;
 	case SET_ADSP: adsp_set(v); if (!restoring && v) toast("RX DSP: analog audio, experimental"); break;
 	case SET_PIN: if (v && !restoring) { pin_new = 1; pin_n = 0; screen = S_PIN; pin_draw(); return; } break;	// a new PIN first
 	}
@@ -1894,9 +1898,11 @@ static void gps_draw_part(int full)
 	if (gps.hdop10 && gps.hdop10 < 990) {
 		p = put_s(t, "HDOP "); p = put_u(p, gps.hdop10 / 10, 1, ' '); *p++ = '.'; p = put_u(p, gps.hdop10 % 10, 1, '0');
 		GP_ADD(y + 38, t, gps.hdop10 <= 20 ? C_TEXT : gps.hdop10 <= 50 ? C_ORANGE : C_RED);
-		if (gps.fix) {			// a rough figure: HDOP x 5 m
-			p = put_s(t, "about "); p = put_u(p, ui_units() == 2 ? (uint32_t)gps.hdop10 * 164 / 100 : (uint32_t)(gps.hdop10 + 1) / 2, 1, ' '); put_s(p, ui_units() == 2 ? " ft" : " m");
-			GP_ADD(y + 57, t, C_DIM);
+		if (gps.fix) {			// a rough figure: HDOP x 5 m (EA7JRS: less once standing still a while, the fixes averaged)
+			int e = gps_error_m();
+			p = put_s(t, "about "); p = put_u(p, ui_units() == 2 ? (uint32_t)e * 328 / 100 : (uint32_t)e, 1, ' '); p = put_s(p, ui_units() == 2 ? " ft" : " m");
+			if (gps.avg_n >= 10) put_s(p, " avg");
+			GP_ADD(y + 57, t, gps.avg_n >= 10 ? C_GREEN : C_DIM);
 		}
 	}
 	if (!gps.fix && gps.had_fix) {		// the last position and how old it is
@@ -1949,14 +1955,15 @@ static void gps_draw_part(int full)
 	int have = gps.fix || gps.had_fix;
 	color_t vc = gps.fix ? C_TEXT : C_DIM;
 	gfx_item_t pv[12]; char pb[6][32];	// the labels and the values, drawn in one go (issue #74)
+	int32_t bla = gps.lat_e5, blo = gps.lon_e5; gps_best(&bla, &blo);	// (EA7JRS: standing still, the averaged position)
 	for (int i = 0; i < 6; i++) {
 		int yy = 180 + i * 18;
 		pv[i] = (gfx_item_t){ &f_small, 16, (int16_t)yy, C_DIM, lab[i] };
 		p = t;
 		if (!have) put_s(p, "--");
-		else if (i == 0) put_coord(p, gps.lat_e5, 0);
-		else if (i == 1) put_coord(p, gps.lon_e5, 1);
-		else if (i == 2) geo_locator(gps.lat_e5, gps.lon_e5, 8, t);	// Maidenhead locator, 8 characters (IM66um52)
+		else if (i == 0) put_coord(p, bla, 0);
+		else if (i == 1) put_coord(p, blo, 1);
+		else if (i == 2) geo_locator(bla, blo, 8, t);	// Maidenhead locator, 8 characters (IM66um52)
 		else if (i == 3) {
 			if (!gps.fix || !gps.alt_ok) put_s(p, gps.fix ? "2D: none" : "--");
 			else if (ui_units() == 2) { p = put_fix(p, gps.alt_dm * 328 / 1000, 0); put_s(p, " ft"); }
@@ -1964,11 +1971,12 @@ static void gps_draw_part(int full)
 		}
 		else if (!gps.fix) put_s(p, "--");
 		else if (i == 4) put_speed(p, gps.speed_kmh10);
-		else if (!gps.have_course) put_s(p, "--");
-		else {				// true course; stopped: the one of the last movement, dimmed
+		else if (!gps.hdg_conf) put_s(p, "--");
+		else {				// true course; stopped: the one of the last movement, dimmed (EA7JRS: slow, from the movement, ~)
 			static const char *const pt[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-			int c = (gps.course10 + 5) / 10 % 360;
-			p = put_u(p, (uint32_t)c, 3, '0'); p = put_s(p, " T  "); put_s(p, pt[(c * 2 + 45) / 90 % 8]);
+			int c = (gps.hdg10 + 5) / 10 % 360;
+			p = put_u(p, (uint32_t)c, 3, '0'); p = put_s(p, " T  "); p = put_s(p, pt[(c * 2 + 45) / 90 % 8]);
+			if (gps.hdg_conf == 1) put_s(p, " ~");
 		}
 		strncpy(pb[i], t, 31); pb[i][31] = 0;
 		pv[6 + i] = (gfx_item_t){ &f_small, (int16_t)(204 - gfx_text_w(&f_small, pb[i])), (int16_t)yy, i == 5 && !gps.speed_kmh10 ? C_DIM : vc, pb[i] };
@@ -3950,7 +3958,7 @@ static const char *const grp_name[] = { "Channel", "FM", "DMR & digital", "Displ
 	"CTCSS", "DCS" };	// 1.2.1: the last two are pages opened from the FM group, not groups of the first page
 static const uint8_t grp_icon[] = { IC_RADIO, IC_FM, IC_P25, IC_WEATHER, IC_TOOLS, IC_GPS, IC_RADIO, IC_ZONES, IC_RADIO };
 static const color_t grp_color[] = { C_BLUE, C_PINK, C_PURPLE, C_ORANGE, C_RED, C_GREEN, C_TEAL, C_TEAL, C_GRAY };
-static const int8_t grp_rows[][20] = {	// (EA7JRS: 20, DMR & digital has 18 rows)
+static const int8_t grp_rows[][22] = {	// (EA7JRS: 22, Scan & more has 20 rows)
 	{ SET_MODE, SET_SQ, SET_STEP, SET_SSBSTEP, SET_SSBFLT, SET_AMFLT, SET_BW, SET_OFFS, SET_AUTOOFS, SET_POWER, SET_HIPOW, SET_TOT, SET_BUSY, -1 },	// (EA7JRS: HF/6m preamp no longer shown)
 #ifdef WAVEX_VOX
 	{ SET_CTCSSM, SET_DCSM, SET_ROGER, SET_ROGLVL, SET_MIC, SET_FMRXG, SET_VOX, SET_MDC, SET_DTMFLEAD, -1 },
@@ -3960,7 +3968,7 @@ static const int8_t grp_rows[][20] = {	// (EA7JRS: 20, DMR & digital has 18 rows
 	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_TALIAS, SET_DREPLY, SET_TXTFMT, SET_DGRX, -1 },
 	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, SET_BEEPLVL, SET_PAGERMODE, SET_PAGEALERT, SET_MSGPOP, -1 },
 	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
-	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_DHOLD, SET_DTX, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, -1 },
+	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_DHOLD, SET_DTX, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_GPSSYS, SET_GPSDYN, SET_TEXTBG, SET_PORT, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, -1 },
 	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, -1 },
 	{ SET_ZWX, SET_ZOLD, SET_TZ, SET_REGION, SET_APRSF, SET_APATH, -1 },	// 1.1.3, 1.2 the APRS path (EA7JRS: CB band no longer shown)
 	{ -1 },

@@ -58,7 +58,7 @@ As the APRS LoRa+ app, plotter and Display: an APRS station in emergency, a 406 
 
 ### 2.1 GPS and compass with GO TO
 
-GPS app, page 2 (Up/Down): a compass rose with course up (`#`: north up; `0`: true or magnetic), COG, speed, altitude, HDOP, grid locator, magnetic variation. With a destination (GO TO on an APRS card, a waypoint, a VOR, a beacon or a DSC call) an arrow points at it with distance, bearing, how much to turn and time left. The radio has no magnetometer: the heading is the GPS course. Great-circle formulas of the APRS LoRa+ project. `src/nav.inc`, `src/geo.c`.
+GPS app, page 2 (Up/Down): a compass rose with course up (`#`: north up; `0`: true or magnetic), COG, speed, altitude, the likely error (ERR, from HDOP), grid locator, magnetic variation, and how far to trust the heading (2.5). With a destination (GO TO on an APRS card, a waypoint, a beacon or a DSC call) an arrow points at it with distance, bearing, how much to turn and time left. The radio has no magnetometer: the heading is the GPS course, or below 10 km/h the direction moved (2.5). Great-circle formulas of the APRS LoRa+ project. `src/nav.inc`, `src/geo.c`.
 
 ### 2.2 VOR — taken out of this fork
 
@@ -71,6 +71,10 @@ Three places (Tools > Waypoints); `#` GO TO.
 ### 2.4 GPS reader to NMEA 4.11 — in this fork
 
 `src/gps.c` reads RMC, GGA, GSA, GSV, **GNS** and **ZDA** from any talker. RMC's **mode indicator** (NMEA 2.3) decides the fix: E (dead reckoning), M (manual), S (simulator) and N are not one; field 13's V (4.10: "no navigational status") is what modules send with a good fix and is left alone. GGA quality 6-8 (estimated, manual, simulator) gives no altitude. GNS (the multi-GNSS fix some modules send instead of GGA) gives satellites, HDOP and altitude; ZDA sets the clock as RMC does. System IDs 1-6 of NMEA 4.11 (6 = NavIC) and the talkers GI / GQ count as "other" systems. `tests/gps_test.c`.
+
+### 2.5 Heading, averaging, jumps and the module's setup — in this fork
+
+`src/gps.c` (`fix_kept`): **heading**: from 10 km/h the RMC course (circular smoothing, weight 5/8; `hdg_conf` 2); slower, the bearing of each 15 m or more moved from an anchor point (weight 4/8; `hdg_conf` 1); standing still it is kept (`hdg_live` 0). The compass, the map's course line, the satellite page and the APRS beacon use `gps.hdg10`. **Average**: standing still, the fixes are summed (600 at most, the older half let go then); 50 m away it starts again; `gps_best()` gives it after 10 fixes (GPS screen, waypoint "here", APRS beacon). **Error**: `gps_error_m()` = HDOP x 5 m, divided by 2 after 40 averaged fixes and by 3 after 90. **Jumps**: a fix further than twice what the speed (at least 50 km/h) allows in the time since the last one, + 100 m, is left out (`gps.jumps`); three in a row are taken; after a minute without a fix anything is. **Module setup**: `gps_setup()` sends `$PCAS04,7` (GPS+BeiDou+GLONASS) and `$PCAS11,2/3/4` (pedestrian, automotive, sea) through `gps_send()` (`src/board.c`, UART1) on the first sentence after power-on; whether the module's RX is wired is not known (experimental). The module's first `$GPTXT` (not the antenna one) is kept in `gps.txt`. Flat-earth distances and a whole-number atan (0.1 degree), no floating point. `tests/gps_test.c` (walking track with a wandering course, driving, standing still, a 3 km jump, the setup sentences and their checksums).
 
 ---
 

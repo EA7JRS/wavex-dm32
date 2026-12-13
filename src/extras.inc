@@ -224,7 +224,7 @@ static void waypt_draw(int full)
 	int32_t la = have ? wp_get(wp_i, 0) : 0, lo = have ? wp_get(wp_i, 1) : 0;
 	uint32_t m = have && fix ? geo_metres_e5(gps.lat_e5, gps.lon_e5, la, lo) : 0;
 	int there = have && fix && m < 30, b = have && fix && !there ? wp_bearing(la, lo) : -1;
-	int course = fix && gps.speed_kmh10 >= 30 ? (gps.course10 + 5) / 10 % 360 : -1;	// moving: your course as a thin line
+	int course = fix && gps.speed_kmh10 >= 30 && gps.hdg_conf ? (gps.hdg10 + 5) / 10 % 360 : -1;	// moving: your course as a thin line
 	uint32_t key = (uint32_t)wp_i | (uint32_t)have << 2 | (uint32_t)fix << 3 | (uint32_t)there << 4 | (uint32_t)(b + 1) << 5 | (uint32_t)(course + 1) << 14;
 	if (full) {
 		app_title("Waypoints");
@@ -273,7 +273,7 @@ static void waypt_key(int k)
 {
 	if (k >= K_1 && k <= K_3) wp_i = k - K_1;
 	else if (k == K_P1 || k == K_P2 || k == K_UP || k == K_DOWN) wp_i = (wp_i + (k == K_P2 || k == K_DOWN ? 1 : NWP - 1)) % NWP;
-	else if (k == K_OK) { if (!gps.fix) { toast("No GPS fix yet"); return; } wp_set(wp_i, gps.lat_e5, gps.lon_e5); toast("Saved here"); }
+	else if (k == K_OK) { if (!gps.fix) { toast("No GPS fix yet"); return; } int32_t la, lo; gps_best(&la, &lo); wp_set(wp_i, la, lo); toast(gps.avg_n >= 10 ? "Saved here (averaged)" : "Saved here"); }
 	else if (k == K_STAR) { wp_set(wp_i, 0, 0); toast("Deleted"); }
 	else if (k == K_HASH) { if (!wp_have(wp_i)) { toast("Empty: OK saves here"); return; } char n[8] = "Point "; n[6] = (char)('1' + wp_i); n[7] = 0; nav_goto(2, n, wp_get(wp_i, 0), wp_get(wp_i, 1)); return; }
 	else return;

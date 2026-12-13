@@ -58,7 +58,7 @@ Como la app, el plotter y la Display de APRS LoRa+: una estación APRS en emerge
 
 ### 2.1 GPS y brújula con GO TO
 
-App GPS, página 2 (Up/Down): rosa con el rumbo arriba (`#`: norte arriba; `0`: verdadero o magnético), COG, velocidad, altitud, HDOP, locator, declinación magnética. Con un destino (GO TO en una ficha APRS, un waypoint, un VOR, una radiobaliza o una llamada LSD) una flecha lo señala, con distancia, demora, cuánto girar y el tiempo que falta. La radio no tiene magnetómetro: el rumbo es el del GPS. Fórmulas de círculo máximo del proyecto APRS LoRa+. `src/nav.inc`, `src/geo.c`.
+App GPS, página 2 (Up/Down): rosa con el rumbo arriba (`#`: norte arriba; `0`: verdadero o magnético), COG, velocidad, altitud, el error probable (ERR, del HDOP), locator, declinación magnética y cuánto fiarse del rumbo (2.5). Con un destino (GO TO en una ficha APRS, un waypoint, una radiobaliza o una llamada LSD) una flecha lo señala, con distancia, demora, cuánto girar y el tiempo que falta. La radio no tiene magnetómetro: el rumbo es el del GPS, o por debajo de 10 km/h la dirección recorrida (2.5). Fórmulas de círculo máximo del proyecto APRS LoRa+. `src/nav.inc`, `src/geo.c`.
 
 ### 2.2 VOR — quitado de este fork
 
@@ -71,6 +71,10 @@ Tres lugares (*Tools > Waypoints*); `#` GO TO.
 ### 2.4 Lectura del GPS según NMEA 4.11 — solo en este fork
 
 `src/gps.c` lee RMC, GGA, GSA, GSV, **GNS** y **ZDA** de cualquier talker. El **indicador de modo** de RMC (NMEA 2.3) decide si hay posición: E (a estima), M (manual), S (simulador) y N no lo son; la V del campo 13 (4.10: «sin estado de navegación») es lo que mandan los módulos con una posición buena y no se tiene en cuenta. La calidad 6-8 de GGA (estimada, manual, simulador) no da altitud. GNS (el fix multiconstelación que algunos módulos mandan en lugar de GGA) da satélites, HDOP y altitud; ZDA pone el reloj igual que RMC. Los IDs de sistema 1-6 de NMEA 4.11 (6 = NavIC) y los talkers GI / GQ cuentan como «otros» sistemas. `tests/gps_test.c`.
+
+### 2.5 Rumbo, promedio, saltos y ajuste del módulo — solo en este fork
+
+`src/gps.c` (`fix_kept`): **rumbo**: desde 10 km/h el rumbo de RMC (suavizado circular, peso 5/8; `hdg_conf` 2); más despacio, la demora de cada 15 m o más recorridos desde un punto de anclaje (peso 4/8; `hdg_conf` 1); parado se conserva (`hdg_live` 0). La brújula, la línea de rumbo del mapa, la página de satélites y la baliza APRS usan `gps.hdg10`. **Promedio**: parado se suman las posiciones (600 como mucho, luego se suelta la mitad más antigua); a 50 m vuelve a empezar; `gps_best()` lo da tras 10 posiciones (pantalla GPS, waypoint «aquí», baliza APRS). **Error**: `gps_error_m()` = HDOP x 5 m, entre 2 tras 40 posiciones promediadas y entre 3 tras 90. **Saltos**: una posición más lejos del doble de lo que permite la velocidad (al menos 50 km/h) en el tiempo desde la anterior, + 100 m, se descarta (`gps.jumps`); tres seguidas se aceptan; tras un minuto sin posición vale cualquiera. **Ajuste del módulo**: `gps_setup()` envía `$PCAS04,7` (GPS+BeiDou+GLONASS) y `$PCAS11,2/3/4` (a pie, coche, mar) por `gps_send()` (`src/board.c`, UART1) con la primera sentencia tras encenderlo; no se sabe si la RX del módulo está conectada (experimental). El primer `$GPTXT` del módulo (que no sea el de la antena) se guarda en `gps.txt`. Distancias en tierra plana y un atan en enteros (0,1 grados), sin coma flotante. `tests/gps_test.c` (recorrido a pie con rumbo que baila, en coche, parado, un salto de 3 km, las sentencias de ajuste y sus sumas).
 
 ---
 
