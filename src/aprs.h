@@ -119,6 +119,8 @@ int aprs_send_raw(const uint8_t *frame, int len);	// a frame (no FCS) as tones, 
 int aprs_tx_fec(void);			// EA7JRS: the FEC of the frame going out now (a KISS port's, or the APRS app's)
 void aprs_kiss_in(int cmd, const uint8_t *d, int n);	// EA7JRS: a KISS frame from the computer: its command byte, the rest
 int aprs_kiss_waiting(void);		// EA7JRS: KISS frames queued to send
+uint8_t *aprs_kiss_mem(unsigned *n);	// EA7JRS: the KISS queue's memory, for D-RATS (KISS off then)
+void aprs_kiss_clear(void);		// EA7JRS: the KISS queue emptied (the cable's mode changed)
 extern uint32_t aprs_kiss_drops;	// EA7JRS: KISS frames dropped (queue full, or waiting over 30 s)
 void aprs_set_path(int sel);		// 1.2: 0 WIDE1-1,WIDE2-1  1 WIDE2-1  2 WIDE2-2  3 WIDE1-1  4 none
 void aprs_my_call(char *out);		// "EA7JRS-9" (from Settings)

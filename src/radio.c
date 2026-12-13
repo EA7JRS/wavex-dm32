@@ -13,6 +13,7 @@
 #include "cal.h"
 #include "b406.h"
 #include "dsc.h"
+#include "port.h"
 #include "bandplan.h"
 static int plan_ok(uint32_t hz, int kind, int automatic);	// EA7JRS: the band plan (below)
 static int share_gps;		// EA7JRS: Settings > Share GPS (radio_set_share_gps, below)
@@ -1515,7 +1516,8 @@ static void pump(uint32_t ms)
 	// Text): with Settings > Decoders on, the decoders here took the tap's audio halves (and turned on in P25, set the
 	// HR_C7000 back to FM receive), so P25 heard nothing and found no control channel (Discord, Kr). DMR has no tap
 	if (tap_mode) return;
-	int want = dec_mask | (rf.hz == aprs_freq ? DEC_APRS : 0) | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
+	int want = dec_mask | (rf.hz == aprs_freq || radio_kiss_here() ? DEC_APRS : 0) |	// (EA7JRS: and KISS on this channel)
+		 (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
 		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
 		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0);	// SAME on the NOAA channels
 	if (want & DEC_TEXT) {			// texts in the background: replies and our messages go out from here
@@ -1708,6 +1710,26 @@ static void duty_roll(void)
 void radio_duty_add(uint32_t ms) { duty_roll(); duty_b[duty_at % 36] += ms; }
 uint32_t radio_duty_ms(void) { duty_roll(); uint32_t s = 0; for (int i = 0; i < 36; i++) s += duty_b[i]; return s; }
 int radio_duty_ok(void) { if (radio_duty_ms() < 180000u) return 1; why = "Duty cycle: 50 % of 6 min used, waits"; return 0; }
+// EA7JRS: Settings > Cable > KISS on: This channel. KISS then works where the radio is tuned (an FM channel or the
+// VFO): what is heard there goes to the computer, and its frames go out there, on the channel's TX frequency, once the
+// channel is clear. That is what Winlink over packet needs (Pat, Winlink Express, to an RMS gateway), or any other
+// AX.25 connected-mode program. APRS freq (the default) keeps KISS on the APRS app's frequency, wherever the radio is.
+static int kiss_here;
+void radio_set_kiss_here(int on) { kiss_here = on != 0; }
+int radio_kiss_here(void) { return kiss_here && port_mode() == PORT_KISS && !digital_now(); }
+int radio_kiss_raw(const uint8_t *f, int n)
+{
+	uint32_t hz = radio_tx_hz();
+	if (txing || digital_now() || rf.open || scanning) return 0;
+	if (!radio_duty_ok() || !plan_ok(hz, BP_DATA, 1)) return 0;
+	if (!rf_tx_on(hz, radio_wide(), power_now(), 0, 0)) return 0;
+	delay_ms(150);
+	int ok = aprs_send_raw(f, n);
+	delay_ms(30);
+	rf_tx_off();
+	tune();
+	return ok;
+}
 int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KISS from the PC, and (APRS+) the APRS app's
 {
 	if (txing || digital_now() || (rf.open && rf.hz == aprs_freq)) return 0;
@@ -1762,9 +1784,28 @@ static void dmr_pos_to_aprs(uint32_t ms)
 	*q = 0;
 	aprs_heard_at(call, p->lat_e5, p->lon_e5, RXK_DMR, t, '[');
 }
+// EA7JRS: D-RATS (Settings > Cable = D-RATS), as an ICOM radio's DV data port: data from the computer keys up a D-STAR
+// transmission by itself on a D-STAR channel that is clear (silence in the voice, the data in the slow data's data
+// blocks, ahead of the GPS and the header), and ends it 0.6 s after the last byte; the data blocks heard go back
+static int dv_auto; static uint32_t dv_idle, dv_hold;
+static void dv_tick(uint32_t ms)
+{
+	if (dv_hold) { dv_hold = dv_hold > ms ? dv_hold - ms : 0; }
+	if (dv_auto) {
+		if (!txing) { dv_auto = 0; dstartx_mute = 0; dstartx_data = 0; return; }	// (ended: the timeout, or the end below)
+		if (port_dv_waiting()) dv_idle = 0;
+		else if ((dv_idle += ms) >= 600 && nx_tx == 7) radio_ptt(0);
+		return;
+	}
+	if (txing || !port_dv_waiting() || digital_now() != 8 || rf.open || scanning || dv_hold) return;
+	dstartx_mute = 1; dstartx_data = port_dv_get;
+	if (radio_ptt(1)) { dv_auto = 1; dv_idle = 0; }
+	else { dstartx_mute = 0; dstartx_data = 0; dv_hold = 5000; }	// can't (no callsign, out of band...): again in 5 s
+}
 void radio_tick(uint32_t ms)
 {
 	dmr_pos_to_aprs(ms);
+	dv_tick(ms);
 	tms_ack_tick(ms);
 	if ((dmr_transmitting() || phy_busy()) && !rf_transmitting()) radio_duty_add(ms);	// digital voice: counted here (EA7JRS)
 	if (dtmf_ms) { if (dtmf_ms <= ms) { dtmf_ms = 0; c7_dtmf(0, 0); } else dtmf_ms -= ms; }
@@ -2156,6 +2197,7 @@ int radio_dmr_bset(int set)
 void radio_init(void)
 {
 	dstar_gps_line = dstar_gps;		// (EA7JRS: D-PRS)
+	dstar_data_rx = port_dv_rx;		// (EA7JRS: D-RATS)
 	dmr_cc_mode = saved.x[2] <= 2 ? saved.x[2] : 0;
 	dmr_bset = saved.x[3] <= 4 ? saved.x[3] : 0;
 	aprs_init();		// APRS+: the APRS settings, the decoders

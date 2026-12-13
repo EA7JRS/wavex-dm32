@@ -21,6 +21,9 @@ int radio_aprs_raw(const uint8_t *f, int n)
 	if (nsent < 16) { sent_fec[nsent] = aprs_tx_fec(); ax25_to_tnc2(f, n, sent[nsent++], 200); }
 	return 1;
 }
+static int khere, kraw;
+int radio_kiss_here(void) { return khere; }
+int radio_kiss_raw(const uint8_t *f, int n) { kraw++; return radio_aprs_raw(f, n); }
 const char *radio_beacon(void) { beacons++; aprs_beacon_now(); return "Beacon sent"; }
 void port_kiss_ax25(const uint8_t *f, int n) { (void)f; (void)n; }
 void c7_tone(uint32_t hz) { (void)hz; }
@@ -303,7 +306,7 @@ int main(void)
 		      "KISS ports and FEC: %d sent, %d %d %d %d", nsent, sent_fec[0], sent_fec[1], sent_fec[2], sent_fec[3]);
 		CHECK(aprs_tx_fec() == FEC_FX25_32, "after them, the APRS app's FEC again");
 		aprs_cfg.fec = FEC_AX25;
-		// the queue holds 420 bytes; past that a frame is dropped and counted; one waiting over 30 s goes too
+		// the queue holds 800 bytes; past that a frame is dropped and counted; one waiting over 30 s goes too
 		rf.open = 1; uint32_t d0 = aprs_kiss_drops;
 		for (int i = 0; i < 12; i++) { n = ax25_from_tnc2("EA7KIS-1>APRS,WIDE1-1,WIDE2-1:>a longer status text to fill the queue", f, sizeof f); aprs_kiss_in(0x00, f, n); }
 		CHECK(aprs_kiss_drops > d0 && aprs_kiss_waiting() >= 5, "full queue: %d waiting, %u dropped", aprs_kiss_waiting(), aprs_kiss_drops - d0);
@@ -314,6 +317,21 @@ int main(void)
 		// a parameter frame and the return byte are not sent
 		nsent = 0; aprs_kiss_in(0x01, (const uint8_t *)"\x1e", 1); aprs_kiss_in(0xFF, 0, 0); run(2000);
 		CHECK(nsent == 0, "parameters are not sent");
+		// KISS on this channel (Winlink): the channel's own carrier holds the frames, they go out there (radio_kiss_raw);
+		// AX.25 connected-mode frames too, down to the 15 bytes of an S or U frame (SABM, UA, RR, DISC)
+		khere = 1; kraw = 0; nsent = 0; rf.open = 1;
+		uint8_t sabm[15];
+		{ static const char *dst = "EA7RMS", *src = "EA7JRS"; memset(sabm, ' ' << 1, 14);
+		  for (int i = 0; dst[i]; i++) sabm[i] = (uint8_t)(dst[i] << 1);
+		  for (int i = 0; src[i]; i++) sabm[7 + i] = (uint8_t)(src[i] << 1);
+		  sabm[6] = 0xE0 | (10 << 1); sabm[13] = 0x61 | (1 << 1); sabm[14] = 0x3F; }
+		aprs_kiss_in(0x00, sabm, 15);
+		n = ax25_from_tnc2("EA7JRS-1>EA7RMS-10:I-frame payload", f, sizeof f); f[14] = 0x00; f[15] = 0xF0; aprs_kiss_in(0x00, f, n);
+		run(3000);
+		CHECK(aprs_kiss_waiting() == 2 && kraw == 0, "this channel busy: the SABM and the I frame wait (%d waiting)", aprs_kiss_waiting());
+		rf.open = 0; run(5000);
+		CHECK(kraw == 2 && aprs_kiss_waiting() == 0, "this channel clear: both out on it (%d)", kraw);
+		khere = 0;
 	}
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;

@@ -671,7 +671,7 @@ void aprs_heard_tnc2(const char *tnc2, int kind)
 // sent with a chance of P / 256 each slot (p-persistence; full duplex: at once). The KISS parameters TXDELAY, P,
 // SlotTime and FullDuplex are taken (not kept over power off). The KISS port says the FEC: 0 the APRS app's, 1 plain
 // AX.25, 2 FX.25, 3 IL2P+CRC. 420 bytes hold five or six APRS frames; a frame waiting more than 30 s is dropped (the computer's software resends) ----
-static uint8_t kq[420]; static uint16_t kq_n;		// frames back to back: length (2), FEC (1), the frame
+static uint8_t kq[800]; static uint16_t kq_n;		// frames back to back: length (2), FEC (1), the frame
 static uint8_t k_txd, k_p = 63, k_slot = 10, k_full;	// TXDELAY (10 ms, 0: the APRS app's), P (0-255), SlotTime (10 ms)
 static uint32_t k_wait, k_age;
 uint32_t aprs_kiss_drops;
@@ -684,13 +684,15 @@ void aprs_kiss_in(int cmd, const uint8_t *d, int n)
 		if (c == 1) k_txd = d[0]; else if (c == 2) k_p = d[0]; else if (c == 3) k_slot = d[0]; else if (c == 5) k_full = d[0] != 0;
 		return;							// (4 TXtail and 6 SetHardware: nothing to do)
 	}
-	if (n < 16 || n > AX25_MAX) return;
+	if (n < 15 || n > AX25_MAX) return;			// (EA7JRS: 15, an AX.25 S or U frame: SABM, UA, RR, DISC)
 	if ((size_t)kq_n + 3u + (size_t)n > sizeof kq) { aprs_kiss_drops++; return; }
 	uint8_t fec = port == 1 ? FEC_AX25 : port == 2 ? FEC_FX25_16 : port == 3 ? FEC_IL2P : 0xFF;
 	kq[kq_n] = (uint8_t)n; kq[kq_n + 1] = (uint8_t)(n >> 8); kq[kq_n + 2] = fec;
 	memcpy(kq + kq_n + 3, d, (size_t)n);
 	kq_n = (uint16_t)(kq_n + 3 + n);
 }
+uint8_t *aprs_kiss_mem(unsigned *n) { kq_n = 0; *n = sizeof kq; return kq; }	// EA7JRS: D-RATS borrows it (KISS off)
+void aprs_kiss_clear(void) { kq_n = 0; k_age = 0; }
 int aprs_kiss_waiting(void) { int k = 0; for (unsigned i = 0; i < kq_n; i += 3u + (unsigned)(kq[i] | kq[i + 1] << 8)) k++; return k; }
 static void kiss_pop(void) { unsigned l = 3u + (unsigned)(kq[0] | kq[1] << 8); memmove(kq, kq + l, kq_n - l); kq_n = (uint16_t)(kq_n - l); k_age = 0; }
 
@@ -745,16 +747,19 @@ void aprs_tick(uint32_t ms)
 	if (here && rf.open) clear_ms = 0; else if (clear_ms < 0xFFFFFF) clear_ms += ms;
 	if (beacon_due && (beacon_due -= (int)ms) <= 0) beacon_due = -1;	// a query's answer: due now
 	if (kq_n && (k_age += ms) > 30000) { kiss_pop(); aprs_kiss_drops++; }	// (EA7JRS: KISS, too old)
+	static uint32_t kclear_ms;		// EA7JRS: KISS on this channel (Winlink and the like): how long it has been clear
+	int kh = radio_kiss_here();
+	if (kh && rf.open) kclear_ms = 0; else if (kclear_ms < 0xFFFFFF) kclear_ms += ms;
 	if (rv.tx) return;
 	beacon_timers(ms);
 	if (digi_len && now_ms - digi_at > 5000) digi_len = 0;	// too late to be useful
-	if (kq_n && gap_ms >= 300 && (k_full || !here || clear_ms >= (uint32_t)k_slot * 10u)) {	// EA7JRS: KISS, p-persistence
+	if (kq_n && gap_ms >= 300 && (k_full || (kh ? kclear_ms >= (uint32_t)k_slot * 10u : !here || clear_ms >= (uint32_t)k_slot * 10u))) {	// EA7JRS: KISS, p-persistence
 		if ((k_wait += ms) >= (uint32_t)k_slot * 10u) {
 			k_wait = 0;
 			if (k_full || rnd(256) <= k_p) {
 				unsigned l = (unsigned)(kq[0] | kq[1] << 8);
 				tx_fec = kq[2]; tx_txd_ms = (uint16_t)(k_txd * 10u);
-				int ok = radio_aprs_raw(kq + 3, (int)l);
+				int ok = kh ? radio_kiss_raw(kq + 3, (int)l) : radio_aprs_raw(kq + 3, (int)l);
 				tx_fec = 0xFF; tx_txd_ms = 0;
 				if (ok) { kiss_pop(); gap_ms = 0; slot_ms = 100 + rnd(400); }
 				return;

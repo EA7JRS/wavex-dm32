@@ -8,7 +8,7 @@
 // answers only after the line has been quiet a few ms (both ends sending at once can latch the pad).
 #pragma once
 #include <stdint.h>
-enum { PORT_PC, PORT_HOTSPOT, PORT_KISS, PORT_CAT, PORT_NMEA, PORT_NET, PORT_LOG, PORT_N };	// LOG (EA7JRS): the debug log out as text (dlog.h)	// NET: PPP, the radio at 10.73.0.1 (net.h)	// NMEA: the GPS sentences out (maps, APRS programs)	// CAT: Kenwood TS-2000 style commands (hamlib, flrig)
+enum { PORT_PC, PORT_HOTSPOT, PORT_KISS, PORT_CAT, PORT_NMEA, PORT_NET, PORT_LOG, PORT_DRATS, PORT_N };	// DRATS (EA7JRS): the cable as a D-STAR data port (D-RATS)	// LOG (EA7JRS): the debug log out as text (dlog.h)	// NET: PPP, the radio at 10.73.0.1 (net.h)	// NMEA: the GPS sentences out (maps, APRS programs)	// CAT: Kenwood TS-2000 style commands (hamlib, flrig)
 extern const char *const port_names[PORT_N];
 void port_init(void);
 void port_poll(void);			// every main loop pass
@@ -27,3 +27,10 @@ uint32_t port_errors(void);		// 1.1.2: frames with a bad checksum, and line erro
 int boot_screen(void);
 const char *port_clone(void);
 void port_nmea(char c);			// a character from the GPS (sent on, whole lines, in NMEA mode)		// settings and channels to another WaveX DM-32 on the cable: "" done, else why not			// shows it if one is stored (main, before the UI)
+// EA7JRS: D-RATS. Bytes from the computer wait here (in the KISS queue's memory: the two modes are never on together)
+// and go out in the slow data's data blocks of a D-STAR transmission the radio keys up by itself; the data blocks heard
+// go to the computer
+int port_dv_get(uint8_t *d, int max);	// up to max bytes to send now
+int port_dv_waiting(void);		// bytes waiting
+void port_dv_rx(const uint8_t *d, int n);	// bytes heard, to the computer
+extern uint32_t port_dv_drops;		// bytes from the computer that found the queue full

@@ -147,6 +147,7 @@ static const char *const v_hipow[] = { "5 W", "8-9 W" };	// EA7JRS: what High gi
 static const char *const v_ssbstep[] = { "10 Hz", "100 Hz", "1 kHz" };	// EA7JRS: the VFO's step in SSB (x[163])
 static const uint16_t ssbstep_hz[] = { 10, 100, 1000 };
 static const char *const v_hfpre[] = { "None", "10 dB", "15 dB", "20 dB", "25 dB" };	// EA7JRS: an external preamp below 100 MHz (x[164])
+static const char *const v_kissf[] = { "APRS", "Channel" };	// EA7JRS: where KISS works (Winlink: this channel)
 static const char *const v_smsfmt[] = { "ETSI IP", "Motorola" };	// EA7JRS: the format of the DMR texts we send (both are read)
 #define DG10(t) t "0", t "1", t "2", t "3", t "4", t "5", t "6", t "7", t "8", t "9"
 static const char *const v_dgid[] = { "All", "01", "02", "03", "04", "05", "06", "07", "08", "09", DG10("1"), DG10("2"), DG10("3"),
@@ -265,7 +266,7 @@ static const uint32_t tg_ids[] = { 91, 93, 3100, 92, 95, 8, 9, 2, 310, 311, 9990
 enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, SET_TS, SET_TG, SET_POWER, SET_TOT, SET_ROGER, SET_BUSY, SET_MIC,
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
-       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_MICD, SET_DRXG, SET_HIPOW, SET_SSBSTEP, SET_HFPRE, SET_DGRX, SET_SMSFMT, SET_ABOUT, NSET };	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_MICD, SET_DRXG, SET_HIPOW, SET_SSBSTEP, SET_HFPRE, SET_DGRX, SET_SMSFMT, SET_KISSF, SET_ABOUT, NSET };	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 static setting_t settings[NSET] = {
 	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 11, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 4 },	// 1.1.3: 4 to start (2 before)
@@ -294,7 +295,8 @@ static setting_t settings[NSET] = {
 	[SET_SSBSTEP] = { "SSB step", IC_DUAL, C_GREEN, 3, v_ssbstep, 0 },	// EA7JRS (x[163])
 	[SET_HFPRE] = { "HF/6m preamp", IC_SCOPE, C_PURPLE, 5, v_hfpre, 0 },	// EA7JRS (x[164])
 	[SET_DGRX] = { "DG-ID RX", IC_CONTACTS, C_TEAL, 100, v_dgid, 0 },	// EA7JRS (x[165]): C4FM heard only with this DG-ID, as Yaesu's
-	[SET_SMSFMT] = { "SMS format", IC_CHAT, C_PURPLE, 2, v_smsfmt, 0 },	// EA7JRS (x[166]): DMR texts as ETSI IP or Motorola TMS
+	[SET_SMSFMT] = { "SMS format", IC_CHAT, C_PURPLE, 2, v_smsfmt, 0 },
+	[SET_KISSF] = { "KISS on", IC_RADIO, C_BLUE, 2, v_kissf, 0 },	// EA7JRS (x[167]): KISS on the APRS frequency or on the channel tuned	// EA7JRS (x[166]): DMR texts as ETSI IP or Motorola TMS
 	[SET_LIGHT] = { "Backlight", IC_WEATHER, C_PURPLE, 5, v_light, 1 },
 	[SET_GPS] = { "GPS", IC_GPS, C_BLUE, 2, v_onoff, 1 },
 	[SET_TZ] = { "Time zone", IC_RECENT, C_ORANGE, NTZ, v_tz, 2 },
@@ -433,6 +435,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_DGRX: ysf_dgid_rx = (uint8_t)(v < 100 ? v : 0); break;	// EA7JRS
 	case SET_SHAREPOS: radio_set_share_gps(v); break;	// EA7JRS: D-PRS and GPS Info too
 	case SET_SMSFMT: radio_set_sms_tms(v == 1); break;	// EA7JRS
+	case SET_KISSF: radio_set_kiss_here(v == 1); if (!restoring && v == 1) toast("KISS on this channel: Winlink, packet"); break;	// EA7JRS
 	case SET_HFPRE: rf_hf_preamp(hfpre_db[v < 5 ? v : 0]); if (!restoring && v) toast("Readings below 100 MHz less its gain"); break;	// EA7JRS
 	case SET_TOT: radio_set_tot(tot_s[v]); break;
 	case SET_ROGER: radio_set_roger(v); break;
@@ -453,7 +456,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 			else toast(v ? "Trunking: following calls from this control channel" : "Trunking off");
 		}
 		break;
-	case SET_PORT: port_set_mode(v); if (!restoring) toast(v == PORT_HOTSPOT ? "Hotspot: start MMDVMHost / Pi-Star on the cable" : v == PORT_KISS ? "KISS TNC: APRS heard goes to the PC" : v == PORT_CAT ? "CAT on: hamlib model 2014" : v == PORT_NMEA ? "GPS sentences out of the cable" : v == PORT_LOG ? "Debug log: 115200 8N1, any terminal" : "PC link: the WaveX PC page can connect"); break;
+	case SET_PORT: port_set_mode(v); if (!restoring) toast(v == PORT_HOTSPOT ? "Hotspot: start MMDVMHost / Pi-Star on the cable" : v == PORT_KISS ? "KISS TNC (KISS on: APRS or this channel)" : v == PORT_CAT ? "CAT on: hamlib model 2014" : v == PORT_NMEA ? "GPS sentences out of the cable" : v == PORT_LOG ? "Debug log: 115200 8N1, any terminal" : v == PORT_DRATS ? "D-RATS: a D-STAR channel, 115200 8N1" : "PC link: the WaveX PC page can connect"); break;
 	case SET_VOX: case SET_DECODE: case SET_MDC: case SET_PERMIT: analog_apply(); break;
 	case SET_THEME: gfx_theme(v == 8 ? (rv.hour >= 7 && rv.hour < 19 ? 3 : 0) : v == 9 ? 8 : v >= 10 ? aprs_theme(v) : v); if (!restoring) theme_redraw = 1; break;	// Auto: Light by day, WaveX at night	// the whole screen in the new colours
 	case SET_DLEVEL: voice_agc(v); break;
@@ -3464,7 +3467,7 @@ static const int8_t grp_rows[][18] = {
 	{ SET_CC, SET_TS, SET_TG, SET_TRUNK, SET_ROAM, SET_ROAMLVL, SET_ROAMT, SET_PERMIT, SET_MICD, SET_DLEVEL, SET_DRXG, SET_DECODE, SET_CALLCH, SET_SHAREPOS, SET_SMSFMT, SET_TALIAS, SET_DGRX, -1 },
 	{ SET_THEME, SET_BRIGHT, SET_LIGHT, SET_DIM, SET_LED, SET_HOURS, SET_TZ, SET_BOOTSND, SET_ENDBEEP, -1 },
 	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
-	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, -1 },
+	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, SET_KISSF, -1 },
 	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, -1 },
 	{ SET_ZWX, SET_ZOLD, SET_TZ, SET_REGION, SET_APRSF, SET_APATH, SET_CBREG, -1 },	// 1.1.3, 1.2 the APRS path
 	{ -1 },

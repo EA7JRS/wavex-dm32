@@ -29,7 +29,7 @@ void net_out(const uint8_t *p, int n) { if (port_mode() == PORT_NET) port_write(
 #define IRQ_UART0 12
 #define U_IER(b)  REG((b) + 0x04)
 #define U_IIR(b)  REG((b) + 0x08)
-const char *const port_names[PORT_N] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network", "Debug log" };
+const char *const port_names[PORT_N] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network", "Debug log", "D-RATS" };
 
 #define RXN 2048
 static uint8_t rx[RXN];
@@ -77,7 +77,8 @@ int port_ptt_masked(void) { rx_watch(); return traffic; }
 // the computer is sending right now (port_write would wait for the line to be quiet first)
 int port_line_busy(void) { rx_watch(); return traffic && board_ticks() - seen_t < 3u * TICK_MS; }
 int port_mode(void) { return saved.x[101] < PORT_N ? saved.x[101] : 0; }
-void port_set_mode(int m) { if (m != port_mode()) { net_reset(); log_on = 0; } saved.x[101] = (uint8_t)m; settings_dirty(); hotspot_enable(m == PORT_HOTSPOT); }
+static uint32_t dv_h, dv_t;	// (EA7JRS: D-RATS, below)
+void port_set_mode(int m) { if (m != port_mode()) { net_reset(); log_on = 0; aprs_kiss_clear(); dv_h = dv_t = 0; } saved.x[101] = (uint8_t)m; settings_dirty(); hotspot_enable(m == PORT_HOTSPOT); }
 
 void port_init(void)
 {
@@ -117,6 +118,27 @@ void port_kiss_ax25(const uint8_t *f, int n)
 		else kq[kq_h++ % sizeof kq] = f[i];
 	}
 	kq[kq_h++ % sizeof kq] = 0xC0;
+}
+// ---- EA7JRS: D-RATS: to the radio, in the APRS app's KISS queue memory (aprs_kiss_mem); from the radio, in kq above
+uint32_t port_dv_drops;
+static void dv_byte(uint8_t c)
+{
+	unsigned n; uint8_t *m = aprs_kiss_mem(&n);
+	if (dv_h - dv_t >= n) { port_dv_drops++; return; }
+	m[dv_h++ % n] = c;
+}
+int port_dv_waiting(void) { return port_mode() == PORT_DRATS ? (int)(dv_h - dv_t) : 0; }
+int port_dv_get(uint8_t *d, int max)
+{
+	if (port_mode() != PORT_DRATS) return 0;
+	unsigned n; uint8_t *m = aprs_kiss_mem(&n); int k = 0;
+	while (k < max && dv_t != dv_h) d[k++] = m[dv_t++ % n];
+	return k;
+}
+void port_dv_rx(const uint8_t *d, int n)
+{
+	if (port_mode() != PORT_DRATS) return;
+	for (int i = 0; i < n; i++) if (kq_h - kq_t < sizeof kq) kq[kq_h++ % sizeof kq] = d[i];
 }
 static uint8_t kin[340]; static int kin_n, kin_esc, kin_on;
 static void kiss_byte(int c)
@@ -501,6 +523,11 @@ void port_poll(void)
 	// a frame cut short: nothing more of it for 500 ms. 1.1.2: by the main loop's own two times (rx_watch: seen_t was
 	// read before now), with nothing waiting in the ring
 	if (fr_n && rx_t == rx_h && now - seen_t > 500u * TICK_MS) fr_n = 0;
+	if (m == PORT_DRATS) {			// EA7JRS: every byte is data (D-RATS has no frame the PC page could be told by)
+		for (int c, g = 0; g < 256 && (c = port_getc()) >= 0; g++) dv_byte((uint8_t)c);
+		if (kq_h != kq_t) { static uint8_t o[64]; int n = 0; while (kq_t != kq_h && n < (int)sizeof o) o[n++] = kq[kq_t++ % sizeof kq]; port_write(o, n); }
+		return;
+	}
 	for (int c, g = 0; g < 256 && (c = port_getc()) >= 0; g++) {
 		if (m == PORT_CAT && !(fr_n || c == 0xAB)) cat_byte(c);
 		else if (m == PORT_KISS && !(fr_n || c == 0xAB)) kiss_byte(c);
