@@ -346,13 +346,44 @@ Emite un tono de 700 Hz en FM, espera a que el canal esté libre y solo en las b
 
 ## 17. Límites de emisión
 
-La radio rechaza el PTT y dice por qué cuando:
+### Márgenes de recepción y de emisión
 
-- la frecuencia está fuera de 136-174 / 400-470 MHz;
-- no es una banda de aficionado de tu región IARU («Not an amateur band in Region 1»). Ajusta *Settings > Zones & region > Region*, o déjalo en *Auto* (GPS, última posición o zona horaria);
-- el modo no cabe en el segmento del plan de bandas («Band plan: ...»); al entrar en un segmento así aparece una nota en la pantalla principal;
-- las emisiones automáticas esperan mientras los últimos 6 minutos sumen 3 minutos en el aire (ciclo de trabajo del 50 %). El PTT y las emergencias nunca esperan;
-- es un modo solo de recepción (AM, BLU), el canal 70 o 406,0-406,1 MHz.
+La DM-32 recibe mucho más de lo que puede emitir. Su amplificador de potencia solo cubre dos bandas y, dentro de ellas, la radio emite solo donde lo permiten la instalación y tu región IARU. Las dos secciones de RF (A, FD6818, y B, FD6818B) hacen exactamente las mismas comprobaciones, siempre sobre la frecuencia de **emisión** (con desplazamiento de repetidor o *split* se comprueba la de emisión, no la que escuchas).
+
+| Frecuencia | Recepción | Emisión |
+|---|---|---|
+| 16 – 136 MHz (HF, CB 27 MHz, 10 m, 6 m, banda aérea) | sí | **no**: la radio no tiene transmisor ahí (hardware) |
+| 136 – 174 MHz | sí | solo la banda de aficionado de tu región (2 m) |
+| 156,000 – 162,025 MHz (VHF marina) | sí | **nunca** en este fork: no es una radio marina homologada |
+| 174 – 400 MHz | sí | **no** (hardware) |
+| 400 – 470 MHz | sí | solo la banda de aficionado de tu región (70 cm) |
+| 406,0 – 406,1 MHz (radiobalizas) | sí | **nunca**, con cualquier instalación |
+| 446,0 – 446,2 MHz (PMR446) | sí | **nunca** en Europa (no es de aficionado) |
+| 470 – 740 MHz (1300 con *Wide receive*) | sí | **no** (hardware) |
+
+Bandas de aficionado por región IARU: Región 1 144 – 146 y 430 – 440 MHz; Región 2 144 – 148 y 420 – 450 MHz; Región 3 144 – 148 y 430 – 440 MHz. La región sale de *Settings > Zones & region > Region*, o de *Auto* (GPS, última posición, zona horaria). Dentro de esas bandas, el plan de bandas de la IARU aún puede rechazar un modo en un segmento («Band plan: …»).
+
+### Por qué la radio no emite
+
+El PTT se rechaza con un mensaje que nombra la causa. Queda en pantalla; la mayoría tiene dos líneas.
+
+| Mensaje | Causa | Qué hacer |
+|---|---|---|
+| No transmitter below 136 MHz / TX: 136-174, 400-470 MHz | CB, HF, 6 m, banda aérea: fuera del amplificador | Nada: límite del hardware, solo recepción |
+| No transmitter on this frequency / TX: 136-174, 400-470 MHz | 174 – 400 MHz o por encima de 470 MHz | Nada: límite del hardware |
+| 406.0-406.1 MHz: distress beacons, never transmitted | La banda de Cospas-Sarsat | Nada: no se emite nunca, con ninguna instalación |
+| Marine VHF: receive only (not a type-approved marine radio) | 156,000 – 162,025 MHz | Usa la radio marina del barco |
+| PMR446: receive only (not an amateur band) | 446,0 – 446,2 MHz | Usa una radio PMR446 |
+| Not amateur in Region n / TX: … | Fuera de las bandas de aficionado de tu región (la segunda línea las dice) | Revisa *Settings > Zones & region > Region* |
+| Not an amateur band / TX: 144-148, 420-450 MHz | Región aún desconocida y fuera de las dos bandas | Pon la región o espera al GPS |
+| Listen-only install (chosen in the installer) | El firmware se instaló solo para escuchar | Reinstala permitiendo emitir |
+| Receive-only channel (no TX frequency set) | El canal del codeplug no tiene frecuencia de emisión | Dale una en el CPS |
+| AM is receive only / SSB is receive only | Ese modo no tiene transmisor | Cambia de modo |
+| Band plan: … | El modo no cabe en el segmento IARU | Muévete a un segmento de ese modo |
+| TX synthesizer did not lock / Try again | El sintetizador no enganchó al pulsar | Pulsa otra vez el PTT; si se repite, *Tools > Radio check* lo cuenta |
+| Radio chip not locked | La sección de RF no arrancó | Apaga y enciende la radio |
+
+Las emisiones automáticas (balizas, digipeater, baliza CW, *fox*, ARTS, *hotspot*) además esperan mientras los últimos 6 minutos sumen 3 minutos en el aire (ciclo de trabajo del 50 %); el PTT y las emergencias nunca esperan.
 
 *High* da 5 W; *Settings > Channel > High power > Full* para el máximo del amplificador.
 

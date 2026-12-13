@@ -1090,7 +1090,7 @@ int radio_ptt(int down)
 	if (vfo && vfo_ssb) { why = "SSB is receive only"; return 0; }
 	if (vfo && vfo_am) { why = "AM is receive only"; return 0; }
 	if (!vfo && zone_chan(zone, idx)->am) { why = zone_chan(zone, idx)->am == 2 ? "SSB is receive only" : "AM is receive only"; return 0; }	// 1.1.3
-	if (!vfo && !zone_chan(zone, idx)->tx) { why = "Receive-only channel"; return 0; }
+	if (!vfo && !zone_chan(zone, idx)->tx) { why = "Receive-only channel\n(no TX frequency set)"; return 0; }
 	{ int k = next_kind ? next_kind : digital_now() ? BP_DV : vfo && vfo_cw ? BP_CW : BP_FM, au = next_auto, fr = next_free;
 	  next_kind = 0; next_auto = 0; next_free = 0;
 	  if (!fr && !plan_ok(radio_tx_hz(), k, au)) return 0;
@@ -1098,9 +1098,7 @@ int radio_ptt(int down)
 	// EA7JRS: outside the amateur bands of the region the radio is in, nothing goes out (rf.c); say so, not just "Out of
 	// TX band" (the frequency may be one the radio sends on elsewhere: 440-450 MHz in the Americas, GMRS)
 	if (tx_policy() == 0 && tx_region && !region_ham(tx_region, radio_tx_hz())) {
-		static char t[48]; char *p = t; const char *a = "Not an amateur band in Region ";
-		while (*a) *p++ = *a++;
-		*p++ = (char)('0' + tx_region); *p = 0; why = t;
+		why = rf_tx_why(radio_tx_hz());	// (EA7JRS: which region and its bands, bug 38)
 		return 0;
 	}
 	uint32_t hz = radio_tx_hz();
@@ -1116,7 +1114,7 @@ int radio_ptt(int down)
 		gw_once = 0;
 		p25tx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 1800, 0x5F, p25tx_chunk, p25tx_pcm)) {
-			why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
+			why = rf_tx_why(radio_tx_hz());
 			tune();
 			return 0;
 		}
@@ -1141,7 +1139,7 @@ int radio_ptt(int down)
 			if (share_gps) { char l[100]; if (aprs_dprs_line(l, sizeof l)) dstartx_gps(l); } }	// (EA7JRS: D-PRS)
 		gw_once = 0;
 		if (!phy_tx_begin(hz, power_now(), m ? 2400 : 1200, 0x5F, m ? m17tx_chunk : dstartx_chunk, m ? m17tx_pcm : dstartx_pcm)) {
-			why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
+			why = rf_tx_why(radio_tx_hz());
 			tune();
 			return 0;
 		}
@@ -1158,7 +1156,7 @@ int radio_ptt(int down)
 		c.dgid = gw_dgid();
 		ysftx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) {
-			why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
+			why = rf_tx_why(radio_tx_hz());
 			tune();
 			return 0;
 		}
@@ -1174,7 +1172,7 @@ int radio_ptt(int down)
 		gw_once = 0;
 		nxdntx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), digital_now() == 4 ? 2400 : 1050, 0x5F, nxdntx_chunk, nxdntx_pcm)) {
-			why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
+			why = rf_tx_why(radio_tx_hz());
 			tune();
 			return 0;
 		}
@@ -1195,13 +1193,13 @@ int radio_ptt(int down)
 			why = "No encryption on ham bands"; return 0;
 		}
 		dmr_set_gps(share_gps && gps.fix && !crypt_tx_on(), gps.lat_e5, gps.lon_e5);	// EA7JRS: GPS Info (not with privacy: it would go in the clear)
-		if (!dmr_tx(1, hz, power_now(), tg ? tg : 9, grp, saved.dmr_id)) { why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band"; return 0; }
+		if (!dmr_tx(1, hz, power_now(), tg ? tg : 9, grp, saved.dmr_id)) { why = rf_tx_why(radio_tx_hz()); return 0; }
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 		return 1;
 	}
 	if (vfo && vfo_cw) { type = 0; rf_cw_next(1); }	// EA7JRS: CW (A1A): the carrier alone, keyed by radio_cw_key
 	if (!rf_tx_on(hz, radio_wide(), power_now(), type, (uint16_t)(type >= 2 ? (t & 0x1FF) : t))) {
-		why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
+		why = rf_tx_why(radio_tx_hz());
 		return 0;
 	}
 	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0;
@@ -1439,7 +1437,7 @@ static void text_send_now(void)		// the queued text packet(s) on the physical la
 	uint32_t hz = radio_tx_hz();
 	phy_data_burst();	// text bursts go where FM may
 	if (phy_tx_begin(hz, power_now(), wxtext_dev(), 0x5F, wxtext_chunk, 0)) { text_tx = 1; txing = 1; rv.tx = 1; changed = 1; }
-	else { wxtext_refused(); why = tx_policy() == 1 ? "Listen-only install" : "Can't transmit here"; changed = 1; }
+	else { wxtext_refused(); why = rf_tx_why(radio_tx_hz()); changed = 1; }
 }
 
 // ---- 1.1: scan all your zones, a priority channel, the battery saver, the weather alert watch ----
@@ -1659,7 +1657,7 @@ int radio_ysf_wx(int cmd, uint32_t room, const char *name)	// (EA7JRS: 4 the nod
 	for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
 	c.dgid = gw_dgid();
 	ysftx_wx(&c, unit, len);
-	if (!phy_tx_begin(radio_tx_hz(), power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) { why = tx_policy() == 1 ? "Listen-only install" : "Out of TX band"; tune(); return 0; }
+	if (!phy_tx_begin(radio_tx_hz(), power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) { why = rf_tx_why(radio_tx_hz()); tune(); return 0; }
 	nx_tx = 4;				// the burst only: it ends by itself
 	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 	return 1;
@@ -1677,7 +1675,7 @@ int radio_ysf_dtmf(const char *keys)
 	for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
 	c.dgid = gw_dgid();
 	ysftx_dtmf(&c, keys);
-	if (!phy_tx_begin(radio_tx_hz(), power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) { why = tx_policy() == 1 ? "Listen-only install" : "Out of TX band"; tune(); return 0; }
+	if (!phy_tx_begin(radio_tx_hz(), power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) { why = rf_tx_why(radio_tx_hz()); tune(); return 0; }
 	nx_tx = 3;				// as a talk; it turns to its end once the keys are out (radio_tick)
 	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 	return 1;
@@ -1728,7 +1726,7 @@ static const char *beacon_go(void)
 	}
 	if ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq) return "Channel busy";	// (1.5: a packet coming in, heard or not)
 	if (!radio_duty_ok() || !plan_ok(aprs_freq, BP_DATA, 0)) return radio_tx_why();	// 1.5 (PR #86); EA7JRS: the band plan
-	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return tx_policy() == 1 ? "Listen-only install" : "Radio chip not locked";
+	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return rf_tx_why(aprs_freq);	// (EA7JRS: the reason, bug 38)
 	delay_ms(150);
 	aprs_beacon_now();		// APRS+: the format, symbol, comment and FEC from the APRS app's Setup
 	delay_ms(30);

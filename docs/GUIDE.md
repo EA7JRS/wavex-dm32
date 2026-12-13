@@ -254,11 +254,16 @@ It shows why, as a message:
 
 | Message | Why |
 |---|---||
-| Out of TX band | Outside the bands above, or a digital mode on GMRS. |
-| Receive-only channel | The channel has no transmit frequency. |
+| No transmitter below 136 MHz / No transmitter on this frequency | Outside the power amplifier's bands (TX: 136-174, 400-470 MHz): CB, HF, 6 m, air band, 174-400 MHz, above 470 MHz. Hardware: receive only. |
+| 406.0-406.1 MHz: distress beacons, never transmitted | The Cospas-Sarsat band, never transmitted in any install. |
+| Marine VHF: receive only | 156.000-162.025 MHz: the DM-32 is not a type-approved marine radio. |
+| PMR446: receive only | 446.0-446.2 MHz, not an amateur band. |
+| Not amateur in Region n / Not an amateur band | Outside the amateur bands of your IARU region; the second line lists them. |
+| TX synthesizer did not lock | The synthesizer did not lock at key-up: press PTT again. |
+| Receive-only channel (no TX frequency set) | The channel has no transmit frequency: give it one in the CPS. |
 | AM is receive only / SSB is receive only / dPMR: receive only | That mode does not transmit. |
 | Channel busy | Busy lock is on and a signal is there. |
-| Listen-only install | This install was made listen only. |
+| Listen-only install (chosen in the installer) | This install was made listen only. |
 | Set your DMR ID (Contacts) | DMR needs your ID: CONTACTS \> My DMR ID. |
 | Set your radio ID (Contacts) | P25 needs your radio ID. |
 | Set your callsign (APRS app) | YSF, M17, D-STAR and APRS send your call sign: set it in APRS. |
@@ -610,7 +615,7 @@ Find what you see. For anything else, open TOOLS \> Radio check, take a photo of
 <details>
 <summary>PTT shows a message and nothing goes out</summary>
 
-See the table in [When the radio will not transmit](#talk). The usual ones: "Out of TX band" (outside 2 m, 70 cm and GMRS, or a digital mode on GMRS), "Set your DMR ID (Contacts)", "Set your callsign (APRS app)", "No voice codec installed".
+See the table in [When the radio will not transmit](#talk). The usual ones: "No transmitter below 136 MHz" (CB, HF, 6 m: hardware), "Marine VHF: receive only", "Not amateur in Region n" (outside your region's amateur bands), "Set your DMR ID (Contacts)", "Set your callsign (APRS app)", "No voice codec installed".
 
 </details>
 

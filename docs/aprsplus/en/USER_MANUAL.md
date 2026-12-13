@@ -344,13 +344,44 @@ It sends a 700 Hz tone on FM, waits for a clear channel, and only on the amateur
 
 ## 17. Transmit limits
 
-The radio refuses PTT and says why when:
+### Receive and transmit ranges
 
-- the frequency is outside 136-174 / 400-470 MHz;
-- it is not an amateur band of your IARU region ("Not an amateur band in Region 1"). Set Settings > Zones & region > Region, or leave Auto (GPS, last position or time zone);
-- the mode does not fit the band-plan segment ("Band plan: ..."); a note appears on the home screen when you tune into such a segment;
-- automatic transmissions wait while the last 6 minutes hold 3 minutes on the air (50 % duty cycle). PTT and emergencies are never held back;
-- it is a receive-only mode (AM, SSB), channel 70, or 406.0-406.1 MHz.
+The DM-32 receives far more than it can transmit. Its power amplifier only covers two bands, and inside them the radio transmits only where the install and your IARU region allow it. Both RF sections (A, FD6818, and B, FD6818B) apply exactly the same checks, always on the **transmit** frequency (with a repeater offset or split, the TX frequency is the one checked, not the one you hear).
+
+| Frequency | Receive | Transmit |
+|---|---|---|
+| 16 – 136 MHz (HF, CB 27 MHz, 10 m, 6 m, air band) | yes | **no**: the radio has no transmitter there (hardware) |
+| 136 – 174 MHz | yes | only the amateur band of your region (2 m) |
+| 156.000 – 162.025 MHz (marine VHF) | yes | **never** in this fork: not a type-approved marine radio |
+| 174 – 400 MHz | yes | **no** (hardware) |
+| 400 – 470 MHz | yes | only the amateur band of your region (70 cm) |
+| 406.0 – 406.1 MHz (distress beacons) | yes | **never**, in any install |
+| 446.0 – 446.2 MHz (PMR446) | yes | **never** in Europe (not amateur) |
+| 470 – 740 MHz (1300 with *Wide receive*) | yes | **no** (hardware) |
+
+Amateur bands by IARU region: Region 1 144 – 146 and 430 – 440 MHz; Region 2 144 – 148 and 420 – 450 MHz; Region 3 144 – 148 and 430 – 440 MHz. The region comes from Settings > Zones & region > Region, or *Auto* (GPS, last position, time zone). Inside those bands, the IARU band plan can still refuse a mode in a segment ("Band plan: …").
+
+### Why the radio will not transmit
+
+PTT is refused with a message that names the cause. It stays on screen; most are two lines.
+
+| Message | Cause | What to do |
+|---|---|---|
+| No transmitter below 136 MHz / TX: 136-174, 400-470 MHz | CB, HF, 6 m, air band: outside the power amplifier | Nothing: hardware limit, receive only |
+| No transmitter on this frequency / TX: 136-174, 400-470 MHz | 174 – 400 MHz or above 470 MHz | Nothing: hardware limit |
+| 406.0-406.1 MHz: distress beacons, never transmitted | The Cospas-Sarsat band | Nothing: never transmitted, in any install |
+| Marine VHF: receive only (not a type-approved marine radio) | 156.000 – 162.025 MHz | Use the ship's own marine radio |
+| PMR446: receive only (not an amateur band) | 446.0 – 446.2 MHz | Use a PMR446 radio |
+| Not amateur in Region n / TX: … | Outside the amateur bands of your region (the second line lists them) | Check Settings > Zones & region > Region |
+| Not an amateur band / TX: 144-148, 420-450 MHz | Region not known yet and outside both bands | Set the region, or wait for the GPS |
+| Listen-only install (chosen in the installer) | The firmware was installed as listen only | Reinstall with transmit allowed |
+| Receive-only channel (no TX frequency set) | The channel in the codeplug has no TX frequency | Give it a TX frequency in the CPS |
+| AM is receive only / SSB is receive only | That mode has no transmitter | Change the mode |
+| Band plan: … | The mode does not fit the IARU segment | Move to a segment for that mode |
+| TX synthesizer did not lock / Try again | The synthesizer did not lock at key-up | Press PTT again; if it repeats, Tools > Radio check counts it |
+| Radio chip not locked | The RF section did not start | Turn the radio off and on |
+
+Automatic transmissions (beacons, digipeater, CW beacon, fox, ARTS, hotspot) also wait while the last 6 minutes hold 3 minutes on the air (50 % duty cycle); PTT and emergencies never wait.
 
 High gives 5 W; Settings > Channel > High power > Full for the PA's top.
 
