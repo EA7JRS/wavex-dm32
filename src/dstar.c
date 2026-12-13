@@ -81,6 +81,9 @@ static int chunk; static uint32_t lock_n;
 #define VQ3 24
 static uint8_t vq[VQ3][9]; static volatile uint32_t vq_h, vq_t;
 static uint32_t last_t;
+void (*dstar_data_rx)(const uint8_t *d, int n);	// EA7JRS: the bytes of every data block heard (D-RATS)
+int (*dstartx_data)(uint8_t *d, int max);	// EA7JRS: bytes to send in the data blocks (D-RATS), or 0
+int dstartx_mute;			// EA7JRS: the mic's audio left out (a data-only transmission: silence in the voice)
 static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20): 5-byte blocks over two frames
 {
 	static uint8_t blk[6];
@@ -99,6 +102,8 @@ static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20):
 			memcpy(dstar.rpt2, slow_hdr + 3, 8); dstar.rpt2[8] = 0; dstar.flag1 = slow_hdr[0];
 			dstar.headers++; slow_have = 0;
 		}
+	} else if (type == 3 && n >= 1 && n <= 5) {	// EA7JRS: data (an ICOM radio's DV data port: D-RATS; D-PRS and NMEA too)
+		if (dstar_data_rx) dstar_data_rx(blk + 1, n);
 	} else if (type == 4 && n < 4) {	// the text message, 5 characters a block
 		for (int i = 0; i < 5; i++) dstar.text[5 * n + i] = (char)(blk[1 + i] >= 32 && blk[1 + i] < 127 ? blk[1 + i] : ' ');
 		dstar.text[20] = 0; txt_have |= (uint8_t)(1 << n);
@@ -183,6 +188,7 @@ void dstartx_start_via(const char *my, const char *ur, const char *rpt1, const c
 }
 void dstartx_pcm(const int16_t *x, int n)
 {
+	if (dstartx_mute) return;		// (EA7JRS: D-RATS: the encoder sends silence when it has no audio)
 	for (int i = 0; i < n; i++) pend[(p_head + (uint32_t)i) & 1023] = x[i];
 	WX_SYNC(); p_head += (uint32_t)n;
 	if (p_head - p_tail > 1024) p_tail = p_head - 1024;
@@ -190,12 +196,16 @@ void dstartx_pcm(const int16_t *x, int n)
 void dstartx_stop(void) { twant_end = 1; }
 static void slow_tx(uint8_t out[3])	// the slow data of frame seq (1..20): text blocks in the first superframes, else the header
 {
-	uint8_t blk[6]; memset(blk, 0x66, 6);
-	int slot = (seq - 1) / 2;
-	if (txt_tx[0] && cycle % 4 == 0 && slot < 4) { blk[0] = (uint8_t)(0x40 | slot); for (int i = 0; i < 5; i++) blk[1 + i] = (uint8_t)(txt_tx[5 * slot + i] ? txt_tx[5 * slot + i] : ' '); }
-	else {
-		int off = slot * 5;
-		if (off < 41) { int n = 41 - off > 5 ? 5 : 41 - off; blk[0] = (uint8_t)(0x50 | n); memcpy(blk + 1, hdr_tx + off, (size_t)n); }
+	static uint8_t blk[6];			// (EA7JRS: built once a pair of frames, as the data taken from the queue goes once)
+	if (seq & 1) {
+		memset(blk, 0x66, 6);
+		int slot = (seq - 1) / 2, dn = 0;
+		if (txt_tx[0] && cycle % 4 == 0 && slot < 4) { blk[0] = (uint8_t)(0x40 | slot); for (int i = 0; i < 5; i++) blk[1 + i] = (uint8_t)(txt_tx[5 * slot + i] ? txt_tx[5 * slot + i] : ' '); }
+		else if (dstartx_data && (dn = dstartx_data(blk + 1, 5)) > 0) blk[0] = (uint8_t)(0x30 | dn);	// EA7JRS: D-RATS data, ahead of the header
+		else {
+			int off = slot * 5;
+			if (off < 41) { int n = 41 - off > 5 ? 5 : 41 - off; blk[0] = (uint8_t)(0x50 | n); memcpy(blk + 1, hdr_tx + off, (size_t)n); }
+		}
 	}
 	const uint8_t *src = (seq & 1) ? blk : blk + 3;
 	for (int i = 0; i < 3; i++) out[i] = src[i] ^ SLOW_MASK[i];

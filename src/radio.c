@@ -41,6 +41,7 @@
 #include "dmr.h"
 #include "nxdn.h"
 #include "p25.h"
+#include "port.h"
 
 // ---- WaveX's own channels (zone 0) ----
 #define W 1
@@ -1692,8 +1693,27 @@ static int scan_digital(uint32_t ms, int call_on)
 	return 1;
 }
 
+// EA7JRS: D-RATS (Settings > Cable = D-RATS), as an ICOM radio's DV data port: data from the computer keys up a D-STAR
+// transmission by itself on a D-STAR channel that is clear (silence in the voice, the data in the slow data's data
+// blocks, ahead of the header), and ends it 0.6 s after the last byte; the data blocks heard go back to the computer
+static int dv_auto; static uint32_t dv_idle, dv_hold;
+static void dv_tick(uint32_t ms)
+{
+	if (dv_hold) dv_hold = dv_hold > ms ? dv_hold - ms : 0;
+	if (dv_auto) {
+		if (!txing) { dv_auto = 0; dstartx_mute = 0; dstartx_data = 0; return; }	// (ended: the timeout, or the end below)
+		if (port_dv_waiting()) dv_idle = 0;
+		else if ((dv_idle += ms) >= 600 && nx_tx == 7) radio_ptt(0);
+		return;
+	}
+	if (txing || !port_dv_waiting() || digital_now() != 8 || rf.open || scanning || dv_hold) return;
+	dstartx_mute = 1; dstartx_data = port_dv_get;
+	if (radio_ptt(1)) { dv_auto = 1; dv_idle = 0; }
+	else { dstartx_mute = 0; dstartx_data = 0; dv_hold = 5000; }	// can't (no callsign, out of band...): again in 5 s
+}
 void radio_tick(uint32_t ms)
 {
+	dv_tick(ms);
 	// 1.5 (PR #86): digital transmissions counted here (FM's by rf_tx_off). Not phy_busy(): with the physical layer
 	// off it turns the modem's interrupts off too (DMR's, VOX's): called every tick, DMR stopped working (test8, test9)
 	if (txing && !rf_transmitting()) radio_duty_add(ms);
@@ -2098,6 +2118,7 @@ void radio_init(void)
 	dmr_cc_mode = saved.x[2] <= 2 ? saved.x[2] : 0;
 	dmr_bset = saved.x[3] <= 4 ? saved.x[3] : 0;
 	aprs_init();		// APRS+: the APRS settings, the decoders
+	dstar_data_rx = port_dv_rx;		// EA7JRS: D-RATS
 	codeplug_read();
 	mem_build();
 	if (saved.last_lat != 0x7FFFFFFF) radio_sort_repeaters(saved.last_lat, saved.last_lon);	// the last GPS position

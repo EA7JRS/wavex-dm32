@@ -286,14 +286,16 @@ dmr_sig_t dmr_sig;
 int dmr_send_sig(uint32_t a, int b, uint32_t c, uint32_t d, char k) { return 1; }
 void sim_sig(char k) { if (!saved.dmr_id) saved.dmr_id = 3136001; dmr_sig.src = 3187654; dmr_sig.dst = saved.dmr_id; dmr_sig.kind = k; dmr_sig.seq++; }
 int dmr_send_position(uint32_t a, int b, uint32_t c, uint32_t d, int32_t e, int32_t f) { return 1; }
-const char *const port_names[6] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network" };	// (as src/port.c: PORT_N of them)
+const char *const port_names[7] = { "PC link", "Hotspot", "KISS TNC", "CAT", "NMEA out", "Network", "D-RATS" };	// (as src/port.c: PORT_N of them)
 void port_set_mode(int m) { (void)m; }
 int port_mode(void) { return 0; }
 void port_kiss_ax25(const uint8_t *f, int n) { (void)f; (void)n; }
 int hotspot_on(void) { return 0; }
 #include "../src/m17.h"
 #include "../src/dstar.h"
-m17_state_t m17; dstar_state_t dstar; int dstar_tx_invert;
+m17_state_t m17; dstar_state_t dstar; int dstar_tx_invert; void (*dstar_data_rx)(const uint8_t *, int); int (*dstartx_data)(uint8_t *, int); int dstartx_mute;	// EA7JRS: D-RATS
+int port_dv_waiting(void) { return 0; } int port_dv_get(uint8_t *d, int m) { (void)d; (void)m; return 0; } void port_dv_rx(const uint8_t *d, int n) { (void)d; (void)n; }
+
 void m17_start(void) {} void m17_samples(const int16_t *x, int n) { (void)x; (void)n; } void m17_poll(void) {}
 char sim_m17_dst[10];
 void m17tx_start(const char *a, const char *b, uint8_t c) { (void)a; (void)c; strncpy(sim_m17_dst, b, 9); } void m17tx_pcm(const int16_t *x, int n) { (void)x; (void)n; }
