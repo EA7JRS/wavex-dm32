@@ -5,7 +5,8 @@
 //   ffmpeg -i 01_40_MI.FLA -af "pan=mono|c0=c0" -ar 8000 -f s16le 01.raw
 // then:  make tnccd && ./build/tnc_cd_test 01.raw 02.raw ...
 // Frames with a good FCS, each once. At 8 kHz (December 2026): track 1 (40 minutes of Los Angeles traffic, flat)
-// 954, track 2 (the same with de-emphasis) 751, track 3 (100 Mic-E bursts) 100, track 4 (a mobile, 25 minutes) 89.
+// 949, track 2 (the same with de-emphasis) 918, track 3 (100 Mic-E bursts) 100, track 4 (a mobile, 25 minutes) 90
+// (two slicers: 951, 520, 100, 88; with the tone levels' slicer: 954, 751, 100, 89).
 // Dire Wolf 1.8's atest, same 8 kHz files: 978, 927, 100, 99 (at 44.1 kHz: 1005 and 982 on tracks 1 and 2).
 #include <stdio.h>
 #include <stdlib.h>
