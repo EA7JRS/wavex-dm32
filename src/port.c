@@ -142,6 +142,7 @@ void port_dv_rx(const uint8_t *d, int n)
 	for (int i = 0; i < n; i++) if (kq_h - kq_t < sizeof kq) kq[kq_h++ % sizeof kq] = d[i];
 }
 static uint8_t kin[340]; static int kin_n, kin_esc, kin_on;
+static void nmea_in_byte(int c);	// (EA7JRS: AIS on the cable in NMEA out, below)
 static void kiss_byte(int c)
 {
 	if (c == 0xC0) {
@@ -495,6 +496,7 @@ void port_poll(void)
 	}
 	for (int c, g = 0; g < 256 && (c = port_getc()) >= 0; g++) {
 		if (m == PORT_CAT && !(fr_n || c == 0xAB)) cat_byte(c);
+		else if (m == PORT_NMEA && !(fr_n || c == 0xAB)) nmea_in_byte(c);	// EA7JRS: AIS from a receiver on the cable
 		else if (m == PORT_KISS && !(fr_n || c == 0xAB)) kiss_byte(c);
 		else pc_byte(c);			// the PC page works in KISS and Debug log modes too
 	}
@@ -523,6 +525,27 @@ void port_nmea(char c)
 	}
 }
 void port_nmea_out(const char *s, int n) { if (port_mode() == PORT_NMEA) port_write((const uint8_t *)s, n); }
+// EA7JRS: in NMEA out, what comes in on the cable is read too: !AIVDM / !AIVDO from an AIS receiver (ais.c). The line
+// and the payload of a message in parts use the KISS input's memory (KISS is off in this mode)
+static ais_asm_t ais_in = { (char *)kin + 100, (int)sizeof kin - 100, 0, 0, 0, 0 };
+static int nin;
+static void nmea_in_byte(int c)
+{
+	if (c == '!' || c == '$') nin = 0;
+	if (c == '\n') {
+		if (nin && kin[nin - 1] != '\r' && nin < 99) kin[nin++] = '\r';	// (a sender with LF only)
+		if (nin < 99) kin[nin++] = '\n';
+		if (kin[0] == '!' && nmea_check(kin, nin)) {
+			kin[nin - 2] = 0;
+			ais_msg_t m;
+			if (ais_sentence(&ais_in, (const char *)kin, &m)) aprs_heard_ais(&m);	// (the alerts: ui.c, from its tick)
+		}
+		nin = 0;
+		return;
+	}
+	if (c == '\r') return;
+	if (nin < 98) kin[nin++] = (uint8_t)c; else nin = 0;
+}
 // ---- clone: this radio's settings and channels to another WaveX DM-32 over a radio-to-radio cable. This radio
 // plays the PC page's part (I, O, W, C); the other one just needs Cable = PC link. Its own identity stays: callsign,
 // SSID, DMR and NXDN IDs, privacy keys and PIN are not sent

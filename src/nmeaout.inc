@@ -32,7 +32,7 @@ static int no_one(char *o)	// the next sentence waiting (0: none)
 	if (!wp) return 0;
 	for (int i = 0; i < nstations && i < NSTATIONS; i++) {
 		const station_t *s = &stations[i];
-		if (s->lat_e5 == 0x7FFFFFFF || (s->flags & ST_KILLED)) continue;
+		if (s->lat_e5 == 0x7FFFFFFF || (s->flags & ST_KILLED) || s->kind == RXK_AIS) continue;	// (AIS ships: the plotter has them already)
 		uint32_t k = no_key(s->call, s->lat_e5, s->lon_e5);
 		if (no_has(k)) continue;
 		no_add(k);

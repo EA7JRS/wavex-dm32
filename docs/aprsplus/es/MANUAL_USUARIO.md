@@ -83,7 +83,7 @@ OK y luego SETUP (el engranaje). Up/Down eligen fila, OK/P2 el valor siguiente, 
 | DMR & digital | Color code, Timeslot, Talkgroup, Trunking, **Roaming** (Off / On / Keep TG), **Roam below**, **Roam after**, Talk tone, **Mic TX** (digital), **RX AGC**, **RX gain**, Decoders, Call freq, **Share GPS**, **SMS format** (ETSI IP / Motorola), Send alias, **DG-ID RX** |
 | Display & sound | Theme (**APRS+ auto, light, dark, amber, red, green, blue**), Brightness, Backlight, When idle, **LED** (All), Clock, Time zone, Start-up sound, End beep |
 | Lock & power | Auto lock, Power-on PIN, Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim |
-| Scan & more | Resume, Scan, Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive, Freq trim, GPS, Text alerts, **Cable**, **KISS on** (APRS / Channel), **NMEA talker** (As sent / GP), **NMEA waypoints** (Off / GPWPL / Kenwood) |
+| Scan & more | Resume, Scan, Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive, Freq trim, GPS, Text alerts, **Cable**, **KISS on** (APRS / Channel), **NMEA talker** (As sent / GP), **NMEA waypoints** (Off / GPWPL / Kenwood), **AIS alarm** (Off / CPA 0,5, 1, 2 mn) |
 | Keys | SK1 key, SK2 key, SK1 hold, SK2 hold, P1 hold, P2 hold |
 | Zones & region | WaveX zone, Old zones, Time zone, **Region** (Auto, IARU R1/R2/R3), frecuencia **APRS**, **APRS path**, CB band |
 | About | versión, CPU, DSP/FPU |
@@ -151,6 +151,20 @@ Lo que recibe el plotter además de tu posición:
 | El destino de GO TO (`$GPRMB`): distancia, demora, velocidad de aproximación | GO TO desde una ficha, un waypoint, un VOR, una radiobaliza o una llamada LSD |
 
 Los waypoints salen cuando se oye una estación con una posición nueva, y todos otra vez cada 5 minutos. Una línea estropeada por el módulo GPS no se reenvía.
+
+### 7.2 AIS de un receptor en el cable
+
+La radio no puede recibir AIS por el aire, pero lee lo que un **receptor AIS** manda por el cable (sentencias `!AIVDM`): un dAISy, el transpondedor APRS LoRa+ MAPRS, o la salida AIS de un plotter a través de un ordenador, una Raspberry Pi o un multiplexor NMEA.
+
+1. *Settings > Scan & more > **Cable = NMEA out*** (el mismo cable recibe el AIS y da la salida NMEA).
+2. La salida NMEA del receptor a **115200** baudios en el cable.
+3. *Settings > Scan & more > **AIS alarm***: *Off*, o la distancia mínima de paso que dispara la alarma de abordaje (CPA 0,5, 1 o 2 mn en menos de 20 minutos).
+
+<img src="../img/ais_collision.png" width="200" alt="Riesgo de abordaje AIS"> <img src="../img/ais_alert.png" width="200" alt="AIS-SART activo"> <img src="../img/ais_card.png" width="200" alt="Ficha de un barco">
+
+- Los barcos aparecen en la **lista y el mapa de APRS** por su MMSI, con su nombre (cuando llega su mensaje estático), velocidad y rumbo; GO TO apunta la brújula hacia ellos. Se quedan los 8 más cercanos.
+- Un **AIS-SART, MOB o EPIRB-AIS** activo abre la ventana de alerta en rojo.
+- **AIS COLLISION RISK** (naranja): un barco cuyo punto de máxima aproximación queda por debajo de tu *AIS alarm* en menos de 20 minutos, con tu rumbo y velocidad del GPS y los suyos. Necesita posición GPS.
 
 ## 8. Satélites
 
@@ -345,6 +359,7 @@ La radio rechaza el PTT y dice por qué cuando:
 | No sale la baliza APRS | indicativo puesto, *Beacon On*, posición GPS, frecuencia APRS dentro de un segmento de datos de tu región |
 | D-RATS no envía | canal D-STAR, *Cable = D-RATS*, canal libre |
 | La radio tarda en seguir el Doppler | es normal: solo resintoniza cuando cambia la frecuencia; el programa debe mandarla cada 1-2 s |
+| No salen barcos AIS | *Cable = NMEA out*; el receptor a 115200 en el cable; las sentencias empiezan por `!AIVDM` |
 | El plotter no muestra nada | *Cable = NMEA out*; el puerto del plotter a 115200; *NMEA talker = GP* para programas antiguos; *NMEA waypoints* distinto de *Off* para las estaciones |
 | Hace falta un registro para informar de un fallo | *Cable = Debug log*, cualquier terminal serie a 115200 |
 

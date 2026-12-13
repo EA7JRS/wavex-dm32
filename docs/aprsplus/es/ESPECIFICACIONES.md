@@ -23,8 +23,8 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | GPS | módulo GNSS ATGM336H en placa (GPS, GLONASS, BeiDou, Galileo; QZSS y NavIC como «otros»), NMEA 0183 |
 | Cable de programación | UART0, 115200 8N1 (conector K1) |
 | Flash de programa | 0xDC000 = 901 120 bytes para el firmware |
-| Tamaño del firmware | 854 660 bytes (`firmware/wavex-dm32-1.4.1-aprsplus.bin`), unos 46 KB libres |
-| RAM para la pila | 4 568 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 840 bytes; margen de 728 bytes (`tools/stack_depth.sh`) |
+| Tamaño del firmware | 858 804 bytes (`firmware/wavex-dm32-1.4.1-aprsplus.bin`), unos 42 KB libres |
+| RAM para la pila | 4 532 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 872 bytes; margen de 660 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frecuencias y potencia
 
@@ -71,6 +71,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | SSDV FSK | sí | no | 4800 bd ±1,2 kHz o 2400 bd, sincronía 2D D4, Reed-Solomon |
 | Cospas-Sarsat 406 MHz | sí | no | primera generación, 400 bit/s biphase-L |
 | LSD (DSC) marina | sí | no | UIT-R M.493, canal 70 de VHF, FSK 1200 bd |
+| AIS | solo por el cable | no | `!AIVDM` / `!AIVDO` de un receptor AIS externo; la radio no puede oír AIS (el GMSK a 9600 necesita un discriminador plano de ±10 kHz, el FD6818 da audio de voz de 8 kHz) |
 | MCW (CW como tono de 700 Hz en FM) | sí (decodificador) | sí | baliza CW, zorro, identificación ARTS |
 
 ## 4. Rendimiento medido (en el PC)
@@ -86,6 +87,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | 406 MHz (`tests/b406_test.c`) | 37 de 40 ráfagas a C/N 10 dB con el reloj de la baliza desviado un 1 % |
 | Datos lentos de D-STAR (`tests/dvdata_test.c`) | 545 bytes, todos los valores posibles, salen iguales; unos 700 bit/s netos |
 | NMEA (`tests/gps_test.c`, `tests/nmea_gen_test.c`, `tests/nmeaout_test.sh`) | 47 + 14 + 8 comprobaciones: modo de RMC, calidad de GGA, GNS, ZDA, NavIC; sentencias frente a sumas de control calculadas aparte |
+| AIS (`tests/ais_test.c`, `tests/aisin_test.sh`) | 25 + 6 comprobaciones: los ejemplos de gpsd de los tipos 1, 5, 18 y 24 dan los valores que documenta; 14, 19 y 21 de un codificador aparte; CPA; SART; se quedan los ocho barcos más cercanos |
 | CAT (`tests/cat_test.c`) | 41 comprobaciones; los motores Kenwood y rigctl de la caja del APRS LoRa+ Rotor conectados en bucle: 17/17 y 15/15 |
 
 ## 5. El cable de programación
@@ -98,7 +100,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | Hotspot | módem MMDVM para MMDVMHost / Pi-Star (DMR símplex, TS2) |
 | KISS TNC | KISS para programas de APRS y packet (ver 5.2) |
 | CAT | órdenes de Kenwood TS-2000 (ver 5.3) |
-| NMEA out | las sentencias del GPS (comprobadas, talker GP opcional) y las de la radio: waypoints, llamadas LSD, GO TO (ver 5.7) |
+| NMEA out | las sentencias del GPS (comprobadas, talker GP opcional) y las de la radio: waypoints, llamadas LSD, GO TO; de entrada, AIS de un receptor (ver 5.7, 5.8) |
 | Network | PPP: la radio en 10.73.0.1, página de estado en el puerto 80, rigctld en el puerto 4532 (ver 5.4), el registro de depuración en `http://10.73.0.1/log` |
 | Debug log | líneas de texto con lo que hace la radio; los últimos 2 KB se guardan en RAM |
 | D-RATS | el cable como puerto de datos D-STAR, como el de una radio ICOM (ver 5.5) |
@@ -202,6 +204,20 @@ Entre las líneas del GPS la radio escribe las suyas, como mucho una cada 200 ms
 
 Nombres: hasta 9 caracteres, `,` → `|`, `*` → `~`, los demás caracteres reservados → `_`. Las radiobalizas de 406 MHz se llaman `406` + seis caracteres del Hex ID; las autopruebas no se envían. El formato de `$CDDSC` es el de la app APRS LoRa+ (no se ha leído IEC 61162-1): hay que comprobarlo con la salida de una radio marina. El canal de trabajo de una llamada LSD no va en la sentencia.
 
+### 5.8 Entrada AIS (Cable = NMEA out)
+
+Lo que entra por el cable en *NMEA out* también se lee: líneas `!AIVDM` / `!AIVDO` (suma de control correcta, 82 caracteres como máximo; se acepta LF solo), con los mensajes en varias partes unidos (uno cada vez, como los mandan los receptores).
+
+| Mensaje | Se lee |
+|---|---|
+| 1, 2, 3 (posición clase A) | MMSI, estado de navegación, posición, SOG, COG, rumbo de proa |
+| 18 (posición clase B), 19 (clase B ampliado) | posición, SOG, COG, rumbo de proa; el 19 también nombre y tipo de barco |
+| 5 (estático y de viaje), 24 (estático clase B) | nombre, indicativo, tipo de barco |
+| 21 (ayuda a la navegación) | nombre, tipo, posición |
+| 14 (texto de seguridad) | el texto («SART ACTIVE», «MOB TEST») |
+
+Los barcos entran en la lista APRS por su MMSI, con el nombre como comentario y el tipo «AIS». Como mucho 8 barcos, los más cercanos (un puerto con mucho tráfico no echa de la lista a las estaciones APRS); un AIS-SART activo entra siempre. Alertas: un AIS-SART (MMSI 970), MOB (972) o EPIRB-AIS (974) activo — estado de navegación 14, o distinto de 15 — abre la ventana de alerta en rojo; con *Settings > Scan & more > **AIS alarm*** = CPA 0,5 / 1 / 2 mn, un barco cuyo punto de máxima aproximación queda por debajo en menos de 20 minutos (con tu rumbo y velocidad del GPS) la abre en naranja. Los barcos AIS no se vuelven a mandar como waypoints (el plotter ya los tiene). La línea y la carga útil de los mensajes en partes usan la memoria de entrada de KISS (KISS está apagado en este modo).
+
 ## 6. Formatos y protocolos
 
 | Función | Norma / fuente |
@@ -220,11 +236,12 @@ Nombres: hasta 9 caracteres, `,` → `|`, `*` → `~`, los demás caracteres res
 | Reflectores | ircDDBGateway / DStarGateway, M17Gateway, P25Gateway, NXDNGateway, YSFGateway / DGIdGateway, DMRGateway (DMR+: 4001-4999, estado 5000, desenlace 4000, prefijo `PCRewrite`) |
 | CAT | control por PC del Kenwood TS-2000; protocolo 0 de rigctld de hamlib |
 | NMEA | NMEA 0183 4.11 (lectura: indicador de modo de RMC, calidad de GGA, GNS, ZDA, IDs de sistema 1-6); salida: WPL, PKWDWPL de Kenwood, DSC, RMB |
+| AIS | mensajes 1-3, 5, 14, 18, 19, 21 y 24 de UIT-R M.1371-5 en `!AIVDM` / `!AIVDO` (IEC 61162-1); disposición de bits según la documentación AIVDM de gpsd |
 | KISS | KISS (Chepponis / Karn) |
 
 ## 7. Mapa de memoria de los ajustes de APRS+
 
-Las filas de *Settings* (86 filas, `NSET <= 91`) se guardan en `saved`: la fila *i* < 19 en `saved.v[i]`; 19-27 en `x[32+i]`; 28-39 en `x[160+i]`; 40-64 en `x[165+i]`; desde 65 en `x[86+i]`. Otros bytes de APRS+:
+Las filas de *Settings* (87 filas, `NSET <= 91`) se guardan en `saved`: la fila *i* < 19 en `saved.v[i]`; 19-27 en `x[32+i]`; 28-39 en `x[160+i]`; 40-64 en `x[165+i]`; desde 65 en `x[86+i]`. Otros bytes de APRS+:
 
 | Bytes | Contenido |
 |---|---|
@@ -239,6 +256,7 @@ Las filas de *Settings* (86 filas, `NSET <= 91`) se guardan en `saved`: la fila 
 | `x[167]` | KISS on |
 | `x[168]` | NMEA talker |
 | `x[169]` | NMEA waypoints |
+| `x[170]` | AIS alarm |
 | `x[177]` | canal automático de LSD |
 | `x[178..185]` | dos MMSI (u32 little-endian) |
 | `x[186..187]` | saltos de zona |

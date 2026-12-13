@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WaveX DM-32 simulator: the firmware's screens on a PC. Usage: sim "key key ..." out.rgb565
 // Keys: 0-9 * # ok back up down p1 p2 sk1 sk2. Writes the 240 x 320 panel as RGB565, little endian.
+#include "../src/ais.h"
+#include "../src/aprs.h"
 #include "../src/pcread.h"
 #include <stdio.h>
 #include <string.h>
@@ -288,6 +290,21 @@ int main(int argc, char **argv)
 				for (int k = 0; k < 10; k++) ui_tick(1000);
 				x = 0; memcpy(b, in, sizeof in); for (int i = 1; i < (int)sizeof in; i++) x ^= in[i]; b[sizeof in] = (uint8_t)x; dsc_inject(b, (int)sizeof in + 1);
 				for (int k = 0; k < 3; k++) ui_tick(100);
+				continue;
+			}
+			if (!strncmp(t, "ais:", 4)) {	// EA7JRS: tests: an AIS sentence as from a receiver on the cable (port.c's path)
+				static char ab[240]; static ais_asm_t aa = { ab, sizeof ab, 0, 0, 0, 0 }; ais_msg_t m;
+				if (ais_sentence(&aa, t + 4, &m)) aprs_heard_ais(&m);
+				continue;
+			}
+			if (!strcmp(t, "alerts")) { const char *ui_demo_alert(int *); int n; const char *ti = ui_demo_alert(&n); printf("alerts=%d:%s|", n, ti); continue; }	// EA7JRS: tests
+			if (!strcmp(t, "nsta")) { printf("nsta=%d|", nstations); continue; }	// EA7JRS: tests: stations in the APRS list
+			if (!strcmp(t, "aisdemo")) {	// EA7JRS: pictures: a ship coming at you 1.5 nm north, its name, an AIS-SART 3 nm east
+				static const char *const l[] = { "!AIVDM,1,1,,A,15M:IfPP1pre>SPGCo>725`00000,0*24",
+					"!AIVDM,2,1,3,A,55M:IfP2;=`1L@?7;?@mJ0QDA<tp00000000001600000000000000000000,0*47", "!AIVDM,2,2,3,A,00000000000,2*27",
+					"!AIVDM,1,1,,A,1>M;`h>P00reQp`GBt`00?v00000,0*07" };
+				static char ab[240]; static ais_asm_t aa = { ab, sizeof ab, 0, 0, 0, 0 }; ais_msg_t m;
+				for (int i = 0; i < 4; i++) if (ais_sentence(&aa, l[i], &m)) { aprs_heard_ais(&m); for (int k = 0; k < 20; k++) ui_tick(10); }
 				continue;
 			}
 			if (!strcmp(t, "b406demo")) {	// EA7JRS: pictures: two 406 MHz beacons heard (an EPIRB off New York, a self-test)

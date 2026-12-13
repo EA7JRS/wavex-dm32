@@ -189,11 +189,15 @@ Tools > **Marine DSC**: ITU-R M.493 on VHF channel 70 (156.525 MHz), receive onl
 
 `src/dsc.c`, `src/dscapp.inc`.
 
-### 6.3 Weather — sent to WaveX
+### 6.3 AIS from a receiver on the cable — in this fork
+
+The radio cannot hear AIS (GMSK 9600 on 161.975 / 162.025 MHz needs a flat discriminator ±10 kHz wide; the FD6818 gives 8 kHz voice audio). With Cable = **NMEA out**, an AIS receiver on the cable (dAISy, the APRS LoRa+ MAPRS transponder, a plotter's AIS out through a multiplexer...) gives it `!AIVDM` sentences: messages 1-3, 5, 14, 18, 19, 21 and 24 are read (`src/ais.c`). Ships go to the APRS list by MMSI with their name, speed and course (the nearest 8; an active SART always), with GO TO. An active **AIS-SART, MOB or EPIRB-AIS** opens the alert window in red; Settings > Scan & more > **AIS alarm** (CPA 0.5 / 1 / 2 nm within 20 minutes) opens it in orange for a **collision risk**, from your GPS course and speed (`src/aisin.inc`). Layouts: [Specifications §5.8](SPECIFICATIONS.md#58-ais-in-cable--nmea-out).
+
+### 6.4 Weather — sent to WaveX
 
 Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, the strongest first), **Alerts** (SAME headers decoded: what, issued, for how long, where, by whom), **APRS** (weather stations heard, nearest first, anywhere in the world), **Area** (up to four SAME county codes; with any set, only those alerts sound). `src/weather.inc`, `src/same.c`.
 
-### 6.4 SSTV and SSDV
+### 6.5 SSTV and SSDV
 
 - **SSTV** (app): Martin M1, Scottie S1, Robot 36, PD 120. The radio stays in FM while open.
 - **SSDV images** (Tools) — sent to WaveX: pictures sent in FSK by the APRS LoRa+ tracker and app (4800 bd ±1.2 kHz or 2400 bd), drawn as packets arrive, kept in flash; 434.000 MHz or the channel you are on. E.g. an eQSL from the APRS LoRa+ app.

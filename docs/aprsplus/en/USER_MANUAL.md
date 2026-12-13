@@ -81,7 +81,7 @@ OK, then SETUP (gear). Up/Down pick a row, OK/P2 next value, P1 previous, Back l
 | DMR & digital | Color code, Timeslot, Talkgroup, Trunking, **Roaming** (Off / On / Keep TG), **Roam below**, **Roam after**, Talk tone, **Mic TX** (digital), **RX AGC**, **RX gain**, Decoders, Call freq, **Share GPS**, **SMS format** (ETSI IP / Motorola), Send alias, **DG-ID RX** |
 | Display & sound | Theme (**APRS+ auto, light, dark, amber, red, green, blue**), Brightness, Backlight, When idle, **LED** (All), Clock, Time zone, Start-up sound, End beep |
 | Lock & power | Auto lock, Power-on PIN, Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim |
-| Scan & more | Resume, Scan, Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive, Freq trim, GPS, Text alerts, **Cable**, **KISS on** (APRS / Channel), **NMEA talker** (As sent / GP), **NMEA waypoints** (Off / GPWPL / Kenwood) |
+| Scan & more | Resume, Scan, Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive, Freq trim, GPS, Text alerts, **Cable**, **KISS on** (APRS / Channel), **NMEA talker** (As sent / GP), **NMEA waypoints** (Off / GPWPL / Kenwood), **AIS alarm** (Off / CPA 0.5, 1, 2 nm) |
 | Keys | SK1 key, SK2 key, SK1 hold, SK2 hold, P1 hold, P2 hold |
 | Zones & region | WaveX zone, Old zones, Time zone, **Region** (Auto, IARU R1/R2/R3), **APRS** frequency, **APRS path**, CB band |
 | About | version, CPU, DSP/FPU |
@@ -149,6 +149,20 @@ What the plotter gets besides your position:
 | The destination of GO TO (`$GPRMB`): range, bearing, closing speed | GO TO on a card, a waypoint, a VOR, a beacon or a DSC call |
 
 Waypoints go out when a station is heard with a new position, and all of them again every 5 minutes. A line garbled by the GPS module is not passed on.
+
+### 7.2 AIS from a receiver on the cable
+
+The radio cannot receive AIS on the air, but it reads what an **AIS receiver** sends on the cable (`!AIVDM` sentences): a dAISy, the APRS LoRa+ MAPRS transponder, or a plotter's AIS output through a computer, a Raspberry Pi or an NMEA multiplexer.
+
+1. Settings > Scan & more > **Cable = NMEA out** (the same cable takes AIS in and gives NMEA out).
+2. The receiver's NMEA output at **115200** baud into the cable.
+3. Settings > Scan & more > **AIS alarm**: *Off*, or the closest approach that sets off the collision alarm (CPA 0.5, 1 or 2 nm within 20 minutes).
+
+<img src="../img/ais_collision.png" width="200" alt="AIS collision risk"> <img src="../img/ais_alert.png" width="200" alt="AIS-SART active"> <img src="../img/ais_card.png" width="200" alt="A ship's card">
+
+- Ships appear in the **APRS list and map** by MMSI, with their name (once their static message arrives), speed and course; GO TO points the compass at them. The nearest 8 are kept.
+- An active **AIS-SART, MOB or EPIRB-AIS** opens the alert window in red.
+- **AIS COLLISION RISK** (orange): a ship whose closest point of approach falls under your AIS alarm within 20 minutes, from your GPS course and speed and its own. It needs a GPS fix.
 
 ## 8. Satellites
 
@@ -343,6 +357,7 @@ High gives 5 W; Settings > Channel > High power > 8-9 W for the PA's top.
 | No APRS beacon | callsign set, Beacon On, GPS fix, APRS frequency inside a data segment of your region |
 | D-RATS sends nothing | D-STAR channel, Cable = D-RATS, channel clear |
 | The radio is slow to follow Doppler | normal: it retunes only when the frequency changes; the program should send every 1-2 s |
+| No AIS ships | Cable = NMEA out; the receiver at 115200 into the cable; sentences start with `!AIVDM` |
 | The plotter shows nothing | Cable = NMEA out; the plotter's port at 115200; NMEA talker = GP for old programs; NMEA waypoints not Off for stations |
 | Need logs for a bug report | Cable = Debug log, any serial terminal at 115200 |
 

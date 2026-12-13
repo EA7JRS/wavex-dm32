@@ -12,6 +12,7 @@
 #include "radio.h"
 #include "rf.h"
 #include "gps.h"
+#include "ais.h"
 #include "geo.h"
 #include "settings.h"
 #include "flash.h"
@@ -627,6 +628,58 @@ void aprs_inject(const char *tnc2, int kind)	// the simulators and the web emula
 	int n = ax25_from_tnc2(tnc2, f, sizeof inj_f);
 	if (n) on_frame(f, n, kind, 0);
 }
+// EA7JRS: a ship heard by an AIS receiver on the cable (ais.c): in the list by its MMSI, its name (when a static
+// message has given it) kept as the comment. At most 8 of them, the nearest: a busy harbour does not push the APRS
+// stations out. An active AIS-SART, MOB or EPIRB-AIS always gets in, as an emergency
+static uint32_t ais_q[4]; static int ais_qn;	// ships with a new position, for ui.c's alerts
+void aprs_heard_ais(const ais_msg_t *m)
+{
+	char k[10]; uint32_t v = m->mmsi;
+	for (int i = 8; i >= 0; i--) { k[i] = (char)('0' + v % 10); v /= 10; }
+	k[9] = 0;
+	station_t *s = 0;
+	for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, k)) s = &stations[i];
+	if (m->has_name || m->has_call) {		// a static message: the name and call of one already in the list
+		if (!s) return;
+		char t[28], *p = t; const char *w = m->has_name ? m->name : m->call;
+		while (*w && p < t + 20) *p++ = *w++;
+		if (m->has_name && m->has_call && p < t + 26) { *p++ = ' '; for (w = m->call; *w && p < t + 27; ) *p++ = *w++; }
+		*p = 0;
+		strcpy(s->text, t); changed = 1;
+		if (!m->has_pos) return;
+	}
+	if (!m->has_pos) return;
+	int sart = ais_sart(m);
+	if (!s) {
+		int n = 0, far = -1; uint32_t fm = 0, dm = gps.had_fix ? geo_metres_e5(gps.lat_e5, gps.lon_e5, m->lat_e5, m->lon_e5) : 0;
+		for (int i = 0; i < nstations; i++) {
+			if (stations[i].kind != RXK_AIS) continue;
+			n++;
+			uint32_t d = gps.had_fix && stations[i].lat_e5 != 0x7FFFFFFF ? geo_metres_e5(gps.lat_e5, gps.lon_e5, stations[i].lat_e5, stations[i].lon_e5) : 0;
+			if (!(stations[i].flags & ST_EMERG) && (far < 0 || d >= fm)) { far = i; fm = d; }
+		}
+		if (n >= 8) {
+			if (far < 0 || (!sart && dm >= fm)) return;	// farther than every ship kept
+			s = &stations[far];
+			memset(s, 0, sizeof *s); strcpy(s->call, k); s->alt = -32768; s->wx_temp = APRS_NOTEMP; s->wx_hum = -1; s->wx_dir = -1; s->wx_wind = 255;
+		} else s = st_get(k);
+		const char *w = sart == 1 ? "AIS-SART ACTIVE" : sart == 2 ? "AIS-SART test" : m->type == 21 ? "AIS aid to navigation" : m->type >= 18 ? "AIS class B" : "AIS class A";
+		strcpy(s->text, w);
+	}
+	s->count++; hhmm(&s->hour, &s->minute); s->kind = RXK_AIS;
+	s->via[0] = 0; s->flags &= (uint8_t)~(ST_DIGI | ST_EMERG);
+	if (sart == 1) s->flags |= ST_EMERG;
+	s->lat_e5 = m->lat_e5; s->lon_e5 = m->lon_e5; s->alt = -32768;
+	s->speed = (int16_t)(m->has_mov ? m->sog_kn10 * 1852 / 10000 : -1);
+	s->course = (int16_t)(m->has_mov ? m->cog10 / 10 : -1);
+	uint32_t p3 = m->mmsi / 1000000u;
+	s->sym_t = sart ? '\\' : m->type == 21 ? '\\' : '/';
+	s->sym_c = sart ? '!' : m->type == 21 ? 'N' : p3 == 111 ? '^' : 's';	// an emergency, a navigation buoy, a SAR aircraft, a ship
+	changed = 1;
+	if (ais_qn < 4) ais_q[ais_qn++] = m->mmsi;	// for the alerts (SART, collision): ui.c
+	else if (sart == 1) ais_q[3] = m->mmsi;		// (full: an emergency takes the last place)
+}
+uint32_t aprs_ais_new(void) { if (!ais_qn) return 0; uint32_t v = ais_q[0]; ais_qn--; for (int i = 0; i < ais_qn; i++) ais_q[i] = ais_q[i + 1]; return v; }
 // EA7JRS: a Yaesu radio's position heard in C4FM (its GPS inside the voice): on the list as a station, and for the
 // group watch, as an APRS beacon would be. Its symbol by the model: a car for the mobiles, a house for the FT-991A,
 // a repeater for the DR-1X / DR-2X, a person for the handhelds

@@ -189,11 +189,15 @@ El demodulador tomaba la polaridad de la sincronía de donde empezaba la trama a
 
 `src/dsc.c`, `src/dscapp.inc`.
 
-### 6.3 Meteorología — enviado a WaveX
+### 6.3 AIS de un receptor en el cable — solo en este fork
+
+La radio no puede oír AIS (el GMSK a 9600 en 161,975 / 162,025 MHz necesita un discriminador plano de ±10 kHz; el FD6818 da audio de voz de 8 kHz). Con *Cable = **NMEA out***, un receptor AIS en el cable (dAISy, el transpondedor APRS LoRa+ MAPRS, la salida AIS de un plotter a través de un multiplexor...) le da sentencias `!AIVDM`: se leen los mensajes 1-3, 5, 14, 18, 19, 21 y 24 (`src/ais.c`). Los barcos entran en la lista APRS por su MMSI con su nombre, velocidad y rumbo (los 8 más cercanos; un SART activo siempre), con GO TO. Un **AIS-SART, MOB o EPIRB-AIS** activo abre la ventana de alerta en rojo; *Settings > Scan & more > **AIS alarm*** (CPA 0,5 / 1 / 2 mn en menos de 20 minutos) la abre en naranja por **riesgo de abordaje**, con tu rumbo y velocidad del GPS (`src/aisin.inc`). Formatos: [Especificaciones §5.8](ESPECIFICACIONES.md#58-entrada-ais-cable--nmea-out).
+
+### 6.4 Meteorología — enviado a WaveX
 
 App Weather, cuatro páginas (P1/P2): **NOAA** (siete canales con un S-metro cada uno, el más fuerte primero), **Alerts** (cabeceras SAME decodificadas: qué, emitida, cuánto dura, dónde, quién), **APRS** (estaciones meteorológicas oídas, la más cercana primero, en cualquier parte del mundo), **Area** (hasta cuatro códigos de condado SAME; con alguno puesto, solo suenan sus avisos). `src/weather.inc`, `src/same.c`.
 
-### 6.4 SSTV y SSDV
+### 6.5 SSTV y SSDV
 
 - **SSTV** (app): Martin M1, Scottie S1, Robot 36, PD 120. La radio se queda en FM mientras está abierta.
 - **SSDV images** (*Tools*) — enviado a WaveX: imágenes enviadas en FSK por el tracker y la app APRS LoRa+ (4800 bd ±1,2 kHz o 2400 bd), dibujadas según llegan los paquetes y guardadas en flash; en 434,000 MHz o en el canal en que estés. Por ejemplo, una eQSL desde la app APRS LoRa+.

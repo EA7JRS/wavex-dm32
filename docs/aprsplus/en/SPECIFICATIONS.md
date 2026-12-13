@@ -21,8 +21,8 @@
 | GPS | ATGM336H GNSS module on the board (GPS, GLONASS, BeiDou, Galileo; QZSS and NavIC as "other"), NMEA 0183 |
 | Programming cable | UART0, 115200 8N1 (K1 plug) |
 | Program flash | 0xDC000 = 901 120 bytes for the firmware |
-| Firmware size | 854 660 bytes (`firmware/wavex-dm32-1.4.1-aprsplus.bin`), about 46 KB free |
-| RAM for the stack | 4 568 bytes free; deepest call chain plus deepest interrupt 3 840 bytes; margin 728 bytes (`tools/stack_depth.sh`) |
+| Firmware size | 858 804 bytes (`firmware/wavex-dm32-1.4.1-aprsplus.bin`), about 42 KB free |
+| RAM for the stack | 4 532 bytes free; deepest call chain plus deepest interrupt 3 872 bytes; margin 660 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frequencies and power
 
@@ -69,6 +69,7 @@
 | SSDV FSK | yes | no | 4800 bd ±1.2 kHz or 2400 bd, sync 2D D4, Reed-Solomon |
 | Cospas-Sarsat 406 MHz | yes | no | first generation, 400 bit/s biphase-L |
 | Marine DSC | yes | no | ITU-R M.493, VHF channel 70, 1200 bd FSK |
+| AIS | from the cable only | no | `!AIVDM` / `!AIVDO` from an external AIS receiver; the radio cannot hear AIS (GMSK 9600 needs a ±10 kHz flat discriminator, the FD6818 gives 8 kHz voice audio) |
 | MCW (CW as a 700 Hz tone on FM) | yes (decoder) | yes | CW beacon, fox, ARTS identification |
 
 ## 4. Measured performance (on the PC)
@@ -84,6 +85,7 @@
 | 406 MHz (`tests/b406_test.c`) | 37 of 40 bursts at C/N 10 dB with the beacon clock 1 % off |
 | D-STAR slow data (`tests/dvdata_test.c`) | 545 bytes, every byte value, out the same; about 700 bit/s net |
 | NMEA (`tests/gps_test.c`, `tests/nmea_gen_test.c`, `tests/nmeaout_test.sh`) | 47 + 14 + 8 checks: RMC mode, GGA quality, GNS, ZDA, NavIC; sentences against checksums worked out apart |
+| AIS (`tests/ais_test.c`, `tests/aisin_test.sh`) | 25 + 6 checks: gpsd's examples of types 1, 5, 18, 24 decoded to the values it documents; 14, 19, 21 from a separate encoder; CPA; SART; the nearest eight ships kept |
 | CAT (`tests/cat_test.c`) | 41 checks; the APRS LoRa+ Rotor box's Kenwood and rigctl engines in a loop: 17/17 and 15/15 |
 
 ## 5. The programming cable
@@ -96,7 +98,7 @@ Settings > Scan & more > **Cable** chooses what the cable does. All modes run at
 | Hotspot | MMDVM modem for MMDVMHost / Pi-Star (DMR simplex, TS2) |
 | KISS TNC | KISS for APRS and packet programs (see 5.2) |
 | CAT | Kenwood TS-2000 commands (see 5.3) |
-| NMEA out | the GPS sentences (checked, talker GP optional) and the radio's own: waypoints, DSC calls, GO TO (see 5.7) |
+| NMEA out | the GPS sentences (checked, talker GP optional) and the radio's own: waypoints, DSC calls, GO TO; in, AIS from a receiver (see 5.7, 5.8) |
 | Network | PPP: the radio at 10.73.0.1, status page on port 80, rigctld on port 4532 (see 5.4), the debug log at `http://10.73.0.1/log` |
 | Debug log | text lines of what the radio does; the last 2 KB kept in RAM |
 | D-RATS | the cable as a D-STAR data port, as an ICOM radio's (see 5.5) |
@@ -200,6 +202,20 @@ Between the GPS's lines the radio writes its own, one every 200 ms at most:
 
 Names: up to 9 characters, `,` → `|`, `*` → `~`, other reserved characters → `_`. 406 MHz beacons are named `406` + six characters of the Hex ID; self-tests are not sent. The `$CDDSC` layout is the APRS LoRa+ app's (IEC 61162-1 not read): to be checked against a marine radio's output. A DSC call's working channel is not in the sentence.
 
+### 5.8 AIS in (Cable = NMEA out)
+
+What comes in on the cable in NMEA out is read too: `!AIVDM` / `!AIVDO` lines (checksum right, at most 82 characters; LF alone taken), messages in parts joined (one at a time, as receivers send them).
+
+| Message | Read |
+|---|---|
+| 1, 2, 3 (class A position) | MMSI, navigational status, position, SOG, COG, heading |
+| 18 (class B position), 19 (class B extended) | position, SOG, COG, heading; 19 also name and ship type |
+| 5 (static and voyage), 24 (class B static) | name, call sign, ship type |
+| 21 (aid to navigation) | name, type, position |
+| 14 (safety text) | the text ("SART ACTIVE", "MOB TEST") |
+
+Ships go to the APRS list by MMSI, the name as the comment, kind "AIS". At most 8 ships, the nearest (a busy harbour does not push the APRS stations out); an active AIS-SART always gets in. Alerts: an active AIS-SART (MMSI 970), MOB (972) or EPIRB-AIS (974) — navigational status 14, or not 15 — opens the alert window in red; with Settings > Scan & more > **AIS alarm** = CPA 0.5 / 1 / 2 nm, a ship whose closest point of approach comes under it within 20 minutes (from your GPS course and speed) opens it in orange. AIS ships are not sent back out as waypoints (the plotter has them). The line and the multi-part payload use the KISS input's memory (KISS is off in this mode).
+
 ## 6. Formats and protocols
 
 | Function | Standard / source |
@@ -218,11 +234,12 @@ Names: up to 9 characters, `,` → `|`, `*` → `~`, other reserved characters �
 | Reflectors | ircDDBGateway / DStarGateway, M17Gateway, P25Gateway, NXDNGateway, YSFGateway / DGIdGateway, DMRGateway (DMR+: 4001-4999, status 5000, unlink 4000, `PCRewrite` prefix) |
 | CAT | Kenwood TS-2000 PC control; hamlib rigctld protocol 0 |
 | NMEA | NMEA 0183 4.11 (reading: RMC mode indicator, GGA quality, GNS, ZDA, system IDs 1-6); out: WPL, Kenwood PKWDWPL, DSC, RMB |
+| AIS | ITU-R M.1371-5 messages 1-3, 5, 14, 18, 19, 21, 24 in `!AIVDM` / `!AIVDO` (IEC 61162-1); bit layout as gpsd's AIVDM documentation |
 | KISS | KISS (Chepponis / Karn) |
 
 ## 7. Memory map of the APRS+ settings
 
-Settings rows (86 rows, `NSET <= 91`) are kept in `saved`: row *i* < 19 in `saved.v[i]`; 19-27 in `x[32+i]`; 28-39 in `x[160+i]`; 40-64 in `x[165+i]`; from 65 in `x[86+i]`. Other APRS+ bytes:
+Settings rows (87 rows, `NSET <= 91`) are kept in `saved`: row *i* < 19 in `saved.v[i]`; 19-27 in `x[32+i]`; 28-39 in `x[160+i]`; 40-64 in `x[165+i]`; from 65 in `x[86+i]`. Other APRS+ bytes:
 
 | Bytes | Content |
 |---|---|
@@ -237,6 +254,7 @@ Settings rows (86 rows, `NSET <= 91`) are kept in `saved`: row *i* < 19 in `save
 | `x[167]` | KISS on |
 | `x[168]` | NMEA talker |
 | `x[169]` | NMEA waypoints |
+| `x[170]` | AIS alarm |
 | `x[177]` | DSC auto channel |
 | `x[178..185]` | two MMSIs (little-endian u32) |
 | `x[186..187]` | zone skips |

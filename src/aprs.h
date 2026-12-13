@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include "ax25.h"
 #include "aprs_fmt.h"
+#include "ais.h"
 
 #define APRS_TOCALL "APZWVX"	// the experimental APZ block (no registration); aprs-deviceid lists the registered ones
 
@@ -109,6 +110,8 @@ void aprs_samples(const int16_t *s, int n);	// 8 kHz receive audio
 void aprs_inject(const char *tnc2, int kind);	// the simulators: a frame in TNC2 text as if heard (kind: RXK_*)
 void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const char *radio);
 void aprs_heard_at(const char *call, int32_t lat_e5, int32_t lon_e5, int kind, const char *text, char sym_c);	// EA7JRS: a position heard outside APRS
+void aprs_heard_ais(const ais_msg_t *m);	// EA7JRS: a ship from an AIS receiver on the cable (Cable = NMEA out)
+uint32_t aprs_ais_new(void);		// EA7JRS: the MMSI of a ship with a new position (0: none), for the alerts
 void aprs_heard_tnc2(const char *tnc2, int kind);	// EA7JRS: an APRS packet heard outside APRS RF (D-PRS): listed, not digipeated nor answered
 int aprs_dprs_line(char *out, int max);	// EA7JRS: our position as a D-PRS line for D-STAR; 0 without a fix	// EA7JRS: a Yaesu radio's GPS in C4FM (radio: its model, 0 not known)
 void aprs_tick(uint32_t ms);		// from radio_tick: beacons, messages, acks, the digipeater, saving the settings
