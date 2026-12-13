@@ -182,6 +182,12 @@ Settings > DMR & digital > **DG-ID RX**: only transmissions with that DG-ID are 
 
 Tools > **Reflectors** on a digital channel: link, unlink, status and echo for D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (WIRES-X rooms, DG-ID), P25 and NXDN (talk group = reflector, 9999 unlink, 10 parrot), DMR (4000 unlink, 9990 parrot, DMR+). `src/gw.inc`.
 
+**WIRES-X and FCS rooms** — this fork (Tools > WIRES-X, YSF channel, through a node running YSFGateway):
+
+- **P1: all rooms** of the node and **P2: FCS rooms** (a WIRES-X search for "FCS"), 20 at a time with the total; Up/Down and OK connects to the one picked; P1/P2 in the list: the 20 before / after. The node's reply (about 1 KB in up to four blocks) is read as it arrives, with its checksum, into the scope's waterfall memory, so it costs no RAM.
+- **An FCS room by its number**: type three digits and `#` (290 → FCS00290). The radio sends the DTMF keys `A290` in its C4FM voice, as a Yaesu radio does, and YSFGateway links that FCS room. Five digits and `#` connect a room by its ID as before; `*` unlinks.
+- The DTMF keys are the AMBE+2 tone frames YSFGateway looks for, bit for bit (`tests/wiresx_test.c` runs YSFGateway's own DTMF rules on them); requests and long replies are checked against YSFGateway's WIRES-X code there too. `src/extras.inc`, `src/ysftx.c`, `src/ysf.c`.
+
 ### 5.6 Repeaters with their mode — in WaveX 1.5
 
 Zone > Repeaters: DMR, D-STAR, C4FM, P25, NXDN and M17 repeaters open in their mode with tones each way, color code, slot and talk group. Loaded with `tools/repeaters.html` from your RepeaterBook export (or CHIRP / Anytone CSV), nearest first, nothing uploaded.
@@ -239,6 +245,7 @@ Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, 
 | **Themes APRS+** — in 1.5 | Settings > Display & sound > Theme | APRS+ auto (sun at your position), light, dark, and night in amber, red, green or blue |
 | **Audio RX/TX** — in 1.5 | Settings > FM / DMR & digital | Mic TX for FM and its own for digital, RX AGC, RX gain, mic meter while transmitting FM |
 | **10/8/6/4 m receive** — sent | WaveX zone, Settings > Channel | calling channels, SSB step, HF/6m preamp offset |
+| **CB AM / FM** — this fork | Tools > CB, `#` | AM or FM for the CB channels at any time; kept until the CB band setting changes (then the band's own mode); AM chosen by hand also covers the UK 27/81 channels; receive only |
 | **High power** | Settings > Channel > High power | 1.5's row (Full / 5 W); this fork starts at 5 W, as both approvals rate the radio |
 | **Start-up logo** | start-up | APRS+ logo over *WaveX+*; in this fork only (a picture from WaveX's PC page still replaces it) |
 

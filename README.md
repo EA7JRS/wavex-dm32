@@ -184,14 +184,14 @@ The DM-32 has a colour screen, GPS, a DMR baseband and a fast processor, and the
 | 📞 **Call app** | Private DMR calls like a phone: keypad, ringing, answer and decline, recents and redial. Call sign and name from the DMR ID database, with distance and direction. |
 | 📶 **DMR** | Tier II voice, talkgroups, contacts, talker alias, roaming, emergency, call alert, radio check, Tier III trunking receive, privacy with your own keys. Answers the radio checks, call alerts and texts of Baofeng's own firmware and the other makes. |
 | 🚓 **P25 and trunking** | P25 Phase 1 receive and conventional transmit; P25 trunking receive follows the control channel and its alternates, with talkgroup hold and lockout. |
-| 🔀 **More digital modes** | NXDN 4800/9600 with trunking receive, Yaesu System Fusion with **WIRES-X room control**, M17 (Codec 2), D-STAR, dPMR receive, reflector linking through hotspots. |
+| 🔀 **More digital modes** | NXDN 4800/9600 with trunking receive, Yaesu System Fusion with **WIRES-X room control** (room lists, FCS rooms by number), M17 (Codec 2), D-STAR, dPMR receive, reflector linking through hotspots. |
 | 📡 **Repeaters near you** | Type your ZIP code at [wavexradio.com/dm32/repeaters](https://wavexradio.com/dm32/repeaters): the repeaters around you go into the radio, and it shows the nearest by GPS with offset, tone, distance and direction. No reflash. |
 | 🛰 **Satellites** | Fresh orbits from the website; the radio works out the passes to the second, points you and follows Doppler on both links. APRS through the ISS. |
 | 🧰 **WaveX CPS** | Plug in the cable and open [wavexradio.com/dm32/cps](https://wavexradio.com/dm32/cps): zones and channels (import from CHIRP), repeaters, satellites, contacts and the DMR ID database, settings, Studio and live tools, all without reinstalling. The classic [My radio](https://wavexradio.com/dm32/radio) page is still there, and the [Channel Manager](https://wavexradio.com/dm32/manager) works offline. |
 | 🌐 **Network on the cable** | The radio as a live web page at 10.73.0.1 over the programming cable, and rigctld on port 4532 for ham programs. Also MMDVM hotspot, KISS TNC and CAT. |
 | 📍 **GPS, APRS, waypoints** | Position, grid, compass, APRS with smart beaconing, waypoints with distance and direction, Share GPS over DMR. |
 | 📈 **Scope, signal graph, hunt** | Spectrum scope with waterfall, marker, S units and peak hold, needle S-meter, signal graph, fox hunt with mode detection and a list of what it found, tone finder, VOR. |
-| 📻 **Analog and extras** | FM with CTCSS/DCS, roger, 1750 Hz, air band and CB receive (AM), wide receive to 1300 MHz, broadcast FM with RDS and presets, NOAA weather with SAME alerts, POCSAG and FLEX pagers, SSTV send and receive, SSDV, Morse with a CW beacon and fox. |
+| 📻 **Analog and extras** | FM with CTCSS/DCS, roger, 1750 Hz, air band and CB receive (AM or FM, `#`), wide receive to 1300 MHz, broadcast FM with RDS and presets, NOAA weather with SAME alerts, POCSAG and FLEX pagers, SSTV send and receive, SSDV, Morse with a CW beacon and fox. |
 | 🎮 **Games** | Snake, Tetris, Flappy and Pac-Man. On a DMR radio. |
 
 Full list: **[docs/FEATURES.md](docs/FEATURES.md)**

@@ -123,7 +123,7 @@ static int fich(const uint8_t *in)
 	uint8_t f[6] = { (uint8_t)(b[0] >> 4), (uint8_t)(b[0] << 4 | b[1] >> 8), (uint8_t)b[1], (uint8_t)(b[2] >> 4), (uint8_t)(b[2] << 4 | b[3] >> 8), (uint8_t)b[3] };
 	uint16_t c = crc16(f, 4);
 	if (f[4] != (uint8_t)(c >> 8) || f[5] != (uint8_t)c) return 0;
-	ysf.fi = f[0] >> 6; ysf.fn = (f[1] >> 3) & 7; ysf.ft = f[1] & 7; ysf.dt = f[2] & 3; ysf.dgid = f[3] & 0x7F;
+	ysf.fi = f[0] >> 6; ysf.fn = (f[1] >> 3) & 7; ysf.ft = f[1] & 7; ysf.dt = f[2] & 3; ysf.dgid = f[3] & 0x7F; ysf.bn = f[0] & 3; ysf.bt = f[1] >> 6;
 	return 1;
 }
 static int dch(const uint8_t *in, const uint8_t *wts, int len, int nine, uint8_t *data)
@@ -137,6 +137,7 @@ static int dch(const uint8_t *in, const uint8_t *wts, int len, int nine, uint8_t
 	return 1;
 }
 static void wx_frame(const uint8_t *pl);
+static void wl_end(int how);
 static void callsign(char *dst, const uint8_t *src)
 {
 	int n = 0;
@@ -223,6 +224,7 @@ static void frame(const int8_t *s, int n)
 		for (int i = 0; i < 5; i++) { memcpy(c1 + 9 * i, pl + 18 * i, 9); for (unsigned q = 0; q < 72; q++) wbuf[72 * i + q] = wt(relp(pl + 18 * i, q)); }
 		if (dch(c1, wbuf, 20, 1, d)) { callsign(ysf.dst, d); callsign(ysf.src, d + 10); ysf.ids++; }
 		ysf.active = ysf.fi == 0;
+		if (ysf.fi == 2) wl_end(2);		// EA7JRS: a rooms' list still arriving: cut short
 		return;
 	}
 	if (ysf.fi != 1) return;
@@ -268,14 +270,64 @@ static void wx_reply(const uint8_t *d, int len)
 	if (ysf.wx_status == 3 && end >= 57 && wx_id(d + 36, &ysf.wx_room)) wx_text(ysf.wx_name, d + 41, 16);
 	ysf.wx_seq++;
 }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the rooms' list, "5D 46 5F 26" (YSFGateway's sendAllReply and
+// sendSearchReply): 29 bytes of heading (the total at 25-27), then a room every 50 bytes ('5' or '1', ID at 1-5, name
+// at 6-21, users at 22-24, description at 35-48), padded to 1029, ETX, the sum. Over several blocks of up to eight
+// frames: frame 1 of a block after the first gives 19 bytes (its first is a 0 put in). Read as it comes, one room at
+// a time, so no buffer of a kilobyte is needed; a frame missed ends it (done 2)
+ysf_wx_list_t *ysf_wx_list;
+static int wl_on, wl_pos, wl_bn, wl_fn, wl_etx; static uint8_t wl_sum;	// wl_on: a list arriving (wl_pos the byte)
+static void wl_end(int how) { if (wl_on && ysf_wx_list) { ysf_wx_list->done = (uint8_t)how; ysf_wx_list->seq++; } wl_on = 0; }
+static void wl_room(ysf_wx_list_t *L)
+{
+	const uint8_t *e = L->raw;
+	uint32_t id;
+	if ((e[0] != '5' && e[0] != '1') || !wx_id(e + 1, &id) || L->n >= 20) return;
+	ysf_wx_room_t *r = &L->r[L->n];
+	r->id = id; wx_text(r->name, e + 6, 16); wx_text(r->desc, e + 35, 14);
+	r->users = 0; for (int i = 22; i < 25; i++) if (e[i] >= '0' && e[i] <= '9') r->users = (uint8_t)(r->users * 10 + e[i] - '0');
+	L->n++; L->seq++;
+}
+static void wl_bytes(const uint8_t *d, int n)
+{
+	ysf_wx_list_t *L = ysf_wx_list;
+	for (int i = 0; i < n && wl_on; i++) {
+		uint8_t b = d[i];
+		if (!L || wl_pos > 1100) { wl_end(2); return; }
+		if (wl_etx) { wl_end(b == wl_sum ? 1 : 2); return; }
+		if (wl_pos < 29) { if (wl_pos >= 25 && wl_pos <= 27) L->total = (uint16_t)(L->total * 10 + (b >= '0' && b <= '9' ? b - '0' : 0)); }
+		else {
+			int at = (wl_pos - 29) % 50;
+			if (at == 0 && b == 3) wl_etx = 1;
+			else { L->raw[at] = b; if (at == 49) wl_room(L); }
+		}
+		wl_sum = (uint8_t)(wl_sum + b); wl_pos++;
+	}
+}
+static void wl_frame(int ok1, int ok2, const uint8_t *d1, const uint8_t *d2)
+{
+	if (ysf.fn == 1 && ysf.bn == 0) {
+		wl_on = 0;
+		if (!ok2 || !ysf_wx_list || d2[1] != 0x5D || d2[2] != 0x46 || d2[3] != 0x5F || d2[4] != 0x26) return;
+		ysf_wx_list->n = 0; ysf_wx_list->total = 0; ysf_wx_list->done = 0; ysf_wx_list->seq++;
+		wl_on = 1; wl_pos = 0; wl_sum = 0; wl_etx = 0; wl_bn = 0;
+	} else if (!wl_on) return;
+	else if (ysf.bn != wl_bn || ysf.fn != wl_fn || !ok2 || (ysf.fn > 1 && !ok1)) { wl_end(2); return; }
+	if (ysf.fn == 1) wl_bytes(ysf.bn ? d2 + 1 : d2, ysf.bn ? 19 : 20);
+	else { wl_bytes(d1, 20); wl_bytes(d2, 20); }
+	if (ysf.fn >= ysf.ft) { wl_bn++; wl_fn = 1; } else wl_fn = ysf.fn + 1;
+	if (wl_on && wl_bn > ysf.bt) wl_end(2);	// the last block over and no end seen
+}
 static void wx_frame(const uint8_t *pl)
 {
-	if (ysf.fn == 0 || ysf.ft < 2 || ysf.fn > ysf.ft) { if (ysf.fn != 0) wx_next = 0; return; }
+	if (ysf.fn == 0) return;
 	uint8_t c1[45], c2[45], d1[20], d2[20];
 	for (int i = 0; i < 5; i++) { memcpy(c1 + 9 * i, pl + 18 * i, 9); for (unsigned q = 0; q < 72; q++) wbuf[72 * i + q] = wt(relp(pl + 18 * i, q)); }
 	int ok1 = dch(c1, wbuf, 20, 1, d1);
 	for (int i = 0; i < 5; i++) { memcpy(c2 + 9 * i, pl + 18 * i + 9, 9); for (unsigned q = 0; q < 72; q++) wbuf[72 * i + q] = wt(relp(pl + 18 * i + 9, q)); }
 	int ok2 = dch(c2, wbuf, 20, 1, d2);
+	wl_frame(ok1, ok2, d1, d2);			// EA7JRS: a rooms' list
+	if (ysf.ft < 2 || ysf.fn > ysf.ft || ysf.bn) { wx_next = 0; return; }
 	if (ysf.fn == 1) { if (!ok2) { wx_next = 0; return; } wx_count = ysf.ft; wx_next = 2; memcpy(wx_buf, d2, 20); return; }
 	if (ysf.fn != wx_next || ysf.ft != wx_count || !ok1 || !ok2) { wx_next = 0; return; }
 	int at = (2 * ysf.fn - 3) * 20;

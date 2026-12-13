@@ -260,7 +260,7 @@ Settings rows (91 rows, `NSET <= 91`) are kept in `saved` as WaveX 1.5 keeps the
 | `x[174]` | NMEA waypoints |
 | `x[175]` | AIS alarm |
 | `x[176]` | (About's row: never written) |
-| `x[177]` | bit 0: Marine DSC's Auto channel; bits 4-7: the DMR+ gateway prefix |
+| `x[177]` | bit 0: Marine DSC's Auto channel; bits 1-2: CB radio's AM / FM (0 as the CB band, 1 AM, 2 FM); bits 4-7: the DMR+ gateway prefix |
 | `x[178..187]` | WaveX 1.5: the SAME county codes (four of 20 bits) |
 | flash `FLASH_XPLUS` / `FLASH_XPLUS2` (0xFBC000 / 0xFBD000) | the fork's own record (`src/xplus.c`), "LPS2" + count, two sectors used in turn, the newest good one read (a one-sector "PLUS" record from before is taken over): the two MMSIs (LE u32), the WaveX zone's skips 41..56, the custom APRS frequency |
 | crash log `stack_low` | the least stack ever left over under 256 bytes (0xFFFF none), kept over a restart (`main.c` stack_watch) |

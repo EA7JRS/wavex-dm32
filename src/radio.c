@@ -1645,20 +1645,38 @@ int radio_gw_send(const char *s, uint32_t n)
 	return ok;
 }
 // WIRES-X (YSF channel): a short Data FR transmission with the command; the node answers in kind (ysf.wx_*)
-int radio_ysf_wx(int cmd, uint32_t room)
+int radio_ysf_wx(int cmd, uint32_t room, const char *name)	// (EA7JRS: 4 the node's rooms, 5 a search by name; room: the first)
 {
 	static uint8_t serial;
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (digital_now() != 6) { why = "WIRES-X needs a YSF channel"; return 0; }
 	if (!saved.call[0]) { why = "Set your callsign (APRS app)"; return 0; }
-	uint8_t unit[20];
-	if (!ysftx_wx_unit(cmd, room, ++serial, unit)) { why = "Room ID: 5 digits"; return 0; }
+	uint8_t unit[60]; int len = ysftx_wx_req(cmd, room, name, ++serial, unit);
+	if (!len) { why = "Room ID: 5 digits"; return 0; }
 	ysftx_cfg_t c; memset(&c, 0, sizeof c);
 	for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
 	c.dgid = gw_dgid();
-	ysftx_wx(&c, unit);
+	ysftx_wx(&c, unit, len);
 	if (!phy_tx_begin(radio_tx_hz(), power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) { why = tx_policy() == 1 ? "Listen-only install" : "Out of TX band"; tune(); return 0; }
 	nx_tx = 4;				// the burst only: it ends by itself
+	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
+	return 1;
+}
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): DTMF keys to YSFGateway on a YSF channel, as a Yaesu radio sends them
+// in DN: "A" and three digits links an FCS room (A290: FCS00290), "#" and five a room by its ID, "#" alone unlinks.
+// Sent as a short talk (no microphone) that ends by itself
+int radio_ysf_dtmf(const char *keys)
+{
+	if (txing) { why = "Busy transmitting"; return 0; }
+	if (digital_now() != 6) { why = "DTMF needs a YSF channel"; return 0; }
+	if (!saved.call[0]) { why = "Set your callsign (APRS app)"; return 0; }
+	voice_stop();
+	ysftx_cfg_t c; memset(&c, 0, sizeof c);
+	for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
+	c.dgid = gw_dgid();
+	ysftx_dtmf(&c, keys);
+	if (!phy_tx_begin(radio_tx_hz(), power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) { why = tx_policy() == 1 ? "Listen-only install" : "Out of TX band"; tune(); return 0; }
+	nx_tx = 3;				// as a talk; it turns to its end once the keys are out (radio_tick)
 	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 	return 1;
 }
@@ -1946,6 +1964,7 @@ void radio_tick(uint32_t ms)
 		return;
 	}
 	if (nx_tx) {				// NXDN (1 talking, 2 ending) or YSF (3, 4) transmit: as P25's below
+		if (nx_tx == 3 && ysftx_dtmf_done()) nx_tx = 4;	// EA7JRS: DTMF keys to the gateway: they are out
 		int y = nx_tx >= 3, talking = nx_tx == 1 || nx_tx == 3 || nx_tx == 5 || nx_tx == 7;
 		if (nx_tx >= 7) dstartx_poll(); else if (nx_tx >= 5) m17tx_poll(); else if (y) ysftx_poll(); else nxdntx_poll();
 		phy_poll();

@@ -246,7 +246,7 @@ Notes: SSB is received as USB only (LSB is refused). The radio's transmit limits
 |---|---|
 | D-STAR | P1/P2 REF / XRF / DCS, digits the number, OK link; unlink, info, echo |
 | M17 | P1/P2 M17- / URF, type, OK link; UNLINK, INFO, ECHO |
-| YSF | WIRES-X rooms (Tools > WIRES-X) |
+| YSF | WIRES-X rooms (Tools > WIRES-X): P1 all rooms, P2 FCS rooms, OK connects; or three digits and `#` for an FCS room (290 → FCS00290, sent as DTMF), five digits and `#` a room ID, `*` off |
 | P25 / NXDN | the talk group is the reflector; 9999 unlinks, 10 parrot |
 | DMR | 4000 unlinks, 9990 parrot; **DMR+**: type 4001-4999, OK links; *Link status* (5000); *Gateway prefix* for DMRGateway. Talk on **TG9, TS2** |
 
@@ -311,7 +311,8 @@ P1/P2: the frequency (434.000 MHz or the channel you are on). `*`: 4800 / 2400 B
 | **Morse** | type and send; **Down**: CW beacon, fox and ARTS (below) |
 | S-meter | needle, peak, antenna check |
 | Waypoints | three places, GO TO |
-| DTMF dialer, WIRES-X | |
+| DTMF dialer, WIRES-X (see 11) | |
+| CB | the 40 channels, receive only; `#` AM / FM |
 | **Reflectors** | see 11 |
 | **SSDV images**, **Distress beacons**, **Marine DSC** | see 12, 13, 15 |
 | Network | the radio on the computer's network |
