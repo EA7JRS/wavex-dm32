@@ -373,6 +373,10 @@ static uint8_t *slot(int i) { return i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32
 // bit b of x[at] on (little-endian bit order)
 static uint32_t xbits(int at, int b, int n) { uint32_t v = 0; for (int i = 0; i < n; i++, b++) v |= (uint32_t)(saved.x[at + b / 8] >> (b % 8) & 1u) << i; return v; }
 static void xbits_set(int at, int b, int n, uint32_t v) { for (int i = 0; i < n; i++, b++) { uint8_t m = (uint8_t)(1u << (b % 8)); if (v >> i & 1u) saved.x[at + b / 8] |= m; else saved.x[at + b / 8] &= (uint8_t)~m; } }
+// EA7JRS: CB radio's AM / FM (# in Tools > CB): saved.x[177] bits 1-2, 0 as the CB band setting says, 1 AM, 2 FM
+#define CB_MOD ((int)xbits(177, 1, 2))
+static int cb_is_fm(void) { int m = CB_MOD, r = settings[SET_CBREG].v; return m ? m == 2 : r == 1 || r == 3 || r == 4; }
+static void cb_apply(void) { rf_cb_fm(cb_is_fm()); rf_cb_am_uk(CB_MOD == 1); }	// (AM chosen: up to 27.995 for the UK channels)
 // 1.5 (GitHub #67): Freq trim in 0.1 ppm steps. The row's own byte keeps the whole ppm as before (0, +1..+5, -5..-1:
 // 1.4.1 reads it the same way), and the tenths, -9..+9, sit in x[50] bits 0-4. P1 / P2 step 0.1 ppm, -5.0..+5.0
 static const int8_t trim_pp[11] = { 0, 1, 2, 3, 4, 5, -5, -4, -3, -2, -1 };
@@ -411,7 +415,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_APATH: aprs_set_path(v); break;	// 1.2
 	case SET_REGION: region_update(); break;
 	case SET_PAGERMODE: pager_mode = v; break;
-	case SET_CBREG: rf_cb_fm(v == 1 || v == 3); break;
+	case SET_CBREG: if (!restoring) xbits_set(177, 1, 2, 0); cb_apply(); break;	// (EA7JRS: a new band: its own AM or FM again)
 	case SET_ZOLD: radio_codeplug_hide(v); break;
 	case SET_ZWX: radio_scan_zone0(!v); break;	// 1.3: a hidden WaveX zone is not scanned by "All zones"
 	case SET_STEP: radio_set_step(step_hz[v]); break;
@@ -3285,6 +3289,7 @@ static void app_key(int k)
 		if (list_key(k)) { cb_i = lst_i; cb_draw(); break; }
 		cb_i = lst_i;
 		if (k == K_OK) { int was = vfo_clean(); radio_vfo(cb_hz(cb_i)); screen = S_HOME; home_draw(); vfo_clean_note(was); return; }
+		if (k == K_HASH) cb_mod_toggle();
 		break;
 	case A_CHANNELS:
 		if (ch_edit) {				// renaming a memory: multi-tap letters

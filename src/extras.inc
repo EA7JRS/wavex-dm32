@@ -64,7 +64,7 @@ static void ref_key(int k)
 	else return;
 	ref_draw();
 }
-// ---- CB: the 40 US channels, receive only (the radio may not transmit there), AM like most CB traffic ----
+// ---- CB: the 40 US channels, receive only (the radio may not transmit there), AM like most CB traffic; # AM / FM ----
 static const uint16_t cb_khz[40] = { 26965, 26975, 26985, 27005, 27015, 27025, 27035, 27055, 27065, 27075, 27085, 27105, 27115,
 	27125, 27135, 27155, 27165, 27175, 27185, 27205, 27215, 27225, 27255, 27235, 27245, 27265, 27275, 27285, 27295, 27305,
 	27315, 27325, 27335, 27345, 27355, 27365, 27375, 27385, 27395, 27405 };	// (23 sits between 25 and 26)
@@ -85,7 +85,13 @@ static void cb_row(int i, char *a, char *b)
 }
 static int cb_i = 18;
 static void cb_open(void) { list_set(40, cb_i, cb_row); }
-static void cb_draw(void) { int r = settings[SET_CBREG].v; list_draw("CB radio", r == 1 || r == 3 || r == 4 ? "OK: listen (FM, receive only)" : "OK: listen (AM, receive only)"); }
+static void cb_draw(void) { list_draw(cb_is_fm() ? "CB radio  FM" : "CB radio  AM", cb_is_fm() ? "OK: listen (receive only)  #: AM" : "OK: listen (receive only)  #: FM"); }
+static void cb_mod_toggle(void)		// EA7JRS: # in the list: AM <-> FM, kept (x[177] bits 1-2) until the CB band changes
+{
+	xbits_set(177, 1, 2, cb_is_fm() ? 1u : 2u); settings_dirty(); cb_apply();
+	radio_retune();			// on a CB channel now: heard the new way at once
+	cb_draw(); toast(cb_is_fm() ? "CB in FM" : "CB in AM");
+}
 
 // ---- Clone to radio: this radio's settings and channels to another WaveX DM-32 over a radio-to-radio cable ----
 static void clone_draw(void)
