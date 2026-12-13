@@ -405,6 +405,11 @@ static uint32_t ssb_step = 10;		// EA7JRS: the VFO's step in SSB (Settings > SSB
 void radio_ssb_step(uint32_t hz) { ssb_step = hz ? hz : 10; }
 static int vfo_ssb;			// the VFO receives SSB (Mode = SSB): receive only, the FD6818's baseband output
 static int vfo_am;			// 1.3: the VFO receives AM wherever it is (Mode = AM): receive only
+// EA7JRS: Mode CW: receives as SSB tuned 700 Hz below the dial (the carrier on the dial gives a 700 Hz note, read by
+// the Morse decoder) and sends A1A, an unmodulated carrier keyed on and off (rf_cw_key); band plan kind BP_CW
+static int vfo_cw;
+#define CW_PITCH 700u
+int radio_cw(void) { return vfo && vfo_cw; }
 static uint32_t base_rx(void) { return vfo ? vfo_hz : zone_chan(zone, idx)->rx; }
 static uint32_t base_tx(void) { return vfo ? (uint32_t)((int32_t)vfo_hz + vfo_offset) : zone_chan(zone, idx)->tx; }
 static uint32_t rx_now(void) { uint32_t r = base_rx(), t = base_tx(); return rpt_mode == 1 && t && t != r ? t : r; }
@@ -450,7 +455,7 @@ static void view(void)		// the home card
 {
 	if (vfo) {
 		strcpy(rv.name, "VFO");
-		rv.hz = rx_now(); rv.ch = 0; rv.mode = vfo_ssb ? 9 : vfo_dmr == 2 ? 3 : vfo_dmr == 3 ? 2 : vfo_dmr >= 4 ? vfo_dmr : vfo_dmr ? 1 : 0;	// 7 M17, 8 D-STAR, 9 SSB
+		rv.hz = rx_now(); rv.ch = 0; rv.mode = vfo_cw ? 11 : vfo_ssb ? 9 : vfo_dmr == 2 ? 3 : vfo_dmr == 3 ? 2 : vfo_dmr >= 4 ? vfo_dmr : vfo_dmr ? 1 : 0;	// 7 M17, 8 D-STAR, 9 SSB
 		rv.ts = (uint8_t)vfo_ts; rv.cc = (uint8_t)vfo_cc; rv.tg = vfo_tg;
 	} else {
 		const chan_t *c = zone_chan(zone, idx);
@@ -853,8 +858,9 @@ static void tune(void)
 	}
 	if (dmr_active()) dmr_stop();
 	// 1.1.3: a channel can receive AM or SSB on any frequency (am 1 / 2), as the VFO's Mode SSB does
-	{ const chan_t *c = vfo ? 0 : zone_chan(zone, idx); rf_ssb(vfo ? vfo_ssb : c->am == 2); rf_am(vfo ? vfo_am : c->am == 1); }
-	if (vfo) tune_to(rx_now(), vfo_wide, vfo_rtone);
+	{ const chan_t *c = vfo ? 0 : zone_chan(zone, idx); rf_ssb(vfo ? vfo_ssb || vfo_cw : c->am == 2); rf_am(vfo ? vfo_am : c->am == 1); }
+	if (vfo && vfo_cw) tune_to(rx_now() - CW_PITCH, 0, 0);	// (EA7JRS: CW)
+	else if (vfo) tune_to(rx_now(), vfo_wide, vfo_rtone);
 	else { const chan_t *c = zone_chan(zone, idx); tune_to(rx_now(), c->wide, c->rx_tone); }
 	view();
 }
@@ -874,7 +880,7 @@ int radio_tx_mw(void)
 int radio_sq_now(void) { return sq_now(); }
 void radio_set_dmr(int on, int cc, int ts, uint32_t tg)
 {
-	vfo_ssb = on == 9; vfo_am = on == 10; if (on >= 9) on = 0;	// Mode SSB, AM (1.3): analog receive modes of the VFO
+	vfo_ssb = on == 9; vfo_am = on == 10; vfo_cw = on == 11; if (on >= 9) on = 0;	// Mode SSB, AM (1.3): analog receive modes of the VFO; CW (EA7JRS)
 	vfo_dmr = on; vfo_cc = cc; vfo_ts = ts; vfo_tg = tg;
 	if (vfo) tune();
 }
@@ -900,7 +906,7 @@ void radio_toggle_vfo(void)
 void radio_step(int dir)
 {
 	if (vfo) {
-		uint32_t s = vfo_ssb ? ssb_step : step_hz;	// SSB by its own step (EA7JRS: Settings > SSB step, 10 Hz to start)
+		uint32_t s = vfo_ssb || vfo_cw ? ssb_step : step_hz;	// SSB by its own step (EA7JRS: Settings > SSB step, 10 Hz to start)
 		vfo_hz = dir > 0 ? vfo_hz + s : vfo_hz - s;
 		if (vfo_hz < 16000000) vfo_hz = 16000000;
 		if (vfo_hz > rf_rx_max()) vfo_hz = rf_rx_max();
@@ -935,20 +941,20 @@ void radio_set_wide(int w) { vfo_wide = (uint8_t)w; if (vfo) tune(); }
 void radio_set_tone(uint16_t t) { vfo_tone = t; if (vfo) tune(); }
 void radio_set_rtone(uint16_t t) { vfo_rtone = t; if (vfo) tune(); }
 // The Call app: what the radio was on, kept while it sits on the call channel, then put back
-static struct { int vfo, zone, idx, dmr, cc, ts, ssb, am, rpt; uint32_t hz, tg; int32_t offs; uint16_t tone, rtone; } before;
+static struct { int vfo, zone, idx, dmr, cc, ts, ssb, am, cw, rpt; uint32_t hz, tg; int32_t offs; uint16_t tone, rtone; } before;
 void radio_call_channel(uint32_t hz, int cc, int ts, uint32_t tg)
 {
 	before.vfo = vfo; before.zone = zone; before.idx = idx; before.dmr = vfo_dmr; before.cc = vfo_cc; before.ts = vfo_ts;
-	before.ssb = vfo_ssb; before.am = vfo_am; before.rpt = rpt_mode; before.hz = vfo_hz; before.tg = vfo_tg; before.offs = vfo_offset; before.tone = vfo_tone; before.rtone = vfo_rtone;
+	before.ssb = vfo_ssb; before.am = vfo_am; before.cw = vfo_cw; before.rpt = rpt_mode; before.hz = vfo_hz; before.tg = vfo_tg; before.offs = vfo_offset; before.tone = vfo_tone; before.rtone = vfo_rtone;
 	if (scanning) radio_scan(0);
-	vfo = 1; vfo_hz = hz; vfo_offset = 0; vfo_tone = vfo_rtone = 0; rpt_mode = 0; vfo_ssb = 0; vfo_am = 0;
+	vfo = 1; vfo_hz = hz; vfo_offset = 0; vfo_tone = vfo_rtone = 0; rpt_mode = 0; vfo_ssb = 0; vfo_am = 0; vfo_cw = 0;
 	vfo_dmr = 1; vfo_cc = cc; vfo_ts = ts; vfo_tg = tg;
 	tune(); view();
 }
 void radio_call_restore(void)
 {
 	vfo = before.vfo; zone = before.zone; idx = before.idx; vfo_dmr = before.dmr; vfo_cc = before.cc; vfo_ts = before.ts;
-	vfo_ssb = before.ssb; vfo_am = before.am; rpt_mode = before.rpt; vfo_hz = before.hz; vfo_tg = before.tg; vfo_offset = before.offs; vfo_tone = before.tone; vfo_rtone = before.rtone;
+	vfo_ssb = before.ssb; vfo_am = before.am; vfo_cw = before.cw; rpt_mode = before.rpt; vfo_hz = before.hz; vfo_tg = before.tg; vfo_offset = before.offs; vfo_tone = before.tone; vfo_rtone = before.rtone;
 	tune(); view();
 }
 // EA7JRS: CAT (hamlib's rigctld, the APRS LoRa+ Rotor box's Doppler): the VFO on rx, transmitting on tx, without
@@ -1079,7 +1085,7 @@ int radio_ptt(int down)
 	if (vfo && vfo_am) { why = "AM is receive only"; return 0; }
 	if (!vfo && zone_chan(zone, idx)->am) { why = zone_chan(zone, idx)->am == 2 ? "SSB is receive only" : "AM is receive only"; return 0; }	// 1.1.3
 	if (!vfo && !zone_chan(zone, idx)->tx) { why = "Receive-only channel"; return 0; }
-	{ int k = next_kind ? next_kind : digital_now() ? BP_DV : BP_FM, au = next_auto, fr = next_free;
+	{ int k = next_kind ? next_kind : digital_now() ? BP_DV : vfo && vfo_cw ? BP_CW : BP_FM, au = next_auto, fr = next_free;
 	  next_kind = 0; next_auto = 0; next_free = 0;
 	  if (!fr && !plan_ok(radio_tx_hz(), k, au)) return 0;
 	}	// EA7JRS: the band plan (EAI exempt)
@@ -1187,15 +1193,18 @@ int radio_ptt(int down)
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 		return 1;
 	}
+	if (vfo && vfo_cw) { type = 0; rf_cw_next(1); }	// EA7JRS: CW (A1A): the carrier alone, keyed by radio_cw_key
 	if (!rf_tx_on(hz, radio_wide(), power_now(), type, (uint16_t)(type >= 2 ? (t & 0x1FF) : t))) {
 		why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
 		return 0;
 	}
 	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0;
 	changed = 1;
-	if (mdc_mode & 1) { delay_ms(60); mdc_send(0x80); }	// MDC-1200 PTT ID at the start
+	if ((mdc_mode & 1) && !(vfo && vfo_cw)) { delay_ms(60); mdc_send(0x80); }	// MDC-1200 PTT ID at the start
 	return 1;
 }
+// EA7JRS: a Morse element: in Mode CW the carrier itself (A1A), else a 700 Hz tone on FM (MCW, as before)
+void radio_cw_key(int down) { if (txing && vfo && vfo_cw) rf_cw_key(down); else c7_tone(down ? 700 : 0); }
 void radio_burst(int on)
 {
 	if (!txing) return;
@@ -1577,7 +1586,8 @@ static void pump(uint32_t ms)
 	int want = dec_mask | (rf.hz == aprs_freq || radio_kiss_here() ? DEC_APRS : 0) |	// (EA7JRS: and KISS on this channel)
 		 (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
 		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
-		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0);	// SAME on the NOAA channels
+		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0)	// SAME on the NOAA channels
+		 | (vfo && vfo_cw ? DEC_SIG : 0);	// EA7JRS: the Morse decoder in Mode CW
 	int dec_on = want != 0 && !scanning && !dual;
 	static uint32_t no_carrier_ms;		// (a packet the decoder couldn't read is over when the carrier is)
 	if (rf.carrier) no_carrier_ms = 0; else if (no_carrier_ms < 60000) no_carrier_ms += ms;

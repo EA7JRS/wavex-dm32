@@ -110,6 +110,7 @@ static int sim_reg; void rf_tx_region(int r) { sim_reg = r; }	// (as rf.c, EA7JR
 int region_ham(int region, uint32_t hz);
 int tx_policy_ok(uint32_t hz, int digital) { if (sim_reg >= 1 && sim_reg <= 3) return region_ham(sim_reg, hz); return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
 void rf_tx_off(void) { sim_tx = 0; }
+void rf_cw_next(int on) { (void)on; } void rf_cw_key(int down) { (void)down; } int rf_cw_keyed(void) { return 0; }
 int rf_transmitting(void) { return sim_tx; }
 uint16_t rf_tx_drive(void) { return 0; }
 void c7_init(uint8_t c) {}

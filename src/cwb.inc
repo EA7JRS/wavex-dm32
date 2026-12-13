@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Manuel - EA7JRS
 // WaveX DM-32: a CW beacon, as the one of the APRS LoRa+ tracker (EA7JRS), and a fox for hunts. The second page of the
-// Morse app (Down). On this radio CW is a 700 Hz tone on FM (MCW), on the channel or VFO frequency you are on.
+// Morse app (Down). On this radio CW is a 700 Hz tone on FM (MCW), on the channel or VFO frequency you are on; with the
+// VFO in Mode CW, the carrier itself (A1A, radio_cw_key), only where the band plan has CW (attended: no beacon or fox there).
 //  - Beacon: a text every so many minutes, with the tracker's fields: {CALL} your callsign, {LOC} the 6-character
 //    locator from the GPS, {VBAT} the battery in volts. "VVV DE EA7JRS IM76HR" is what the tracker's CW listening and
 //    the rotor read. After the text, if chosen, one-second dashes at stepped power (high, mid, low), as the tracker's
@@ -68,9 +69,9 @@ static int cwb_key(const char *s)		// the text as tone on the air (the radio alr
 		const char *c = cwb_code(*s);
 		if (!c) continue;
 		for (; *c; c++) {
-			c7_tone(700);
+			radio_cw_key(1);
 			int ok = cwb_wait(*c == '-' ? dot * 3 : dot);
-			c7_tone(0);
+			radio_cw_key(0);
 			if (!ok || !cwb_wait(dot)) return 0;
 		}
 		if (!cwb_wait(dot * 2)) return 0;
@@ -90,7 +91,7 @@ static void cwb_send(void)			// one beacon (or the fox's minute), now
 	if (!saved.call[0]) { cwb_note = "Set your callsign first"; return; }
 	while (keys_scan() != K_NONE) delay_ms(10);	// (the key that asked for it)
 	if (!radio_ham_tx()) { cwb_note = cwb_noham(); return; }	// (a CW beacon: the amateur bands only)
-	radio_tx_kind(BP_TONE, cwb_auto);		// (EA7JRS: an FM tone, for the band plan)
+	radio_tx_kind(radio_cw() ? BP_CW : BP_TONE, cwb_auto);		// (EA7JRS: an FM tone, for the band plan)
 	if (!radio_duty_ok() || !radio_ptt(1)) { cwb_note = radio_tx_why(); return; }	// (EA7JRS: the duty cycle)
 	cwb_el = 0;
 	ok = cwb_wait(300);
@@ -103,9 +104,9 @@ static void cwb_send(void)			// one beacon (or the fox's minute), now
 		for (int i = 0; ok && !fox && i < CWB_DASH; i++) {	// dashes at stepped power: high, (mid,) low
 			radio_ptt(0);
 			radio_set_power(CWB_DASH == 2 ? (i ? 0 : 2) : 2 - i);
-			radio_tx_kind(BP_TONE, cwb_auto);
+			radio_tx_kind(radio_cw() ? BP_CW : BP_TONE, cwb_auto);
 			ok = cwb_wait(150) && radio_ptt(1) && cwb_wait(250);
-			if (ok) { c7_tone(700); ok = cwb_wait(1000); c7_tone(0); }
+			if (ok) { radio_cw_key(1); ok = cwb_wait(1000); radio_cw_key(0); }
 		}
 		radio_set_power(settings[SET_POWER].v);
 	}
@@ -130,6 +131,7 @@ static void arts_poll(void)
 {
 	while (keys_scan() != K_NONE) delay_ms(10);
 	if (!radio_ham_tx()) { cwb_note = cwb_noham(); return; }
+	if (radio_cw()) { cwb_note = "ARTS needs FM (DCS), not Mode CW"; return; }	// (EA7JRS)
 	radio_tx_kind(BP_TONE, cwb_auto);
 	if (!radio_duty_ok() || !radio_ptt(1)) { cwb_note = radio_tx_why(); return; }
 	if (arts_id_ms >= 600000 && saved.call[0]) {	// who it is, every 10 minutes

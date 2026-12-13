@@ -65,6 +65,18 @@ int main(void)
 	ok(!bandplan_note(2, 146520000, BP_FM, 1), "no note: Region 2, FM wide on 146.520");
 	ok(!bandplan_note(0, 144300000, BP_FM, 0), "no note: region not known");
 	ok(!bandplan_note(1, 446006250, BP_FM, 0), "no note: outside the plan");
+	// EA7JRS: Mode CW (A1A): the CW / SSB segments, attended; not the beacon segments, not FM's
+	ok(bandplan_ok(1, 144050000, BP_CW, 0, 0, 0), "Region 1: CW on 144.050");
+	ok(!bandplan_ok(1, 144050000, BP_CW, 0, 1, 0), "Region 1: no unattended CW on 144.050");
+	ok(!bandplan_ok(1, 144450000, BP_CW, 0, 0, 0), "Region 1: no CW in the beacon segment 144.400-144.490");
+	ok(bandplan_ok(1, 432050000, BP_CW, 0, 0, 0), "Region 1: CW on 432.050");
+	ok(!bandplan_ok(1, 432450000, BP_CW, 0, 0, 0), "Region 1: no CW in the beacon segment 432.400-432.490");
+	ok(bandplan_ok(1, 145500000, BP_CW, 0, 0, 0) == 0, "Region 1: CW not in the FM simplex segment");
+	ok(bandplan_ok(1, 144600000, BP_CW, 0, 0, 0), "Region 1: CW in the all-mode segment");
+	ok(bandplan_ok(2, 144100000, BP_CW, 0, 0, 0), "Region 2: CW on 144.100");
+	ok(!bandplan_ok(2, 144450000, BP_CW, 0, 0, 0), "Region 2: no CW in the beacon segment");
+	ok(bandplan_ok(3, 144030000, BP_CW, 0, 0, 0), "Region 3: CW on 144.030 (EME)");
+	{ const char *t = bandplan_note(1, 145500000, BP_CW, 0); ok(t && !strcmp(t, "FM / DV simplex\nNot for CW in Region 1"), "note: CW on 145.500"); }
 	printf("%d checks, %d failed\n", n, fails);
 	return fails != 0;
 }

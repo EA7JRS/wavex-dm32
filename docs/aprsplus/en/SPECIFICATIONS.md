@@ -22,7 +22,7 @@
 | Programming cable | UART0, 115200 8N1 (K1 plug) |
 | Program flash | 0xDC000 = 901 120 bytes for the firmware |
 | Firmware size | 885 568 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), about 18 KB free (WaveX 1.5 alone: about 690 KB) |
-| RAM for the stack | 16 160 bytes free; deepest call chain plus deepest interrupt 3 960 bytes; margin 12 200 bytes (`tools/stack_depth.sh`) |
+| RAM for the stack | 16 136 bytes free; deepest call chain plus deepest interrupt 3 968 bytes; margin 12 168 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frequencies and power
 
@@ -54,6 +54,7 @@
 | FM | yes | yes | CTCSS (50 tones) and DCS (104 codes, normal and inverted), separate RX and TX tones |
 | AM | yes | no | air band and VFO |
 | SSB | yes (USB) | no | FD6818 baseband |
+| CW (A1A) | yes (SSB, 700 Hz note, Morse decoder) | yes, experimental | carrier keyed, 5 ms raised-cosine edges, semi break-in 0.8 s; band plan CW segments only |
 | DMR Tier II | yes | yes | color code 0-15, TS 1/2, group and private calls, talker alias, texts (1.5's Text format: Standard, ETSI or Motorola TMS; TMS with 16 preamble CSBKs here), replies to checks and call alerts, GPS Info / LRRP, roaming, DMR+ reflectors |
 | P25 phase 1 | yes | yes | integrate-and-dump C4FM, soft-decision Golay (Chase), trunking follow |
 | NXDN 4800 / 9600 | yes | yes | soft Viterbi, soft Golay on AMBE+2 (4800) |

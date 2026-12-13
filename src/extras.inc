@@ -643,7 +643,7 @@ static int morse_send(const char *s, int air)	// plays (air: keys the radio, a t
 		for (const char *c = mo_code[k]; *c; c++) {
 			wd_feed();
 			uint32_t len = *c == '-' ? dot * 3 : dot;
-			if (air) { c7_tone(700); delay_ms(len); c7_tone(0); delay_ms(dot); }
+			if (air) { radio_cw_key(1); delay_ms(len); radio_cw_key(0); delay_ms(dot); }	// (EA7JRS: A1A in Mode CW)
 			else { beep_tone(700, len); beep_tone(0, dot); }
 		}
 		if (air) delay_ms(dot * 2); else beep_tone(0, dot * 2);

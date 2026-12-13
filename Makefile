@@ -140,6 +140,7 @@ test: sim
 	gcc -O2 -w -Isrc -o build/sstv_test tests/sstv_test.c src/sstv.c -lm
 	./build/sstv_test
 	sh tests/autooffs_test.sh
+	sh tests/cw_test.sh
 	sh tests/dmrplus_test.sh
 	sh tests/dscapp_test.sh
 	sh tests/nmeaout_test.sh
