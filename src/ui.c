@@ -2455,8 +2455,8 @@ static void fm_button(void)
 	}
 }
 
-// The mode button (SK1, the first below PTT): Channel -> VFO FM -> AM -> SSB -> CW -> DV (a list: DMR, D-STAR, C4FM, P25,
-// NXDN 4800 / 9600, M17) -> Channel (EA7JRS; 1.1.3 stepped through every mode; dPMR taken out).
+// The mode button (SK1, the first below PTT): Channel -> VFO FM -> Analog (a list: AM, SSB, CW) -> DV (a list: DMR,
+// D-STAR, C4FM, P25, NXDN 4800 / 9600, M17) -> Channel (EA7JRS; 1.1.3 stepped through every mode; dPMR taken out).
 // Each step keeps the frequency; the VFO's mode is Settings > Mode, so it is saved like any setting.
 static int chan_zone(void)	// a zone with channels: the radio's own, else the first that has any; -1 none
 {
@@ -2476,6 +2476,7 @@ static void to_channels(void)
 	if (z < 0) { toast("No channels loaded"); return; }
 	if (z == radio_zone()) radio_toggle_vfo(); else radio_select(z, 0);
 }
+static void mode_pick(int analog);
 static void mode_button(void)
 {
 	int was = 0, entered = 0;
@@ -2490,13 +2491,13 @@ static void mode_button(void)
 		saved.v[SET_MODE] = (uint8_t)(ssb ? 9 : 0); settings_dirty();
 		radio_toggle_vfo();
 	} else {
-		// EA7JRS: FM, AM, SSB, then the digital voice modes in one list (DV), then back to the channels; from a digital
-		// mode, back to the channels (1.1.3 stepped through every mode one by one)
-		static const int8_t next[12] = { 10, -1, -1, -1, -1, -1, -1, -1, -1, 11, 9, -2 };	// by Settings' Mode value (11 CW)
+		// EA7JRS: FM, then the analog modes in one list (AM, SSB, CW), then the digital voice modes in another (DV), then
+		// back to the channels; from a digital mode, back to the channels (1.1.3 stepped through every mode one by one)
+		static const int8_t next[12] = { -3, -1, -1, -1, -1, -1, -1, -1, -1, -2, -2, -2 };	// by Settings' Mode value (11 CW)
 		int m = settings[SET_MODE].v;
 		int nx = m >= 0 && m < 12 ? next[m] : 0;
 		if (rf_is_air(rv.hz)) nx = -1;		// 1.3.1: the air band is AM only (the radio hears it as AM in any mode): back to the channels
-		if (nx == -2) { open_app(A_DVMODE); return; }
+		if (nx == -2 || nx == -3) { mode_pick(nx == -3); return; }
 		if (nx < 0) { to_channels(); home_draw(); if (!radio_is_vfo()) ch_note(); return; }
 		settings[SET_MODE].v = (uint8_t)nx;
 		settings_apply(SET_MODE);
@@ -2508,27 +2509,36 @@ static void mode_button(void)
 		toast(rf_is_air(rv.hz) ? "VFO. SK1 again: the channel" : "VFO. Hold SK1: the channel");
 }
 
-// ---- EA7JRS: the digital voice modes, the last step of the mode button (SK1): Channel -> FM -> AM -> SSB -> this
-// list -> Channel. The one picked last comes up lit; OK or its digit picks, Back stays as it was, SK1 again goes on
-// to the channels. Values are Settings' Mode ----
-static const struct { const char *name, *what; uint8_t mode; } dv_rows[7] = {
+// ---- EA7JRS: the mode button's two lists (SK1): Channel -> FM -> Analog (AM, SSB, CW) -> DV (DMR, D-STAR, C4FM, P25,
+// NXDN 4800 / 9600, M17) -> Channel. The one picked last in each comes up lit; OK or its digit picks, Back stays as it
+// was, SK1 again goes on (Analog -> DV -> the channels). Values are Settings' Mode ----
+typedef struct { const char *name, *what; uint8_t mode; } mode_row_t;
+static const mode_row_t dv_rows[7] = {
 	{ "DMR", "Tier II, color code and talk group", 1 }, { "D-STAR", "DV, 2400 MBE", 8 }, { "C4FM", "Yaesu System Fusion (YSF)", 6 },
 	{ "P25", "Phase 1, IMBE", 3 }, { "NXDN 4800", "6.25 kHz", 2 }, { "NXDN 9600", "12.5 kHz", 4 }, { "M17", "Codec 2, 3200", 7 } };
-static uint8_t dv_last;			// the row picked last (zero: DMR)
-static void dv_row(int i, char *a, char *b) { a[0] = (char)('1' + i); a[1] = a[2] = ' '; put_s(a + 3, dv_rows[i].name); b[0] = 0; }
+static const mode_row_t an_rows[3] = {
+	{ "AM", "Receive only", 10 }, { "SSB", "Receive only, USB", 9 }, { "CW", "A1A: PTT is the key (experimental)", 11 } };
+static uint8_t pick_an, pick_last[2];		// the list open (1 Analog, 0 DV); the row picked last in each (zero: AM, DMR)
+static const mode_row_t *pick_rows(void) { return pick_an ? an_rows : dv_rows; }
+static int pick_n(void) { return pick_an ? 3 : 7; }
+static void dv_row(int i, char *a, char *b) { a[0] = (char)('1' + i); a[1] = a[2] = ' '; put_s(a + 3, pick_rows()[i].name); b[0] = 0; }
+static void mode_pick(int analog) { pick_an = (uint8_t)analog; lst_row = 0; open_app(A_DVMODE); }
 static void dvmode_draw(void)
 {
-	if (lst_row != dv_row) list_set(7, dv_last, dv_row);
-	list_draw("DV mode", dv_rows[lst_i < 7 ? lst_i : 0].what);
+	if (lst_row != dv_row || lst_n != pick_n()) list_set(pick_n(), pick_last[pick_an], dv_row);
+	list_draw(pick_an ? "Analog mode" : "DV mode", pick_rows()[lst_i < pick_n() ? lst_i : 0].what);
 }
 static void dvmode_key(int k)
 {
 	if (k == K_UP || k == K_DOWN) { list_key(k); dvmode_draw(); return; }
-	if (k == K_SK1) { to_channels(); screen = S_HOME; home_draw(); if (!radio_is_vfo()) ch_note(); return; }
-	if (k == K_OK || (k >= K_1 && k <= K_7)) {
+	if (k == K_SK1) {
+		if (pick_an) { mode_pick(0); return; }		// Analog -> DV
+		to_channels(); screen = S_HOME; home_draw(); if (!radio_is_vfo()) ch_note(); return;
+	}
+	if (k == K_OK || (k >= K_1 && k < K_1 + pick_n())) {
 		int i = k == K_OK ? lst_i : k - K_1;
-		dv_last = (uint8_t)i;
-		settings[SET_MODE].v = dv_rows[i].mode; settings_apply(SET_MODE);
+		pick_last[pick_an] = (uint8_t)i;
+		settings[SET_MODE].v = pick_rows()[i].mode; settings_apply(SET_MODE);
 		screen = S_HOME; home_draw();
 	}
 }
