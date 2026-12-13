@@ -264,6 +264,7 @@ Settings rows (91 rows, `NSET <= 91`) are kept in `saved` as WaveX 1.5 keeps the
 | `x[177]` | bit 0: Marine DSC's Auto channel; bits 4-7: the DMR+ gateway prefix |
 | `x[178..187]` | WaveX 1.5: the SAME county codes (four of 20 bits) |
 | flash `FLASH_XPLUS` / `FLASH_XPLUS2` (0xFBC000 / 0xFBD000) | the fork's own record (`src/xplus.c`), "LPS3" + count, 48 bytes, two sectors used in turn, the newest good one read (the 16-byte "LPS2" record and the one-sector "PLUS" record from before are taken over): the two MMSIs (LE u32, bytes 0-7), the custom APRS frequency (12-15), Settings rows 91-94 (bytes 8-11): SSB filter, AM filter, FM narrow, RX DSP; rows 95-102 (bytes 16-23): Dual hold, Dual TX, Msg window, Beep level; bytes 24-47: the other side's own Settings rows (mode, squelch, step, SSB step, width, offset, ARS, TX / RX CTCSS and DCS, colour code, slot, talk group, power), its typed offset and talk group, and 0xB2 once set. A swap of sides is saved 3 s after the last one (one write for a run of swaps) |
+| flash `FLASH_INBOX` / `FLASH_INBOX2` (0xFBE000 / 0xFBF000) | MESSAGES > Inbox kept over power-off (`src/inbox.c`): "INX1", count, the 16 entries (kind, date and time, read or not, from, text), FNV-1a sum; two sectors used in turn, written a minute after a change and at power-off |
 | crash log `stack_low` | the least stack ever left over under 256 bytes (0xFFFF none), kept over a restart (`main.c` stack_watch) |
 | flash `FLASH_APRS` | the APRS record: 1.5's layout, `eai` in its spare byte and `eai_code` after the group (a 1.5 record is taken over) |
 

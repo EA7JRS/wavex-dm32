@@ -21,6 +21,8 @@ uint32_t flash_id(void);
 #define FLASH_APMSG2   0xFBB000u
 #define FLASH_XPLUS    0xFBC000u	// APRS+: the fork's own settings, xplus.c, two sectors used in turn (the SAME county codes before 1.5
 #define FLASH_XPLUS2   0xFBD000u	// took them to saved.x)
+#define FLASH_INBOX    0xFBE000u	// EA7JRS: MESSAGES > Inbox kept over power-off (inbox.c), two sectors used in turn
+#define FLASH_INBOX2   0xFBF000u
 #define FLASH_RPT      0xFC0000u	// repeaters from the website: "WXRP" header sector, then 32-byte records
 #define FLASH_RPT_END  0xFF0000u
 int flash_save(uint32_t addr, const void *buf, uint32_t len);
