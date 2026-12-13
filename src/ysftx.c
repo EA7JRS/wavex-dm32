@@ -211,4 +211,17 @@ int ysftx_chunk(uint8_t out[36])
 }
 #ifdef YSFTX_TEST
 void ysftx_test_frame(int fi, int fn, int ft, const uint8_t *a, const uint8_t *b) { ft_now = ft; q_last = 0; data_frame(fi, fn, a, b); }
+// EA7JRS: a frame as a Yaesu radio sends it, with its DCH data given: DN (V/D mode 2, 10 bytes) or V/D mode 1 (20)
+void ysftx_test_vd(const ysftx_cfg_t *cfg, int vd1, int fn, int ft, const uint8_t *d)
+{
+	static const uint8_t silence[49] = { 0 };
+	uint8_t fr[120], dc[45];
+	c = *cfg; ft_now = ft; q_last = 0;
+	memset(fr, 0, sizeof fr); memcpy(fr, sync, 5);
+	fich(1, fn, vd1 ? 0 : 2, fr + 5);
+	if (vd1) { dch(d, 20, 9, dc, 45); for (int b = 0; b < 5; b++) memcpy(fr + 30 + 18 * b, dc + 9 * b, 9); }
+	else { dch(d, 10, 5, dc, 25); for (int b = 0; b < 5; b++) { memcpy(fr + 30 + 18 * b, dc + 5 * b, 5); dn_field(silence, fr + 30 + 18 * b + 5); } }
+	push(fr);
+	while (q_head % 144) { q[q_head % QN] = 1; q_head++; }	// (whole chunks: the test reads 576 symbols a frame, 480 of them)
+}
 #endif

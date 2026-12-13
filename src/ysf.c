@@ -19,8 +19,10 @@
 #include "voice.h"
 #include "imbe/imbe_state.h"
 #include "mini.h"
+#include "ysf_gps.h"
 
 ysf_state_t ysf;
+uint8_t ysf_dgid_rx;
 static const int8_t sync[20] = { -3, 3, 3, 1, 3, -3, 1, 3, -3, 1, -1, 3, 3, -1, 1, -3, 3, 1, -3, 3 };	// D471C9634D
 static uint8_t dibit(int8_t s) { return s == 3 ? 1 : s == 1 ? 0 : s == -1 ? 2 : 3; }
 static int gb(const uint8_t *p, unsigned i) { return (p[i >> 3] >> (7 - (i & 7))) & 1; }
@@ -143,6 +145,23 @@ static void callsign(char *dst, const uint8_t *src)
 	dst[n] = 0;
 }
 
+// ---- EA7JRS: the GPS position of a Yaesu radio (as its GM and YSFGateway read it): V/D mode 2's DCH2 in frames 6 and
+// 7 (10 bytes each), V/D mode 1's DCH1 in frames 3 to FT (20 bytes each); read when the superframe's last frame came
+// with every one of them ----
+static uint8_t gp_buf[100], gp_have;
+static void gps_piece(int vd1, const uint8_t *d)
+{
+	int fn = ysf.fn, first = vd1 ? 3 : 6, size = vd1 ? 20 : 10;
+	if (fn < first || (fn - first + 1) * size > (int)sizeof gp_buf) return;
+	if (fn == first) gp_have = 0;
+	memcpy(gp_buf + (fn - first) * size, d, (size_t)size);
+	gp_have |= (uint8_t)(1u << (fn - first));
+	if (fn != ysf.ft || gp_have != (uint8_t)((1u << (fn - first + 1)) - 1)) return;
+	gp_have = 0;
+	int32_t la, lo; const char *r;
+	if (ysf_gps_decode(gp_buf, (fn - first + 1) * size, &la, &lo, &r)) { ysf.gps_lat = la; ysf.gps_lon = lo; ysf.gps_radio = r; ysf.gps_seq++; }
+}
+
 // ---- voice queues: DN as DMR AMBE frames (codec), VW as IMBE parameter vectors (P25's vocoder) ----
 #define NQ 20
 static uint8_t aq[NQ][9]; static volatile uint32_t aq_h, aq_t;
@@ -197,6 +216,7 @@ static void frame(const int8_t *s, int n)
 	cur_b = b; cur_sr = fsk4_rel_of(s);		// (EA7JRS: soft decision)
 	ysf.frames++;
 	if (!fich(b + 5)) { ysf.bad++; return; }
+	if (ysf_dgid_rx && ysf.dgid != ysf_dgid_rx) { ysf.other++; ysf.active = 0; return; }	// EA7JRS: another group's: quiet, as Yaesu's DG-ID
 	const uint8_t *pl = b + 30;
 	if (ysf.fi == 0 || ysf.fi == 2) {		// header / terminator: CSD1 (destination, source) in the first DCH1
 		uint8_t c1[45] = { 0 }, d[20];
@@ -214,8 +234,13 @@ static void frame(const int8_t *s, int n)
 		if (dch(c2, wbuf, 10, 0, d)) {
 			if (ysf.fn == 0) callsign(ysf.dst, d);
 			else if (ysf.fn == 1) { callsign(ysf.src, d); ysf.ids++; }
+			else gps_piece(0, d);			// (EA7JRS: frames 6 and 7: the GPS)
 		}
 		for (int i = 0; i < 5; i++) dn_voice(pl + 18 * i + 5);
+	} else if (ysf.dt == 0) {			// V/D mode 1 (EA7JRS): only the data, frames 3 on (the GPS); its voice is not decoded
+		uint8_t c1[45], d[20];
+		for (int i = 0; i < 5; i++) { memcpy(c1 + 9 * i, pl + 18 * i, 9); for (unsigned q = 0; q < 72; q++) wbuf[72 * i + q] = wt(relp(pl + 18 * i, q)); }
+		if (ysf.fn >= 3 && dch(c1, wbuf, 20, 1, d)) gps_piece(1, d);
 	} else if (ysf.dt == 3) {			// VW: full-rate IMBE (the first frame has a sub-header in blocks 0-2)
 		int first = (ysf.fn == 0 && ysf.ft == 1) ? 3 : 0;
 		for (int i = first; i < 5; i++) vw_voice(pl + 18 * i);

@@ -285,7 +285,7 @@ Conventional P25 (Phase 1) receives and transmits on the ham bands; set your rad
 ### NXDN, YSF, M17, D-STAR, dPMR
 
 - **NXDN** and **NXDN96**: your ID, talk group and RAN in CONTACTS (My NXDN ID, NXDN talk group, NXDN RAN).
-- **YSF**: sends your call sign. TOOLS \> WIRES-X connects to a room on a YSF channel.
+- **YSF**: sends your call sign. TOOLS \> WIRES-X connects to a room on a YSF channel. Settings \> DMR & digital \> DG-ID RX listens only for one DG-ID, as a Yaesu does (All: every one); the DG-ID sent "as heard" is then that one. A Yaesu radio with its GPS on (FT-2D, FT-3D, FT5D, FTM-400, FTM-300...) sends its position in the voice: it shows in the APRS app as a station heard by "C4FM", with distance and bearing, and counts for the group watch.
 - **M17** and **D-STAR**: send your call sign (set it in APRS).
 - **dPMR**: receive only.
 - All of them transmit only on the 2 m and 70 cm ham bands.
@@ -531,7 +531,7 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 |---|---||
 | Channel | Mode, Squelch, Step (2.5k to 25k), SSB step (10 Hz, 100 Hz, 1 kHz), Width (Narrow, Wide), Offset, ARS, TX power, High power, TX limit, Busy lock, HF/6m preamp (None, 10-25 dB: an external preamp's gain, taken off the signal readings below 100 MHz). |
 | FM | CTCSS and DCS (pages with Receive and Transmit), Roger (a beep at the end), Mic (0-7), VOX (Off, 1-5), MDC ID (Off, Start, End, Both). |
-| DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming, Talk tone, Digital level (Off, Auto), Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes), Send alias. |
+| DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming, Talk tone, Digital level (Off, Auto), Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes), Send alias, DG-ID RX (C4FM: All, or only the transmissions with that DG-ID, 01-99, as Yaesu's). |
 | Display & sound | Theme, Brightness, Backlight, When idle (Dim, Dim + signal, Dark), LED (Off, RX / TX, RX/TX + blink), Clock (12 h, 24 h), Time zone, Start-up sound, End beep. |
 | Lock & power | Auto lock, Power-on PIN (four digits asked at power-on), Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim. |
 | Scan & more | Resume (Carrier, 5 s, Stop), Scan (This zone, My zones, All zones), Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive (to 1300 MHz, receive only), Freq trim, GPS, Text alerts, Cable. |

@@ -511,7 +511,7 @@ int radio_dstar_via(char rpt1[9], char rpt2[9])
 }
 static const char *gw_dstar_ur(void) { return gw_once && gw_ur[0] ? gw_ur : saved.x[38] == 1 ? "       E" : "CQCQCQ"; }
 static const char *gw_m17_dst(void) { return gw_once && gw_dst[0] ? gw_dst : saved.x[39] == 1 ? "ECHO" : "@ALL"; }
-static uint8_t gw_dgid(void) { return saved.x[40] ? (uint8_t)(saved.x[40] - 1) : ysf.dgid; }
+static uint8_t gw_dgid(void) { return saved.x[40] ? (uint8_t)(saved.x[40] - 1) : ysf_dgid_rx ? ysf_dgid_rx : ysf.dgid; }	// (EA7JRS: as heard: the DG-ID listened for, when one is set)
 static int trunk_on, trunk_voice, trunk_heard;
 static uint32_t trunk_cc, trunk_hz, trunk_ms;
 static uint32_t trunk_sys[4]; static int trunk_nsys, trunk_cur;
@@ -1808,7 +1808,20 @@ void radio_tick(uint32_t ms)
 		uint8_t on;
 		if (tap_mode == 3) { if (n) p25_samples(buf, n); p25_poll(); on = p25.active; rv.nac = p25.nac; if (trunk_on) trunk_tick(ms); }
 		else if (tap_mode == 5) { if (n) dpmr_samples(buf, n); dpmr_poll(); on = dpmr.active; }
-		else if (tap_mode == 6) { if (n) ysf_samples(buf, n); ysf_poll(); on = ysf.active; }
+		else if (tap_mode == 6) {
+			if (n) ysf_samples(buf, n);
+			ysf_poll(); on = ysf.active;
+			// EA7JRS: a Yaesu radio's GPS: to the APRS list and the group watch, once per transmission or every 20 s
+			static uint32_t gps_seen, gps_age = 99999; static char gps_who[11];
+			if (gps_age < 99999) gps_age += ms;
+			if (ysf.gps_seq != gps_seen && ysf.src[0]) {
+				gps_seen = ysf.gps_seq;
+				if (strcmp(gps_who, ysf.src) || gps_age >= 20000) {
+					strcpy(gps_who, ysf.src); gps_age = 0;
+					aprs_heard_c4fm(ysf.src, ysf.gps_lat, ysf.gps_lon, ysf.gps_radio);
+				}
+			}
+		}
 		else if (tap_mode == 8) { if (n) m17_samples(buf, n); m17_poll(); on = m17.active; }
 		else if (tap_mode == 9) { if (n) dstar_samples(buf, n); dstar_poll(); on = dstar.active; }
 		else if (tap_mode == 10) { if (n) pocsag_samples(buf, n); on = (uint8_t)pocsag_busy(); }	// the Pager

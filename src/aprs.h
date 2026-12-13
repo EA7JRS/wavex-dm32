@@ -107,6 +107,7 @@ void aprs_cfg_dirty(void);		// saved a moment later
 void aprs_init(void);
 void aprs_samples(const int16_t *s, int n);	// 8 kHz receive audio
 void aprs_inject(const char *tnc2, int kind);	// the simulators: a frame in TNC2 text as if heard (kind: RXK_*)
+void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const char *radio);	// EA7JRS: a Yaesu radio's GPS in C4FM (radio: its model, 0 not known)
 void aprs_tick(uint32_t ms);		// from radio_tick: beacons, messages, acks, the digipeater, saving the settings
 int aprs_beacon_frame(uint8_t *out, int max);	// the position frame as it would go out now (no FCS); 0 none
 int aprs_beacon_now(void);		// the position frame out (the transmitter is already keyed on the APRS frequency)
