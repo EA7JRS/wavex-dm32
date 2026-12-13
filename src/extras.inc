@@ -26,23 +26,31 @@ static void tools_draw(void)
 // send) and SSDV (FSK packet images); MARINE: Marine DSC (channel 70), the distress beacons (406 MHz, 121.5 homing)
 // and AIS from a receiver on the cable (its ships are in the APRS list); DV: the digital voice apps, P25 trunking,
 // the reflectors, WIRES-X rooms and the DMR check. Back from each goes back to its group ----
-static const struct { const char *name, *what; int app; } group_rows[3][4] = {
+static const struct { const char *name, *what; int app; } group_rows[4][4] = {
 	{ { "SSTV", "Receive and send pictures", A_SSTV }, { "SSDV", "Packet images (FSK)", A_SSDV }, { 0, 0, 0 }, { 0, 0, 0 } },
 	{ { "Marine DSC", "Channel 70 calls, your MMSIs", A_DSC }, { "Distress beacons", "406 MHz, 121.5 homing", A_SAR }, { "AIS ships", "In the APRS list (cable)", A_APRS }, { 0, 0, 0 } },
-	{ { "P25 trunking", "Systems, talk groups, NAC", A_P25 }, { "Reflectors", "M17, D-STAR, YSF, DMR rooms", A_GW }, { "WIRES-X", "C4FM rooms, FCS by DTMF", A_WIRESX }, { "DMR check", "Your ID on the air", A_DMRCHK } } };
-static const uint8_t group_n[3] = { 2, 3, 4 };
-static int group_of(void) { return app_id == A_MARINE ? 1 : app_id == A_DV ? 2 : 0; }
-static void group_row(int i, char *a, char *b) { const char *w = group_rows[group_of()][i].what; put_s(a, group_rows[group_of()][i].name); put_s(b, w && w[0] ? ">" : ""); }
+	{ { "P25 trunking", "Systems, talk groups, NAC", A_P25 }, { "Reflectors", "M17, D-STAR, YSF, DMR rooms", A_GW }, { "WIRES-X", "C4FM rooms, FCS by DTMF", A_WIRESX }, { "DMR check", "Your ID on the air", A_DMRCHK } },
+	{ { "Inbox", "Everything received, newest first", A_INBOX }, { "APRS messages", "To you, and bulletins", A_APRS }, { "Pager", "POCSAG and FLEX pages", A_PAGER },
+	  { "Text", "DMR and WaveX texts", A_TEXT } } };	// (EA7JRS: MESSAGES)
+static const uint8_t group_n[4] = { 2, 3, 4, 4 };
+static uint8_t msg_from;		// EA7JRS: an app opened from MESSAGES: Back goes back there
+static void aprs_open_msgs(void);	// (inbox.inc)
+static int group_of(void) { return app_id == A_MARINE ? 1 : app_id == A_DV ? 2 : app_id == A_MSGS ? 3 : 0; }
+static void group_row(int i, char *a, char *b)
+{
+	const char *w = group_rows[group_of()][i].what; char *p = put_s(a, group_rows[group_of()][i].name); put_s(b, w && w[0] ? ">" : "");
+	if (group_rows[group_of()][i].app == A_INBOX && inbox_unread()) { p = put_s(p, "  ("); p = put_u(p, (uint32_t)inbox_unread(), 1, ' '); put_s(p, " new)"); }	// (EA7JRS)
+}
 static void group_draw(void)
 {
 	int g = group_of(), n = group_n[g];
-	static const char *const title[3] = { "Images", "Marine", "Digital voice" };
+	static const char *const title[4] = { "Images", "Marine", "Digital voice", "Messages" };
 	if (lst_row != group_row || lst_n != n) list_set(n, 0, group_row);
 	list_draw(title[g], group_rows[g][lst_i < n ? lst_i : 0].what);
 }
 static void group_back(int app)		// back from one of the groups' apps to its list, on that app's row
 {
-	for (int g = 0; g < 3; g++) for (int i = 0; i < group_n[g]; i++) if (group_rows[g][i].app == app) {
+	for (int g = 0; g < 3; g++) for (int i = 0; i < group_n[g]; i++) if (group_rows[g][i].app == app) {	// (MESSAGES: msg_from)
 		open_app(g == 0 ? A_IMAGES : g == 1 ? A_MARINE : A_DV); list_set(group_n[g], i, group_row); group_draw(); return;
 	}
 	app_leave();
@@ -50,8 +58,10 @@ static void group_back(int app)		// back from one of the groups' apps to its lis
 static void group_open(int i)
 {
 	int a = group_rows[group_of()][i].app;
-	if (a == A_APRS && settings[SET_PORT].v != PORT_NMEA) toast("AIS: Settings > Cable = NMEA out");
+	int g = group_of();
+	if (a == A_APRS && g == 1 && settings[SET_PORT].v != PORT_NMEA) toast("AIS: Settings > Cable = NMEA out");
 	open_app(a);
+	if (g == 3) { msg_from = 1; if (a == A_APRS) aprs_open_msgs(); }	// (EA7JRS: MESSAGES; APRS on its messages)
 }
 
 // ---- Reference: pages of radio facts to look up in the field. Up/Down scroll, P1/P2 page ----

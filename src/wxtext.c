@@ -11,6 +11,9 @@
 // Receiving, both byte orders and both polarities are tried; the first good packet sets the order and polarity
 // we send with (until then: the BK4819 order, normal polarity).
 #include "wxtext.h"
+// EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
+#include "inbox.h"
+extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
 #include "mini.h"
 
 wxtext_t wxt;
@@ -91,6 +94,7 @@ static void take(void)
 	if (join_have == (1 << join_total) - 1) {
 		int n = 0; while (n < 50 && join[n]) n++;
 		log_add((const char *)join, n, WX_GOT, from);
+		if (inbox_add) { char c[6] = { 'R', 'a', 'd', 'i', 'o', 0 }; char t[52]; memcpy(t, join, (size_t)n); t[n] = 0; inbox_add(IN_WAVEX, c, t); }	// (EA7JRS)
 		wxt.has_last = 1; wxt.last_from = from; wxt.last_id = id;
 		join_have = 0;
 		reply_due = 1; reply_to = from; reply_id = id; reply_at = now_ms + 250 + (uint32_t)(total - 1 - part) * 1000;

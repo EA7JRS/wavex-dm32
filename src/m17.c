@@ -2,6 +2,9 @@
 // WaveX DM-32: M17 (m17.h). Written from the M17 specification; the tables (puncture patterns, the randomizer, the
 // Golay matrix) are the specification's. Codec 2 3200 in integer arithmetic (src/c2, LGPL-2.1).
 #include "m17.h"
+// EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
+#include "inbox.h"
+extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
 #include "fsk4.h"
 #include "golay_soft.h"
 // EA7JRS: a LICH word decoded by soft decision is taken when it changed fewer than M17_LSURE sure bits and no more than
@@ -258,7 +261,7 @@ static void lsf_apply(const uint8_t *l)
 	if (!(type >> 3 & 3)) {
 		int sub = type >> 5 & 3; m17_gnss_t g;
 		if (sub == 1 && m17_gnss_decode(l + 14, &g)) { m17.gps = g; m17.gps_seq++; }
-		else if (sub == 0) m17_text_add(&meta_txt, l + 14);
+		else if (sub == 0 && m17_text_add(&meta_txt, l + 14) && inbox_add) inbox_add(IN_M17, m17.src, meta_txt.text);	// (EA7JRS: whole: the inbox)
 	}
 }
 // EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the LSF frame sent before the first stream frame (its sync 55F7, then
