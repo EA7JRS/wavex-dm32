@@ -41,6 +41,7 @@
 #include "dmr.h"
 #include "nxdn.h"
 #include "p25.h"
+#include "port.h"
 
 // ---- WaveX's own channels (zone 0) ----
 #define W 1
@@ -1481,7 +1482,8 @@ static void pump(uint32_t ms)
 	// Text): with Settings > Decoders on, the decoders here took the tap's audio halves (and turned on in P25, set the
 	// HR_C7000 back to FM receive), so P25 heard nothing and found no control channel (Discord, Kr). DMR has no tap
 	if (tap_mode) { aprs_rx_busy = 0; return; }
-	int want = dec_mask | (rf.hz == aprs_freq ? DEC_APRS : 0) | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
+	int want = dec_mask | (rf.hz == aprs_freq || radio_kiss_here() ? DEC_APRS : 0)	// (EA7JRS: and KISS on this channel)
+		 | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
 		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
 		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0);	// SAME on the NOAA channels
 	int dec_on = want != 0 && !scanning && !dual;
@@ -1660,6 +1662,24 @@ static void roam_tick(uint32_t ms)
 	tune(); changed = 1;
 }
 
+// EA7JRS: Settings > Cable > KISS on: Channel. KISS then works where the radio is tuned (an FM channel or the VFO):
+// what is heard there goes to the computer, and its frames go out there, on the channel's TX frequency, when the channel
+// is clear. That is what Winlink over packet needs (Pat, Winlink Express, to an RMS gateway), or any other AX.25
+// connected-mode program. APRS (the default) keeps KISS on the APRS frequency, wherever the radio is.
+static int kiss_here;
+void radio_set_kiss_here(int on) { kiss_here = on != 0; }
+int radio_kiss_here(void) { return kiss_here && port_mode() == PORT_KISS && !digital_now(); }
+int radio_kiss_raw(const uint8_t *f, int n)
+{
+	if (txing || digital_now() || rf.open || scanning) return 0;
+	if (!rf_tx_on(radio_tx_hz(), radio_wide(), power_now(), 0, 0)) return 0;
+	delay_ms(150);
+	int ok = aprs_send_raw(f, n);
+	delay_ms(30);
+	rf_tx_off();
+	tune();
+	return ok;
+}
 int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KISS from the PC, and (APRS+) the APRS app's
 {
 	if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq)) return 0;

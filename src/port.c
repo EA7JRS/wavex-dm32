@@ -118,7 +118,7 @@ static uint8_t kin[340]; static int kin_n, kin_esc, kin_on;
 static void kiss_byte(int c)
 {
 	if (c == 0xC0) {
-		if (kin_on && kin_n > 1 && (kin[0] & 0x0F) == 0) radio_aprs_raw(kin + 1, kin_n - 1);	// a data frame: send it
+		if (kin_on && kin_n > 1 && (kin[0] & 0x0F) == 0) { if (radio_kiss_here()) radio_kiss_raw(kin + 1, kin_n - 1); else radio_aprs_raw(kin + 1, kin_n - 1); }	// a data frame: send it (EA7JRS: on this channel, KISS on = Channel)
 		kin_n = 0; kin_esc = 0; kin_on = 1;
 		return;
 	}

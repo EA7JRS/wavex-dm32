@@ -115,6 +115,8 @@ test: sim
 	./build/dpmr_test
 	gcc -O2 -w -DP25_AIRTEST -Isrc -o build/p25_air_test tests/p25_air_test.c src/p25.c src/fsk4.c src/p25fec.c src/conceal.c src/mini.c -lm
 	./build/p25_air_test -c
+	gcc -O2 -Wall -Wextra -Isrc -o build/ax25_short_test tests/ax25_short_test.c src/ax25.c src/fx25.c src/il2p.c
+	./build/ax25_short_test
 	python3 tests/asan_ui.py quick
 
 wasm: | build
