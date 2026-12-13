@@ -46,7 +46,7 @@ Al encender, la radio muestra el logo APRS+ sobre **WaveX+**.
 | Tecla | Pulsación | Mantener |
 |---|---|---|
 | PTT | hablar | – |
-| SK1 | de canal a VFO FM → AM → SSB → **DV**: una lista de los modos digitales (DMR, D-STAR, C4FM, P25, NXDN 4800, NXDN 9600, M17; el último elegido resaltado; OK o su cifra), y vuelta a los canales | en el VFO: vuelve a los canales |
+| SK1 | de canal a VFO FM → AM → SSB → **CW** → **DV**: una lista de los modos digitales (DMR, D-STAR, C4FM, P25, NXDN 4800, NXDN 9600, M17; el último elegido resaltado; OK o su cifra), y vuelta a los canales | en el VFO: vuelve a los canales |
 | SK2 | radio FM comercial (RDS: nombre, tipo de programa, TP/TA, artista - título, hora, AF) | lo que se elija en *Settings > Keys* |
 | OK | las apps | – |
 | Back | borra una cifra | 1,5 s: bloquea / desbloquea el teclado |
@@ -304,6 +304,9 @@ P1/P2: la frecuencia (434,000 MHz o el canal en que estés). `*`: 4800 / 2400 Bd
 
 ## 16. Herramientas
 
+**Modo CW (A1A)**, experimental: SK1 después de SSB, o *Settings > Mode = CW*. La radio recibe como SSB 700 Hz por debajo del dial, así que una portadora en el dial da una nota de 700 Hz; el decodificador Morse la lee y la tarjeta de inicio muestra el texto y la velocidad. **El PTT es un manipulador vertical**: la portadora sale mientras lo mantienes (flancos suaves de 5 ms) y sigue arriba 0,8 s tras el último elemento; luego la radio vuelve a escuchar. La app *Morse* (`#`), la baliza CW y el zorro también emiten en A1A. Solo emite donde el plan de banda de la IARU tiene CW (Región 1: 144,000 – 144,400 y 432,000 – 432,400 MHz, fuera de los tramos de balizas; la baliza CW y el zorro son automáticos, así que tampoco ahí). ARTS sigue en FM. En banco antes de salir al aire: cuánta portadora queda con el manipulador arriba, el espectro de los flancos, la frecuencia (*Settings > trim*). El receptor no tiene filtro de banda lateral: una señal a 1,4 kHz da la misma nota.
+
+
 <img src="../img/tools.png" width="200" alt="Tools">
 
 | Herramienta | Uso |
@@ -311,7 +314,7 @@ P1/P2: la frecuencia (434,000 MHz o el canal en que estés). `*`: 4800 / 2400 Bd
 | Signal graph | dBm de los últimos 20 s |
 | **Tone scan** | encuentra el CTCSS / DCS de una señal en 1-2 s; OK lo guarda para recepción y emisión; `#` DCS invertido |
 | Reverse, Talkaround | en un canal de repetidor |
-| **Morse** | escribir y enviar; **Down**: baliza CW, zorro y ARTS (abajo) |
+| **Morse** | escribir y enviar; **Down**: baliza CW, zorro y ARTS (abajo). Con el VFO en modo CW sale en A1A (la portadora manipulada) |
 | S-meter | aguja, pico, comprobación de antena |
 | Waypoints | tres lugares, GO TO |
 | DTMF dialer | |

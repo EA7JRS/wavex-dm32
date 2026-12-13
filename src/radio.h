@@ -59,6 +59,8 @@ int radio_zone_ch_other(void);		// on a channel, and another zone in channel mod
 int radio_zone_ch_jump(void);		// to that zone's first channel; 0 if there is none
 void radio_vfo(uint32_t hz);		// VFO mode on hz
 int radio_is_vfo(void);
+int radio_cw(void);			// EA7JRS: the VFO is in Mode CW (A1A)
+void radio_cw_key(int down);		// EA7JRS: a Morse element: the carrier in Mode CW (A1A), else a 700 Hz tone on FM (MCW)
 int radio_sq_now(void);			// 1.1.3: the squelch in use (the channel's own, else the setting)
 void radio_set_aprs_hz(uint32_t hz);	// 1.1.3: Settings > APRS frequency
 uint32_t radio_aprs_hz(void);

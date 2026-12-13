@@ -124,8 +124,8 @@ static char *put_fix(char *p, int32_t v, int decimals)	// 4071280, 5 -> "40.7128
 	if (decimals) { *p++ = '.'; p = put_u(p, (uint32_t)v % d, decimals, '0'); }
 	return p;
 }
-static const char *mode_name(int m) { static const char *n[] = { "FM", "DMR", "P25", "NXDN", "NXDN96", "FM", "YSF", "M17", "D-STAR", "SSB", "AM" }; return n[m >= 0 && m < 11 ? m : 0]; }
-static color_t mode_color(int m) { static const color_t c[] = { C_GREEN, C_BLUE, C_PURPLE, C_ORANGE, C_ORANGE, C_TEAL, C_PINK, C_RED, C_CYAN, C_YELLOW }; return c[m >= 0 && m < 10 ? m : 0]; }
+static const char *mode_name(int m) { static const char *n[] = { "FM", "DMR", "P25", "NXDN", "NXDN96", "FM", "YSF", "M17", "D-STAR", "SSB", "AM", "CW" }; return n[m >= 0 && m < 12 ? m : 0]; }
+static color_t mode_color(int m) { static const color_t c[] = { C_GREEN, C_BLUE, C_PURPLE, C_ORANGE, C_ORANGE, C_TEAL, C_PINK, C_RED, C_CYAN, C_YELLOW, C_YELLOW, C_TEAL }; return c[m >= 0 && m < 12 ? m : 0]; }
 
 static uint8_t lt_day, lt_month, lt_year, lt_dst, time_known;
 static char last_name[17];
@@ -275,7 +275,7 @@ static const uint16_t roamt_s[] = { 20, 30, 60, 120, 5, 10 };
 static const char *const v_dtmflead[] = { "0.3 s", "0.5 s", "0.8 s", "1 s", "1.5 s", "2 s" };
 static const uint16_t dtmflead_ms[] = { 300, 500, 800, 1000, 1500, 2000 };
 static const char *const v_mdc[] = { "Off", "Start", "End", "Both" };
-static const char *const v_mode[] = { "FM", "DMR", "NXDN", "P25", "NXDN96", "FM", "YSF", "M17", "D-STAR", "SSB (RX)", "AM (RX)" };	// 1.3: AM (receive, GitHub #35); 1.5: the receive-only ones say so (GitHub #75)
+static const char *const v_mode[] = { "FM", "DMR", "NXDN", "P25", "NXDN96", "FM", "YSF", "M17", "D-STAR", "SSB (RX)", "AM (RX)", "CW" };	// (EA7JRS: 11 CW, A1A)	// 1.3: AM (receive, GitHub #35); 1.5: the receive-only ones say so (GitHub #75)
 static const char *const v_cc[] = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15" };
 static const char *const v_ts[] = { "TS 1", "TS 2" };
 static const char *const v_tg[] = { "91", "93", "3100", "92", "95", "8", "9", "2", "310", "311", "9990", "9998", "Custom" };
@@ -287,7 +287,7 @@ enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, 
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
        SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_SSBSTEP, SET_HFPRE, SET_DGRX, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, SET_ABOUT, NSET };	// (EA7JRS: SSB step and the rows after it, x[169..175]; About's x[176] is never written)	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 static setting_t settings[NSET] = {
-	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 11, v_mode, 0 },
+	[SET_MODE] = { "Mode", IC_RADIO, C_BLUE, 12, v_mode, 0 },
 	[SET_SQ] = { "Squelch", IC_SCOPE, C_BLUE, 10, v_sq, 4 },	// 1.1.3: 4 to start (2 before)
 	[SET_STEP] = { "Step", IC_DUAL, C_GREEN, 5, v_step, 3 },
 	[SET_BW] = { "Width", IC_SCOPE, C_TEAL, 2, v_bw, 1 },
@@ -861,7 +861,7 @@ static void home_freq(void)
 		int n = (int)strlen(entry);
 		for (int i = 0; i < 7; i++) { if (i == (entry_big ? 4 : 3)) *p++ = '.'; *p++ = i < n ? entry[i] : '-'; }
 		*p = 0;
-	} else put_freq(t, rv.tx ? rv.tx_hz : rv.dual == 2 ? rv.b_hz : rv.hz, rv.mode == 9 && rv.dual != 2 ? 5 : 4);	// EA7JRS: SSB to 10 Hz
+	} else put_freq(t, rv.tx ? rv.tx_hz : rv.dual == 2 ? rv.b_hz : rv.hz, (rv.mode == 9 || rv.mode == 11) && rv.dual != 2 ? 5 : 4);	// EA7JRS: SSB and CW to 10 Hz
 	int x = 12 + gfx_text_w(&f_freq, t);
 	gfx_item_t it[2] = { { &f_freq, 12, FREQ_Y, rv.tx ? C_RED : entry[0] ? C_CYAN : C_TEXT, t }, { &f_small, (int16_t)(x + 5), FREQ_Y + 19, C_DIM, "MHz" } };
 	gfx_text_panel(10, FREQ_Y, 206, 46, C_CARD, it, x + 5 + gfx_text_w(&f_small, "MHz") <= 214 ? 2 : 1);	// (typing: the dashes are wide)
@@ -979,6 +979,7 @@ static void home_info(void)
 	else if (rv.mode == 7) put_s(p, "M17 4800");
 	else if (rv.mode == 8) put_s(p, "D-STAR DV");
 	else if (rv.mode == 9) { p = put_s(p, ssb_side(rv.hz)); put_s(p, "  RX only"); }	// EA7JRS: USB / LSB by the usual side of the band
+	else if (rv.mode == 11) { p = put_s(p, "CW  A1A"); if (an_heard.cw_wpm) { p = put_s(p, "  "); p = put_u(p, an_heard.cw_wpm, 1, ' '); put_s(p, " WPM"); } }	// EA7JRS
 	else {
 		if (rv.blocked) p = put_s(p, rv.tone & 0x8000 ? "no code" : "no tone");	// 1.3: a signal muted for want of this tone or code
 		else {
@@ -1110,6 +1111,11 @@ static void home_side_b(void)
 		else if (p25.lc_ok && p25.src) { p = put_s(t, "From "); put_u(p, p25.src, 1, ' '); }
 		else put_s(t, "P25 app: calls and details");
 		SB_FIT(&f_small, 14, B_Y + 46, t, p25.es_ok && p25.alg != 0x80 ? C_ORANGE : rv.rx ? C_TEXT : C_DIM);
+	} else if (rv.mode == 11) {			// EA7JRS: CW: what the Morse decoder reads, newest at the right
+		SB_FIT(&f_small, 14, B_Y + 6, rv.tx ? "CW  KEYING (A1A)" : "CW  700 Hz note", rv.tx ? C_RED : rv.rx ? C_GREEN : C_DIM);
+		const char *cw = an_heard.cw; int n = (int)strlen(cw);
+		SB_FIT(&f_med, 14, B_Y + 24, n ? (n > 16 ? cw + n - 16 : cw) : "Listening", n ? C_CYAN : C_TEXT);
+		SB_FIT(&f_small, 14, B_Y + 46, "PTT is the key", C_DIM);
 	} else if (rv.mode == 6) {			// YSF: callsigns from the header / DN data channel
 		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? (ysf.dt == 3 ? "YSF CALL  VW" : "YSF CALL  DN") : "YSF", rv.rx ? C_GREEN : C_DIM);
 		SB_FIT(&f_med, 14, B_Y + 24, ysf.src[0] ? ysf.src : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
@@ -2449,7 +2455,7 @@ static void fm_button(void)
 	}
 }
 
-// The mode button (SK1, the first below PTT): Channel -> VFO FM -> AM -> SSB -> DV (a list: DMR, D-STAR, C4FM, P25,
+// The mode button (SK1, the first below PTT): Channel -> VFO FM -> AM -> SSB -> CW -> DV (a list: DMR, D-STAR, C4FM, P25,
 // NXDN 4800 / 9600, M17) -> Channel (EA7JRS; 1.1.3 stepped through every mode; dPMR taken out).
 // Each step keeps the frequency; the VFO's mode is Settings > Mode, so it is saved like any setting.
 static int chan_zone(void)	// a zone with channels: the radio's own, else the first that has any; -1 none
@@ -2486,9 +2492,9 @@ static void mode_button(void)
 	} else {
 		// EA7JRS: FM, AM, SSB, then the digital voice modes in one list (DV), then back to the channels; from a digital
 		// mode, back to the channels (1.1.3 stepped through every mode one by one)
-		static const int8_t next[11] = { 10, -1, -1, -1, -1, -1, -1, -1, -1, -2, 9 };	// by Settings' Mode value
+		static const int8_t next[12] = { 10, -1, -1, -1, -1, -1, -1, -1, -1, 11, 9, -2 };	// by Settings' Mode value (11 CW)
 		int m = settings[SET_MODE].v;
-		int nx = m >= 0 && m < 11 ? next[m] : 0;
+		int nx = m >= 0 && m < 12 ? next[m] : 0;
 		if (rf_is_air(rv.hz)) nx = -1;		// 1.3.1: the air band is AM only (the radio hears it as AM in any mode): back to the channels
 		if (nx == -2) { open_app(A_DVMODE); return; }
 		if (nx < 0) { to_channels(); home_draw(); if (!radio_is_vfo()) ch_note(); return; }
@@ -4054,7 +4060,7 @@ void ui_init(void)
 
 void ui_refresh(void) { if (screen == S_HOME) home_draw(); else ui_redraw(); }
 // EA7JRS: CAT (MD): the VFO's mode as Settings > Mode sets it (0 FM, 9 SSB, 10 AM); 0 if not on the VFO
-int ui_cat_mode(int v) { if (!radio_is_vfo() || v < 0 || v > 10) return 0; if (settings[SET_MODE].v != v) { settings[SET_MODE].v = (uint8_t)v; settings_apply(SET_MODE); } return 1; }
+int ui_cat_mode(int v) { if (!radio_is_vfo() || v < 0 || v > 11) return 0; if (settings[SET_MODE].v != v) { settings[SET_MODE].v = (uint8_t)v; settings_apply(SET_MODE); } return 1; }
 void ui_redraw(void)
 {
 	switch (screen) {
@@ -4074,12 +4080,21 @@ static void scope_off_for_tx(void);
 static void home_live(void);
 // PTT latch (Settings): one press starts, the next stops; only with a TX limit set, so it never talks for ever
 static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v; }
+static uint8_t cw_hang; static uint32_t cw_hang_ms;	// EA7JRS: CW, the carrier kept up between elements
 void ui_ptt(int down)
 {
 	if (down) radio_wake();
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
-	if (latch_on()) { if (!down) return; down = !rv.tx; }
 	if (down && screen == S_APP && app_id == A_DSC) { toast("Marine DSC: receive only"); return; }	// EA7JRS: never on channel 70
+	if (radio_cw()) {			// EA7JRS: Mode CW: PTT is a straight key; the carrier stays up 0.8 s after the last element (semi break-in)
+		if (down) {
+			if (!rv.tx) { if (fm_on) fm_toggle(); scope_off_for_tx(); if (!radio_ptt(1)) { toast(radio_tx_why()); return; } }
+			radio_cw_key(1); cw_hang = 0;
+			if (screen == S_HOME) { home_live(); home_side_b(); }
+		} else if (rv.tx) { radio_cw_key(0); cw_hang = 1; cw_hang_ms = 0; }
+		return;
+	}
+	if (latch_on()) { if (!down) return; down = !rv.tx; }
 	if (down) {
 		if (fm_on) fm_toggle();		// broadcast FM pauses for a transmission
 		scope_off_for_tx();
@@ -4107,6 +4122,7 @@ static void blocked_note(void)
 static const char *plan_note_of(void)
 {
 	if (!rv.tx_hz || rv.am || rv.mode == 9) return 0;		// receive only, AM, SSB
+	if (rv.mode == 11) return bandplan_note(ui_region(), rv.tx_hz, BP_CW, 0);	// (EA7JRS: CW)
 	return bandplan_note(ui_region(), rv.tx_hz, radio_digital() ? BP_DV : BP_FM, radio_digital() ? 0 : rv.wide);
 }
 static void plan_note(void)
@@ -4515,6 +4531,9 @@ void ui_tick(uint32_t ms)
 	tx_tap_ms += ms;
 	if (nument_want && screen == S_SETTINGS) { int w = nument_want; nument_want = 0; nument_open(w); }
 	{ static uint8_t once; if (!once) { once = 1; if (saved.x[136] == 1) radio_dual(1); } }	// 1.3: dual watch as it was at power-off
+	if (cw_hang && rv.tx && (cw_hang_ms += ms) >= 800) { cw_hang = 0; radio_ptt(0); if (screen == S_HOME) { home_live(); home_side_b(); } }	// EA7JRS: CW: back to receive
+	if (cw_hang && !rv.tx) cw_hang = 0;
+	{ static uint32_t cw_seq; if (screen == S_HOME && rv.mode == 11 && an_heard.seq != cw_seq) { cw_seq = an_heard.seq; home_side_b(); home_info(); } }	// EA7JRS: CW text as it comes
 	keys11_tick(ms); star_tick(ms); gw_tick(ms); ssdv_tick(); mt_ms += ms; del_ms += ms; tr_clear_ms += ms; if (skip_ms < 999999) skip_ms += ms;
 	wx_same_tick(ms); wxalert_tick(ms); sleep11_tick(ms); pass_alarm_tick(ms); nmeaout_tick(ms); ais_tick();
 	dmrchk_track(ms);

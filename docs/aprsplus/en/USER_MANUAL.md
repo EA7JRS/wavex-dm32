@@ -44,7 +44,7 @@ At start-up the radio shows the APRS+ logo over **WaveX+**.
 | Key | Press | Hold |
 |---|---|---|
 | PTT | talk | – |
-| SK1 | channel → VFO FM → AM → SSB → **DV**: a list of the digital modes (DMR, D-STAR, C4FM, P25, NXDN 4800, NXDN 9600, M17; the last one picked lit; OK or its digit), then back to the channels | on the VFO: back to the channels |
+| SK1 | channel → VFO FM → AM → SSB → **CW** → **DV**: a list of the digital modes (DMR, D-STAR, C4FM, P25, NXDN 4800, NXDN 9600, M17; the last one picked lit; OK or its digit), then back to the channels | on the VFO: back to the channels |
 | SK2 | broadcast FM radio (RDS: name, programme type, TP/TA, artist - title, clock time, AF) | as set in Settings > Keys |
 | OK | the apps | – |
 | Back | delete a digit | 1.5 s: lock / unlock the keys |
@@ -302,6 +302,9 @@ P1/P2: the frequency (434.000 MHz or the channel you are on). `*`: 4800 / 2400 B
 
 ## 16. Tools
 
+**Mode CW (A1A)**, experimental: SK1 after SSB, or Settings > Mode = CW. The radio receives as SSB 700 Hz below the dial, so a carrier on the dial gives a 700 Hz note; the Morse decoder reads it and the home card shows the text and the speed. **PTT is a straight key**: the carrier comes up keyed while you hold it (5 ms soft edges) and stays up 0.8 s after the last element, then the radio listens again. The Morse app (`#`), the CW beacon and the fox send A1A too. It transmits only where the IARU band plan has CW (Region 1: 144.000 – 144.400 and 432.000 – 432.400 MHz, not the beacon segments; the CW beacon and the fox are automatic, so not there either). ARTS stays FM. On the bench before the air: how much carrier is left with the key up, the spectrum of the edges, the frequency (Settings > trim). The receiver has no sideband filter: a signal 1.4 kHz away gives the same note.
+
+
 <img src="../img/tools.png" width="200" alt="Tools">
 
 | Tool | Use |
@@ -309,7 +312,7 @@ P1/P2: the frequency (434.000 MHz or the channel you are on). `*`: 4800 / 2400 B
 | Signal graph | dBm over the last 20 s |
 | **Tone scan** | finds the CTCSS / DCS of a signal in 1-2 s; OK keeps it for receive and transmit; `#` DCS inverted |
 | Reverse, Talkaround | on a repeater channel |
-| **Morse** | type and send; **Down**: CW beacon, fox and ARTS (below) |
+| **Morse** | type and send; **Down**: CW beacon, fox and ARTS (below). With the VFO in Mode CW, sent as A1A (the carrier keyed) |
 | S-meter | needle, peak, antenna check |
 | Waypoints | three places, GO TO |
 | DTMF dialer | |

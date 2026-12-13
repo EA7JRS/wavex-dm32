@@ -24,7 +24,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | Cable de programación | UART0, 115200 8N1 (conector K1) |
 | Flash de programa | 0xDC000 = 901 120 bytes para el firmware |
 | Tamaño del firmware | 885 568 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), unos 18 KB libres (WaveX 1.5 sola: unos 690 KB) |
-| RAM para la pila | 16 160 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 960 bytes; margen de 12 200 bytes (`tools/stack_depth.sh`) |
+| RAM para la pila | 16 136 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 968 bytes; margen de 12 168 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frecuencias y potencia
 
@@ -56,6 +56,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | FM | sí | sí | CTCSS (50 tonos) y DCS (104 códigos, normal e invertido), tono de RX y TX separados |
 | AM | sí | no | banda aérea y VFO |
 | BLU | sí (USB) | no | banda base del FD6818 |
+| CW (A1A) | sí (BLU, nota de 700 Hz, decodificador Morse) | sí, experimental | portadora manipulada, flancos de coseno alzado de 5 ms, semi break-in de 0,8 s; solo en los tramos CW del plan de banda |
 | DMR Tier II | sí | sí | código de color 0-15, TS 1/2, llamadas de grupo y privadas, talker alias, textos (*Text format* de la 1.5: Standard, ETSI o TMS de Motorola; aquí el TMS con 16 CSBK de preámbulo), respuesta a comprobaciones y avisos de llamada, GPS Info / LRRP, roaming, reflectores DMR+ |
 | P25 fase 1 | sí | sí | C4FM con integración y descarga, Golay con decisión blanda (Chase), seguimiento de trunking |
 | NXDN 4800 / 9600 | sí | sí | Viterbi con decisión blanda, Golay blando en AMBE+2 (4800) |

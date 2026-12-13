@@ -6,7 +6,7 @@
 static char cat[40]; static int cat_n;
 static void cat_out(const char *s) { port_write((const uint8_t *)s, (int)strlen(s)); }
 static char *cat_u(char *p, uint32_t v, int w) { for (int i = w - 1; i >= 0; i--) { p[i] = (char)('0' + v % 10); v /= 10; } return p + w; }
-static int cat_mode(void) { return rv.am ? 5 : rv.mode == 9 ? 2 : rv.mode ? 9 : 4; }	// FM 4, AM 5, USB 2, digital as FSK 9
+static int cat_mode(void) { return rv.am ? 5 : rv.mode == 9 ? 2 : rv.mode == 11 ? 3 : rv.mode ? 9 : 4; }	// FM 4, AM 5, USB 2, CW 3 (EA7JRS), digital as FSK 9
 // EA7JRS: what hamlib's TS-2000 driver (rigctld) and the APRS LoRa+ Rotor box (Kenwood) need for satellites: VFO A and
 // B with split (FR / FT: receive on one, transmit on the other, the uplink on B), CTCSS (TN / TO to send, CN / CT to
 // listen for), the mode (MD 4 FM, 2 USB, 5 AM), the offset (OS / OF), and a Doppler correction every second or two
@@ -57,7 +57,7 @@ uint16_t cat_tone(int rx, int set, uint16_t t)	// a CTCSS tone in 0.1 Hz (0: off
 int cat_md(int set)	// the mode as TS-2000's MD (4 FM, 2 USB, 5 AM): set > 0 changes it, 0 if the radio can't; < 0 reads
 {
 	if (set < 0) return cat_mode();
-	int m = set == 4 ? 0 : set == 2 ? 9 : set == 5 ? 10 : -1;	// (the SSB is USB: no LSB)
+	int m = set == 4 ? 0 : set == 2 ? 9 : set == 5 ? 10 : set == 3 ? 11 : -1;	// (the SSB is USB: no LSB; EA7JRS: 3 CW)
 	return m >= 0 && ui_cat_mode(m);
 }
 static int cat_num(int from, uint32_t *v)	// the digits after the command; 0 if none
