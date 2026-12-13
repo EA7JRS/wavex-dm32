@@ -21,6 +21,7 @@
 #include "../src/dmr.h"
 #include "../src/ysf.h"
 #include "../src/dpmr.h"
+#include "../src/rf.h"
 void gps_power(int on) { (void)on; }
 void gps_poll(void) {}
 

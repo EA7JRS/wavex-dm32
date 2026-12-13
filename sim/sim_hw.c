@@ -125,6 +125,7 @@ const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
 	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
 }
 void rf_tx_off(void) { sim_tx = 0; }
+void rf_cw_next(int on) { (void)on; } void rf_cw_key(int down) { (void)down; } int rf_cw_keyed(void) { return 0; }
 int rf_transmitting(void) { return sim_tx; }
 uint16_t rf_tx_drive(void) { return 0; }
 void c7_init(uint8_t c) {}

@@ -42,6 +42,11 @@ int tx_policy(void);
 int tx_policy_ok(uint32_t hz, int digital);
 void rf_tx_off(void);
 const char *rf_tx_why(uint32_t hz, int digital);	// why a transmission there is refused, in words (two lines)
+// EA7JRS: CW (A1A): rf_cw_next(1) just before rf_tx_on makes that transmission an unmodulated carrier, the key up;
+// rf_cw_key keys it (5 ms raised-cosine edges). Experimental
+void rf_cw_next(int on);
+void rf_cw_key(int down);
+int rf_cw_keyed(void);
 int rf_transmitting(void);
 void rf_vox_listen(int on);		// 1.1.3: the mic to the codec while the receiver is quiet (VOX)
 int rf_mic_level(void);			// 1.1.3: the FD6818's mic amplitude while transmitting FM, else -1
