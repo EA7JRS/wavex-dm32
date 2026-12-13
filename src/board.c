@@ -82,6 +82,13 @@ void irq_enable(int source, int on)
 	*mask = on ? (*mask & ~bit) : (*mask | bit);
 	irq_restore(psr);
 }
+// Copyright (C) 2026 Manuel - EA7JRS: the CPUID register (cr<13, 0>) gives a word each time it is read (its index in
+// the top bits), as Linux reads it on every C-SKY V2 core: the family and the model say whether the core has the DSP or
+// the FPU extensions the compiler could use (built for plain ck803s now)
+void board_cpuid(uint32_t w[4])
+{
+	for (int i = 0; i < 4; i++) __asm__ volatile ("mfcr %0, cr<13, 0>" : "=r"(w[i]));
+}
 uint32_t irq_off(void) { uint32_t p; __asm__ volatile ("mfcr %0, psr\n\tpsrclr ie" : "=r"(p) :: "memory"); return p; }
 void irq_restore(uint32_t p) { __asm__ volatile ("mtcr %0, psr" :: "r"(p) : "memory"); }
 void irq_on(void) { __asm__ volatile ("psrset ee, ie" ::: "memory"); }
@@ -265,10 +272,12 @@ void gps_poll(void)
 #define ADC_DATA_CD	REG(ADC + 0x34)
 int battery_raw = -1;		// last ADC reading (-1 none yet)
 int battery_flag;		// 1 when the ADC said the reading was done, 0 when we timed out
+static int adc_ready, adc_ch = -1;	// adc_ch: the channel adc_poll() started a conversion for (-1 none)
+static uint32_t adc_at;
 int battery_mv(void)
 {
-	static int ready;
-	if (!ready) { ADC_CTRL = 0; ready = 1; }	// single scan, no filter, not low power
+	if (!adc_ready) { ADC_CTRL = 0; adc_ready = 1; }	// single scan, no filter, not low power
+	adc_ch = -1;			// (a conversion adc_poll() had running is lost: it starts another)
 	ADC_CH_VLD = 0x04;
 	ADC_INTR = 0x10004;
 	ADC_SEOC = 0xA20;
@@ -281,5 +290,31 @@ int battery_mv(void)
 	ADC_INTR_STA = 4u;
 	battery_raw = (int)raw;
 	return (int)(raw * 10000u / 832u);	// raw / 8.32 = volts x 10 -> millivolts
+}
+// 1.5: a channel read without waiting, for VOX every 10 ms: a new reading (0..1023), or -1
+// when the conversion started last time isn't done yet (or battery_mv() took the converter meanwhile); the next one is
+// started here. Channel 1 is the microphone's level: the factory program's VOX reads it (DM32 NRF 049, 0x030624C0:
+// two readings in a row above its level's threshold key it; thresholds 114, 134, 152, 159, 162 .. 174 for its nine levels).
+// Channel n's reading: bits 0-9 (even n) or 16-25 (odd n) of the word at 0x30 + 4 * (n / 2)
+int adc_poll(int ch)
+{
+	uint32_t m = 1u << ch, now = now_ticks();
+	int v = -1;
+	if (adc_ch == ch && (ADC_INTR_STA & m)) {
+		uint32_t w = REG(ADC + 0x30 + 4u * (uint32_t)(ch >> 1));
+		v = (int)((ch & 1 ? w >> 16 : w) & 0x3FFu);
+		ADC_INTR_STA = m;
+		adc_ch = -1;
+	}
+	if (adc_ch != ch || now - adc_at > 50u * TICK_MS) {	// none running for this channel (or stuck): start one
+		if (!adc_ready) { ADC_CTRL = 0; adc_ready = 1; }
+		ADC_CH_VLD = m;
+		ADC_INTR = 0x10000u | m;
+		ADC_SEOC = 0xA20;
+		ADC_INTR_STA = m;
+		ADC_START = 1;
+		adc_ch = ch; adc_at = now;
+	}
+	return v;
 }
 uint32_t board_ticks(void) { return now_ticks(); }	// 84 MHz, counting up

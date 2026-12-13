@@ -10,6 +10,7 @@
 //  from the marks; letters from a table.
 #include "analog.h"
 #include "mini.h"
+#include "board.h"
 
 an_heard_t an_heard;
 void an_clear(void) { memset(&an_heard, 0, sizeof an_heard); }
@@ -287,37 +288,33 @@ void an_samples(const int16_t *x, int n)
 }
 
 // ---- VOX ----
-static volatile int32_t vox_peak;
-static volatile uint32_t vox_blocks;
-void vox_samples(const int16_t *x, int n)
+// 1.5: the microphone's level from channel 1 of the SoC's ADC, as the factory program's VOX
+// reads it (board.c adc_poll; radio.c reads it every 10 ms while VOX is on). Until 1.4.1 VOX listened for the mic's
+// PCM from the HR_C7000's codec, which on a test radio never keyed: in FM that PCM doesn't carry the mic
+static volatile int vox_mic = -1;		// the last reading (0..1023), -1 none yet
+static volatile uint32_t vox_reads;
+void vox_level_in(int v) { vox_mic = v; vox_reads++; }
+// the meter under Settings > FM > VOX: the last reading, or -1 when none came for 300 ms (VOX is off)
+int vox_meter(void)
 {
-	// 1.1.3: the peak around the block's own mean: a mic input with a DC offset read as loud at levels 1 and 2
-	int32_t m = 0, p = 0;
-	for (int i = 0; i < n; i++) m += x[i];
-	m = n ? m / n : 0;
-	for (int i = 0; i < n; i++) { int32_t a = x[i] - m; if (a < 0) a = -a; if (a > p) p = a; }
-	vox_peak = p;
-	vox_blocks++;
+	static uint32_t seen, at;
+	uint32_t now = board_ticks();
+	if (vox_reads != seen) { seen = vox_reads; at = now; return vox_mic; }
+	return now - at < 300u * TICK_MS ? vox_mic : -1;
 }
-// 1.1.3: tx_level >= 0 while VOX holds a transmission: the FD6818's mic amplitude (register 0x64), as the mic is on its
-// path then and the codec doesn't hear it; speech is a reading well over the quietest one of this transmission
-int vox_keyed(int level, uint32_t ms, int tx_level)
+// a level's threshold: the factory's for its levels 1, 2, 3, 5 and 8 (114, 134, 152, 159, 162, 165, 168, 171, 174)
+int vox_thr(int level) { static const int16_t t[6] = { 0, 114, 134, 152, 162, 171 }; return t[level < 0 || level > 5 ? 0 : level]; }
+// 1 while speech is on, with a hang time: keyed after 20 ms over the level's threshold (the factory: two readings in
+// a row), let go after 1.2 s under it; while VOX transmits the threshold is 6 lower, so a voice that drops a little
+// doesn't end the transmission. A reading older than 100 ms counts as quiet
+int vox_keyed(int level, uint32_t ms, int tx)
 {
-	static int keyed; static uint32_t over_ms, under_ms, seen_blocks, stale_ms; static int tx_floor = -1;
-	if (!level) { keyed = 0; over_ms = under_ms = 0; tx_floor = -1; return 0; }
-	static const int32_t thr[6] = { 0, 800, 1500, 2800, 5000, 9000 };	// peak in a 10 ms block
-	int loud;
-	if (tx_level >= 0) {
-		if (tx_floor < 0 || tx_level < tx_floor) tx_floor = tx_level;
-		loud = tx_level > tx_floor + tx_floor / 2 + 40;
-	} else {
-		tx_floor = -1;
-		// no samples for 100 ms: the mic isn't reaching the codec, so nothing counts as speech
-		if (vox_blocks != seen_blocks) { seen_blocks = vox_blocks; stale_ms = 0; } else stale_ms += ms;
-		loud = stale_ms < 100 && vox_peak > thr[level];
-	}
+	static int keyed; static uint32_t over_ms, under_ms, seen, stale_ms;
+	if (!level) { keyed = 0; over_ms = under_ms = 0; return 0; }
+	if (vox_reads != seen) { seen = vox_reads; stale_ms = 0; } else stale_ms += ms;
+	int loud = stale_ms < 100 && vox_mic > vox_thr(level) - (tx ? 6 : 0);
 	if (loud) { over_ms += ms; under_ms = 0; } else { under_ms += ms; over_ms = 0; }
-	if (!keyed && over_ms >= 40) keyed = 1;
+	if (!keyed && over_ms >= 20) keyed = 1;
 	if (keyed && under_ms >= 1200) keyed = 0;			// the hang time
 	return keyed;
 }

@@ -66,10 +66,15 @@ uint16_t bcast_pi(void);		// 1.3: the PI code itself, 0 until known
 uint32_t rf_rx_max(void);		// the top of receive: 740 MHz, or 1300 MHz with Wide receive on (experimental)
 void rf_wide_rx(int on);
 void rf_trim_ppm(int ppm);		// the reference trim, -5..+5 ppm (receive and FM transmit tuning)
+void rf_trim_tenths(int t);		// 1.5 (#67): the same in 0.1 ppm, -50..+50
+void rf_fm_rx_db(int db);		// 1.5 (#76): FM / AM receive audio, -6..+6 dB (0: the section's own)
+void rf_atten(int on);			// 1.5: Hunt's attenuator: the band LNA off (strong signals close by)
+int rf_atten_on(void);
 void rf_cb_fm(int on);			// 1.1.3: CB in FM instead of AM
 int rf_is_air(uint32_t hz);		// 1.3.1: 108-136 MHz
 int rf_is_am(uint32_t hz);		// AM here: the air band and CB (26.965-27.405)
 int bcast_rds(const char **ps, const char **rt);	// the station's RDS name and text (1: new)
+void bcast_rds_counts(uint16_t *groups, uint16_t *clean);	// 1.5: RDS groups heard since the tune, and the usable ones
 int bcast_status(uint32_t *khz, int *rssi, int *stereo, int *done);
 void rf_sleep(int on);			// battery saver: the receiver naps (1), wakes (0; then retune)
 int rf_napping(void);

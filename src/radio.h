@@ -69,10 +69,16 @@ uint32_t radio_step_hz(void);
 void radio_set_step(uint32_t hz);
 void radio_set_wide(int w);		// VFO bandwidth
 int radio_wide(void);
+void radio_tone_find(int on);		// the flat audio to tonefind.c (the Tone app); no voice while it is on
 void radio_set_tone(uint16_t tone);	// the VFO's transmit tone or code (CTCSS 0.1 Hz or DCS 0x8000 | code)
 void radio_set_rtone(uint16_t tone);	// 1.2.1: and the one it listens for
 uint16_t radio_tone(void);		// receive tone of what the radio is on
 uint16_t radio_tx_tone(void);
+int radio_ham_tx(void);			// transmitting here would be on an amateur band of this IARU region
+void radio_set_region(int r);		// 1..3 the IARU region the radio is in (0: not known)
+void radio_region_sure(int sure);
+int radio_sending_data(void);		// 1.5: a data transmission (a text, a reply, a position): no mic in it	// 1.5: set by hand or from a position (not a time zone's guess): for the encryption check
+int radio_region(void);
 void radio_set_offset(int32_t hz);
 int radio_vfo_extras(void);		// 1.3: 1 the VFO has an offset, 2 a tone or code (to send or to listen for)
 void radio_split(uint32_t rx, uint32_t tx, uint16_t tone);	// VFO split (satellites)	// VFO repeater offset (TX = RX + offset)
@@ -81,11 +87,15 @@ void radio_repeater_mode(int m);	// 0 normal, 1 reverse, 2 talkaround
 int radio_repeater_mode_get(void);
 int radio_has_split(void);		// receive and transmit differ (a repeater channel)
 // Transmit
-int radio_ptt(int down);		// 1 transmitting; 0 refused (see radio_tx_why)
+int radio_ptt(int down);
+void radio_mic(uint8_t fm_db, uint8_t dig_db);	// EA7JRS (#76): mic gain for FM, and for the digital modes (0xFF: as FM)		// 1 transmitting; 0 refused (see radio_tx_why)
 const char *radio_tx_why(void);
 void radio_set_power(int p);		// 0 low (1 W), 1 mid (5 W), 2 high (8-9 W)
 void radio_set_tot(uint32_t s);		// transmit timeout, 0 off
 void radio_set_roger(int on);
+void radio_set_roger_level(int v);	// 1.5: 0 High, 1 Mid, 2 Low
+void radio_retune(void);			// 1.5: set the receiver up again as it is
+void radio_dmr_replies(int on);		// 1.5 (#75): answer DMR private-call requests, checks, alerts, confirmed texts
 void radio_set_busylock(int on);
 void radio_burst(int on);		// 1750 Hz tone while transmitting (repeater access)
 uint32_t radio_tx_seconds(void);
@@ -108,6 +118,7 @@ int radio_scan_lockouts(void);
 void radio_scan_unlock_all(void);
 int radio_scanning(void);
 // Dual watch: also listens to side B
+void radio_force_fm(int on);		// EA7JRS: FM on the frequency while an app decodes its audio (no digital mode, dual watch, scan)
 void radio_dual(int on);
 int radio_dual_on(void);
 void radio_set_b(uint32_t hz, const char *name, int am);
@@ -134,8 +145,10 @@ extern int recent_n;
 #define DEC_TEXT 8		// WaveX texts in the background (Text alerts): from the normal FM audio
 #define DEC_SSTV 16		// the SSTV app (sstv.c)
 #define DEC_AUDIO 32		// the FM audio to the computer (net.c, Network on the cable)
+#define DEC_SAME 64		// SAME headers (same.c): on the NOAA channels by themselves
 void radio_decoders(int mask);		// which decoders listen (their apps are open)
 const char *radio_beacon(void);		// send an APRS position now; what happened
+const char *radio_beacon_last(uint32_t *try_s, uint32_t *ok_s, int *by_dmr);	// 1.5: the last try's words (0: none) and seconds since it and since the last one sent
 
 // DMR on the VFO, and your ID
 void radio_set_dmr(int on, int cc, int ts, uint32_t tg);
@@ -146,6 +159,10 @@ void radio_set_p25(uint16_t nac, uint16_t tg);	// what P25 transmit sends
 uint16_t radio_p25_nac(void);
 uint16_t radio_p25_tg(void);
 int radio_p25_tx(void);			// 1 talking, 2 finishing
+void radio_roam_set(int mode, int below_dbm, uint32_t after_ms);	// EA7JRS (#66): 0 off, 1 on, 2 keeping your talk group
+int radio_roam_now(void);		// look for a better repeater now; 0 if not on a DMR repeater channel
+int radio_roam_mode(void);
+int radio_roam_kept(void);		// on a repeater reached by roaming, with the talk group you brought
 int radio_trunk(int on);			// P25 trunking on the current frequency (the control channel)
 int radio_trunking(void);
 int radio_trunk_cc_lost(void);		// P25: no control channel for 3 s (trying the others)
@@ -156,6 +173,7 @@ uint32_t radio_trunk_cc(void);
 void radio_trunk_filter(uint16_t tg);		// follow only this talk group (0 all)
 uint16_t radio_trunk_filter_tg(void);
 void radio_set_analog(int dec, int mdc, uint16_t unit, int vox, int talk_permit);
+int radio_vox_on(void);			// 1.5: VOX is on and listening (FM)
 int radio_dtmf(char key);
 void radio_tick_dtmf_off(void);		// while transmitting FM: send a DTMF digit
 void radio_trunk_systems(const uint32_t *hz, int n);	// control channels to scan (up to 4)
@@ -168,7 +186,8 @@ int radio_share_position(void);
 int radio_ysf_wx(int cmd, uint32_t room);
 int radio_digital(void);			// the channel's digital mode: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
 int radio_dstar_via(char rpt1[9], char rpt2[9]);	// D-STAR through a gateway: its RPT1 / RPT2 (0: direct)
-int radio_gw_send(const char *s, uint32_t n);	// a gateway command: PTT with s (D-STAR UR, M17 destination) or n (TG / ID)
+int radio_gw_send(const char *s, uint32_t n);
+void radio_ssdv(int baud);		// the SSDV app: FSK images from the flat audio at 4800 / 2400 Bd, 0 off (EA7JRS)	// a gateway command: PTT with s (D-STAR UR, M17 destination) or n (TG / ID)
 int radio_repeaters_web(void);		// repeaters loaded from the website (count), 0: WaveX's own list
 void radio_repeaters_reload(void);	// WIRES-X on a YSF channel: 1 search, 2 connect, 3 disconnect		// DMR: our position to the TG / ID just called (1 if it went)
 void radio_call_target(uint32_t dst);
@@ -184,6 +203,10 @@ int radio_chan_skip_set(int z, int i, int on);	// 1 kept; 0: this zone's channel
 int radio_scan_skip_last(void);			// the channel * just locked out: for good (1 kept)
 void radio_scan_zone0(int shown);		// the WaveX zone is in the zone list (Settings)
 int radio_aprs_raw(const uint8_t *f, int n);	// an AX.25 frame out on the APRS frequency (KISS, the APRS app); 0 busy
+int radio_aprs_rx_busy(void);		// 1.5: a packet coming in on the APRS frequency (the channel is busy, heard or not)
+int radio_duty_ok(void);		// 1.5 (PR #86): under 50 % on the air in the last 6 minutes (else why says so)
+uint32_t radio_duty_ms(void);		// ms on the air in the last 6 minutes
+void radio_duty_add(uint32_t ms);
 void radio_hotspot(int on, uint32_t hz, int cc);	// hotspot mode: DMR receive on hz (0: back to the channel)
 int radio_power(void);
 // 1.1
@@ -196,4 +219,7 @@ void radio_set_wxalert(int on);			// listen for the NOAA 1050 Hz alert tone ever
 int radio_wx_alert(void);			// 1 while an alert plays
 uint32_t radio_wx_alert_hz(void);
 void radio_wx_alert_dismiss(void);
+void radio_wx_alert_start(uint32_t hz);	// a SAME header for you: the alert, on that NOAA channel
+void radio_wx_quiet(uint32_t ms);	// a SAME header not for you: the 1050 Hz tone that follows it doesn't sound
+int radio_peek(uint32_t hz);		// a quick reading of another frequency and back (-200: not now, something is heard)
 void radio_wake(void);				// a key was pressed: no nap now

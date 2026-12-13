@@ -415,14 +415,14 @@ static void games_menu(void)
 	app_title("Games");
 	for (int i = 0; i < GM_N; i++) {
 		int y = 62 + i * 52, sel = i == gm_sel;
-		color_t bg = sel ? C_GROUP : C_CARD;
+		color_t bg = sel ? (SEL_ON ? C_SELBG : C_GROUP) : C_CARD;
 		gfx_round(CARD_X, y, CARD_W, 46, 12, bg, C_BG);
 		gfx_round(CARD_X + 8, y + 7, 32, 32, 8, gm_col[i], bg);
 		t[0] = (char)('1' + i); t[1] = 0;
 		gfx_text_c(&f_med, CARD_X + 24, y + 11, t, C_BG, gm_col[i]);
-		gfx_text(&f_med, CARD_X + 50, y + 5, gm_name[i], C_TEXT, bg);
+		gfx_text(&f_med, CARD_X + 50, y + 5, gm_name[i], SEL_TX(C_TEXT, sel), bg);
 		p = put_s(t, "Best "); put_u(p, gm_best[i], 1, ' ');
-		gfx_text(&f_tiny, CARD_X + 50, y + 27, t, C_DIM, bg);
+		gfx_text(&f_tiny, CARD_X + 50, y + 27, t, SEL_TX(C_DIM, sel), bg);
 	}
 	gfx_text_c(&f_tiny, SAFE_W / 2, 284, "OK or 1-4 to play", C_DIM, C_BG);
 }

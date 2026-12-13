@@ -9,6 +9,9 @@ void c7_fm_tx(int wide);			// FM PTT on: the mic (or a tone) on the carrier
 void c7_fm_idle(void);
 int c7_dcs_tail(void);
 void c7_tone(uint32_t hz);			// a tone instead of the mic, 0 = off
+void c7_tone_level(uint8_t l);		// 1.5: the next tones' deviation, 0xFF full (0: full)
+extern volatile uint16_t c7_mic_pk;		// 1.5 (#76): the loudest mic sample the digital modes took since it was read
+int c7_mic_peak(void);				// it, and from 0 again
 void c7_tone_freq(uint32_t hz);
 void c7_fm_rx(int wide);
 void c7_play(int on);

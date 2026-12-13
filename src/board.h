@@ -6,6 +6,7 @@ void board_init(void);
 typedef struct { uint32_t magic, pc; uint8_t vec, quick, wd_quick, fresh; uint16_t count; } crash_t;
 #define CRASH_MAGIC 0xC4A5410Bu
 extern crash_t crash_log;		// 1.1: the last crash (kept over the restart)
+void board_cpuid(uint32_t w[4]);	// EA7JRS: the CPU's ID words (cr<13, 0>, read four times), to see which C-SKY core this is
 uint32_t board_stack_free(void);	// 1.3: bytes of RAM the stack has not reached since power-on (0: not known)
 void wd_start(void);			// 1.1: the watchdog (about 4 s)
 void wd_feed(void);
@@ -25,6 +26,7 @@ extern uint32_t board_sys_mhz, board_uart_div;	// 1.1.1: the clock found at star
 void dbg_puts(const char *s);
 int keys_scan(void);		// the key held now (K_*), K_NONE if none
 int battery_mv(void);		// pack voltage from the ADC
+int adc_poll(int ch);		// 1.5: a channel of the ADC without waiting (VOX: channel 1, the mic level), -1 not ready
 extern int battery_raw, battery_flag;
 
 // Interrupts: PIC source s (0-63) is CPU vector 32 + s. Handlers run with interrupts off

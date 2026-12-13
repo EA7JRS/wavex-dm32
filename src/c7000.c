@@ -103,6 +103,8 @@ void c7_init(uint8_t tx_center)
 	c7_dmr_init();
 }
 
+volatile uint16_t c7_mic_pk;
+int c7_mic_peak(void) { int v = c7_mic_pk; c7_mic_pk = 0; return v; }
 void c7_mic_gain(uint8_t db) { mic_db = db > 42 ? 42 : db; codec(0x25, (uint8_t)(0x80 | mic_db)); }
 
 void c7_mod_bias(uint8_t tx_center, uint16_t modcal) { C7(RF_MOD_BIAS) = ((uint32_t)mod_hi(tx_center)) << 16 | modcal; }
@@ -150,11 +152,13 @@ int c7_dcs_tail(void)		// DCS: the 134.4 Hz turn-off tail; the caller keeps the 
 
 static uint32_t step_of(uint32_t hz) { return (hz * 2048u + 500u) / 1000u; }
 
+static uint8_t tone_lvl = 0xFF;		// 1.5: the tone's deviation (0xFF full; the roger tones can go out lower)
+void c7_tone_level(uint8_t l) { tone_lvl = l ? l : 0xFF; }
 void c7_tone(uint32_t hz)	// a single tone on the transmitter instead of the mic (0 = off); full deviation
 {
 	if (hz) {
 		if (!tone_on) subvoice_saved = C7(SUBVOICE_COEF);
-		C7(SUBVOICE_COEF) = (subvoice_saved & ~0xFF00u) | (0xFFu << 8);
+		C7(SUBVOICE_COEF) = (subvoice_saved & ~0xFF00u) | ((uint32_t)tone_lvl << 8);
 		C7(FM_TONE1) = step_of(hz) << 16 | (TONE1_DEF & 0xFFFF);
 		C7(FM_TONE3) = step_of(hz) << 16 | (TONE3_DEF & 0xFFFF);
 		C7(FM_MOD) = C7(FM_MOD) | MOD_DTMF;

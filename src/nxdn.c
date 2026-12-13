@@ -128,13 +128,13 @@ voice:
 		memset(f, 0, 9);
 		int base = 2 * (48 + 36 * v);
 		for (int i = 0; i < 72; i++) if (bits[base + i]) f[i >> 3] |= (uint8_t)(0x80 >> (i & 7));
-		vf_head++;
+		WX_SYNC(); vf_head++;
 		nxdn.voice++;
 	}
 	(void)n;
 }
 
-static fsk4_cfg_t cfg = { 10, fsw, 10, 192, frame, 0, 0, 0 };	// sps 10: 4800 bit/s; 5: 9600
+static fsk4_cfg_t cfg = { 10, fsw, 10, 192, frame, 0, 0, 0, 0 };	// sps 10: 4800 bit/s; 5: 9600
 
 void nxdn_start_rate(int r9600) { cfg.sps = r9600 ? 5 : 10; nxdn_start(); }
 void nxdn_start(void)
@@ -161,7 +161,7 @@ void nxdn_poll(void)
 		if (r < 0) nxdn.bad_frames++;
 		if (conceal_ambe(&nxdn_conceal, b, r, e0) == CONCEAL_MUTE) memset(pcm, 0, sizeof pcm); else codec_decode(b, pcm);	// 1.4
 		voice_out(pcm);
-		vf_tail++;
+		WX_SYNC(); vf_tail++;
 	}
 	voice_idle_check();
 	if (!fsk4_locked()) nxdn.active = 0;

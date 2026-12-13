@@ -11,6 +11,7 @@
 #include "radio.h"
 #include "rf.h"
 #include "gps.h"
+#include "geo.h"
 #include "settings.h"
 #include "flash.h"
 #include "mini.h"
@@ -21,8 +22,10 @@ uint32_t aprs_frames, aprs_bad;
 aprs_store_t aprs_store;
 char aprs_digi_by[10];
 uint8_t aprs_digi_h, aprs_digi_m;
+uint16_t aprs_digi_min;
 aprs_cfg_t aprs_cfg;
 static int changed, msg_new;
+static void team_heard(const char *call); static void team_message(const char *from, const char *text);	// (the group watch, below)
 int aprs_new(void) { int c = changed; changed = 0; return c; }
 int aprs_msg_new(void) { int c = msg_new; msg_new = 0; return c; }
 static char emerg_call[10];
@@ -67,15 +70,30 @@ static void cfg_defaults(void)
 	aprs_cfg.txd = 1;
 	strcpy(aprs_cfg.comment, "WaveX DM-32");
 }
+// 1.5: the record grew by the group list (aprs.h, at its end): one written by 1.4 (the same up to the status text, then
+// seq and check) is taken over as it is, with no group yet; it is written in the new layout at the next change
+_Static_assert(__builtin_offsetof(aprs_cfg_t, team) == 112, "1.4's record: 112 bytes, then seq and check");
+static int cfg_read(uint32_t addr, aprs_cfg_t *c)
+{
+	if (flash_read(addr, c, sizeof *c) && c->magic == CFG_MAGIC && c->check == cfg_sum(c)) return 1;
+	struct { uint8_t head[__builtin_offsetof(aprs_cfg_t, team)]; uint32_t seq, check; } o;
+	if (!flash_read(addr, &o, sizeof o)) return 0;
+	uint32_t h = 2166136261u, m;
+	for (uint32_t i = 0; i < sizeof o - 4; i++) h = (h ^ ((const uint8_t *)&o)[i]) * 16777619u;
+	memcpy(&m, o.head, 4);
+	if (m != CFG_MAGIC || o.check != h) return 0;
+	memset(c, 0, sizeof *c); memcpy(c, o.head, sizeof o.head); c->seq = o.seq;
+	return 1;
+}
 static void cfg_load(void)
 {
 	aprs_cfg_t a, b;				// (on the stack: once, at power on)
-	int ga = flash_read(FLASH_APRS, &a, sizeof a) && a.magic == CFG_MAGIC && a.check == cfg_sum(&a);
-	int gb = flash_read(FLASH_APRS2, &b, sizeof b) && b.magic == CFG_MAGIC && b.check == cfg_sum(&b);
+	int ga = cfg_read(FLASH_APRS, &a), gb = cfg_read(FLASH_APRS2, &b);
 	if (ga && (!gb || a.seq >= b.seq)) aprs_cfg = a;
 	else if (gb) aprs_cfg = b;
 	else cfg_defaults();
 	aprs_cfg.comment[sizeof aprs_cfg.comment - 1] = 0; aprs_cfg.status[sizeof aprs_cfg.status - 1] = 0;
+	for (int i = 0; i < APRS_TEAM; i++) aprs_cfg.team[i][9] = 0;
 	if (aprs_cfg.fec >= FEC_N) aprs_cfg.fec = 0;
 	if (aprs_cfg.fmt >= FMT_N) aprs_cfg.fmt = 0;
 	if (aprs_cfg.sb >= N_SB) aprs_cfg.sb = 0;
@@ -154,11 +172,14 @@ static int frame(uint8_t *f, int max, const char *dest, const char *info, int il
 	if (!saved.call[0] || il + 7 * 4 + 2 > max) return 0;
 	int n = 0;
 	ax25_put_addr(f + n, dest, 0, 0, 0); n += 7;
-	int last = !with_path || path_sel == 4;
+	int last = !with_path || (path_sel == 4 && radio_aprs_hz() != 145825000u);
 	ax25_put_addr(f + n, saved.call, saved.ssid, last, 0); n += 7;
 	if (!last) {
 		// 1.2: the path from Settings > Zones & region > APRS path (GitHub #15)
-		if (path_sel == 0) { ax25_put_addr(f + n, "WIDE1", 1, 0, 0); n += 7; ax25_put_addr(f + n, "WIDE2", 1, 1, 0); n += 7; }
+		// On the satellite frequency (145.825 MHz: the ISS and the other APRS digipeaters in orbit) the path is
+		// ARISS,WIDE2-1
+		if (radio_aprs_hz() == 145825000u) { ax25_put_addr(f + n, "ARISS", 0, 0, 0); n += 7; ax25_put_addr(f + n, "WIDE2", 1, 1, 0); n += 7; }
+		else if (path_sel == 0) { ax25_put_addr(f + n, "WIDE1", 1, 0, 0); n += 7; ax25_put_addr(f + n, "WIDE2", 1, 1, 0); n += 7; }
 		else if (path_sel == 1) { ax25_put_addr(f + n, "WIDE2", 1, 1, 0); n += 7; }
 		else if (path_sel == 2) { ax25_put_addr(f + n, "WIDE2", 2, 1, 0); n += 7; }
 		else { ax25_put_addr(f + n, "WIDE1", 1, 1, 0); n += 7; }
@@ -238,7 +259,10 @@ int aprs_beacon_now(void)
 }
 
 // ---- the stations heard ----
-static void hhmm(uint8_t *h, uint8_t *m) { *h = rv.hour; *m = rv.minute; }
+// 1.5 (GitHub #75: APRS times far from the real time): the local time, or hour 255 while the radio has no time yet (no
+// GPS time, not set by hand: the clock then runs from 12:00 at power-on); the app then shows how long ago
+static void hhmm(uint8_t *h, uint8_t *m) { *h = gps.tod_ok ? rv.hour : 255; *m = rv.minute; }
+uint16_t aprs_now_min(void) { return (uint16_t)(now_ms / 60000); }
 static station_t *st_get(const char *key)
 {
 	for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, key)) return &stations[i];
@@ -246,7 +270,7 @@ static station_t *st_get(const char *key)
 	station_t *s = &stations[0];
 	memset(s, 0, sizeof *s);
 	strcpy(s->call, key);
-	s->lat_e5 = s->lon_e5 = 0x7FFFFFFF; s->alt = -32768; s->course = s->speed = -1; s->wx_temp = APRS_NOTEMP; s->wx_hum = -1; s->wx_dir = -1; s->wx_wind = 255;
+	s->lat_e5 = s->lon_e5 = 0x7FFFFFFF; s->alt = -32768; s->course = s->speed = -1; s->wx_temp = APRS_NOTEMP; s->wx_hum = -1; s->wx_dir = -1; s->wx_wind = 255; s->wx_press = 0;
 	if (nstations < NSTATIONS) nstations++;
 	return s;
 }
@@ -254,7 +278,7 @@ static void st_update(const aprs_pkt_t *p, int kind)
 {
 	int obj = p->type == AP_OBJECT || p->type == AP_ITEM;	// (a message only notes its sender as heard)
 	station_t *s = st_get(obj ? p->name : p->src);
-	s->count++; hhmm(&s->hour, &s->minute); s->kind = (uint8_t)kind;
+	s->count++; hhmm(&s->hour, &s->minute); s->up_min = aprs_now_min(); s->kind = (uint8_t)kind;
 	strcpy(s->via, p->via);
 	if (p->via[0]) s->flags |= ST_DIGI; else s->flags &= (uint8_t)~ST_DIGI;
 	if (p->msg_cap) s->flags |= ST_MSG;
@@ -269,7 +293,7 @@ static void st_update(const aprs_pkt_t *p, int kind)
 		s->course = p->course; s->speed = p->speed;
 		s->alt = p->alt != APRS_NOALT && p->alt > -32768 && p->alt < 32767 ? (int16_t)p->alt : -32768;
 	}
-	if (p->type == AP_WX) { s->flags |= ST_WX; s->wx_temp = p->wx_temp; s->wx_hum = (int8_t)p->wx_hum; s->wx_dir = p->wx_dir; s->wx_wind = (uint8_t)(p->wx_wind < 0 ? 255 : p->wx_wind > 254 ? 254 : p->wx_wind); }
+	if (p->type == AP_WX) { s->flags |= ST_WX; s->wx_temp = p->wx_temp; s->wx_hum = (int8_t)p->wx_hum; s->wx_dir = p->wx_dir; s->wx_wind = (uint8_t)(p->wx_wind < 0 ? 255 : p->wx_wind > 254 ? 254 : p->wx_wind); s->wx_press = p->wx_press > 0 ? p->wx_press : s->wx_press; }
 	const char *t = p->type == AP_MICE && !p->text[0] ? aprs_mice_names[p->mice < 9 ? p->mice : 0] : p->text;
 	if (p->type == AP_MICE && p->mice == MICE_EMERG) t = "EMERGENCY";
 	if (t[0] && p->type != AP_MSG && p->type != AP_ACK && p->type != AP_REJ && p->type != AP_QUERY && p->type != AP_TELEM && p->type != AP_BULLETIN) {
@@ -368,6 +392,7 @@ static void got_message(const aprs_pkt_t *p, const char *path)
 	aprs_msg_t *m = msg_add();
 	strcpy(m->call, p->src); strcpy(m->id, p->id); strcpy(m->text, p->text); m->state = MS_GOT;
 	msg_new++; changed = 1; msgs_changed();
+	team_message(p->src, p->text);			// "ping" (answered with Answer queries on)
 }
 
 // ---- the digipeater: fill-in WIDE1-1 (the New-N paradigm) and your own call, traced, each frame once in 30 s ----
@@ -415,9 +440,10 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 	if (!aprs_parse(f, len, &p)) return;
 	uint16_t h = hash(f, len);
 	int seen = dupe(h);
+	if (!p.third) team_heard(p.src);			// the group watch: heard just now
 	char me[10]; aprs_my_call(me);
 	if (me[0] && !strcmp(p.src, me) && !p.third) {		// your own packet, repeated: who by
-		if (p.via[0]) { strcpy(aprs_digi_by, p.via); hhmm(&aprs_digi_h, &aprs_digi_m); changed = 1; }
+		if (p.via[0]) { strcpy(aprs_digi_by, p.via); hhmm(&aprs_digi_h, &aprs_digi_m); aprs_digi_min = aprs_now_min(); changed = 1; }
 		return;
 	}
 	if (aprs_cfg.digi && !seen && rf.hz == radio_aprs_hz() && saved.call[0] && !p.third) digipeat(f, len);
@@ -440,7 +466,116 @@ void aprs_init(void)
 	afsk_init(on_frame);
 	rnd_s ^= board_ticks();
 }
-void aprs_emergency(int on) { emerg_on = on; if (on) since_beacon = 0xFFFFFFF; }	// (on: the first one at once)
+static uint32_t emerg_left_ms;		// a timed emergency (EAI by message, man down): what is left
+char aprs_eai_by[10];
+void aprs_emergency(int on) { emerg_on = on; emerg_left_ms = 0; aprs_eai_by[0] = 0; if (on) since_beacon = 0xFFFFFFF; }	// (on: the first one at once)
+void aprs_emergency_for(int minutes, const char *by)
+{
+	if (!emerg_on) since_beacon = 0xFFFFFFF;
+	emerg_on = 1; emerg_left_ms = (uint32_t)minutes * 60000u;
+	strncpy(aprs_eai_by, by, 9); aprs_eai_by[9] = 0;
+}
+uint32_t aprs_emergency_left_s(void) { return emerg_on ? (emerg_left_ms + 999) / 1000 : 0; }
+
+// ---- the group watch (as the APRS LoRa+ tracker's, after Yaesu's ARTS and GM) and EAI by message ----
+// Up to five callsigns. A member is IN while it has been heard within "OUT after" (and, if set, is within "Max
+// distance"), OUT otherwise; the change is an event for the screen. Nobody is given for lost before that time has
+// gone by since power on. With "Poll", whoever has been silent that long gets a "ping" message: this firmware and the
+// tracker answer "pong, 73!". "EAI <code>" from a member starts your emergency for the time set, "EAI STOP <code>"
+// ends it; the answer is "EAI ON nmin" / "EAI OFF". A wrong code or sender gets no answer.
+aprs_team_t aprs_team[APRS_TEAM];
+const uint8_t aprs_team_out_min[N_TEAM_OUT] = { 10, 5, 15, 30, 60 };
+const uint8_t aprs_team_km[N_TEAM_KM] = { 0, 5, 10, 25, 50, 100 };
+const uint8_t aprs_team_poll_min[N_TEAM_POLL] = { 0, 2, 5, 10 };
+const uint8_t aprs_eai_min[N_EAI_MIN] = { 10, 1, 3, 5, 20, 30, 50 };
+const uint8_t aprs_mandown_min[N_MANDOWN] = { 0, 5, 10, 20, 30 };
+static uint32_t team_ms, team_up_s, team_poll_s[APRS_TEAM];
+static uint8_t team_ev[APRS_TEAM];		// a change not yet told
+int aprs_team_slot(const char *call)
+{
+	for (int i = 0; i < APRS_TEAM; i++) {
+		const char *m = aprs_cfg.team[i];
+		if (!m[0]) continue;
+		int n = 0, dash = 0;
+		while (m[n] && m[n] == call[n]) { if (m[n] == '-') dash = 1; n++; }
+		if (!m[n] && (!call[n] || (call[n] == '-' && !dash))) return i;	// the same, or a member written with no SSID
+	}
+	return -1;
+}
+int aprs_team_toggle(const char *call)
+{
+	int k = -1, n = 0;
+	for (int i = 0; i < APRS_TEAM; i++) if (!strcmp(aprs_cfg.team[i], call)) k = i;
+	if (k >= 0) aprs_cfg.team[k][0] = 0;
+	else {
+		for (int i = 0; i < APRS_TEAM && k < 0; i++) if (!aprs_cfg.team[i][0]) k = i;
+		if (k < 0) return -1;
+		strncpy(aprs_cfg.team[k], call, 9); aprs_cfg.team[k][9] = 0;
+		aprs_team[k].state = TEAM_UNKNOWN; aprs_team[k].ever = 0; aprs_team[k].heard_s = 0; team_ev[k] = 0;
+		for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, call)) { aprs_team[k].ever = 1; aprs_team[k].state = TEAM_IN; }	// on the list: heard, in range (no alert for this)
+	}
+	for (int i = 0; i < APRS_TEAM; i++) if (aprs_cfg.team[i][0]) n++;
+	aprs_cfg_dirty();
+	return n;
+}
+int aprs_team_event(char call[10])
+{
+	for (int i = 0; i < APRS_TEAM; i++) if (team_ev[i]) { int e = team_ev[i]; team_ev[i] = 0; strcpy(call, aprs_cfg.team[i]); return e; }
+	return 0;
+}
+static const char *team_addr(int i, char *t)	// where to write to a member: its call as last heard, or as written
+{
+	for (int k = 0; k < nstations; k++) if (aprs_team_slot(stations[k].call) == i) return stations[k].call;
+	strcpy(t, aprs_cfg.team[i]); return t;
+}
+int aprs_team_ping(int slot)
+{
+	int n = 0; char t[10];
+	for (int i = 0; i < APRS_TEAM; i++) if (aprs_cfg.team[i][0] && (slot < 0 || slot == i) && aprs_msg_send(team_addr(i, t), "ping")) { n++; team_poll_s[i] = 0; }
+	return n;
+}
+int aprs_team_say(const char *text)
+{
+	int n = 0; char t[10];
+	for (int i = 0; i < APRS_TEAM; i++) if (aprs_cfg.team[i][0] && aprs_team[i].state == TEAM_IN && aprs_msg_send(team_addr(i, t), text)) n++;
+	return n;
+}
+static void team_heard(const char *call)
+{
+	int i = aprs_team_slot(call);
+	if (i >= 0) { aprs_team[i].heard_s = 0; aprs_team[i].ever = 1; team_poll_s[i] = 0; }
+}
+static void team_second(void)
+{
+	uint32_t out_s = (uint32_t)aprs_team_out_min[aprs_cfg.team_out < N_TEAM_OUT ? aprs_cfg.team_out : 0] * 60u;
+	uint32_t km = aprs_team_km[aprs_cfg.team_km < N_TEAM_KM ? aprs_cfg.team_km : 0];
+	uint32_t poll_s = (uint32_t)aprs_team_poll_min[aprs_cfg.team_poll < N_TEAM_POLL ? aprs_cfg.team_poll : 0] * 60u;
+	if (team_up_s < 0xFFFFFF) team_up_s++;
+	for (int i = 0; i < APRS_TEAM; i++) {
+		aprs_team_t *m = &aprs_team[i];
+		if (!aprs_cfg.team[i][0]) { m->state = TEAM_UNKNOWN; continue; }
+		if (m->heard_s < 0xFFFFFF) m->heard_s++;
+		int in = m->ever && m->heard_s < out_s;
+		if (in && km && gps.fix)		// and near enough, when its position is known
+			for (int k = 0; k < nstations; k++)
+				if (aprs_team_slot(stations[k].call) == i && stations[k].lat_e5 != 0x7FFFFFFF && geo_metres_e5(gps.lat_e5, gps.lon_e5, stations[k].lat_e5, stations[k].lon_e5) > km * 1000u) in = 0;
+		if (in && m->state != TEAM_IN) { m->state = TEAM_IN; team_ev[i] = TEAM_IN; changed = 1; }
+		else if (!in && (m->state == TEAM_IN || (m->state == TEAM_UNKNOWN && team_up_s >= out_s))) {
+			if (m->state == TEAM_IN) team_ev[i] = TEAM_OUT;
+			m->state = TEAM_OUT; changed = 1;
+		}
+		if (poll_s && saved.call[0] && ++team_poll_s[i] >= poll_s && m->heard_s >= poll_s) aprs_team_ping(i);
+	}
+}
+// "ping" to you: "pong, 73!", only with Setup > Answer queries on (as ?APRS?: off until chosen, so nobody else makes the
+// radio transmit). 1.5: the tracker's "EAI <code>" (another station starting your emergency) is left out for the same reason
+static void team_message(const char *from, const char *text)
+{
+	char u[5]; int n = 0;
+	for (; n < 4 && text[n]; n++) u[n] = text[n] >= 'a' && text[n] <= 'z' ? (char)(text[n] - 32) : text[n];
+	u[n] = 0;
+	if (!strcmp(u, "PING") && !text[4] && aprs_cfg.queries) aprs_msg_send(from, "pong, 73!");
+}
 void aprs_samples(const int16_t *x, int n) { afsk_samples(x, n); }
 void aprs_inject(const char *tnc2, int kind)	// the simulators and the web emulator: a frame as if heard
 {
@@ -458,13 +593,8 @@ static int send(const uint8_t *f, int n)		// on the APRS frequency; 0 if it coul
 	gap_ms = 0; slot_ms = 100 + rnd(400);
 	return 1;
 }
-static void beacon_timers(uint32_t ms)
+static uint32_t beacon_every(int mode)	// the time between beacons now, ms (mode: saved.beacon, 6 an emergency; not 0 or 4)
 {
-	if (since_beacon < 0xFFFFFFF) since_beacon += ms;
-	int mode = saved.beacon;
-	if (emerg_on) mode = 6;
-	if (!mode || mode == 4 || !gps.fix || !saved.call[0]) return;	// (After TX: radio.c)
-	if (!gps_good() && mode != 6) return;			// a poor fix (HDOP over 5): wait for a better one; an emergency goes anyway
 	uint32_t due;
 	if (mode == 6) due = 60000;				// your emergency: every minute
 	else if (mode <= 3) { static const uint16_t fixed_s[] = { 0, 300, 600, 1800 }; due = fixed_s[mode] * 1000u; }
@@ -480,6 +610,31 @@ static void beacon_timers(uint32_t ms)
 			if (turn >= (sbp[p].turn_min + sbp[p].slope / mph) * 10) due = 0;
 		}
 	}
+	return due;
+}
+// 1.5 (GitHub #75): for the APRS app's My beacon page. What holds the timed beacons now (0: nothing), and the seconds
+// until the next one (0xFFFFFFFF: none timed)
+const char *aprs_beacon_hold(uint32_t *next_s)
+{
+	int mode = emerg_on ? 6 : saved.beacon;
+	*next_s = 0xFFFFFFFFu;
+	if (!mode) return "Off: # turns it on";
+	if (!saved.call[0]) return "no callsign: * sets it";
+	if (mode == 4) return "after you transmit";
+	if (!gps.fix) return "Waiting for a GPS fix";
+	if (!gps_good() && mode != 6) return "Poor fix (HDOP over 5)";
+	uint32_t due = beacon_every(mode);
+	*next_s = !first_fix_done || since_beacon >= due ? 0 : (due - since_beacon + 999) / 1000;
+	return 0;
+}
+static void beacon_timers(uint32_t ms)
+{
+	if (since_beacon < 0xFFFFFFF) since_beacon += ms;
+	int mode = saved.beacon;
+	if (emerg_on) mode = 6;
+	if (!mode || mode == 4 || !gps.fix || !saved.call[0]) return;	// (After TX: radio.c)
+	if (!gps_good() && mode != 6) return;			// a poor fix (HDOP over 5): wait for a better one; an emergency goes anyway
+	uint32_t due = beacon_every(mode);
 	if (!first_fix_done) { first_fix_done = 1; due = 0; }	// the first fix after power on: a beacon at once
 	if (since_beacon >= due) {
 		const char *w = radio_beacon();
@@ -490,11 +645,13 @@ static void beacon_timers(uint32_t ms)
 void aprs_tick(uint32_t ms)
 {
 	now_ms += ms;
+	if ((team_ms += ms) >= 1000) { team_ms -= 1000; team_second(); }
+	if (emerg_on && emerg_left_ms) { if (emerg_left_ms > ms) emerg_left_ms -= ms; else { aprs_emergency(0); changed = 1; } }	// a timed emergency ends	// (a time heard long ago no longer counts)
 	if (cfg_dirty && (cfg_wait += ms) > 3000) { cfg_dirty = 0; cfg_save(); }
 	if (msgs_dirty && !rv.tx && (msgs_wait += ms) > 15000) { msgs_dirty = 0; msgs_save(); }	// (15 s: several changes, one write)
 	if (gap_ms < 0xFFFF) gap_ms += ms;
 	int here = rf.hz == radio_aprs_hz();
-	if (here && rf.open) clear_ms = 0; else if (clear_ms < 0xFFFFFF) clear_ms += ms;
+	if (here && (rf.open || radio_aprs_rx_busy())) clear_ms = 0; else if (clear_ms < 0xFFFFFF) clear_ms += ms;	// (1.5: a packet, heard or not)
 	if (beacon_due && (beacon_due -= (int)ms) <= 0) beacon_due = -1;	// a query's answer: due now
 	if (rv.tx) return;
 	beacon_timers(ms);

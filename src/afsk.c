@@ -26,9 +26,11 @@ static ax25_fec_t fec0;			// FX.25 and IL2P on the first slicer; the other plain
 
 // the same frame from two slicers (or a digipeater's copy a moment later is a new frame: only 1 s here)
 static struct { uint16_t fcs, len; uint32_t at; } seen[6];
+static uint32_t pk_until; static uint8_t pk_done;	// (afsk_busy, below)
 static void got(const uint8_t *f, int len, int kind, int fixed, void *ctx)
 {
 	(void)ctx;
+	if (!pk_done) { pk_done = 1; pk_until = now + 1200; }	// 1.5: the packet ended here (afsk_busy)
 	uint16_t c = ax25_fcs(f, len);
 	for (int i = 0; i < 6; i++)
 		if (seen[i].len == len && seen[i].fcs == c && now - seen[i].at < 8000) { afsk_stats.dupes++; return; }
@@ -39,9 +41,28 @@ static void got(const uint8_t *f, int len, int kind, int fixed, void *ctx)
 	if (user_cb) user_cb(f, len, kind, fixed);
 }
 
+// 1.5 (Discord: "is there no APRS mute?"): a packet coming in, for APRS setup's Packet sound Off. Three flags 8 bits
+// apart (a preamble: noise seldom makes them) start it; more flags and the frame's bits keep it going until the frame
+// is read (got), or up to 3 s after the last flags when it isn't; it ends 150 ms of audio after that. The first slicer
+static uint32_t pk_at;
+static uint16_t pk_gap;
+static uint8_t pk_sh, pk_run, pk_prev;
+int afsk_busy(void) { return (int32_t)(pk_until - now) > 0; }
+static void pk_bit(int sym, const ax25_hdlc_t *h)
+{
+	uint8_t b = sym == pk_prev; pk_prev = (uint8_t)sym;	// NRZI as the decoder reads it: no change is a 1
+	pk_sh = (uint8_t)(pk_sh >> 1 | b << 7);
+	if (pk_sh == 0x7E) {				// a flag: the one before it ended 8 bits ago?
+		pk_run = pk_gap == 7 ? (uint8_t)(pk_run < 9 ? pk_run + 1 : 9) : 0; pk_gap = 0;
+		if (pk_run >= 2) { pk_at = now; pk_until = now + 1200; pk_done = 0; }
+	} else if (pk_gap < 999) pk_gap++;
+	if (!pk_done && afsk_busy() && h->synced && h->nbits && now - pk_at < 24000) pk_until = now + 1200;
+}
+
 void afsk_init(afsk_frame_fn cb)
 {
 	user_cb = cb;
+	pk_until = pk_at = now; pk_gap = 999; pk_sh = pk_run = pk_prev = 0; pk_done = 1;
 	memset(mi, 0, sizeof mi); memset(mq, 0, sizeof mq); memset(si, 0, sizeof si); memset(sq, 0, sizeof sq);
 	smi = smq = ssi = ssq = lp = hi = lo = 0; pm = ps = 0; widx = 0;
 	memset(seen, 0, sizeof seen);
@@ -73,7 +94,7 @@ void afsk_samples(const int16_t *x, int n)
 			uint32_t before = z->clk;
 			z->clk += 644245094u;
 			if (sym != z->last) { int32_t e = (int32_t)(z->clk - 0x80000000u); z->clk -= (uint32_t)(e / 4); z->last = sym; }
-			if (z->clk < before) ax25_rx_bit(&z->rx, sym);
+			if (z->clk < before) { ax25_rx_bit(&z->rx, sym); if (!j) pk_bit(sym, &z->rx.h); }
 		}
 	}
 }
