@@ -7,5 +7,7 @@ int voice_room(void);			// room for another 160-sample frame
 void voice_out(const int16_t *pcm);	// one 20 ms frame; playing starts after two are queued
 void voice_idle_check(void);		// stops the speaker 200 ms after the last frame
 void voice_stop(void);
+void voice_feed(const int16_t *x, int n);	// EA7JRS: the analog receive audio through the processor (adsp.c), any length
+void voice_feed_reset(void);
 void voice_agc(int on);			// Settings > Digital level: automatic gain on
 void voice_gain_db(int db);		// EA7JRS (#76): the fixed gain with the AGC off, -6 .. +12 dB in steps of 3

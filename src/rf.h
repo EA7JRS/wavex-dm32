@@ -51,6 +51,9 @@ int rf_dmr_b_af(void);			// 1: the audio comes the classic way up (the modem's r
 int rf_dmr_level(void);			// dBm now, in the DMR set-up (-160: not in it, or transmitting)
 int rf_dmr_key(int on);
 void rf_am(int on);			// 1.1.3: the next tune receives AM (a channel set to AM)
+void rf_rx_filters(int ssb, int am, int fm_narrower);	// EA7JRS: SSB and AM filter (0 1.7, 1 2.5, 2 3.0 kHz), FM narrower (6.25 kHz); for the next tune
+void rf_dsp(int on);			// EA7JRS: Analog DSP: on the decoders' route the HR_C7000 stays quiet (the processor plays)
+int rf_dsp_on(void);
 void rf_ssb(int on);			// the next tune receives SSB (VFO Mode SSB)	// 1: keyed (the PLL locked, PA on)			// per burst, from the modem interrupts
 
 // Broadcast FM

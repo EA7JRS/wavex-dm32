@@ -15,6 +15,7 @@
 #include "chans.h"
 #include "c7000.h"
 #include "voice.h"
+#include "adsp.h"
 #include "p25tx.h"
 #include "phy.h"
 #include "nxdntx.h"
@@ -400,6 +401,10 @@ static void tune(void);
 static int rpt_mode;			// 0 normal, 1 reverse, 2 talkaround
 static int vfo_ssb;			// the VFO receives SSB (Mode = SSB): receive only, the FD6818's baseband output
 static int vfo_am;			// 1.3: the VFO receives AM wherever it is (Mode = AM): receive only
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the analog receive filters (Settings): SSB and AM 0 1.7, 1 2.5, 2 3.0 kHz;
+// FM narrow at 6.25 kHz
+static uint8_t flt_ssb, flt_am, flt_fmn, r_up;	// (r_up: radio_init done; a Settings row applied at power-on comes before)
+void radio_rx_filters(int ssb, int am, int fmn) { flt_ssb = (uint8_t)ssb; flt_am = (uint8_t)am; flt_fmn = (uint8_t)fmn; if (r_up) tune(); }
 static uint32_t base_rx(void) { return vfo ? vfo_hz : zone_chan(zone, idx)->rx; }
 static uint32_t base_tx(void) { return vfo ? (uint32_t)((int32_t)vfo_hz + vfo_offset) : zone_chan(zone, idx)->tx; }
 static uint32_t rx_now(void) { uint32_t r = base_rx(), t = base_tx(); return rpt_mode == 1 && t && t != r ? t : r; }
@@ -811,6 +816,7 @@ static void tune(void)
 	if (dmr_active()) dmr_stop();
 	// 1.1.3: a channel can receive AM or SSB on any frequency (am 1 / 2), as the VFO's Mode SSB does
 	{ const chan_t *c = vfo ? 0 : zone_chan(zone, idx); rf_ssb(vfo ? vfo_ssb : c->am == 2); rf_am(vfo ? vfo_am : c->am == 1); }
+	rf_rx_filters(flt_ssb, flt_am, flt_fmn);	// (EA7JRS)
 	if (vfo) tune_to(rx_now(), vfo_wide, vfo_rtone);
 	else { const chan_t *c = zone_chan(zone, idx); tune_to(rx_now(), c->wide, c->rx_tone); }
 	view();
@@ -1483,7 +1489,8 @@ static void pump(uint32_t ms)
 	if (tap_mode) { aprs_rx_busy = 0; return; }
 	int want = dec_mask | (rf.hz == aprs_freq ? DEC_APRS : 0) | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
 		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
-		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0);	// SAME on the NOAA channels
+		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0)	// SAME on the NOAA channels
+		 | (adsp_mode() && !digital_now() ? DEC_DSP : 0);	// EA7JRS: RX DSP
 	int dec_on = want != 0 && !scanning && !dual;
 	static uint32_t no_carrier_ms;		// (a packet the decoder couldn't read is over when the carrier is)
 	if (rf.carrier) no_carrier_ms = 0; else if (no_carrier_ms < 60000) no_carrier_ms += ms;
@@ -1496,6 +1503,14 @@ static void pump(uint32_t ms)
 		if ((want & DEC_TEXT) && wxtext_poll(ms, rf.open && !ht)) { text_send_now(); return; }
 	}
 	rf_decode(dec_on);
+	rf_dsp(dec_on && (want & DEC_DSP));		// (EA7JRS: the HR_C7000 quiet, the processor plays)
+	if (want & DEC_DSP) {
+		static uint8_t was_open;
+		if (!rf.open && was_open) { voice_stop(); voice_feed_reset(); }	// the squelch shut: what was queued goes
+		if (rf.open && !was_open) adsp_reset();				// a new signal
+		was_open = rf.open;
+		voice_idle_check();
+	}
 	if (!want) return;
 	static int16_t buf[256];
 	for (int k = 0; k < 4; k++) {		// 1.4: every half waiting (the interrupt takes them: c7000.c)
@@ -1506,6 +1521,7 @@ static void pump(uint32_t ms)
 	if (want & DEC_SSTV) sstv_samples(buf, n);
 	if ((want & DEC_AUDIO) && rf.open) net_audio(buf, n);	// only while the squelch is open
 	if (want & DEC_SIG) an_samples(buf, n);
+	if ((want & DEC_DSP) && rf.open && dec_on) { static int16_t d[256]; memcpy(d, buf, (size_t)n * 2); adsp_run(d, n, 0); voice_feed(d, n); }	// (EA7JRS)
 	if (want & DEC_SAME) same_samples(buf, n);
 	if (want & DEC_TEXT) wxtext_samples_hp(buf, n);
 	}
@@ -2095,6 +2111,7 @@ int radio_dmr_bset(int set)
 }
 void radio_init(void)
 {
+	r_up = 1;
 	dmr_cc_mode = saved.x[2] <= 2 ? saved.x[2] : 0;
 	dmr_bset = saved.x[3] <= 4 ? saved.x[3] : 0;
 	aprs_init();		// APRS+: the APRS settings, the decoders

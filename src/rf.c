@@ -218,13 +218,18 @@ static int decode_route;
 // 1.5: no longer used (rf_vox_listen isn't called): VOX reads the mic level on ADC channel 1 as the factory does, with
 // the mic where an idle receiver has it
 static int vox_route;
+// EA7JRS: Analog DSP (adsp.c): on the decoders' route the HR_C7000 doesn't play the audio itself; the processor plays
+// it, processed, through the digital voice path (voice.c)
+static int dsp_route;
+void rf_dsp(int on) { if (on == dsp_route) return; dsp_route = on; if (decode_route && open_now) c7_play(!on); }
+int rf_dsp_on(void) { return dsp_route && decode_route; }
 static void speaker(int on)	// the receiver's audio to the speaker, amplifier on
 {
 	if (!on) pin_out(PIN_AMP, 0);	// amplifier first, so the switch doesn't click
 	if (decode_route) {
 		pin_out(PIN_SPK_SRC, 0);
 		pin_out(PIN_AUDIO_SEL, 1);
-		c7_play(on);
+		c7_play(on && !dsp_route);
 		if (section == 'B') fd_wr(0x28, 0x0B40);
 	} else {
 		pin_out(PIN_SPK_SRC, on);
@@ -284,6 +289,22 @@ void rf_init(void)
 static int cur_ssb, want_ssb;
 static uint16_t saved_3d = 0xFFFF;
 void rf_ssb(int on) { want_ssb = on; }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the receive filter of 0x43 by mode, as the BK4819 (this chip's ID is
+// 0x4819) lays it out and the UV-K5 firmwares use it: bits 14-12 the RF filter (0 1.7, 1 2.0, 2 2.5, 3 3.0, 4 3.75 kHz;
+// doubled with bit 5), bits 8-6 the AF low pass, bits 5-4 the channel (0 12.5, 1 6.25, 2 25 kHz). SSB and AM had the
+// narrowest, 1.7 kHz (muffled speech): now 1.7, 2.5 or 3.0 kHz by Settings (CW keeps 1.7); FM narrow can be narrower
+// still, 6.25 kHz (receive only; transmit keeps its own). Experimental: the FD6818 has no datasheet
+static uint8_t ssb_flt, am_flt, fm_nrw;
+void rf_rx_filters(int ssb, int am, int fm_narrower) { ssb_flt = (uint8_t)ssb; am_flt = (uint8_t)am; fm_nrw = (uint8_t)(fm_narrower != 0); }
+static uint16_t flt_reg(int idx) { static const uint16_t r[3] = { 0x0048, 0x2048, 0x3048 }; return r[idx >= 0 && idx < 3 ? idx : 0]; }	// 1.7, 2.5, 3.0 kHz
+static uint16_t rx43(int am, int wide)
+{
+	if (want_ssb) return flt_reg(ssb_flt);
+	if (am) return flt_reg(am_flt);
+	if (wide) return 0x3028;
+	if (fm_nrw) return section == 'B' ? 0x2058 : 0x2018;	// 2.5 kHz RF filter, 6.25 kHz channel
+	return section == 'B' ? 0x3048 : 0x4008;
+}
 static int want_am;
 void rf_am(int on) { want_am = on; }	// 1.1.3: the next tune receives AM whatever the frequency (a channel set to AM)
 static void ssb_set(int on)
@@ -292,7 +313,7 @@ static void ssb_set(int on)
 		if (!cur_ssb) saved_3d = fd_rd(0x3D);
 		fd_wr(0x3D, 0x0000);
 		fd_wr(0x47, 0x6540);		// AF type 5: baseband
-		fd_wr(0x43, 0x0048);
+		fd_wr(0x43, flt_reg(ssb_flt));	// (EA7JRS: 1.7 kHz before; the filter chosen)
 		am_i = AM_TOP; am_hold = 0; am_prev = 0;
 	} else if (cur_ssb) {
 		if (saved_3d != 0xFFFF) fd_wr(0x3D, saved_3d);
@@ -390,7 +411,7 @@ void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs)
 	pin_out(PIN_UHF_LNA, !atten && hz >= UHF_FROM);
 	pin_out(PIN_VHF_LNA, !atten && hz < UHF_FROM);
 	set_freq(hz);
-	fd_wr(0x43, am ? 0x0048 : wide ? 0x3028 : (section == 'B' ? 0x3048 : 0x4008));
+	fd_wr(0x43, rx43(am, wide));		// (EA7JRS: the filter by mode, rx43)
 	if (am || want_ssb) rx_sub(0, 0); else rx_sub(ctcss_x10, dcs);	// 1.2.1: before the receiver is on
 	state_rx();
 	am_set(am && !want_ssb);
@@ -409,6 +430,11 @@ void rf_mute(int m)
 
 static void am_step(uint16_t r67)	// keep a station's level near 0x67 = 142: overdriven AM distorts
 {
+	// EA7JRS: SSB has no carrier: a pause in speech let the gain climb back at once and the noise rose between words
+	// (pumping). For SSB it now holds 1.5 s and comes back a step every 4 readings (about 30 dB/s); AM keeps 0.6 s, a step
+	// every 2. Coming down (a louder signal) is still at once
+	static uint8_t am_slow;
+	int hold = cur_ssb ? 75 : 30, slow = cur_ssb ? 4 : 2;
 	uint16_t raw = r67 & 0x1FF, avg = am_prev ? (uint16_t)((raw + am_prev) / 2) : raw;
 	am_prev = raw;
 	int db = ((int)avg - 142) / 2, old = am_i;
@@ -416,10 +442,10 @@ static void am_step(uint16_t r67)	// keep a station's level near 0x67 = 142: ove
 		int want = am_gain[am_i].db - (db - 8);
 		while (am_i > 0 && am_gain[am_i].db > want) am_i--;
 		am_hold = 30;
-	} else if (db >= 1) { if (am_i > 0) am_i--; am_hold = 30; }
-	else if (db >= -6) am_hold = 30;
+	} else if (db >= 1) { if (am_i > 0) am_i--; am_hold = hold; }
+	else if (db >= -6) am_hold = hold;
 	else if (am_hold) am_hold--;
-	else if (am_i < AM_TOP) am_i++;
+	else if (am_i < AM_TOP && ++am_slow >= slow) { am_slow = 0; am_i++; }
 	if (am_i != old) fd_wr(0x13, am_gain[am_i].w);
 }
 
