@@ -68,7 +68,7 @@ OK on the home screen. `1`-`9` open a tile, `0` the next page, Back home. The bo
 |---|---|
 | 1 | P25, SCOPE, SCAN, CONTACTS, ZONES, CHANNELS, RECENT, APRS, SAT |
 | 2 | WEATHER, REPEAT, FM, PAGER, DUAL, CLOCK, SIGNALS, HUNT, GAMES |
-| 3 | TOOLS, GPS, CB, SSTV |
+| 3 | TOOLS, GPS, SSTV |
 
 ## 4. Settings
 
@@ -83,7 +83,7 @@ OK, then SETUP (gear). Up/Down pick a row, OK/P2 next value, P1 previous, Back l
 | Lock & power | Auto lock, Power-on PIN, Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim |
 | Scan & more | Resume, Scan, Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive, Freq trim, GPS, Text alerts, **Cable**, **KISS on** (APRS / Channel), **NMEA talker** (As sent / GP), **NMEA waypoints** (Off / GPWPL / Kenwood), **AIS alarm** (Off / CPA 0.5, 1, 2 nm) |
 | Keys | SK1 key, SK2 key, SK1 hold, SK2 hold, P1 hold, P2 hold |
-| Zones & region | WaveX zone, Old zones, Time zone, **Region** (Auto, IARU R1/R2/R3), **APRS** frequency, **APRS path**, CB band |
+| Zones & region | WaveX zone, Old zones, Time zone, **Region** (Auto, IARU R1/R2/R3), **APRS** frequency, **APRS path** |
 | About | version, CPU, DSP/FPU |
 
 ## 5. APRS
@@ -312,7 +312,6 @@ P1/P2: the frequency (434.000 MHz or the channel you are on). `*`: 4800 / 2400 B
 | S-meter | needle, peak, antenna check |
 | Waypoints | three places, GO TO |
 | DTMF dialer, WIRES-X (see 11) | |
-| CB | the 40 channels, receive only; `#` AM / FM |
 | **Reflectors** | see 11 |
 | **SSDV images**, **Distress beacons**, **Marine DSC** | see 12, 13, 15 |
 | Network | the radio on the computer's network |
@@ -345,7 +344,7 @@ The radio refuses PTT and says why when:
 - it is not an amateur band of your IARU region ("Not an amateur band in Region 1"). Set Settings > Zones & region > Region, or leave Auto (GPS, last position or time zone);
 - the mode does not fit the band-plan segment ("Band plan: ..."); a note appears on the home screen when you tune into such a segment;
 - automatic transmissions wait while the last 6 minutes hold 3 minutes on the air (50 % duty cycle). PTT and emergencies are never held back;
-- it is a receive-only mode (AM, SSB, the 10/8/6/4 m channels), channel 70, or 406.0-406.1 MHz.
+- it is a receive-only mode (AM, SSB), channel 70, or 406.0-406.1 MHz.
 
 High gives 5 W; Settings > Channel > High power > Full for the PA's top.
 

@@ -35,7 +35,6 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | 16 MHz – 740 MHz | FM (ancha 25 kHz / estrecha 12,5 kHz), modos digitales en VHF/UHF |
 | hasta 1300 MHz | con *Settings > Scan & more > Wide receive* activado (experimental) |
 | 108 – 136 MHz | solo AM (banda aérea, VOR) |
-| 10 m, 8 m, 6 m, 4 m | canales de llamada al final de la zona WaveX, solo recepción: 28,500 BLU, 29,600 FM, 40,675 / 40,680 BLU, 50,110 / 50,150 BLU, 51,510 FM (R1), 52,525 FM (R2), 70,200 BLU, 70,450 FM |
 | BLU | USB (por debajo de 10 MHz se rotula LSB por ser la banda habitual; no es un filtro de banda lateral), solo recepción, paso de 10 Hz / 100 Hz / 1 kHz |
 
 ### 2.2 Transmisión
@@ -262,7 +261,7 @@ Las filas de *Settings* (91 filas, `NSET <= 91`) se guardan en `saved` igual que
 | `x[174]` | NMEA waypoints |
 | `x[175]` | AIS alarm |
 | `x[176]` | (la fila *About*: nunca se escribe) |
-| `x[177]` | bit 0: *Auto channel* de LSD; bits 1-2: AM / FM de la CB (0 según la banda CB, 1 AM, 2 FM); bits 4-7: el prefijo de pasarela DMR+ |
+| `x[177]` | bit 0: *Auto channel* de LSD; bits 4-7: el prefijo de pasarela DMR+ |
 | `x[178..187]` | WaveX 1.5: los códigos de condado SAME (cuatro de 20 bits) |
 | flash `FLASH_XPLUS` / `FLASH_XPLUS2` (0xFBC000 / 0xFBD000) | el registro propio del fork (`src/xplus.c`), «LPS2» + contador, en dos sectores por turnos; se lee el más nuevo correcto (el registro anterior de un sector, «PLUS», se adopta): los dos MMSI (u32 LE), los saltos 41..56 de la zona WaveX y la frecuencia APRS personalizada |
 | registro de fallos `stack_low` | la menor pila sobrante por debajo de 256 bytes (0xFFFF ninguna), se conserva tras un reinicio (`main.c` stack_watch) |

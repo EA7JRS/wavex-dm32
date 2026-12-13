@@ -19,7 +19,7 @@ Stations heard (16 kept) with distance and bearing, your own beacons, messages, 
 - Decoding: Mic-E, compressed and plain positions, objects, items, messages with ack, status, telemetry, weather; FX.25 and IL2P besides plain AX.25.
 - Demodulator: three slicers in parallel (flat; each tone against its own level, as Dire Wolf; the audio high-passed at 1 kHz, the idea of RadioFoundry's second path). On the WA8LMF CD track 2 (de-emphasis), 520 frames before, 918 now. `src/afsk.c`, `src/ax25.c`, `src/fx25.c`, `src/il2p.c`.
 - Setup: beacon on/off, smart beaconing profile, format (plain / compressed / Mic-E), FEC (AX.25, FX.25, IL2P), symbol picked from a grid, emergency (Mic-E Emergency every minute, OK twice).
-- Map with the coastline (Natural Earth 1:50m, about 4 km), stations and the 406 MHz beacons heard. `tools/gen_coast.py`.
+- Map with the coastline (Natural Earth 1:50m, about 6 km, 60°S to 72°N; 36 KB of flash), stations and the 406 MHz beacons heard. `tools/gen_coast.py`.
 - Messages stored in flash, quick texts (P1/P2), delete, recipient chosen from stations that take messages.
 
 ### 1.2 Group watch, GM and EAI — in WaveX 1.5 (EAI by message: this fork only)
@@ -244,8 +244,7 @@ Weather app, four pages (P1/P2): **NOAA** (seven channels with an S-meter each, 
 | **LED All** — in 1.5 | Settings > Display & sound > LED | emergencies red flash, muted signal orange, unread two orange blinks, scanning short blink, low battery red |
 | **Themes APRS+** — in 1.5 | Settings > Display & sound > Theme | APRS+ auto (sun at your position), light, dark, and night in amber, red, green or blue |
 | **Audio RX/TX** — in 1.5 | Settings > FM / DMR & digital | Mic TX for FM and its own for digital, RX AGC, RX gain, mic meter while transmitting FM |
-| **10/8/6/4 m receive** — sent | WaveX zone, Settings > Channel | calling channels, SSB step, HF/6m preamp offset |
-| **CB AM / FM** — this fork | Tools > CB, `#` | AM or FM for the CB channels at any time; kept until the CB band setting changes (then the band's own mode); AM chosen by hand also covers the UK 27/81 channels; receive only |
+| **HF / 6 m receive aids** | Settings > Channel | SSB step, HF/6m preamp offset (the 10/8/6/4 m calling channels and the CB app: taken out of this fork, for flash) |
 | **High power** | Settings > Channel > High power | 1.5's row (Full / 5 W); this fork starts at 5 W, as both approvals rate the radio |
 | **Start-up logo** | start-up | APRS+ logo over *WaveX+*; in this fork only (a picture from WaveX's PC page still replaces it) |
 

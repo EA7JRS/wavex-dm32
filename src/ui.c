@@ -60,7 +60,7 @@ radio_view_t rv;
 
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC, S_ALERT };	// S_ALERT (EA7JRS): the alert window (alert.inc)	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
-       A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
+       A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB /* EA7JRS: the CB app is gone; its number kept */, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
        A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_SAR, A_DSC, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
 static int set_par = -1, set_par_i, set_par_top;	// 1.2.1: a page opened from a row of a group (CTCSS, DCS): where to go back to
@@ -408,10 +408,6 @@ static uint8_t *slot(int i) { return i < 19 ? &saved.v[i] : i < 28 ? &saved.x[32
 // bit b of x[at] on (little-endian bit order)
 static uint32_t xbits(int at, int b, int n) { uint32_t v = 0; for (int i = 0; i < n; i++, b++) v |= (uint32_t)(saved.x[at + b / 8] >> (b % 8) & 1u) << i; return v; }
 static void xbits_set(int at, int b, int n, uint32_t v) { for (int i = 0; i < n; i++, b++) { uint8_t m = (uint8_t)(1u << (b % 8)); if (v >> i & 1u) saved.x[at + b / 8] |= m; else saved.x[at + b / 8] &= (uint8_t)~m; } }
-// EA7JRS: CB radio's AM / FM (# in Tools > CB): saved.x[177] bits 1-2, 0 as the CB band setting says, 1 AM, 2 FM
-#define CB_MOD ((int)xbits(177, 1, 2))
-static int cb_is_fm(void) { int m = CB_MOD, r = settings[SET_CBREG].v; return m ? m == 2 : r == 1 || r == 3 || r == 4; }
-static void cb_apply(void) { rf_cb_fm(cb_is_fm()); rf_cb_am_uk(CB_MOD == 1); }	// (AM chosen: up to 27.995 for the UK channels)
 // 1.5 (GitHub #67): Freq trim in 0.1 ppm steps. The row's own byte keeps the whole ppm as before (0, +1..+5, -5..-1:
 // 1.4.1 reads it the same way), and the tenths, -9..+9, sit in x[50] bits 0-4. P1 / P2 step 0.1 ppm, -5.0..+5.0
 static const int8_t trim_pp[11] = { 0, 1, 2, 3, 4, 5, -5, -4, -3, -2, -1 };
@@ -453,7 +449,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_APATH: aprs_set_path(v); break;	// 1.2
 	case SET_REGION: region_update(); break;
 	case SET_PAGERMODE: pager_mode = v; break;
-	case SET_CBREG: if (!restoring) xbits_set(177, 1, 2, 0); cb_apply(); break;	// (EA7JRS: a new band: its own AM or FM again)
+	case SET_CBREG: rf_cb_fm(v == 1 || v == 3); break;	// (EA7JRS: the row is no longer shown, the CB app is gone: 27 MHz in AM)
 	case SET_ZOLD: radio_codeplug_hide(v); break;
 	case SET_ZWX: radio_scan_zone0(!v); break;	// 1.3: a hidden WaveX zone is not scanned by "All zones"
 	case SET_STEP: radio_set_step(step_hz[v]); break;
@@ -1222,7 +1218,7 @@ static const app_t apps[] = {
 	{ "APRS", IC_APRS, C_GREEN, A_APRS }, { "SAT", IC_SAT, C_ORANGE, A_SAT },
 	{ "WEATHER", IC_WEATHER, C_CYAN, A_WEATHER }, { "REPEAT", IC_REPEAT, C_TEAL, A_REPEAT }, { "FM", IC_FM, C_PINK, A_FM },
 	{ "PAGER", IC_PAGER, C_PURPLE, A_PAGER }, { "DUAL", IC_DUAL, C_ORANGE, A_DUAL }, { "CLOCK", IC_RECENT, C_BLUE, A_CLOCK },
-	{ "SIGNALS", IC_PAGER, C_ORANGE, A_SIGNALS }, { "HUNT", IC_SCAN, C_RED, A_HUNT }, { "GAMES", IC_GAME, C_GREEN, A_GAME }, { "TOOLS", IC_TOOLS, C_GRAY, A_TOOLS }, { "GPS", IC_GPS, C_BLUE, A_GPS }, { "CB", IC_RADIO, C_ORANGE, A_CB },
+	{ "SIGNALS", IC_PAGER, C_ORANGE, A_SIGNALS }, { "HUNT", IC_SCAN, C_RED, A_HUNT }, { "GAMES", IC_GAME, C_GREEN, A_GAME }, { "TOOLS", IC_TOOLS, C_GRAY, A_TOOLS }, { "GPS", IC_GPS, C_BLUE, A_GPS },
 	{ "SSTV", IC_IMAGE, C_TEAL, A_SSTV },	// last, so the website's hide mask keeps its bits
 };
 static const app_t dock[] = {
@@ -3136,7 +3132,6 @@ static void app_draw(void)
 	case A_TONE: tone_draw(1); return;
 	case A_MORSE: morse_draw(1); return;
 	case A_REF: ref_draw(); return;
-	case A_CB: cb_draw(); return;
 	case A_CLONE: clone_draw(); return;
 	case A_SMETER: smeter_draw(1); return;
 	case A_WAYPT: waypt_draw(1); return;
@@ -3199,7 +3194,6 @@ static void open_app(int id)
 	if (id == A_TEXT) { radio_text_listen(1); led_unread &= (uint8_t)~2; }
 	if (id == A_GAME) games_open();
 	if (id == A_TOOLS) tools_list();
-	if (id == A_CB) cb_open();
 	if (id == A_TONE) tone_open();
 	if (id == A_WEATHER) weather_open();
 	if (id == A_REPEAT) repeaters_open();
@@ -3404,12 +3398,6 @@ static void app_key(int k)
 	case A_TRACKAPP: trackapp_key(k); return;
 	case A_FCOUNT: if (k == K_OK && fc_last) { int was = vfo_clean(); rf_counter(0); radio_vfo(fc_last * 10u); screen = S_HOME; home_draw(); vfo_clean_note(was); } return;
 	case A_VOR: vor_key(k); return;
-	case A_CB:
-		if (list_key(k)) { cb_i = lst_i; cb_draw(); break; }
-		cb_i = lst_i;
-		if (k == K_OK) { int was = vfo_clean(); radio_vfo(cb_hz(cb_i)); screen = S_HOME; home_draw(); vfo_clean_note(was); return; }
-		if (k == K_HASH) cb_mod_toggle();
-		break;
 	case A_CHANNELS:
 		if (ch_edit) {				// renaming a memory: multi-tap letters
 			int n = (int)strlen(ch_name);
@@ -3736,7 +3724,7 @@ static const int8_t grp_rows[][20] = {	// (EA7JRS: 20, DMR & digital has 18 rows
 	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
 	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_TEXTBG, SET_PORT, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, -1 },
 	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, -1 },
-	{ SET_ZWX, SET_ZOLD, SET_TZ, SET_REGION, SET_APRSF, SET_APATH, SET_CBREG, -1 },	// 1.1.3, 1.2 the APRS path
+	{ SET_ZWX, SET_ZOLD, SET_TZ, SET_REGION, SET_APRSF, SET_APATH, -1 },	// 1.1.3, 1.2 the APRS path (EA7JRS: CB band no longer shown)
 	{ -1 },
 	{ SET_RTONE, SET_TONE, -1 },		// [NGRP]: the CTCSS page
 	{ SET_RDCS, SET_DCS, -1 },		// [NGRP + 1]: the DCS page

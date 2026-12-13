@@ -244,8 +244,7 @@ void p25tx_stop(void) { sim_tx = 0; } int p25tx_chunk(uint8_t o[36]) { return 0;
 void phy_data_burst(void) {}
 void rf_ssb(int on) { (void)on; }
 void rf_am(int on) { (void)on; }			// 1.1.3
-int sim_cb_fm, sim_cb_uk;	// EA7JRS: what CB radio asked for (tests: "cbmod")
-void rf_cb_fm(int on) { sim_cb_fm = on; } void rf_cb_am_uk(int on) { sim_cb_uk = on; }
+void rf_cb_fm(int on) { (void)on; }
 void rf_vox_listen(int on) { (void)on; }
 int rf_mic_level(void) {	// (EA7JRS: SIM_MIC, a made-up mic amplitude while transmitting, for the meter's pictures)
 #ifndef WASM

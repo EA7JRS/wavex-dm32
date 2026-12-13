@@ -91,15 +91,17 @@ static const uint16_t map_km[] = { 0, 1, 2, 5, 10, 20, 50, 100, 200, 500 };
 #define MAP_CX (SAFE_W / 2)
 #define MAP_CY 166
 #define MAP_R 96
-// EA7JRS (issue #88, maps): the coastline under the stations, Natural Earth 1:50m simplified to about 4 km
+// EA7JRS (issue #88, maps): the coastline under the stations, Natural Earth 1:50m simplified to about 6 km
 // (coast_tab.h, tools/gen_coast.py): the lines whose box reaches the map, each step clipped to it
+#ifndef NO_COAST			// (a build without the coastline: make EXTRA=-DNO_COAST, about 37 KB less flash)
 #include "coast_tab.h"
+#endif
 #define MAP_X0 4
 #define MAP_X1 (SAFE_W - 4)
 #define MAP_Y0 44
 #define MAP_Y1 266
 static int clip_code(int x, int y) { return (x < MAP_X0) | (x > MAP_X1) << 1 | (y < MAP_Y0) << 2 | (y > MAP_Y1) << 3; }
-static void clip_line(int x0, int y0, int x1, int y1, color_t c)	// Cohen-Sutherland to the map's box
+__attribute__((unused)) static void clip_line(int x0, int y0, int x1, int y1, color_t c)	// Cohen-Sutherland to the map's box
 {
 	int c0 = clip_code(x0, y0), c1 = clip_code(x1, y1);
 	for (int it = 0; it < 6; it++) {
@@ -115,22 +117,26 @@ static void clip_line(int x0, int y0, int x1, int y1, color_t c)	// Cohen-Suther
 }
 static void coast_draw(int32_t mla, int32_t mlo, double kx, double ky, int km)
 {
+#ifdef NO_COAST
+	(void)mla; (void)mlo; (void)kx; (void)ky; (void)km;
+#else
 	int32_t cla = mla / 1000, clo = mlo / 1000;		// 0.01 degree
 	int64_t sx = (int64_t)(kx * 0.01 * MAP_R / km * 65536.0), sy = (int64_t)(ky * 0.01 * MAP_R / km * 65536.0);
 	int32_t hla = (int32_t)(km * 1.25 / ky * 100) + 1, hlo = (int32_t)(km * 1.25 / (kx > 1 ? kx : 1) * 100) + 1;	// the view, 0.01 degree
 	const color_t c = RGB(0x3C, 0x78, 0x9A);
-	for (int i = 0; i < NCOAST; i++) {
+	const int8_t *d = coast_steps;			// each line's steps follow the previous one's
+	for (int i = 0; i < NCOAST; i++, d += 2 * coast_lines[i - 1].n) {
 		const coast_line_t *L = &coast_lines[i];
-		if (L->la_max < cla - hla || L->la_min > cla + hla || L->lo_max < clo - hlo || L->lo_min > clo + hlo) continue;
+		if (L->la_hi * 100 < cla - hla || L->la_lo * 100 > cla + hla || L->lo_hi * 200 < clo - hlo || L->lo_lo * 200 > clo + hlo) continue;
 		int32_t la = L->la0, lo = L->lo0;
 		int px = MAP_CX + (int)(((lo - clo) * sx) >> 16), py = MAP_CY - (int)(((la - cla) * sy) >> 16);
-		const int8_t *d = coast_steps + 2 * L->off;
 		for (int k = 0; k < L->n; k++) {
 			la += d[2 * k]; lo += d[2 * k + 1];
 			int x = MAP_CX + (int)(((lo - clo) * sx) >> 16), y = MAP_CY - (int)(((la - cla) * sy) >> 16);
 			if (x != px || y != py) { clip_line(px, py, x, y, c); px = x; py = y; }
 		}
 	}
+#endif
 }
 static void aprs_map_draw(void)
 {
