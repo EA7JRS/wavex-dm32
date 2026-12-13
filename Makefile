@@ -106,6 +106,8 @@ test: sim
 	./build/ysf_gm_test
 	gcc -O2 -w -Isrc -o build/dprs_test tests/dprs_test.c src/dprs.c src/dstar.c src/fsk4.c src/ax25.c src/fx25.c src/il2p.c src/mbe/*.c -lm
 	./build/dprs_test
+	gcc -O2 -w -Isrc -o build/dstar_lock_test tests/dstar_lock_test.c src/dstar.c src/fsk4.c src/dprs.c src/ax25.c src/fx25.c src/il2p.c src/mbe/*.c -lm
+	./build/dstar_lock_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/dmr_gps_test tests/dmr_gps_test.c src/dmr_gps.c
 	./build/dmr_gps_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/dmr_tms_test tests/dmr_tms_test.c src/dmr_tms.c
