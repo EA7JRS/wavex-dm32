@@ -11,6 +11,7 @@
 #include "tonefind.h"
 #include "region.h"
 #include "b406.h"
+#include "dsc.h"
 #include "bandplan.h"
 #include "same.h"
 #include "fmath.h"
@@ -56,7 +57,7 @@ radio_view_t rv;
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC, S_ALERT };	// S_ALERT (EA7JRS): the alert window (alert.inc)	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_SAR, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_SAR, A_DSC, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
 static int set_par = -1, set_par_i, set_par_top;	// 1.2.1: a page opened from a row of a group (CTCSS, DCS): where to go back to
 static int screen, app_i, set_i, set_top, app_id = A_NONE, tool_i, page_last = -1;
@@ -212,19 +213,23 @@ static const uint16_t dcs_codes[104] = { 023, 025, 026, 031, 032, 036, 043, 047,
 	0325, 0331, 0332, 0343, 0346, 0351, 0356, 0364, 0365, 0371, 0411, 0412, 0413, 0423, 0431, 0432, 0445, 0446, 0452,
 	0454, 0455, 0462, 0464, 0465, 0466, 0503, 0506, 0516, 0523, 0526, 0532, 0546, 0565, 0606, 0612, 0624, 0627, 0631,
 	0632, 0654, 0662, 0664, 0703, 0712, 0723, 0731, 0732, 0734, 0743, 0754 };
-static char dcs_txt[209][6];
-static const char *v_dcs[209];
-static void dcs_names(void)
-{
-	v_dcs[0] = "Off";
-	for (int i = 0; i < 208; i++) {
-		uint16_t c = dcs_codes[i % 104];
-		char *t = dcs_txt[i + 1];
-		t[0] = (char)('0' + (c >> 6)); t[1] = (char)('0' + ((c >> 3) & 7)); t[2] = (char)('0' + (c & 7));
-		t[3] = i < 104 ? 'N' : 'I'; t[4] = 0;
-		v_dcs[i + 1] = t;
-	}
-}
+// EA7JRS: their names in flash (built in RAM before: 2 KB of it)
+static const char *const v_dcs[209] = {
+	"Off", "023N", "025N", "026N", "031N", "032N", "036N", "043N", "047N", "051N", "053N", "054N", "065N", "071N",
+	"072N", "073N", "074N", "114N", "115N", "116N", "122N", "125N", "131N", "132N", "134N", "143N", "145N", "152N",
+	"155N", "156N", "162N", "165N", "172N", "174N", "205N", "212N", "223N", "225N", "226N", "243N", "244N", "245N",
+	"246N", "251N", "252N", "255N", "261N", "263N", "265N", "266N", "271N", "274N", "306N", "311N", "315N", "325N",
+	"331N", "332N", "343N", "346N", "351N", "356N", "364N", "365N", "371N", "411N", "412N", "413N", "423N", "431N",
+	"432N", "445N", "446N", "452N", "454N", "455N", "462N", "464N", "465N", "466N", "503N", "506N", "516N", "523N",
+	"526N", "532N", "546N", "565N", "606N", "612N", "624N", "627N", "631N", "632N", "654N", "662N", "664N", "703N",
+	"712N", "723N", "731N", "732N", "734N", "743N", "754N", "023I", "025I", "026I", "031I", "032I", "036I", "043I",
+	"047I", "051I", "053I", "054I", "065I", "071I", "072I", "073I", "074I", "114I", "115I", "116I", "122I", "125I",
+	"131I", "132I", "134I", "143I", "145I", "152I", "155I", "156I", "162I", "165I", "172I", "174I", "205I", "212I",
+	"223I", "225I", "226I", "243I", "244I", "245I", "246I", "251I", "252I", "255I", "261I", "263I", "265I", "266I",
+	"271I", "274I", "306I", "311I", "315I", "325I", "331I", "332I", "343I", "346I", "351I", "356I", "364I", "365I",
+	"371I", "411I", "412I", "413I", "423I", "431I", "432I", "445I", "446I", "452I", "454I", "455I", "462I", "464I",
+	"465I", "466I", "503I", "506I", "516I", "523I", "526I", "532I", "546I", "565I", "606I", "612I", "624I", "627I",
+	"631I", "632I", "654I", "662I", "664I", "703I", "712I", "723I", "731I", "732I", "734I", "743I", "754I" };
 static const char *const v_offs[] = { "Off", "+600k", "-600k", "+5M", "-5M", "+7.6M", "-7.6M", "+1.6M", "-1.6M", "+3M", "-3M", "+12M", "-12M", "Custom" };
 static const int32_t offs_hz[] = { 0, 600000, -600000, 5000000, -5000000, 7600000, -7600000, 1600000, -1600000, 3000000, -3000000, 12000000, -12000000, 0 };
 #define OFFS_CUSTOM 13
@@ -458,7 +463,6 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 }
 static void settings_restore(void)	// at power-on: the saved values (if any) to every row
 {
-	dcs_names();
 	settings[SET_DCS].values = settings[SET_RDCS].values = v_dcs;
 	// 1.3: the rows from "APRS path" on were kept at x[230..], inside waypoint 1 (x[254] 3: moved). 1.2 had one row
 	// there, the 1.2.1 test builds five. If nothing but those rows is in waypoint 1, it is emptied again.
@@ -2804,6 +2808,7 @@ static void dmrchk_key(int k)
 #include "ssdv.h"
 #include "ssdv.inc"		// APRS+: SSDV pictures in FSK (Copyright (C) 2026 Manuel - EA7JRS)
 #include "sar.inc"		// EA7JRS: Distress beacons, 406 MHz and 121.5 MHz homing
+#include "dscapp.inc"		// EA7JRS: Marine DSC, channel 70
 #include "alert.inc"		// EA7JRS: the alert window, as the APRS LoRa+ ecosystem's
 
 // ---- SSTV. The picture (sstv.c) is drawn line by line as it comes, 220 x 176 below the title; it isn't kept
@@ -2909,6 +2914,7 @@ static void app_draw(void)
 	case A_GW: gw_open(); return;
 	case A_SSDV: ssdv_open(); return;
 	case A_SAR: if (!sar_moved) sar_open(); else sar_draw(); return;
+	case A_DSC: if (!dsc_moved) dsc_open(); else dsc_draw(); return;
 	case A_NET: net_draw(1); return;
 	case A_LIGHT: light_draw(); return;
 	case A_KEYTEST: keytest_draw(); return;
@@ -2950,6 +2956,7 @@ static void open_app(int id)
 	if (screen == S_APP && app_id == A_GW && id != A_GW) gw_leave();
 	if (screen == S_APP && app_id == A_SSDV && id != A_SSDV) ssdv_leave();
 	if (screen == S_APP && app_id == A_SAR && id != A_SAR) sar_leave();	// (EA7JRS)
+	if (screen == S_APP && app_id == A_DSC && id != A_DSC) dsc_leave();
 	if (screen == S_APP && app_id == A_SSTV && id != A_SSTV) { radio_decoders(0); radio_force_fm(0); }
 	screen = S_APP;
 	app_id = id;
@@ -3000,6 +3007,7 @@ static void app_leave(void)
 	if (app_id == A_PAGER) pager_restore();	// 1.2
 	if (app_id == A_SSDV) ssdv_leave();	// APRS+ (EA7JRS)
 	if (app_id == A_SAR) sar_leave();
+	if (app_id == A_DSC) dsc_leave();
 	if (app_id == A_SSTV) radio_force_fm(0);	// (EA7JRS)
 	if (app_id == A_SCOPE || app_id == A_HUNT) scope_stop();
 	if (app_id == A_TEXT) radio_text_listen(0);
@@ -3059,6 +3067,7 @@ static void app_key(int k)
 		if (app_id == A_GW) { if (!gw_back()) open_app(A_TOOLS); return; }
 		if (app_id == A_SSDV) { open_app(A_TOOLS); return; }
 		if (app_id == A_SAR) { if (sar_back()) return; open_app(A_TOOLS); return; }
+		if (app_id == A_DSC) { if (dsc_back()) return; open_app(A_TOOLS); return; }
 		if (app_id == A_NET) { open_app(A_TOOLS); return; }
 		if (app_id == A_CHANNELS && zone_count() > 1) { open_app(A_ZONES); return; }
 		app_leave(); return;
@@ -3111,6 +3120,7 @@ static void app_key(int k)
 		case T_GW: open_app(A_GW); return;
 		case T_SSDV: open_app(A_SSDV); return;
 		case T_SAR: open_app(A_SAR); return;
+		case T_DSC: open_app(A_DSC); return;
 		case T_NET: open_app(A_NET); return;
 		case T_TRACK: open_app(A_TRACKAPP); return;
 		case T_FCOUNT: open_app(A_FCOUNT); return;
@@ -3154,6 +3164,7 @@ static void app_key(int k)
 	case A_GW: gw_key(k); return;
 	case A_SSDV: ssdv_key(k); return;
 	case A_SAR: sar_key(k); return;
+	case A_DSC: dsc_key(k); return;
 	case A_NET: net_key(k); return;
 	case A_FIND: find_key(k); return;
 	case A_TRACKAPP: trackapp_key(k); return;
@@ -3642,6 +3653,7 @@ void ui_ptt(int down)
 	if (down) radio_wake();
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
 	if (latch_on()) { if (!down) return; down = !rv.tx; }
+	if (down && screen == S_APP && app_id == A_DSC) { toast("Marine DSC: receive only"); return; }	// EA7JRS: never on channel 70
 	if (down) {
 		if (fm_on) fm_toggle();		// broadcast FM pauses for a transmission
 		scope_off_for_tx();
@@ -4188,6 +4200,8 @@ void ui_tick(uint32_t ms)
 	{ static uint32_t sa; if ((sa += ms) >= 100) {		// EA7JRS: 406 MHz beacons; an alert is announced wherever you are
 		int f = sar_tick(sa); sa = 0;
 		if (f >= 0 && b406_distress(&b406_list[f].m)) { led_emerg_rx = 1; alert_406(&b406_list[f].m); }
+		f = dsc_tick(100);			// and DSC calls on channel 70: distress and urgency announced
+		if (f >= 0 && dsc_alarm(&dsc_list[f].c)) { led_emerg_rx = 1; alert_dsc(&dsc_list[f].c); }
 		alert_tick(100);
 	} }
 	if (live_acc >= 100 && !toast_ms) {

@@ -276,6 +276,18 @@ int main(int argc, char **argv)
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }
 				continue;
 			}
+			if (!strcmp(t, "txst")) { int rf_transmitting(void); printf("tx=%d|", rf_transmitting()); continue; }	// EA7JRS: tests: transmitting now?
+			if (!strcmp(t, "dscdemo")) {	// EA7JRS: pictures: a DSC distress alert off New York, then an individual call
+				void dsc_inject(const uint8_t *, int);
+				static const uint8_t al[] = { 112, 112, 22, 41, 23, 45, 60, 105, 14, 3, 10, 73, 51, 10, 42, 100, 127 };
+				static const uint8_t in[] = { 120, 120, 22, 41, 23, 45, 0, 100, 22, 49, 87, 65, 0, 100, 126, 90, 0, 72, 126, 126, 126, 117 };
+				uint8_t b[32]; int x = 0;
+				memcpy(b, al, sizeof al); for (int i = 1; i < (int)sizeof al; i++) x ^= al[i]; b[sizeof al] = (uint8_t)x; dsc_inject(b, (int)sizeof al + 1);
+				for (int k = 0; k < 10; k++) ui_tick(1000);
+				x = 0; memcpy(b, in, sizeof in); for (int i = 1; i < (int)sizeof in; i++) x ^= in[i]; b[sizeof in] = (uint8_t)x; dsc_inject(b, (int)sizeof in + 1);
+				for (int k = 0; k < 3; k++) ui_tick(100);
+				continue;
+			}
 			if (!strcmp(t, "b406demo")) {	// EA7JRS: pictures: two 406 MHz beacons heard (an EPIRB off New York, a self-test)
 				void b406_build_mmsi(uint8_t *, int, uint32_t, int32_t, int32_t, int, int); void b406_inject(const uint8_t *, int);
 				static uint8_t b[144];
