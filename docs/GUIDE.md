@@ -501,6 +501,7 @@ Satellites, signals, position, grid, altitude and speed. Settings \> Scan & more
 - <kbd>Up</kbd> / <kbd>Down</kbd>: the satellite page or the compass.
 - <kbd>OK</kbd>: units. <kbd>&#35;</kbd>: the position format.
 - Compass: <kbd>&#35;</kbd> north up, <kbd>0</kbd> true or magnetic, <kbd>&#42;</kbd> ends GO TO.
+- **How far to trust it**: walking (below 10 km/h) the heading comes from the last 15 m or more moved, smoothed, instead of the module's course, which wanders 20 degrees and more; from 10 km/h, the GPS course. The compass says which (*GPS course, +-5*, *slow, +-15*, *last movement*), and the Course row shows `~` for the slow one. Standing still, the fixes are averaged (up to 10 minutes): the position shown, a waypoint saved here and the APRS beacon use it, and the likely error (ERR, HDOP x 5 m) drops (*avg*). A fix that jumps further than the speed allows is left out; three in a row are taken.
 
 ### CB
 

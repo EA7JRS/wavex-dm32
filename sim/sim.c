@@ -171,6 +171,23 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "vfodcs")) { radio_vfo(146520000); radio_set_tone(0x8000 | 023); radio_set_rtone(0x8000 | 023); ui_redraw(); continue; }	// the VFO with DCS 023, for ARTS
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
+			if (!strncmp(t, "gpswalk:", 8) || !strncmp(t, "gpsstill:", 9)) {	// EA7JRS: so many seconds walking NE at 4.3 km/h (the module's course wandering) or standing still near New York, a fix a second
+				static double la = 40.7128, lo = -74.006; static unsigned rs = 7; int walk = t[3] == 'w', n = atoi(strchr(t, ':') + 1);
+				for (int i = 0; i < n; i++) {
+					if (walk) { la += 0.0000076; lo += 0.0000100; }
+					rs = rs * 1103515245u + 12345u; double nla = la + ((int)(rs >> 16) % 5 - 2) * 0.000005; rs = rs * 1103515245u + 12345u; double nlo = lo + ((int)(rs >> 16) % 5 - 2) * 0.000005;
+					int crs = walk ? (45 + (int)(rs >> 20) % 121 - 60 + 360) % 360 : 0;
+					double ala = nla, alo = -nlo; char g[120], b[130]; unsigned char x = 0;
+					sprintf(g, "GNRMC,083016.00,A,%02d%07.4f,N,%03d%07.4f,W,%.1f,%d.0,061226,,,A", (int)ala, (ala - (int)ala) * 60, (int)alo, (alo - (int)alo) * 60, walk ? 2.3 : 0.0, crs);
+					for (char *q = g; *q; q++) x ^= (unsigned char)*q;
+					sprintf(b, "$%s*%02X\r\n", g, x); for (char *q = b; *q; q++) gps_byte(*q);
+					x = 0; sprintf(g, "GNGGA,083016.00,%02d%07.4f,N,%03d%07.4f,W,1,10,1.2,20.0,M,,,,", (int)ala, (ala - (int)ala) * 60, (int)alo, (alo - (int)alo) * 60);
+					for (char *q = g; *q; q++) x ^= (unsigned char)*q;
+					sprintf(b, "$%s*%02X\r\n", g, x); for (char *q = b; *q; q++) gps_byte(*q);
+					gps_tick(1000);
+				}
+				ui_tick(1000); ui_redraw(); continue;
+			}
 			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
 			if (!strcmp(t, "mycall")) { strcpy(saved.call, "N0CALL"); saved.ssid = 9; continue; }	// APRS+: a callsign for the APRS demo
 			if (!strcmp(t, "aprsdemo")) {	// APRS+: APRS stations, a message and an object, as if heard

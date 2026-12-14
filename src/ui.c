@@ -1753,8 +1753,10 @@ static void gps_draw_part(int full)
 		p = put_s(t, "HDOP "); p = put_u(p, gps.hdop10 / 10, 1, ' '); *p++ = '.'; p = put_u(p, gps.hdop10 % 10, 1, '0');
 		GP_ADD(y + 38, t, gps.hdop10 <= 20 ? C_TEXT : gps.hdop10 <= 50 ? C_ORANGE : C_RED);
 		if (gps.fix) {			// a rough figure: HDOP x 5 m
-			p = put_s(t, "about "); p = put_u(p, ui_units() == 2 ? (uint32_t)gps.hdop10 * 164 / 100 : (uint32_t)(gps.hdop10 + 1) / 2, 1, ' '); put_s(p, ui_units() == 2 ? " ft" : " m");
-			GP_ADD(y + 57, t, C_DIM);
+			int e = gps_error_m();	// (EA7JRS: less once standing still a while, the fixes averaged)
+			p = put_s(t, "about "); p = put_u(p, ui_units() == 2 ? (uint32_t)e * 328 / 100 : (uint32_t)e, 1, ' '); p = put_s(p, ui_units() == 2 ? " ft" : " m");
+			if (gps.avg_n >= 10) put_s(p, " avg");
+			GP_ADD(y + 57, t, gps.avg_n >= 10 ? C_GREEN : C_DIM);
 		}
 	}
 	if (!gps.fix && gps.had_fix) {		// the last position and how old it is
@@ -1807,14 +1809,15 @@ static void gps_draw_part(int full)
 	int have = gps.fix || gps.had_fix;
 	color_t vc = gps.fix ? C_TEXT : C_DIM;
 	gfx_item_t pv[12]; char pb[6][32];	// the labels and the values, drawn in one go (issue #74)
+	int32_t bla = gps.lat_e5, blo = gps.lon_e5; gps_best(&bla, &blo);	// (EA7JRS: standing still, the averaged position)
 	for (int i = 0; i < 6; i++) {
 		int yy = 180 + i * 18;
 		pv[i] = (gfx_item_t){ &f_small, 16, (int16_t)yy, C_DIM, lab[i] };
 		p = t;
 		if (!have) put_s(p, "--");
-		else if (i == 0) put_coord(p, gps.lat_e5, 0);
-		else if (i == 1) put_coord(p, gps.lon_e5, 1);
-		else if (i == 2) geo_locator(gps.lat_e5, gps.lon_e5, 8, t);	// Maidenhead locator, 8 characters (IM66um52)
+		else if (i == 0) put_coord(p, bla, 0);
+		else if (i == 1) put_coord(p, blo, 1);
+		else if (i == 2) geo_locator(bla, blo, 8, t);	// Maidenhead locator, 8 characters (IM66um52)
 		else if (i == 3) {
 			if (!gps.fix || !gps.alt_ok) put_s(p, gps.fix ? "2D: none" : "--");
 			else if (ui_units() == 2) { p = put_fix(p, gps.alt_dm * 328 / 1000, 0); put_s(p, " ft"); }
@@ -1822,11 +1825,12 @@ static void gps_draw_part(int full)
 		}
 		else if (!gps.fix) put_s(p, "--");
 		else if (i == 4) put_speed(p, gps.speed_kmh10);
-		else if (!gps.have_course) put_s(p, "--");
-		else {				// true course; stopped: the one of the last movement, dimmed
+		else if (!gps.hdg_conf) put_s(p, "--");
+		else {				// true course; stopped: the one of the last movement, dimmed (EA7JRS: slow, from the movement, ~)
 			static const char *const pt[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-			int c = (gps.course10 + 5) / 10 % 360;
-			p = put_u(p, (uint32_t)c, 3, '0'); p = put_s(p, " T  "); put_s(p, pt[(c * 2 + 45) / 90 % 8]);
+			int c = (gps.hdg10 + 5) / 10 % 360;
+			p = put_u(p, (uint32_t)c, 3, '0'); p = put_s(p, " T  "); p = put_s(p, pt[(c * 2 + 45) / 90 % 8]);
+			if (gps.hdg_conf == 1) put_s(p, " ~");
 		}
 		strncpy(pb[i], t, 31); pb[i][31] = 0;
 		pv[6 + i] = (gfx_item_t){ &f_small, (int16_t)(204 - gfx_text_w(&f_small, pb[i])), (int16_t)yy, i == 5 && !gps.speed_kmh10 ? C_DIM : vc, pb[i] };

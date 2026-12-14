@@ -20,6 +20,7 @@
 - [x] APRS group watch: in / out of range, radar, ping and poll (answered only with Answer queries on), man down, emergency signal (EA7JRS, #71); My beacon page; Packet sound
 - [x] Scope: frequency scale, marker, S units, peak hold, noise floor, a waterfall scaled to it, pause (EA7JRS, #53)
 - [x] Hunt: a list of the six strongest signals found (1-6 listens, * clears); attenuator (0)
+- [x] GPS: a steady heading when slow (from the movement), the fixes averaged standing still, jumps left out, the likely error in metres on the compass (EA7JRS)
 - [x] VOR: the nearest VORs (OurAirports), tune, ident check, the radial from the GPS (EA7JRS, #54)
 - [x] SSDV images in FSK, 4800 / 2400 Bd, kept in flash (EA7JRS, #68)
 - [x] Tone finder: CTCSS and DCS from the flat audio (EA7JRS, #45)
