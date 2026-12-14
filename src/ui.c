@@ -233,6 +233,11 @@ static const uint32_t aprs_hz_of[] = { 144390000, 144800000, 145175000, 14457500
 // 144-148 MHz, as radio_set_aprs_hz takes it (the APRS of every region is on 2 m); 0 not typed yet
 #define APRSF_CUSTOM 11
 static uint32_t aprs_fsk_hz(void) { uint32_t v; memcpy(&v, xplus() + XP_FSKHZ, 4); return v >= 420000000u && v <= 450000000u ? v : 0; }	// EA7JRS: FSK 4800's frequency (0: none yet)
+// EA7JRS: APRS FSK 4800's frequency to start, by the IARU region's 70 cm plan (src/bandplan.c): Region 1 432.500
+// (its "All modes, APRS 432.500" segment, the APRS LoRa+ iGates' FSK frequency); Region 2 433.025 (the data segment,
+// 433.000-433.050: 432-433 is weak signal there); Region 3 432.500 (all modes)
+static int ui_region(void);
+static uint32_t aprs_fsk_default_hz(void) { return ui_region() == 2 ? 433025000u : 432500000u; }
 static uint32_t aprs_custom_hz(void) { uint32_t v; memcpy(&v, xplus() + XP_APRSHZ, 4); return v >= 144000000u && v <= 148000000u ? v : 0; }
 static uint32_t aprs_hz_now(int v) { uint32_t h = v == APRSF_CUSTOM ? aprs_custom_hz() : aprs_hz_of[v < 11 ? v : 0]; return h ? h : aprs_hz_of[0]; }
 static const char *const v_cbreg[] = { "US AM", "CEPT FM", "PL AM", "PL FM", "UK FM" };	// 1.1.3: CB receive (US/CEPT in AM, CEPT in FM, Poland, UK 27/81)

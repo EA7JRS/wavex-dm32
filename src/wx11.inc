@@ -502,7 +502,7 @@ static void nument_draw(void)
 		} else gfx_text_c(&f_small, SAFE_W / 2, 126, "No time yet (GPS)", C_DIM, C_CARD);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 152, "Up Dn: change   or type 545 = 5:45", C_DIM, C_CARD);
 	}
-	else gfx_text_c(&f_tiny, SAFE_W / 2, 150, ne_kind == 1 ? "Type kHz: 7600 = 7.6 MHz" : ne_kind == 4 ? "Type kHz: 144630 = 144.630 MHz" : ne_kind == 5 ? "Type kHz: 433775 = 433.775 MHz" : "Any DMR talk group number", C_DIM, C_CARD);
+	else gfx_text_c(&f_tiny, SAFE_W / 2, 150, ne_kind == 1 ? "Type kHz: 7600 = 7.6 MHz" : ne_kind == 4 ? "Type kHz: 144630 = 144.630 MHz" : ne_kind == 5 ? "Type kHz: 432500 = 432.500 MHz" : "Any DMR talk group number", C_DIM, C_CARD);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 262, ne_kind == 1 || ne_kind == 3 ? "#: + / -   OK: save   Back: delete" : "OK: save   Back: delete", C_DIM, C_BG);
 }
 static void nument_open(int kind)
@@ -511,7 +511,7 @@ static void nument_open(int kind)
 	if (kind == 1) { int32_t o = custom_offs(); ne_neg = o < 0; ne_val = (uint32_t)(o < 0 ? -o : o) / 1000; }
 	else if (kind == 3) { int m = tz_custom(); ne_neg = m < 0; if (m < 0) m = -m; ne_val = (uint32_t)(m / 60 * 100 + m % 60); }
 	else if (kind == 4) ne_val = aprs_hz_now(APRSF_CUSTOM) / 1000;	// EA7JRS: the one typed before, else 144.390
-	else if (kind == 5) ne_val = (aprs_fsk_hz() ? aprs_fsk_hz() : 433775000u) / 1000;	// EA7JRS: FSK 4800: the one before, else the trackers' 433.775
+	else if (kind == 5) ne_val = (aprs_fsk_hz() ? aprs_fsk_hz() : aprs_fsk_default_hz()) / 1000;	// EA7JRS: FSK 4800: the one before, else the region's (432.500)
 	else ne_val = custom_tg();
 	screen = S_APP; app_id = A_NUMENT; nument_draw();
 }
