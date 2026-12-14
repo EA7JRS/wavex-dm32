@@ -317,10 +317,44 @@ static void test_repeater(uint32_t t0)
 	dead = 1;				// (whatever the reason: no slot ticks while it waits for the repeater)
 	CHECK(dmr_tx(1, 446000000, 0, 9, 1, 555555) == 1, "key-up");
 	CHECK(R(0x400) == 0xC3, "the wake-up in our own timing: %X", R(0x400));
-	run_ms(2000);
-	CHECK(dmr_diag.stalls == 0 && dmr_transmitting(), "left as it was: %u stalls, sending %d", dmr_diag.stalls, dmr_transmitting());
+	run_ms(1000);
+	CHECK(dmr_diag.stalls == 0 && dmr_transmitting(), "1 s: still waking it: %u stalls, sending %d", dmr_diag.stalls, dmr_transmitting());
 	dmr_tx(0, 0, 0, 0, 0, 0);
 	CHECK(!dmr_transmitting() && R(0x400) == 0xC4, "PTT up: receiving through the repeater again: %X", R(0x400));
+	// PTT held and the repeater never answers (out of range): three wake-ups of 700 ms, then it ends by itself as a
+	// repeater's failure ("Repeater didn't answer"); it used to stay in TX with no error for as long as PTT was held
+	dmr_tx(1, 446000000, 0, 9, 1, 555555);
+	run_ms(1900);
+	CHECK(dmr_transmitting(), "1.9 s: third wake-up still waiting");
+	run_ms(400);
+	CHECK(!dmr_transmitting() && dmr_tx_failed(), "2.3 s: ended, a repeater's failure (sending %d, failed %d)", dmr_transmitting(), dmr_tx_failed());
+	CHECK(!dmr_tx_woke_take(), "not an answer");
+	dmr_tx_cleanup();
+	CHECK(key_off_n >= key_on, "PA off: %d %d", key_on, key_off_n);
+	dmr_set_repeater(0);
+	// the repeater heard (BS bursts with our colour code, TC alternating), then gone: up only while it is heard, by
+	// the clock. It used to stay "up" for good once the slot ticks stopped, and PTT keyed blind with no wake-up
+	fresh('A', 0, t0 + 5);
+	dmr_set_repeater(1);
+	sender_on();
+	for (int i = 0; i < 8; i++) { run_ms(30); deframed(INFO_VOICE(1, 1) | 4u | ((uint32_t)(i & 1) << 22)); }
+	CHECK(tc_locked(), "the repeater heard: up (agree %d)", tc_agree);
+	CHECK(dmr_tx(1, 446000000, 0, 9, 1, 555555) == 1 && dmr_tx_woke_take(), "PTT with the repeater up: admitted at once, the OK beep");
+	CHECK(R(0x400) != 0xC3, "no wake-up: %X", R(0x400));
+	dmr_tx(0, 0, 0, 0, 0, 0); dmr_tx_cleanup();
+	sender = 0; dead = 1;			// it goes quiet: no more slot ticks
+	idle_ms(2000);
+	CHECK(!tc_locked(), "2 s later: not up any more");
+	dmr_tx(1, 446000000, 0, 9, 1, 555555);
+	CHECK(R(0x400) == 0xC3 && !dmr_tx_woke_take(), "PTT then wakes it: %X", R(0x400));
+	dmr_tx(0, 0, 0, 0, 0, 0); dmr_tx_cleanup();
+	// a neighbour on the same frequency with another colour code is not our repeater
+	fresh('A', 0, t0 + 9);
+	dmr_set_repeater(1);
+	sender_on(); dead = 0;
+	for (int i = 0; i < 8; i++) { run_ms(30); deframed(INFO_VOICE(1, 2) | 4u | ((uint32_t)(i & 1) << 22)); }
+	CHECK(!tc_locked(), "colour code 2 on a CC 1 channel: not our repeater");
+	sender = 0;
 	dmr_set_repeater(0);
 }
 
@@ -421,6 +455,31 @@ static int udp_text(uint8_t *ip, uint32_t dst, uint32_t src, int port, const uin
 	memcpy(ip + 28, data, (size_t)dn);
 	return n;
 }
+// 1.6 (GitHub #75): Tools > DMR check's raw page: a text read, a packet nothing reads (8-bit text to an unknown port: kept
+// whole, not shown), and the last three CSBKs (a preamble left out)
+static void test_capture(uint32_t t0)
+{
+	const uint32_t me = 3187654, him = 3100001;
+	fresh('A', 0, t0);
+	dmr_set_my_id(me); rp_type = 0; tms_to = 0; dmr_nmsg = 0; memset(&dmr_cap, 0, sizeof dmr_cap);
+	uint8_t ip[200], d[120]; int n, k = 0;
+	for (const char *s = "Hi CAP"; *s; s++) { d[k++] = 0; d[k++] = (uint8_t)*s; }
+	sender_on(); n = udp_text(ip, me, him, 5016, d, k); packet_in(1, me, him, 2, ip, n);
+	CHECK(dmr_nmsg == 1 && dmr_cap.shown && !dmr_cap.crc_bad && (dmr_cap.hdr[0] & 0x0F) == 3 && (dmr_cap.hdr[1] >> 4) == 4 && dmr_cap.n >= n + 4 && dmr_cap.pkt[0] == 0x45 && dmr_cap.pkt[9] == 17,
+	      "capture: a text read: DPF %d SAP %d n %u shown %d", dmr_cap.hdr[0] & 0x0F, dmr_cap.hdr[1] >> 4, dmr_cap.n, dmr_cap.shown);
+	sender = 0; run_ms(300); dmr_tx_cleanup();
+	k = 0; for (const char *s = "8-bit text here"; *s; s++) d[k++] = (uint8_t)*s;
+	sender_on(); n = udp_text(ip, me, him, 5017, d, k); packet_in(1, me, him, 3, ip, n);
+	CHECK(dmr_nmsg == 1 && !dmr_cap.shown && dmr_cap.n >= n + 4 && !memcmp(dmr_cap.pkt, ip, (size_t)n) && id24(dmr_cap.hdr + 2) == me && id24(dmr_cap.hdr + 5) == him,
+	      "capture: a packet not read, kept whole: shown %d n %u", dmr_cap.shown, dmr_cap.n);
+	sender = 0; run_ms(300); dmr_tx_cleanup();
+	uint8_t cs[4][10] = { { 0x80 | 0x3D, 0, 0, 0, ID3(me), ID3(him) }, { 0x80 | 0x24, 0x10, 0x00, 0x00, ID3(him), ID3(me) },
+			      { 0x80 | 0x1F, 0x00, 0x00, 0x00, ID3(me), ID3(him) }, { 0x80 | 0x24, 0x68, 0x00, 0x80, ID3(me), ID3(him) } };
+	for (int i = 0; i < 4; i++) { csbk_in(cs[i]); run_ms(60); }
+	CHECK(dmr_cap.ncsbk == 3 && !memcmp(dmr_cap.csbk[0], cs[3], 10) && !memcmp(dmr_cap.csbk[1], cs[2], 10) && !memcmp(dmr_cap.csbk[2], cs[1], 10),
+	      "capture: the last three CSBKs, newest first, the preamble left out (%u)", dmr_cap.ncsbk);
+	rp_type = 0; run_ms(1200); dmr_tx_cleanup(); dmr_nmsg = 0;
+}
 static void test_texts(uint32_t t0)
 {
 	const uint32_t me = 3187654, him = 3100001;
@@ -457,6 +516,25 @@ static void test_texts(uint32_t t0)
 	{ int ok = 0; for (int b = 0; b < nb; b++) if (bt[b] == 0x70 && bd[b][0] == 0x45) { const uint8_t *a = bd[b + 2]; ok = (bd[b + 1][10] << 8 | bd[b + 1][11]) == 4007 && a[4] == 0x00 && a[5] == 0x03 && a[6] == 0xBF && a[7] == 0x00 && a[8] == 0x0A; break; }
 	  CHECK(ok, "the TMS ACK: 00 03 BF 00 0A to UDP 4007"); }
 	run_ms(800); dmr_tx_cleanup();
+	// 1.5.1 (EA7JRS's PR #103, closed: 1.5 reads TMS its own way): a TMS text with an address before the sequence and
+	// encoding octets (BrandMeister's SMS service, MOTOTRBO), no ACK asked (A0): the text is still read whole
+	{
+		static const uint8_t addr[2][4] = { { '3', '1', '0', '0' }, { 0x00, 0x2F, 0xD7, 0x41 } };
+		int nsave = dmr_nmsg;		// (the checks after these count from here)
+		for (int a = 0; a < 2; a++) {
+			int m0 = dmr_nmsg;
+			sender_on();
+			k = 0; d[k++] = 0; d[k++] = 0; d[k++] = 0xA0; d[k++] = 4; for (int i = 0; i < 4; i++) d[k++] = addr[a][i];
+			d[k++] = (uint8_t)(0x80 | (11 + a)); d[k++] = 0x04;
+			for (const char *s = "Hello BM"; *s; s++) { d[k++] = (uint8_t)*s; d[k++] = 0; }
+			d[1] = (uint8_t)(k - 2);
+			n = udp_text(ip, me, him + 1 + (uint32_t)a, 4007, d, k);
+			packet_in(0, me, him + 1 + (uint32_t)a, 0, ip, n);
+			CHECK(dmr_nmsg == m0 + 1 && !strcmp(dmr_msgs[dmr_nmsg - 1].text, "Hello BM") && tms_to == 0, "TMS with an address (%s): '%s'", a ? "binary" : "ASCII", dmr_nmsg > m0 ? dmr_msgs[dmr_nmsg - 1].text : "");
+			sender = 0; run_ms(300); dmr_tx_cleanup();
+		}
+		dmr_nmsg = nsave;
+	}
 	// a text with a header of its own before the UTF-16LE (Hytera's, Baofeng's) on 5016: the text where it is
 	sender_on();
 	k = 0; d[k++] = 0x09; d[k++] = 0x00; d[k++] = 0xA1; d[k++] = 0x00; d[k++] = 0x1C; d[k++] = 0x00; d[k++] = 0x00; d[k++] = 0x01; d[k++] = 0x0A; d[k++] = 0x2F; d[k++] = 0xB0; d[k++] = 0xC6; d[k++] = 0x00; d[k++] = 0x0A; d[k++] = 0x2F; d[k++] = 0xB0; d[k++] = 0xC5;
@@ -500,6 +578,7 @@ static void test_texts(uint32_t t0)
 	  CHECK(ok, "TMS layout: 00 08 A0 00 8s 04 'H' 00 'i' 00"); }
 	run_ms(1200); dmr_tx_cleanup();
 	dmr_text_format(0);
+	test_capture(t0);
 }
 
 int main(void)

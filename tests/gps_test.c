@@ -22,6 +22,16 @@ static const gps_sat_t *sat(int sys, int prn)
 }
 static int used(void) { int n = 0; for (int i = 0; i < gps.nsat; i++) if (gps.sat[i].sys & GPS_SAT_USED) n++; return n; }
 
+// EA7JRS: an RMC at a position (1e-5 degrees), speed in km/h x 10, course in degrees
+static void rmc_at(int32_t la, int32_t lo, int kmh10, int course)
+{
+	char b[128], ns = la < 0 ? 'S' : 'N', ew = lo < 0 ? 'W' : 'E';
+	int32_t a = la < 0 ? -la : la, o = lo < 0 ? -lo : lo;
+	double lm = (a % 100000) * 60.0 / 100000.0, om = (o % 100000) * 60.0 / 100000.0;
+	snprintf(b, sizeof b, "GPRMC,120000.000,A,%02d%07.4f,%c,%03d%07.4f,%c,%.2f,%d.0,141226,,,A", (int)(a / 100000), lm, ns, (int)(o / 100000), om, ew, kmh10 / 18.52, course);
+	feed(b);
+}
+static unsigned rs = 12345; static int noise(int n) { rs = rs * 1103515245u + 12345u; return (int)((rs >> 16) % (unsigned)(2 * n + 1)) - n; }
 int main(void)
 {
 	// a cycle as an ATGM336H sends it (GGA, GSA x 2, GSV, RMC), GPS + BeiDou
@@ -119,6 +129,36 @@ int main(void)
 	gps_tick(60000);
 	CHECK(gps.hour == 9 && gps.minute == 24, "and it runs: %02d:%02d", gps.hour, gps.minute);
 
+	// EA7JRS: walking north-east at 4.3 km/h (1.2 m/s), fixes 2 m off at random and the module's course all over:
+	// the heading from the movement, within 10 degrees
+	memset(&gps, 0, sizeof gps);
+	{ int32_t la = 3653000, lo = -629000;
+	  for (int i = 0; i < 40; i++) { la += 76; lo += 95; rmc_at(la + noise(2), lo + noise(2), 43, (45 + noise(60) + 360) % 360); gps_tick(10000); }	// (a fix every 10 s shown)
+	  int e = (int)gps.hdg10 - 450; if (e > 1800) e -= 3600; if (e < -1800) e += 3600;
+	  CHECK(gps.hdg_conf == 1 && e > -100 && e < 100, "walking NE: heading %d.%d, conf %d", gps.hdg10 / 10, gps.hdg10 % 10, gps.hdg_conf);
+	  // driving east at 60 km/h: the GPS course, conf 2
+	  for (int i = 0; i < 20; i++) { lo += 21; rmc_at(la, lo, 600, 90); gps_tick(1000); }
+	  CHECK(gps.hdg_conf == 2 && gps.hdg10 > 880 && gps.hdg10 < 920, "driving E: heading %d", gps.hdg10 / 10);
+	  // standing still: kept, not live; the fixes averaged
+	  int32_t sla = la, slo = lo; int j0;
+	  for (int i = 0; i < 60; i++) { rmc_at(sla + noise(8), slo + noise(8), 0, 0); gps_tick(1000); }
+	  CHECK(!gps.hdg_live && gps.hdg10 > 880 && gps.hdg10 < 920, "stopped: the heading kept");
+	  int32_t bla, blo; gps_best(&bla, &blo);
+	  CHECK(gps.avg_n == 60 && bla - sla < 3 && sla - bla < 3 && blo - slo < 3 && slo - blo < 3, "stopped: %d fixes averaged, %d %d off", gps.avg_n, (int)(bla - sla), (int)(blo - slo));
+	  // a fix 3 km away the next second: left out, the position kept; three in a row: taken (moved for real)
+	  j0 = gps.jumps; rmc_at(sla + 2700, slo, 0, 0); gps_tick(1000);
+	  CHECK(gps.jumps == j0 + 1 && gps.lat_e5 < sla + 100, "a 3 km jump left out: jumps %d lat %d sla %d", gps.jumps, (int)gps.lat_e5, (int)sla);
+	  rmc_at(sla + 2700, slo, 0, 0); gps_tick(1000); rmc_at(sla + 2700, slo, 0, 0); gps_tick(1000); rmc_at(sla + 2700, slo, 0, 0); gps_tick(1000);
+	  CHECK(gps.lat_e5 == sla + 2700, "the fourth one there: taken");
+	  rmc_at(sla + 2700, slo, 0, 0);
+	  CHECK(gps.avg_n <= 2, "a new place: the average starts again");
+	  gps_tick(70000); j0 = gps.jumps; rmc_at(sla + 90000, slo, 0, 0);
+	  CHECK(gps.jumps == j0 && gps.lat_e5 == sla + 90000, "after a minute without a fix: a far one taken at once");
+	}
+	gps.hdop10 = 12; gps.fix = 1; gps.avg_n = 0;
+	CHECK(gps_error_m() == 6, "HDOP 1.2: about 6 m");
+	gps.avg_n = 100;
+	CHECK(gps_error_m() == 2, "averaged 100 fixes: about 2 m");
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;
 }
