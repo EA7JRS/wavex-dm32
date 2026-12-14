@@ -143,6 +143,15 @@ OK, then SETUP (gear). Up/Down pick a row, OK/P2 next value, P1 previous, Back l
 
 **Symbols**: the standard APRS pictures, the aprs.fi set by Heikki Hannikainen OH7LZB (github.com/hessu/aprs-symbols) that most APRS programs and maps use, both tables and the overlay characters drawn on the symbol; the names from his APRS symbol index. The three brand logos of the set (Apple, Windows, Kenwood) are left out: the radio shows their code on a grey disc.
 
+**As the Yaesu FT5DE's APRS menu** (APRS app > `9` setup):
+- **My position**: *GPS*, *Typed* or a memory *P1-P10*; **Positions** keeps them (OK types latitude then longitude in degrees, 3653000 = 36.53000, `#` N/S or E/W; `#` in the list keeps the GPS position there, `*` uses that one, `0` clears it). With a typed position the beacons go without a GPS fix, and distances are worked out from it.
+- **Ambiguity** (Off, 1-4 digits blanked: 36°31.8' becomes 36°31.' with 1, 36°3 .' with 3) and **Speed/course** (On / Off) in the beacon. Compressed format sends plain when ambiguity is on.
+- **Notice kinds**, **Sound kinds** and **List kinds**: the notice of a station heard, a short sound, and what is kept in the station list, by kind of packet (Mic-E, position, weather, object, item, status, other; and for the sound: messages, group messages, bulletins, ACK/REJ, your beacon, your message).
+- **SB custom**: the Smart profile *Custom*'s low and high speed, slow and fast rate, turn angle, slope and time.
+- **Own paths**: up to 4 typed paths (`WIDE1-1,WIDE2-2`, up to 8 digipeaters), chosen in **Path** as *Own 1-4*.
+- **Status sent** (#1-#5) and **Status 2-5**: five status texts, one sent. **Std messages**: 8 texts that `P1` / `P2` put in a message you write. **Msg groups**: G1-G5 (a message addressed to one of them is shown: ALL, CQ, QST, or your own group, such as REMER; it is sent once, with no number) and B1-B3 (bulletins starting with them: BLN, NWS, SKY).
+- **Units** (metric, nautical, imperial) and **Coordinates** (DD.ddddd, DD MM.mmm, DD MM SS), the same as on the GPS screen.
+
 ## 6. Group watch, EAI and alerts
 
 **Group**: on a station's card `*` adds it (up to five). The group page (`5` in the list) shows each member IN or OUT of range with distance, bearing and age. OK card, `#` radar, `*` ping one (answer `pong, 73!`), `0` ping all, P1/P2 a quick text to all in range.
@@ -266,7 +275,7 @@ Notes: SSB is received as USB only (LSB is refused). The radio's transmit limits
 - **DMR roaming**: Settings > DMR & digital > Roaming = On or **Keep TG** (your talk group and slot follow you). Roam below / after set when to change. SK2 (if set) or a key: Roam now.
 - **DMR texts**: Settings > DMR & digital > **Text format**: Standard, ETSI or **Motorola** (TMS, for MOTOTRBO radios and BrandMeister).
 - **C4FM**: DG-ID RX filters by DG-ID (All = 00). **Each YSF channel can have its own DG-ID** (Edit channel > DG-ID, 01-99; the website's TG / ID field): selecting the channel sends with it, as a DMR channel's talk group. A DG-ID typed in Tools > Reflectors > YSF wins on that channel until you change channel; a channel with none (Radio's) sends the one set in Reflectors, or as heard. WIRES-X and DTMF commands go with DG-ID 00 on a channel with its own, as DGIdGateway (YSFClients) keeps YSFGateway on 00. The Reflectors screen shows the DG-ID sent and "(channel)" when it is the channel's.
-- **Share GPS**: your position in DMR calls (GPS Info), D-STAR transmissions (D-PRS) and M17 transmissions (GNSS in the LSF).
+- **Share GPS**: your position in DMR calls (GPS Info), D-STAR transmissions (D-PRS), M17 transmissions (GNSS in the LSF) and C4FM transmissions (in the DN data channel, as a Yaesu sends it: an FT5D, FTM-400 or WIRES-X shows where you are). A C4FM talker's position shows on the home screen (distance and direction), and on the compass `5` follows the last talker heard with a position (C4FM, D-STAR, DMR, M17), as the FT5DE's real-time navigation.
 - **APRS frequency**: APRS app > `9` setup > AFSK 1200: the presets, or **Custom** to type any 2 m frequency in kHz (144630 = 144.630 MHz, as in India); the row shows it.
 - **Audio**: lost frames are filled with the last good one, quieter each time (DMR, M17, P25, NXDN, C4FM, D-STAR); the voice is filtered to 250 Hz – 3.5 kHz and brought to an even level; after a gap in a call the radio waits a little longer before playing (Radio check shows *gaps* and the margin it learned).
 - **MESSAGES** (envelope tile, a red badge with the new ones): **Inbox** (everything received as text, newest first: APRS messages and bulletins, POCSAG and FLEX pages, DMR texts, WaveX texts, D-STAR and M17 text messages; OK reads it with its date and time, # opens it in its app; the last 16 kept, also over power-off, read or not), APRS messages, Pager, Text. Back returns to MESSAGES.
@@ -345,12 +354,12 @@ P1/P2: the frequency (434.000 MHz or the channel you are on). `*`: 4800 / 2400 B
 | Tool | Use |
 |---|---|
 | Signal graph | dBm over the last 20 s |
-| **Tone scan** | finds the CTCSS / DCS of a signal in 1-2 s; OK keeps it for receive and transmit; `#` DCS inverted |
+| **Tone scan** | finds the CTCSS / DCS of a signal in 1-2 s; OK keeps it for receive and transmit; `#` DCS inverted. Down: **Pager (2 tones)**, the Yaesu two-tone CTCSS pager (EPCS): your code and the one you call (two of the 50 tones, 05 47 to start); `#` pages, `*` answers with yours; while the page is open your code heard rings (switched every quarter second or slower; how fast Yaesu radios switch is not published: not tried with one) |
 | Reverse, Talkaround | on a repeater channel |
 | **Morse** | type and send; **Down**: CW beacon, fox and ARTS (below). With the VFO in Mode CW, sent as A1A (the carrier keyed) |
 | S-meter | needle, peak, antenna check |
 | Waypoints | three places, GO TO |
-| DTMF dialer | |
+| DTMF dialer | Up / Down: 10 memories (what you type in one is kept), OK sends |
 | Network | the radio on the computer's network |
 | GPS track | GPX over the cable |
 | Freq counter | strongest transmitter nearby |

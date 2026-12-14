@@ -1283,6 +1283,7 @@ int radio_ptt(int down)
 		ysftx_cfg_t c; memset(&c, 0, sizeof c);
 		for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
 		c.dgid = gw_dgid();
+		if (share_gps && aprs_has_pos()) { c.gps = 1; aprs_my_pos(&c.lat, &c.lon); }	// EA7JRS: Share GPS: our position in C4FM, as a Yaesu
 		ysftx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) {
 			why = rf_tx_why(radio_tx_hz());
@@ -1812,6 +1813,22 @@ int radio_ysf_dtmf(const char *keys)
 	nx_tx = 3;				// as a talk; it turns to its end once the keys are out (radio_tick)
 	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 	return 1;
+}
+// EA7JRS: the FT5DE's two-tone CTCSS pager (Yaesu EPCS): the code's two tones (0.1 Hz) switched every half second for
+// 3 s on FM. Yaesu does not say how fast its radios switch them; WaveX hears a pair switched every quarter second or
+// slower (tonefind.c)
+const char *radio_pager_call(uint16_t a, uint16_t b)
+{
+	uint32_t hz = radio_tx_hz();
+	if (txing) return "Transmitting";
+	if (digital_now()) return "The pager needs an FM channel";
+	if (!radio_duty_ok() || !plan_ok(hz, BP_TONE, 0)) return radio_tx_why();
+	if (!rf_tx_on(hz, radio_wide(), power_now(), 1, a)) return rf_tx_why(hz);
+	rv.tx = 1;
+	for (int i = 0; i < 6; i++) { rf_tx_ctcss(i & 1 ? b : a); wd_feed(); delay_ms(500); }
+	rf_tx_off(); rv.tx = 0;
+	tune();
+	return "Page sent";
 }
 // EA7JRS: Settings > Share GPS also puts the position in D-STAR's slow data (D-PRS) and in DMR voice (GPS Info)
 void radio_set_share_gps(int on) { share_gps = on; }

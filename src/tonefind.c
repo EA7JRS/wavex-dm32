@@ -47,6 +47,7 @@ void tonefind_reset(void)
 	i1 = i2 = c1 = c2 = dc = 0; phase8 = wpos = 0; energy = 0;
 	last_tone = 0; last_dcs[0] = last_dcs[1] = 255; dcs_hits[0] = dcs_hits[1] = 0; dcs_state = 0; dcs_reg = 0; dcs_ph = 0;
 	tonefind.kind = 0; tonefind.index = 0; tonefind.inverted = 0; tonefind.share = 0; tonefind.value = 0; tonefind.windows = 0;
+	tonefind.pair_a = tonefind.pair_b = 0; tonefind.pair_n = 0;
 }
 static uint64_t bin_power(int i)		// s1^2 + s2^2 - coef s1 s2, scaled down to stay in 64 bits
 {
@@ -59,6 +60,8 @@ static void ctcss_window(void)
 	uint64_t best = 0, total = 0;
 	int bi = 0;
 	for (int i = 0; i < 50; i++) { uint64_t p = bin_power(i); total += p; if (p > best) { best = p; bi = i; } }
+	uint64_t b2 = 0; int bj = -1;	// (EA7JRS: the second tone, not beside the first: a pager's pair)
+	for (int i = 0; i < 50; i++) { if (i >= bi - 1 && i <= bi + 1) continue; uint64_t p = bin_power(i); if (p > b2) { b2 = p; bj = i; } }
 	// the other bins, without the two beside the best (the window spreads a little into them)
 	uint64_t rest = total - best; int nrest = 49;
 	if (bi > 0) { rest -= bin_power(bi - 1); nrest--; }
@@ -72,6 +75,18 @@ static void ctcss_window(void)
 	energy = 0;
 	tonefind.windows++;
 	int tone = best > 8 * others && share >= 2 ? bi + 1 : 0;
+	// EA7JRS: a pager's code (Yaesu EPCS): two tones switched in turn. Both in one window (switched faster than a
+	// second), or one window after the other
+	{
+		int a = 0, b = 0;
+		if (tone && bj >= 0 && b2 * 5 > best && b2 > 4 * others) { a = bi + 1; b = bj + 1; }
+		else if (tone && last_tone && tone != last_tone && (tone > last_tone + 1 || last_tone > tone + 1)) { a = tone; b = last_tone; }
+		if (a) {
+			if (a > b) { int t = a; a = b; b = t; }
+			if (tonefind.pair_a == a && tonefind.pair_b == b) { if (tonefind.pair_n < 60000) tonefind.pair_n++; }
+			else { tonefind.pair_a = (uint8_t)a; tonefind.pair_b = (uint8_t)b; tonefind.pair_n = 1; }
+		} else if (!tone) tonefind.pair_n = 0;
+	}
 	if (tone && (tone == last_tone || (best > 40 * others && share >= 10)) && tonefind.kind != 2) {
 		tonefind.kind = 1; tonefind.index = (uint8_t)tone; tonefind.value = tonefind_ctcss[tone]; tonefind.share = (uint8_t)share;
 	}

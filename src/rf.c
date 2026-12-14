@@ -371,6 +371,7 @@ static void sub_ctcss(uint16_t hz10)
 	fd_wr(0x07, 0x21CE);		// tone detector 2 on 55 Hz: the other station's tail tone
 	fd_wr(0x51, (uint16_t)(0x9000 | cal_sub_level(0)));
 }
+void rf_tx_ctcss(uint16_t hz10) { fd_wr(0x07, (uint16_t)(((uint32_t)hz10 * 206489u + 50000u) / 100000u)); }	// EA7JRS: another CTCSS tone while sending (the pager)
 static void sub_none(void) { fd_wr(0x07, 0x0470); fd_wr(0x07, 0x21CE); fd_wr(0x51, 0x0000); }
 // The receive tone or code: written before the receiver is switched on, as the stock firmware does it. A code to
 // receive is 0x8000 | level, an inverted one 0xA000 | level, on both chips; the code's own flag says which was heard

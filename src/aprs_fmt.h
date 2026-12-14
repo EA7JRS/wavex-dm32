@@ -65,6 +65,7 @@ typedef struct {
 	char sym_t, sym_c;
 	uint8_t msg_cap, dao, mice;	// '=' instead of '!', DAO precision, Mic-E status (MICE_*)
 	const char *comment;
+	uint8_t amb;		// EA7JRS: position ambiguity, 0..4 digits blanked (plain and Mic-E; compressed goes plain then)
 } aprs_pos_t;
 enum { FMT_PLAIN, FMT_COMPRESSED, FMT_MICE, FMT_N };
 // a position report's information field; Mic-E also writes its destination address (dest, 7 bytes)

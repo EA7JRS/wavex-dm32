@@ -484,6 +484,8 @@ int aprs_info_pos(const aprs_pos_t *q, int fmt, char *info, int max, char *dest)
 	int moving = q->speed > 0 && q->course >= 0;
 	int kn = q->speed > 0 ? (q->speed * 1000 + 926) / 1852 : 0;		// km/h -> knots
 	int crs = q->course >= 0 ? (q->course % 360 ? q->course % 360 : 360) : 0;
+	int amb = q->amb > 4 ? 4 : q->amb;
+	if (amb && fmt == FMT_COMPRESSED) fmt = FMT_PLAIN;	// (EA7JRS: compressed has no ambiguity)
 	if (fmt == FMT_MICE && dest) {
 		// destination: the latitude's six digits, carrying the message bits, N/S, the longitude offset, W/E
 		int32_t lam = (la % 100000) * 6000 / 100000;			// minutes x 100
@@ -493,6 +495,7 @@ int aprs_info_pos(const aprs_pos_t *q, int fmt, char *info, int max, char *dest)
 		for (int i = 0; i < 6; i++) {
 			int on = i < 3 ? (bits >> (2 - i)) & 1 : i == 3 ? q->lat >= 0 : i == 4 ? offs : q->lon < 0;
 			dest[i] = (char)(on ? 'P' + dg[i] : '0' + dg[i]);
+			if (i >= 6 - amb) dest[i] = on ? 'Z' : 'L';	// (EA7JRS: an ambiguous digit, a space: Z with the bit, L without)
 		}
 		dest[6] = 0;
 		int32_t lom = (lo % 100000) * 6000 / 100000;
@@ -527,9 +530,15 @@ int aprs_info_pos(const aprs_pos_t *q, int fmt, char *info, int max, char *dest)
 	} else {
 		*p++ = q->msg_cap ? '=' : '!';
 		int32_t lam = (int32_t)((int64_t)(la % 100000) * 60000 / 100000), lom = (int32_t)((int64_t)(lo % 100000) * 60000 / 100000);	// minutes x 1000 (DAO)
+		char *la_s = p;
 		p = put_n(p, la / 100000, 2); p = put_n(p, lam / 1000, 2); *p++ = '.'; p = put_n(p, lam / 10 % 100, 2); *p++ = q->lat < 0 ? 'S' : 'N';
 		*p++ = q->sym_t;
+		char *lo_s = p;
 		p = put_n(p, lo / 100000, 3); p = put_n(p, lom / 1000, 2); *p++ = '.'; p = put_n(p, lom / 10 % 100, 2); *p++ = q->lon < 0 ? 'W' : 'E';
+		if (amb) {				// EA7JRS: the last amb minute digits blanked, in both (APRS 1.0.1, chapter 6)
+			static const uint8_t at[4] = { 6, 5, 3, 2 };	// in "DDMM.hh": the hundredths, then the minutes
+			for (int i = 0; i < amb; i++) { la_s[at[i]] = ' '; lo_s[at[i] + 1] = ' '; }
+		}
 		*p++ = q->sym_c;
 		if (moving) { p = put_n(p, crs, 3); *p++ = '/'; p = put_n(p, kn > 999 ? 999 : kn, 3); }
 		if (q->alt != APRS_NOALT) {

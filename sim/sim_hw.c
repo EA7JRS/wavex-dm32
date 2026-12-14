@@ -137,6 +137,8 @@ void c7_fm_idle(void) {}
 int c7_dcs_tail(void) { return 0; }
 int rf_tx_tail(void) { return 0; }
 void rf_sub_peek(void) {}
+uint16_t sim_pager[8]; int sim_pager_n;	// EA7JRS: the CTCSS tones a page sent (tests)
+void rf_tx_ctcss(uint16_t hz10) { if (sim_pager_n < 8) sim_pager[sim_pager_n++] = hz10; }
 uint8_t cal_sub_level(int dcs) { return (uint8_t)(dcs ? 0x2A : 0x42); }
 void c7_tone(uint32_t hz) {}
 void c7_tone_freq(uint32_t hz) {}

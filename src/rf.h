@@ -33,6 +33,7 @@ void rf_quick_tune(uint32_t hz);	// retune for a scope sample
 uint16_t rf_reg(uint8_t r);
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value);	// FM transmit; 0 if refused
 int rf_tx_tail(void);			// 1.2.1: a DCS transmission: the 134.4 Hz turn-off code on (1: the caller keeps the carrier 180 ms)
+void rf_tx_ctcss(uint16_t hz10);	// EA7JRS: change the CTCSS tone being sent (0.1 Hz; the transmitter on with a tone)
 void rf_sub_peek(void);			// 1.2.1: a look at the tone / code flags between rf_poll passes
 // Transmit range, as the installer set it (WXTXPOL in the image): 0 amateur bands (default; EA7JRS: GMRS taken out),
 // 1 listen only, 2 the radio's full factory range.

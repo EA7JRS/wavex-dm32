@@ -345,6 +345,41 @@ int main(void)
 		CHECK(kraw == 2 && aprs_kiss_waiting() == 0, "this channel clear: both out on it (%d)", kraw);
 		khere = 0;
 	}
+	// EA7JRS: the FT5DE's APRS menu: ambiguity, no speed/course, a typed position, your own path, message groups
+	{
+		aprs_pkt_t q; uint8_t fr[200]; int fn;
+		gps.fix = 1; gps.lat_e5 = 3653000; gps.lon_e5 = -617000; gps.speed_kmh10 = 300; gps.hdg_conf = 2; gps.hdg10 = 900;
+		aprs_cfg.fmt = FMT_PLAIN; aprs_cfg.dao = 1; aprs_cfg.amb = 2; aprs_cfg.no_spdcse = 1;
+		fn = aprs_beacon_frame(fr, sizeof fr);
+		CHECK(fn && aprs_parse(fr, fn, &q) && q.amb == 2 && q.speed < 0, "ambiguity 2, no speed: amb %d speed %d", q.amb, q.speed);
+		{ char t[200]; int k = 0; for (int i = 16; i < fn && k < 60; i++) t[k++] = (char)fr[i]; t[k] = 0;
+		  CHECK(strstr(t, "3631.  N") && strstr(t, "00610.  W") && !strstr(t, "!W"), "blanked digits, no DAO: %s", t); }
+		aprs_cfg.fmt = FMT_MICE; fn = aprs_beacon_frame(fr, sizeof fr);
+		CHECK(fn && aprs_parse(fr, fn, &q) && q.amb == 2, "Mic-E ambiguity 2: %d", q.amb);
+		aprs_cfg.fmt = FMT_PLAIN; aprs_cfg.amb = 0; aprs_cfg.no_spdcse = 0;
+		aprs_cfg.pos[3][0] = 4071280; aprs_cfg.pos[3][1] = -7400600; aprs_cfg.pos_src = 4;	// P3
+		gps.fix = 0;
+		fn = aprs_beacon_frame(fr, sizeof fr);
+		CHECK(aprs_has_pos() && fn && aprs_parse(fr, fn, &q) && q.lat > 4071200 && q.lat < 4071400 && q.lon < -7400500 && q.lon > -7400700, "typed position P3 with no GPS: %ld %ld", (long)q.lat, (long)q.lon);
+		aprs_cfg.pos_src = 0; gps.fix = 1;
+		strcpy(aprs_cfg.path[1], "WIDE1-1,WIDE2-2"); aprs_set_path(6); nsent = 0;
+		CHECK(aprs_msg_send("EA7CCC-5", "own path"), "queued"); run(2000);
+		CHECK(nsent >= 1 && strstr(sent[0], "APZWVX,WIDE1-1,WIDE2-2:"), "your own path: %s", sent[0]);
+		aprs_set_path(0);
+		int n0 = aprs_nmsgs;
+		strcpy(aprs_cfg.grp[3], "REMER");
+		aprs_inject("EA7BBB-9>APRS::REMER    :ejercicio a las 10", 0);
+		(void)n0;
+#define LASTM (aprs_msgs[aprs_nmsgs - 1])
+		CHECK(LASTM.state == MS_BULLETIN && !strcmp(LASTM.text, "ejercicio a las 10"), "a message to your group G4 is shown: %s", LASTM.text);
+		aprs_inject("EA7BBB-9>APRS::OTROGRP  :no es tuyo", 0);
+		CHECK(!strcmp(LASTM.text, "ejercicio a las 10"), "another group: not shown (%s)", LASTM.text);
+		aprs_cfg.grp[0][0] = 0;	// ALL off
+		aprs_inject("EA7BBB-9>APRS::ALL      :para todos", 0);
+		CHECK(!strcmp(LASTM.text, "ejercicio a las 10"), "ALL taken off the groups: not shown (%s)", LASTM.text);
+		strcpy(aprs_cfg.grp[0], "ALL");
+		CHECK(aprs_msg_send("REMER", "a mi grupo") && !aprs_msgs[aprs_nmsgs - 1].id[0], "to your group: no message number");
+	}
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;
 }

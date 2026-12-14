@@ -39,6 +39,8 @@ typedef struct {
 	uint8_t flags;		// ST_*
 } station_t;
 #define APRS_TEAM 5
+#define APRS_NPOS 11		// EA7JRS: the typed position and the memories P1..P10
+#define APRS_NSTD 8		// EA7JRS: standard messages
 extern station_t stations[NSTATIONS];
 int aprs_heard_last(char *call, int *is_new);
 const char *aprs_raw_of(const char *key, int *type);	// EA7JRS: the last frame heard from it (TNC2 text), 0 not kept (the last 6 stations)	// EA7JRS: a station heard since the last ask; the list is by the last heard
@@ -101,15 +103,46 @@ typedef struct {
 	char team[APRS_TEAM][10];	// 1.5: the group: callsigns ("EA7ABC-9"; with no SSID, any SSID); "" free. After 1.4's
 					// layout: a 1.4 record (without it) is taken over as it is (aprs.c cfg_read)
 	char eai_code[13];	// EA7JRS: 4 to 12 characters. After 1.5's layout: a 1.5 record (without it) is taken over too
+	// EA7JRS: as the Yaesu FT5DE's APRS menu. After eai_code: a record without them is taken over, these set to their
+	// defaults (ext 0)
+	uint8_t ext;		// 1: the fields below are set
+	uint8_t amb;		// position ambiguity: 0 off, 1..4 digits blanked
+	uint8_t no_spdcse;	// 1: no speed and course in the beacon
+	uint8_t pos_src;	// my position: 0 GPS, 1 typed, 2..11 the memories P1..P10
+	uint8_t stat_sel;	// the status text sent: 0 the first (status), 1..4 stat2[0..3]
+	uint8_t sbc[7];		// SmartBeaconing Custom: low km/h, high km/h, slow rate min, fast rate s, turn angle deg, turn slope, turn time s
+	uint16_t pop_on;	// the heard notice by kind (APK_*), bits
+	uint16_t ring_on;	// a sound by kind (APK_*), bits
+	uint16_t list_on;	// what goes into the station list by kind (APK_MICE..APK_OTHER), bits
+	uint8_t spare[2];
+	int32_t pos[APRS_NPOS][2];	// the typed position (0) and P1..P10: 1e-5 degrees; lat 0x7FFFFFFF none
+	char stdmsg[APRS_NSTD][17];	// standard messages, picked when writing one
+	char stat2[4][44];		// status texts 2..5
+	char grp[5][10];		// message groups G1..G5 (a message to one is shown); "" none
+	char bln[3][10];		// bulletins B1..B3 ("BLN": every BLNx)
+	char path[4][32];		// your own digipeater paths ("WIDE1-1,WIDE2-2"), P1..P4
+	// EA7JRS: the FT5DE's two-tone CTCSS pager and DTMF memories (kept in this record too)
+	uint8_t pager[4];		// your code (RX) and the one you call (TX): two CTCSS tones each, 1..50 (05 47 to start)
+	char dtmf[10][17];		// DTMF memories 1..10
 	uint32_t seq, check;
 } aprs_cfg_t;
+// EA7JRS: kinds of packet for the notice, the sound and the station list (aprs_cfg.pop_on, ring_on, list_on)
+enum { APK_MICE, APK_POS, APK_WX, APK_OBJ, APK_ITEM, APK_STATUS, APK_OTHER, APK_MSG, APK_GRP, APK_BLN, APK_ACK, APK_TXBCN, APK_TXMSG, N_APK };
+extern const char *const aprs_kind_names[N_APK];
+int aprs_has_pos(void);			// EA7JRS: a position to send: a GPS fix, or a typed one / a memory chosen
+void aprs_my_pos(int32_t *lat, int32_t *lon);	// EA7JRS: the position the beacons send
+int aprs_kind_of(int type, int wx);	// EA7JRS: AP_* -> APK_*
+int aprs_heard_kind(void);		// EA7JRS: the kind of the last station heard (APK_*)
+int aprs_ring_new(void);		// EA7JRS: a sound wanted for a kind (APK_* + 1), 0 none
+void aprs_sbc_step(int i, int dir);	// EA7JRS: SmartBeaconing Custom value i up / down
+int aprs_is_group(const char *to);	// EA7JRS: a group or bulletin (sent once, no ack)
 extern aprs_cfg_t aprs_cfg;
 #define NSYMS 14
 extern const char aprs_syms[NSYMS][3];	// "/>" ...
 extern const char *const aprs_sb_names[];
 extern const uint8_t aprs_status_every[];
 extern const uint16_t aprs_txd_ms[];
-#define N_SB 5
+#define N_SB 6		// (EA7JRS: 5 Custom, aprs_cfg.sbc)
 #define N_STATUS_EVERY 4
 #define N_TXD 4
 void aprs_cfg_dirty(void);		// saved a moment later
