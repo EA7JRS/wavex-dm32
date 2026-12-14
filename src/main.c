@@ -69,7 +69,7 @@ static void read_battery(void)
 int main(void)
 {
 	board_init();
-	dbg_puts("\nWaveX DM-32 " WAVEX_VERSION "\n");
+	dbg_puts("\nWAVE-X+ " WAVEXPLUS_VERSION " (WaveX DM-32 " WAVEX_VERSION ")\n");
 	disp_init();
 	int own_pic = boot_screen();	// your own picture, if the PC page put one in
 	if (!own_pic) boot_logo();	// else the WaveX one
@@ -79,7 +79,7 @@ int main(void)
 	c7_init(cal_tx_center());
 	codec_start();		// the voice codec from the slot to RAM (if the installer put one there)
 	rf_init();		// the receiver: which RF section, then idle
-	boot_jingle(ui_boot_sound(), 1);	// the WaveX notes (Settings > Start-up sound) and the antenna's waves (EA7JRS: back, the logo picture is gone)
+	boot_jingle(ui_boot_sound(), 0);	// the WaveX notes (Settings > Start-up sound); EA7JRS: no waves, they would land on the WAVE-X+ logo
 	radio_init();		// the codeplug's channels, the receiver on the first channel
 	port_init();		// the cable: PC link, hotspot or KISS
 	read_battery();

@@ -31,11 +31,15 @@ Install it from your browser. No software to install. The radio's update mode is
 
 ---
 
-## APRS+ in this fork (EA7JRS)
+## WAVE-X+ (APRS+) in this fork (EA7JRS)
 
-This fork is WaveX **1.5** plus what Manuel, EA7JRS, has added from the [APRS LoRa+](https://github.com/EA7JRS/APRS-LoRa-Plus) project. Much of what began here is now in WaveX itself (1.3 and 1.5: see below); this list is what only this fork has. **Built and checked on the PC (tests and simulator); not yet tried on a radio.** Firmware: `firmware/wavex-dm32-1.5-aprsplus.bin` and its installer. Documentation, in English and Spanish: [docs/aprsplus](docs/aprsplus/README.md).
+<img src="assets/wavexplus-logo-small.jpg" width="360" alt="WAVE-X+: radio, APRS+, data network">
+
+**WAVE-X+ 2.0.0** is WaveX **1.5** plus what Manuel, EA7JRS, has added from the [APRS LoRa+](https://github.com/EA7JRS/APRS-LoRa-Plus) project. Much of what began here is now in WaveX itself (1.3 and 1.5: see below); this list is what only this fork has. **Built and checked on the PC (tests and simulator); not yet tried on a radio.** Firmware: `firmware/wavexplus-dm32-2.0.0.bin` and its installer. Documentation, in English and Spanish: [docs/aprsplus](docs/aprsplus/README.md).
 
 ### Only in this fork
+
+- **The WAVE-X+ start-up screen**: the WAVE-X+ logo (WaveX and APRS LoRa+ together), *Radio · APRS+ · Data network* and *by EA7JRS* (tools/make_logo.py: two pictures with a palette each, 21 KB of flash).
 
 - **From the Yaesu FT5DE.** APRS setup: my position (GPS, typed or memories P1-P10: beacons without a fix), position ambiguity and speed/course on or off, the notice, sound and station list by kind of packet, SmartBeaconing Custom, 4 typed digipeater paths, 5 status texts, 8 standard messages, message groups G1-G5 and bulletins B1-B3, units and coordinate format. C4FM: your GPS goes in your transmissions as a Yaesu's (Share GPS), the talker's distance and direction show on the home screen, and the compass follows the last digital talker (`5`). The two-tone CTCSS pager (Tools > Tone scan > Down) and 10 DTMF memories. [User manual, 5](docs/aprsplus/en/USER_MANUAL.md#5-aprs).
 

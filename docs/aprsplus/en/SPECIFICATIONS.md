@@ -1,6 +1,6 @@
-# WaveX+ (APRS+) for the Baofeng DM-32: specifications
+# WAVE-X+ 2.0.0 for the Baofeng DM-32: specifications
 
-*Firmware WaveX 1.5 + APRS+ (branch `aprs-plus` of [EA7JRS/wavex-dm32](https://github.com/EA7JRS/wavex-dm32)). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later. The WaveX base is by uv32-wavex, GPL-3.0.*
+*Firmware WAVE-X+ 2.0.0 (WaveX 1.5 + APRS+) (branch `aprs-plus` of [EA7JRS/wavex-dm32](https://github.com/EA7JRS/wavex-dm32)). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later. The WaveX base is by uv32-wavex, GPL-3.0.*
 
 [Español](../es/ESPECIFICACIONES.md) · [Functions](FUNCTIONS.md) · [User manual](USER_MANUAL.md) · [Index](../README.md)
 
@@ -21,7 +21,7 @@
 | GPS | ATGM336H GNSS module on the board (GPS, GLONASS, BeiDou, Galileo; QZSS and NavIC as "other"), NMEA 0183 |
 | Programming cable | UART0, 115200 8N1 (K1 plug) |
 | Program flash | 0xDC000 = 901 120 bytes for the firmware |
-| Firmware size | 885 568 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), about 18 KB free (WaveX 1.5 alone: about 690 KB) |
+| Firmware size | 806 148 bytes (`firmware/wavexplus-dm32-2.0.0.bin`), about 95 KB free (WaveX 1.5 alone: about 690 KB) |
 | RAM for the stack | 14 680 bytes free; deepest call chain plus deepest interrupt 3 968 bytes; margin 10 712 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frequencies and power
@@ -277,7 +277,7 @@ make -j2              # build/wavex-dm32.bin
 make sim              # build/sim, the radio on the PC
 sh wasm/build.sh      # the simulator for the web page
 make test             # every test (about 15 minutes)
-python3 tools/make_flasher.py "1.5 APRS+"   # the web installer
+python3 tools/make_flasher.py "WAVE-X+ 2.0.0"   # the web installer
 ```
 
 `tests/` holds one test per function (e.g. `cat_test.c`, `dsc_test.c`, `b406_test.c`, `dvdata_test.c`, `aprs_core_test.c`, `tnc_cd_test.c`). `tools/stack_depth.sh` adds up the deepest call chain from GCC's call graphs.

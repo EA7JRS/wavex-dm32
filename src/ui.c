@@ -17,7 +17,7 @@
 #include "same.h"
 #include "fmath.h"
 #include "fonts.h"
-const font_t *const ui_font_big = &f_big, *const ui_font_med = &f_med, *const ui_font_tiny = &f_tiny;	// EA7JRS: for boot.c (one copy of the fonts)
+const font_t *const ui_font_big = &f_big, *const ui_font_med = &f_med, *const ui_font_tiny = &f_tiny, *const ui_font_small = &f_small;	// EA7JRS: for boot.c (one copy of the fonts)
 #include "icons.h"
 #include "radio.h"
 #include "xplus.h"
@@ -1363,6 +1363,7 @@ int ui_demo_offs(void) { return settings[SET_OFFS].v; }	// tests: the Offset row
 const char *ui_demo_screen(void);	// EA7JRS: tests: what is on the screen (alert.inc's title, or the app)
 void ui_demo_set(int i, int v) { if (i < 0 || i >= NSET) return; screen = S_SETTINGS; settings_draw(); settings[i].v = (uint8_t)v; *slot(i) = (uint8_t)v; settings_apply(i); }	// EA7JRS: tests: a Settings row picked, as on the radio
 static void about_draw(void);
+#include "qr_donate.h"	// (EA7JRS: About's donation QR)
 void ui_demo_open(int i)
 {
 	if (i == 999) { screen = S_ABOUT; about_draw(); return; }	// tests: the About screen (EA7JRS)
@@ -4108,7 +4109,7 @@ static void set_hint(void)	// the keys, under the rows (1.5: the Time zone row's
 #ifdef WAVEX_VOX
 	if (vox_row_on()) { vox_meter_draw(1); return; }
 #endif
-	const char *h = set_grp < 0 ? "DM-32  WaveX " VERSION : set_i < set_n() && set_id(set_i) == SET_TZ ? "OK P2: next   P1: back   #: UTC offset" :
+	const char *h = set_grp < 0 ? "WAVE-X+ " WAVEXPLUS_VERSION "  (WaveX " VERSION ")" : set_i < set_n() && set_id(set_i) == SET_TZ ? "OK P2: next   P1: back   #: UTC offset" :
 		set_i < set_n() && set_id(set_i) == SET_TRIM ? "P2: +0.1 ppm   P1: -0.1 ppm   #: 0" : "OK P2: next   P1: back one   #: off";
 	gfx_text_box(&f_tiny, 0, GRP_Y + ROWS * ROW_H + 4, SAFE_W, 18, (SAFE_W - gfx_text_w(&f_tiny, h)) / 2, 2, h, C_DIM, C_BG);
 }
@@ -4185,12 +4186,17 @@ static void about_draw(void)
 {
 	gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG);
 	status_bar();
-	gfx_round(70, 40, 80, 80, 22, C_BLUE, C_BG);
-	gfx_icon(95, 65, icons[IC_RADIO], ICON_SIZE, C_WHITE, C_BLUE);
-	gfx_text_c(&f_big, SAFE_W / 2, 132, "WaveX", C_TEXT, C_BG);
-	gfx_text_c(&f_small, SAFE_W / 2, 162, "for the Baofeng DM-32", C_DIM, C_BG);
-	gfx_text_c(&f_med, SAFE_W / 2, 192, "Version " VERSION, C_TEXT, C_BG);
-	gfx_text_c(&f_small, SAFE_W / 2, 218, "wavexradio.com", C_CYAN, C_BG);
+	{	// EA7JRS: the donation QR code (paypal.me/ea7jrs, src/qr_donate.h), 3 pixels a module on white
+		const int s = 3, q = (QR_N + 4) * s, x0 = (SAFE_W - q) / 2, y0 = 34;
+		gfx_fill(x0, y0, q, q, C_WHITE);
+		for (int y = 0; y < QR_N; y++) for (int x = 0; x < QR_N; x++)
+			if (qr_donate[y] >> x & 1) gfx_fill(x0 + (x + 2) * s, y0 + (y + 2) * s, s, s, RGB(0, 0, 0));
+	}
+	{ int w1 = gfx_text_w(&f_big, "WAVE-X"), w2 = gfx_text_w(&f_big, "+"), x = SAFE_W / 2 - (w1 + w2) / 2;
+	  gfx_text(&f_big, x, 128, "WAVE-X", C_TEXT, C_BG); gfx_text(&f_big, x + w1, 128, "+", RGB(0x00, 0xE6, 0x76), C_BG); }
+	gfx_text_c(&f_small, SAFE_W / 2, 158, "by EA7JRS  -  WaveX " VERSION, C_DIM, C_BG);
+	gfx_text_c(&f_med, SAFE_W / 2, 182, "Version " WAVEXPLUS_VERSION, C_TEXT, C_BG);
+	gfx_text_c(&f_small, SAFE_W / 2, 210, "Donate: paypal.me/ea7jrs", C_CYAN, C_BG);
 	{	// 1.2: the radio ID (from its factory calibration), to match backup files to radios (GitHub #27)
 		char t[80], *p = put_s(t, "Radio ID ");
 		uint32_t id = cal_radio_id();
