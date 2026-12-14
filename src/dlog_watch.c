@@ -157,7 +157,7 @@ void dlog_tick(void)
 	uint32_t now = millis();
 	if (!w.started) {
 		w.started = 1; dlog_set_clock(millis);
-		dlog("WaveX DM-32 " WAVEX_VERSION " APRS+ started");
+		dlog("WAVE-X+ " WAVEXPLUS_VERSION " (WaveX DM-32 " WAVEX_VERSION ") started");
 		snapshot();
 		w.hz = ~0u; w.sec_ms = w.batt_ms = now;
 	}

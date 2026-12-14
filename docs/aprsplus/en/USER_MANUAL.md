@@ -1,6 +1,6 @@
-# WaveX+ (APRS+) for the Baofeng DM-32: user manual
+# WAVE-X+ 2.0.0 for the Baofeng DM-32: user manual
 
-*Firmware WaveX 1.5 + APRS+. Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
+*Firmware WAVE-X+ 2.0.0 (WaveX 1.5 + APRS+). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
 
 [Español](../es/MANUAL_USUARIO.md) · [Specifications](SPECIFICATIONS.md) · [Functions](FUNCTIONS.md) · [Index](../README.md)
 
@@ -31,7 +31,7 @@
 
 ## 1. Install
 
-1. Download `firmware/wavex-dm32-1.5-aprsplus-installer.html` from the repository and open it in Chrome or Edge (they have Web Serial).
+1. Download `firmware/wavexplus-dm32-2.0.0-installer.html` from the repository and open it in Chrome or Edge (they have Web Serial).
 2. Plug the programming cable into the radio and the computer.
 3. Follow the page. The radio's own update mode is never written, so Baofeng's firmware can go back on.
 

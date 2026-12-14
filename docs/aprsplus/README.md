@@ -2,7 +2,7 @@
 
 <img src="../../assets/wavexplus-logo-small.jpg" width="320" alt="WAVE-X+">
 
-*Firmware WaveX 1.5 + APRS+ for the Baofeng DM-32 (branch `aprs-plus`). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
+*Firmware WAVE-X+ 2.0.0 (WaveX 1.5 + APRS+) for the Baofeng DM-32 (branch `aprs-plus`). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
 
 | | English | Español |
 |---|---|---|

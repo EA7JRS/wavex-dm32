@@ -85,7 +85,7 @@ void boot_logo(void)
 		}
 	}
 	gfx_text_c(&f_small, CX, 256, "by EA7JRS", RGB(0x00, 0xE6, 0x76), C_BG);
-	gfx_text_c(&f_tiny, CX, 286, WAVEX_VERSION, C_SEP, C_BG);
+	gfx_text_c(&f_tiny, CX, 286, WAVEXPLUS_VERSION, C_SEP, C_BG);
 	gfx_fill(CX - 38, 304, 25, 3, RGB(0xFF, 0x1E, 0x4E));	// the brand's magenta, green and cyan
 	gfx_fill(CX - 13, 304, 26, 3, RGB(0x00, 0xE6, 0x76));
 	gfx_fill(CX + 13, 304, 25, 3, RGB(0x00, 0xD2, 0xFF));

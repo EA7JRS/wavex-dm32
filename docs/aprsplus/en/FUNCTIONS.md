@@ -1,6 +1,6 @@
-# WaveX+ (APRS+) for the Baofeng DM-32: functions in detail
+# WAVE-X+ 2.0.0 for the Baofeng DM-32: functions in detail
 
-*Firmware WaveX 1.5 + APRS+. Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
+*Firmware WAVE-X+ 2.0.0 (WaveX 1.5 + APRS+). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
 
 [Español](../es/FUNCIONES.md) · [Specifications](SPECIFICATIONS.md) · [User manual](USER_MANUAL.md) · [Index](../README.md)
 

@@ -1,6 +1,6 @@
-# WaveX+ (APRS+) para la Baofeng DM-32: especificaciones
+# WAVE-X+ 2.0.0 para la Baofeng DM-32: especificaciones
 
-*Firmware WaveX 1.5 + APRS+ (rama `aprs-plus` de [EA7JRS/wavex-dm32](https://github.com/EA7JRS/wavex-dm32)). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later. La base WaveX es de uv32-wavex, GPL-3.0.*
+*Firmware WAVE-X+ 2.0.0 (WaveX 1.5 + APRS+) (rama `aprs-plus` de [EA7JRS/wavex-dm32](https://github.com/EA7JRS/wavex-dm32)). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later. La base WaveX es de uv32-wavex, GPL-3.0.*
 
 [English](../en/SPECIFICATIONS.md) · [Funciones](FUNCIONES.md) · [Manual de usuario](MANUAL_USUARIO.md) · [Índice](../README.md)
 
@@ -23,7 +23,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | GPS | módulo GNSS ATGM336H en placa (GPS, GLONASS, BeiDou, Galileo; QZSS y NavIC como «otros»), NMEA 0183 |
 | Cable de programación | UART0, 115200 8N1 (conector K1) |
 | Flash de programa | 0xDC000 = 901 120 bytes para el firmware |
-| Tamaño del firmware | 885 568 bytes (`firmware/wavex-dm32-1.5-aprsplus.bin`), unos 18 KB libres (WaveX 1.5 sola: unos 690 KB) |
+| Tamaño del firmware | 806 148 bytes (`firmware/wavexplus-dm32-2.0.0.bin`), unos 95 KB libres (WaveX 1.5 sola: unos 690 KB) |
 | RAM para la pila | 14 680 bytes libres; la cadena de llamadas más profunda más la interrupción más profunda, 3 968 bytes; margen de 10 712 bytes (`tools/stack_depth.sh`) |
 
 ## 2. Frecuencias y potencia
@@ -279,7 +279,7 @@ make -j2              # build/wavex-dm32.bin
 make sim              # build/sim, la radio en el PC
 sh wasm/build.sh      # el simulador para la página web
 make test             # todas las pruebas (unos 15 minutos)
-python3 tools/make_flasher.py "1.5 APRS+"   # el instalador web
+python3 tools/make_flasher.py "WAVE-X+ 2.0.0"   # el instalador web
 ```
 
 `tests/` tiene una prueba por función (por ejemplo `cat_test.c`, `dsc_test.c`, `b406_test.c`, `dvdata_test.c`, `aprs_core_test.c`, `tnc_cd_test.c`). `tools/stack_depth.sh` suma la cadena de llamadas más profunda a partir de los grafos de llamadas de GCC.

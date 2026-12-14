@@ -69,7 +69,7 @@ static void read_battery(void)
 int main(void)
 {
 	board_init();
-	dbg_puts("\nWaveX DM-32 " WAVEX_VERSION "\n");
+	dbg_puts("\nWAVE-X+ " WAVEXPLUS_VERSION " (WaveX DM-32 " WAVEX_VERSION ")\n");
 	disp_init();
 	int own_pic = boot_screen();	// your own picture, if the PC page put one in
 	if (!own_pic) boot_logo();	// else the WaveX one
