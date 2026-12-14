@@ -42,32 +42,32 @@ static char *put_ago(char *p, uint16_t at_min)	// 1.5: "now", "12 min ago", "3 h
 // 1.5 (GitHub #75): when heard: the local time, or how long ago when the radio had no time then
 static char *aprs_put_when(char *p, int h, int m, uint16_t at_min) { return h > 23 ? put_ago(p, at_min) : aprs_put_hm(p, h, m); }
 
-// ---- the APRS symbols: WaveX's own pictures (aprs_syms.h, tools/gen_aprs_syms.py), white on a coloured disc ----
+// ---- the APRS symbols (EA7JRS: the standard pictures, the aprs.fi set by OH7LZB, github.com/hessu/aprs-symbols;
+// aprs_syms.h, tools/gen_aprs_syms.py): the primary or the alternate table, and an overlay character drawn on top ----
 #include "aprs_syms.h"
 static void circle(int cx, int cy, int d, color_t c, color_t bg);
 static int aprs_sym(int x, int y, char t, char c, color_t bg)	// top left corner; 0 if the station sent no symbol
 {
 	if (c < '!' || c > '~' || x < 0 || y < 0 || x + APRS_SYM_N > SAFE_W || y + APRS_SYM_N > 310) return 0;
 	int alt = t != '/';				// the alternate table, or an overlay character in its place
-	uint8_t gl = alt ? aprs_sym_alt[c - '!'].gl : aprs_sym_prim[c - '!'].gl;
-	color_t col = aprs_sym_col[alt ? aprs_sym_alt[c - '!'].col : aprs_sym_prim[c - '!'].col];
-	const uint8_t *g = gl < APRS_GL_N ? aprs_gl[gl] : 0;
+	int ov = (t >= '0' && t <= '9') || (t >= 'A' && t <= 'Z');
+	uint8_t si = aprs_sym_index[alt][c - '!'], oi = ov ? aprs_sym_index[2][t - '!'] : 255;
+	const aprs_symbol_t *s = si < APRS_SYMS ? &aprs_symbols[si] : 0, *o = oi < APRS_SYMS ? &aprs_symbols[oi] : 0;
 	color_t px[APRS_SYM_N];
 	for (int r = 0, i = 0; r < APRS_SYM_N; r++) {
 		for (int k = 0; k < APRS_SYM_N; k++, i++) {
-			color_t v = gfx_blend(col, bg, (unsigned)(aprs_disc[i >> 2] >> (2 * (i & 3)) & 3) * 5);
-			if (g) { unsigned w = g[i >> 2] >> (2 * (i & 3)) & 3; if (w) v = gfx_blend(RGB(255, 255, 255), v, w * 5); }
+			color_t v = bg;
+			if (s) { unsigned q = s->px[i >> 1] >> (4 * (i & 1)) & 15; v = gfx_blend(s->c[q], v, s->a[q]); }
+			if (o) { unsigned q = o->px[i >> 1] >> (4 * (i & 1)) & 15; v = gfx_blend(o->c[q], v, o->a[q]); }
 			px[k] = v;
 		}
 		disp_window(SAFE_X + x, SAFE_Y + y + r, APRS_SYM_N, 1);
 		disp_push(px, APRS_SYM_N);
 	}
 	char ch[2] = { c, 0 };
-	if (!g) gfx_text_c(&f_tiny, x + APRS_SYM_N / 2, y + 5, ch, RGB(255, 255, 255), col);	// no picture for this code: the code itself
-	if ((t >= '0' && t <= '9') || (t >= 'A' && t <= 'Z')) {		// an overlay: its character in the corner
-		ch[0] = t;
-		circle(x + 18, y + 18, 13, RGB(20, 20, 22), bg);
-		gfx_text_c(&f_tiny, x + 18, y + 11, ch, RGB(255, 255, 255), RGB(20, 20, 22));
+	if (!s) {	// no picture for this code (the set's brand logos are left out): the code itself on a grey disc
+		circle(x + APRS_SYM_N / 2, y + APRS_SYM_N / 2, APRS_SYM_N - 2, RGB(142, 142, 147), bg);
+		gfx_text_c(&f_tiny, x + APRS_SYM_N / 2, y + 5, ch, RGB(255, 255, 255), RGB(142, 142, 147));
 	}
 	return 1;
 }
@@ -918,6 +918,35 @@ static void aprs_banner(void)
 	toast_ms = 5000;
 	if (aprs_cfg.alert) chime();
 }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): a station heard with the APRS app closed: a short notice at the top
+// (Settings > APRS heard: new stations, all, off): its symbol, call, distance and direction, how it came, its text.
+// Not over a toast or an alert, not while transmitting; the same station once a minute at most
+static void aprs_heard_banner(const station_t *st, int is_new)
+{
+	const color_t bg = C_GROUP;
+	char t[80], *p;
+	gfx_round(2, 2, SAFE_W - 4, 76, 16, bg, C_BG);
+	if (!aprs_sym(12, 10, st->sym_t, st->sym_c, bg)) { gfx_round(12, 10, 26, 26, 7, C_GREEN, bg); gfx_icon(15, 13, icons_small[IC_APRS], ICON_SMALL, C_WHITE, C_GREEN); }
+	gfx_text(&f_tiny, 46, 15, is_new ? "APRS  NEW STATION" : "APRS HEARD", is_new ? C_GREEN : C_DIM, bg);
+	gfx_text_r(&f_tiny, SAFE_W - 14, 15, "now", C_DIM, bg);
+	p = put_s(t, st->call);
+	if (st->lat_e5 != 0x7FFFFFFF && gps.fix) { p = put_s(p, "  "); p = aprs_put_dist(p, st); p = put_s(p, " "); put_s(p, aprs_compass(aprs_bearing(st))); }
+	text_fit(&f_small, 14, 36, t, st->flags & ST_EMERG ? C_RED : C_TEXT, bg, SAFE_W - 14);
+	p = put_s(t, st->via[0] ? "via " : "direct");
+	if (st->via[0]) p = put_s(p, st->via);
+	if (st->text[0]) { p = put_s(p, "  "); strncpy(p, st->text, (size_t)(t + sizeof t - 1 - p)); t[sizeof t - 1] = 0; }
+	text_fit(&f_tiny, 14, 57, t, C_DIM, bg, SAFE_W - 14);
+	toast_ms = 4000;
+}
+// EA7JRS: the list is by the last heard, so a station heard again moves to the top (aprs.c st_get): the row picked
+// (the list, the map) and the card stay on the same station
+void aprs_ui_moved(int from)	// the station at from now at 0, the ones above it one down (from = the count: a new one)
+{
+	int here = screen == S_APP && app_id == A_APRS;
+	if (here && aprs_v == AV_INFO && !aprs_map) { aprs_info_i = aprs_info_i == from ? 0 : aprs_info_i < from ? aprs_info_i + 1 : aprs_info_i; if (aprs_info_i >= NSTATIONS) aprs_info_i = 0; }
+	else if (!here) aprs_info_i = 0;	// (the app opens on the latest)
+	if (here && (aprs_v == AV_LIST || aprs_map)) { lst_i = lst_i == from ? 0 : lst_i < from ? lst_i + 1 : lst_i; if (lst_i >= NSTATIONS) lst_i = 0; }
+}
 static void aprs_ui_tick(void)		// every 100 ms
 {
 	{ char ec[10]; if (aprs_emerg_new(ec)) { alert_aprs(ec); led_emerg_rx = 1; } }	// (EA7JRS: the alert window, alert.inc)
@@ -928,6 +957,13 @@ static void aprs_ui_tick(void)		// every 100 ms
 	emerg_arm = emerg_arm > 100 ? emerg_arm - 100 : 0;
 	int nm = aprs_msg_new(), ch = aprs_new();
 	int here = screen == S_APP && app_id == A_APRS && !call_edit;
+	{ char hc[10]; int hn; static char last_c[10]; static uint32_t last_ms; static uint32_t clk;
+	  clk += 100;
+	  if (aprs_heard_last(hc, &hn) && !nm) {
+		int v = settings[SET_APRSPOP].v;	// 0 new stations, 1 all, 2 off
+		if (v != 2 && (hn || v == 1) && !here && screen != S_ALERT && !toast_ms && !rv.tx && (strcmp(hc, last_c) || clk - last_ms >= 60000u))
+			for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, hc)) { aprs_heard_banner(&stations[i], hn); strcpy(last_c, hc); last_ms = clk; break; }
+	  } }
 	if (ch && here) {
 		if (aprs_v == AV_LIST && !aprs_map) { int keep = lst_i; list_set(nstations, keep, aprs_row); lst_small = 1; lst_icon = aprs_row_icon; lst_icon_w = APRS_SYM_N; aprs_draw(); }
 		else if (aprs_map || aprs_v == AV_INFO) aprs_draw();

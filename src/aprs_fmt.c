@@ -593,30 +593,12 @@ const char *aprs_device(const char *t)
 }
 
 // ---- symbols ----
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the names of the APRS symbol index (OH7LZB), all of both tables
+#include "aprs_symnames.h"
 const char *aprs_sym_name(char t, char c)
 {
-	static const struct { char c; const char *name; } prim[] = {
-		{ '!', "Police" }, { '#', "Digipeater" }, { '$', "Phone" }, { '%', "DX cluster" }, { '&', "Gateway" },
-		{ '\'', "Small aircraft" }, { '(', "Mobile satellite" }, { '*', "Snowmobile" }, { '+', "Red Cross" }, { '-', "House" },
-		{ '/', "Dot" }, { ';', "Campground" }, { '<', "Motorcycle" }, { '=', "Railroad" }, { '>', "Car" }, { '?', "Server" },
-		{ '@', "Hurricane" }, { 'A', "Aid station" }, { 'E', "Eyeball" }, { 'O', "Balloon" }, { 'P', "Police" }, { 'R', "RV" },
-		{ 'S', "Shuttle" }, { 'U', "Bus" }, { 'X', "Helicopter" }, { 'Y', "Yacht" }, { '[', "Person" }, { '\\', "Triangle" },
-		{ '^', "Large aircraft" }, { '_', "Weather station" }, { 'a', "Ambulance" }, { 'b', "Bicycle" }, { 'f', "Fire truck" },
-		{ 'g', "Glider" }, { 'h', "Hospital" }, { 'j', "Jeep" }, { 'k', "Truck" }, { 'n', "Node" }, { 'r', "Repeater" },
-		{ 's', "Ship" }, { 'u', "Truck 18 wheels" }, { 'v', "Van" }, { 'w', "Water station" }, { 'y', "House with yagi" },
-		{ 'o', "EOC" }, { 'c', "Incident post" }, { 'd', "Fire station" }, { 'e', "Horse" }, { 'i', "IOTA" }, { 'l', "Laptop" },
-		{ 'm', "Mic-E repeater" }, { 'p', "Rover" }, { 't', "Truck stop" }, { 'z', "Shelter" }, { 'H', "Hotel" }, { 'K', "School" },
-		{ 'N', "NTS station" }, { '`', "Dish antenna" }, { ']', "Mailbox" }, { 'I', "TCP/IP" }, { 'C', "Canoe" }, { 'F', "Tractor" },
-		{ 'G', "Grid square" }, { 'k', "Truck" }, { '"', "Cloudy" }, { '0', "Circle" }, { 'W', "NWS site" },
-	};
-	static const struct { char c; const char *name; } alt[] = {
-		{ '#', "Digipeater" }, { '&', "Gateway" }, { '-', "House" }, { '>', "Car" }, { '_', "Weather station" }, { 'a', "ARES" },
-		{ 'n', "Node" }, { 'k', "SUV" }, { 'u', "Truck" }, { 's', "Ship" }, { '!', "Emergency" }, { 'o', "EOC" }, { 'L', "Lighthouse" },
-		{ 'N', "Navigation buoy" }, { 'O', "Rocket" }, { '[', "Wall cloud" }, { 'S', "Satellite" }, { 'W', "NWS site" },
-	};
-	if (t == '/') { for (unsigned i = 0; i < sizeof prim / sizeof prim[0]; i++) if (prim[i].c == c) return prim[i].name; }
-	else for (unsigned i = 0; i < sizeof alt / sizeof alt[0]; i++) if (alt[i].c == c) return alt[i].name;
-	return "Station";
+	const char *n = c >= '!' && c <= '~' ? aprs_sym_names[t != '/'][c - '!'] : 0;
+	return n ? n : "Station";
 }
 
 void aprs_sym_for_ssid(int ssid, char *t, char *c)

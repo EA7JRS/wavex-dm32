@@ -309,9 +309,26 @@ int aprs_beacon_now(void)
 // GPS time, not set by hand: the clock then runs from 12:00 at power-on); the app then shows how long ago
 static void hhmm(uint8_t *h, uint8_t *m) { *h = gps.tod_ok ? rv.hour : 255; *m = rv.minute; }
 uint16_t aprs_now_min(void) { return (uint16_t)(now_ms / 60000); }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the last station heard, for the app's notice (aprs_heard_last)
+static uint16_t heard_seq, heard_seen; static uint8_t heard_new, st_was_new; static char heard_call[10];
+static void heard(const char *key) { heard_seq++; strcpy(heard_call, key); heard_new = st_was_new; }	// (positions, objects, status: not messages)
+int aprs_heard_last(char *call, int *is_new)	// EA7JRS: a station heard since the last ask (1), its call and whether it is new to the list
+{
+	if (heard_seq == heard_seen) return 0;
+	heard_seen = heard_seq; strcpy(call, heard_call); *is_new = heard_new; heard_new = 0;
+	return 1;
+}
+void aprs_ui_moved(int from) __attribute__((weak));	// (EA7JRS: aprs_ui.inc keeps the row picked on its station)
 static station_t *st_get(const char *key)
 {
-	for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, key)) return &stations[i];
+	st_was_new = 0;
+	// EA7JRS: one heard again goes to the top too, so the list is by the last heard (the first row the latest)
+	for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, key)) {
+		if (i) { station_t t = stations[i]; memmove(&stations[1], &stations[0], sizeof stations[0] * (size_t)i); stations[0] = t; if (aprs_ui_moved) aprs_ui_moved(i); }
+		return &stations[0];
+	}
+	st_was_new = 1;
+	if (aprs_ui_moved) aprs_ui_moved(nstations);
 	memmove(&stations[1], &stations[0], sizeof stations[0] * (NSTATIONS - 1));	// new: at the top, the oldest falls off
 	station_t *s = &stations[0];
 	memset(s, 0, sizeof *s);
@@ -324,6 +341,7 @@ static void st_update(const aprs_pkt_t *p, int kind)
 {
 	int obj = p->type == AP_OBJECT || p->type == AP_ITEM;	// (a message only notes its sender as heard)
 	station_t *s = st_get(obj ? p->name : p->src);
+	if (p->type != AP_MSG && p->type != AP_ACK && p->type != AP_REJ && p->type != AP_BULLETIN && p->type != AP_QUERY) heard(s->call);	// (EA7JRS)
 	s->count++; hhmm(&s->hour, &s->minute); s->up_min = aprs_now_min(); s->kind = (uint8_t)kind;
 	strcpy(s->via, kind >= RXK_C4FM ? "" : p->via);	// (EA7JRS: D-PRS's DSTAR* is not a digipeater)
 	if (s->via[0]) s->flags |= ST_DIGI; else s->flags &= (uint8_t)~ST_DIGI;
@@ -731,7 +749,7 @@ void aprs_heard_at(const char *call, int32_t lat_e5, int32_t lon_e5, int kind, c
 	while (n < 9 && call[n] && call[n] != ' ') { k[n] = call[n]; n++; }
 	k[n] = 0;
 	if (!n) return;
-	station_t *s = st_get(k);
+	station_t *s = st_get(k); heard(k);
 	s->count++; hhmm(&s->hour, &s->minute); s->kind = (uint8_t)kind;
 	s->via[0] = 0; s->flags &= (uint8_t)~(ST_DIGI | ST_EMERG);
 	s->lat_e5 = lat_e5; s->lon_e5 = lon_e5; s->course = s->speed = -1; s->alt = -32768;

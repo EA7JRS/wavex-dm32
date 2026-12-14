@@ -136,6 +136,10 @@ OK, then SETUP (gear). Up/Down pick a row, OK/P2 next value, P1 previous, Back l
 
 **Emergency**: Setup > Emergency, OK twice: Mic-E Emergency beacons every minute; OK stops them.
 
+**The list is by the last heard**: a station heard again goes to the top, so the first row is always the latest. The row you are on (and a card you have open) stays on its station while the list moves. With the APRS app closed, a station heard shows a short notice at the top: its symbol, callsign, distance and direction, how it came (direct or which digipeater) and its text. Settings > Zones & region > **APRS heard**: *New stations* (to start), *All* (each one heard, the same one once a minute at most) or *Off*. Not over another notice, an alert or while you transmit.
+
+**Symbols**: the standard APRS pictures, the aprs.fi set by Heikki Hannikainen OH7LZB (github.com/hessu/aprs-symbols) that most APRS programs and maps use, both tables and the overlay characters drawn on the symbol; the names from his APRS symbol index. The three brand logos of the set (Apple, Windows, Kenwood) are left out: the radio shows their code on a grey disc.
+
 ## 6. Group watch, EAI and alerts
 
 **Group**: on a station's card `*` adds it (up to five). The group page (`5` in the list) shows each member IN or OUT of range with distance, bearing and age. OK card, `#` radar, `*` ping one (answer `pong, 73!`), `0` ping all, P1/P2 a quick text to all in range.

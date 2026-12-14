@@ -138,6 +138,10 @@ OK y luego SETUP (el engranaje). Up/Down eligen fila, OK/P2 el valor siguiente, 
 
 **Emergencia**: *Setup > Emergency*, OK dos veces: balizas Mic-E Emergency cada minuto; OK las detiene.
 
+**La lista va por la última oída**: una estación oída otra vez sube arriba, así que la primera fila es siempre la más reciente. La fila en la que estás (y la ficha que tengas abierta) siguen en su estación aunque la lista se mueva. Con la app APRS cerrada, una estación oída muestra un aviso breve arriba: su símbolo, indicativo, distancia y dirección, cómo llegó (directa o por qué digipetidor) y su texto. Ajustes > Zones & region > **APRS heard**: *New stations* (de serie, solo las nuevas), *All* (cada una, la misma como mucho una vez por minuto) u *Off*. No sale encima de otro aviso, de una alerta ni mientras transmites.
+
+**Símbolos**: los dibujos APRS estándar, el juego de aprs.fi de Heikki Hannikainen OH7LZB (github.com/hessu/aprs-symbols) que usan la mayoría de programas y mapas APRS, las dos tablas y los caracteres superpuestos dibujados sobre el símbolo; los nombres, de su índice de símbolos APRS. Los tres logotipos de marcas del juego (Apple, Windows, Kenwood) se quedan fuera: la radio muestra su código sobre un disco gris.
+
 ## 6. Grupo, EAI y alertas
 
 **Grupo**: en la ficha de una estación, `*` la añade (hasta cinco). La página del grupo (`5` en la lista) muestra a cada miembro IN u OUT de alcance con distancia, rumbo y antigüedad. OK ficha, `#` radar, `*` ping a uno (contestan `pong, 73!`), `0` ping a todos, P1/P2 un texto rápido a todos los que están en alcance.

@@ -40,6 +40,7 @@ typedef struct {
 } station_t;
 #define APRS_TEAM 5
 extern station_t stations[NSTATIONS];
+int aprs_heard_last(char *call, int *is_new);	// EA7JRS: a station heard since the last ask; the list is by the last heard
 extern int nstations;
 extern uint32_t aprs_frames, aprs_bad;	// frames decoded; (kept for Radio check)
 int aprs_new(void);			// stations changed since the last call

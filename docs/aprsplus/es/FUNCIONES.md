@@ -52,6 +52,10 @@ Todas tienen distancia, rumbo, GO TO y cuentan para el grupo. Con *Settings > DM
 
 Como la app, el plotter y la Display de APRS LoRa+: una estación APRS en emergencia, una radiobaliza de 406 MHz o una llamada LSD de socorro o urgencia (o una llamada a tu MMSI) abre una ventana sobre cualquier pantalla: quién, distancia y dirección, posición, hora. OK: GO TO; `*`: su ficha; Back: cerrar. Vuelve a sonar cada 10 s durante un minuto; la misma, una vez cerrada, calla 10 minutos; varias esperan su turno («1 of 2»). `src/alert.inc`.
 
+### 1.7 Lista por la última oída, aviso de estación oída y símbolos estándar — solo en este fork
+
+`src/aprs.c` `st_get`: una estación oída otra vez sube arriba (`aprs_ui_moved` mantiene la fila elegida y la ficha abierta en su estación); `aprs_heard_last` da la última oída (posiciones, objetos, estado; no mensajes) y si es nueva. `src/aprs_ui.inc` `aprs_heard_banner`: el aviso con la app APRS cerrada (Ajustes > APRS heard, fila 101, byte 22 de xplus). Símbolos: `tools/gen_aprs_syms.py` convierte los PNG de 24 x 24 de aprs.fi (`tools/aprs-symbols`, github.com/hessu/aprs-symbols en f2286a9, OH7LZB; origen de cada símbolo en su COPYRIGHT.md, dos con CC BY-SA 2.0: /= y \\L) en `src/aprs_syms.h`: 192 dibujos, cada uno con 16 colores y alfa, 4 bits por píxel (unos 64 KB); el carácter superpuesto es una tercera tabla mezclada sobre el símbolo alternativo. Nombres del índice de símbolos APRS (github.com/hessu/aprs-symbol-index, CC BY-SA 4.0) en `src/aprs_symnames.h`. Fuera: /M, /Z, \\K (logotipos de marcas) y los códigos que el índice no tiene.
+
 ---
 
 ## 2. Navegación

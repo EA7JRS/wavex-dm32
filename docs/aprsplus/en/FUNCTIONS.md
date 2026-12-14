@@ -52,6 +52,10 @@ All of them get distance, bearing, GO TO and count for the group watch. With Set
 
 As the APRS LoRa+ app, plotter and Display: an APRS station in emergency, a 406 MHz distress beacon or a DSC distress/urgency call (or a call for your MMSI) opens a window over any screen: who, distance and direction, position, time. OK: GO TO; `*`: its card; Back: close. The chime again every 10 s for a minute; the same one closed stays quiet for 10 minutes; several wait in turn ("1 of 2"). `src/alert.inc`.
 
+### 1.7 List by the last heard, the heard notice and the standard symbols — in this fork
+
+`src/aprs.c` `st_get`: a station heard again moves to the top (`aprs_ui_moved` keeps the row picked and the open card on their station); `aprs_heard_last` gives the last one heard (positions, objects, status; not messages) and whether it is new. `src/aprs_ui.inc` `aprs_heard_banner`: the notice with the APRS app closed (Settings > APRS heard, row 101, xplus byte 22). Symbols: `tools/gen_aprs_syms.py` turns the aprs.fi 24 x 24 PNGs (`tools/aprs-symbols`, github.com/hessu/aprs-symbols at f2286a9, OH7LZB; per-symbol sources in its COPYRIGHT.md, two of them CC BY-SA 2.0: /= and \\L) into `src/aprs_syms.h`: 192 pictures, each with 16 colours and alpha, 4 bits a pixel (about 64 KB); the overlay character is a third table blended over the alternate symbol. Names from the APRS symbol index (github.com/hessu/aprs-symbol-index, CC BY-SA 4.0) in `src/aprs_symnames.h`. Left out: /M, /Z, \\K (brand logos) and codes the index has no symbol for.
+
 ---
 
 ## 2. Navigation
