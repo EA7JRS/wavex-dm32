@@ -3,6 +3,33 @@
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
 
+## 1.6
+- [x] MESSAGES home tile: Inbox of everything received as text (APRS messages and bulletins, POCSAG, FLEX, DMR, WaveX, D-STAR and M17 texts; 16 newest until power-off, the same sender and text within ten minutes once), APRS messages, Pager and Text; badge with the new count; opening it clears the top bar's message icon (EA7JRS, #133)
+- [x] DIGITAL home tile in P25's place: P25 trunking, Reflectors, WIRES-X, DMR check (out of TOOLS); M17, D-STAR and P25 receive share 11.6 KB (src/dvmem.h) (EA7JRS, #124)
+- [x] DMR texts: banner with the sender (callsign from the ID database), screen wakes, message icon with the count until Text is opened (#136, bug 41)
+- [x] DMR private calls: the screen wakes; not answered in 20 s: "Missed private call", chime, Recent calls entry, phone icon with the count (#136, bug 42)
+- [x] Call app: typed ID + P2 = a standard DMR private call on the DMR channel or VFO in use; OK stays WaveX's ringing call on the Call freq (#136, bug 44)
+- [x] DMR repeater counted as up only while heard on its colour code; OK beep, failure tones, "Repeater lost" (David Arroyo, #143)
+- [x] Reflectors on DMR: XLX through DMRGateway (Base 64000), Link status (EA7JRS, #146)
+- [x] YSF: each channel its own DG-ID (the channel's TG / ID field, 1-99); Edit channel shows DG-ID; Reflectors shows "(channel)"; WIRES-X commands with DG-ID 00 on such a channel (#142, bug 46; EA7JRS, #145)
+- [x] C4FM GPS: Yaesu positions from the voice frames to the APRS list, the group watch and the home screen; Share GPS (Off by default) sends ours in YSF (EA7JRS, #99)
+- [x] D-STAR: end-of-transmission pattern read (the call stops at once); six voice frames in a row that only noise decodes to mute the rest until a sync; the sync's polarity taken from the signal; lock kept over a missed sync (EA7JRS, #102, #112)
+- [x] D-STAR reflectors: 295 REF, 612 XRF, 548 DCS (EA7JRS, #147)
+- [x] APRS: Custom frequency (144.000-148.000 MHz, x[102..103]) (#111); third slicer on high-passed audio, one/two-bit FCS repair only when it reads as APRS (EA7JRS, #96, #116); symbol names, group messages, ALL/QST/CQ as bulletins, -12 stations not offered for messages (EA7JRS, #144)
+- [x] ARS: the repeater offset from the region's band plan, Settings > Channel > ARS (was Auto offset), Off by default (EA7JRS, #98)
+- [x] GPS: course smoothed from 10 km/h, 15 m steps when slow, kept when still; fixes averaged standing still; error in m or ft (EA7JRS, #149)
+- [x] Dual watch with side B's whole state (channel, tone, squelch, decoder); B kept 5 s; a talk group picked on a DMR channel stays on the channel; Recent calls opens a channel; SSTV restores the radio (EA7JRS, #137)
+- [x] Beep level (Mid, Low, High; x[45] bits 1-2); DTMF pair set before it starts; compass waits while receiving; Pager says receive only (EA7JRS, #140)
+- [x] A refused transmission says why: no transmitter below 136 MHz (CB), marine receive only, 406.0-406.1 never, GMRS FM only, listen-only install, synthesizer not locked (EA7JRS, #135)
+- [x] Tools > CB: # switches AM / FM (x[45] bits 3-4) (EA7JRS, #121)
+- [x] FM radio presets kept over power-off (x[169..177], 8 presets; 1.5 wrote the last Settings rows over them)
+- [x] DMR with Decoders On: no FM decoder on the DMR audio (#104)
+- [x] FLEX fed every audio chunk again (remko janse, #115)
+- [x] DMR check, key 0: raw page (last data header, first 48 octets of the packet, last three CSBKs) (#75)
+- [x] CAT / rigctld: split, CTCSS, mode; saved 20 s after the last change (EA7JRS, #110)
+- [x] Low-stack warning: kept in the crash log over a restart, a toast once, Radio check "Stack low" (EA7JRS, #119)
+- [x] Flicker-free Settings and list rows (Eric, #141); Inbox and Pager rows three to a screen with the message on two lines; titles that don't fit drawn a size smaller
+
 ## 1.5
 - [x] DMR with Baofeng's own firmware and other makes (#75): private call requests, radio checks (ETSI and Motorola forms) and call alerts answered; confirmed data acknowledged; Motorola TMS texts read and acknowledged; texts with their own header read. Settings > DMR & digital > DMR replies (On: answers only this radio's ID) and Text format (Standard, ETSI, Motorola); WaveX texts as in 1.4
 - [x] Radio check and call alert sent as the standard CSBKs; a request's copies shown once
