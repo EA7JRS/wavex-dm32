@@ -145,6 +145,15 @@ OK y luego SETUP (el engranaje). Up/Down eligen fila, OK/P2 el valor siguiente, 
 
 **Símbolos**: los dibujos APRS estándar, el juego de aprs.fi de Heikki Hannikainen OH7LZB (github.com/hessu/aprs-symbols) que usan la mayoría de programas y mapas APRS, las dos tablas y los caracteres superpuestos dibujados sobre el símbolo; los nombres, de su índice de símbolos APRS. Los tres logotipos de marcas del juego (Apple, Windows, Kenwood) se quedan fuera: la radio muestra su código sobre un disco gris.
 
+**Como el menú APRS del Yaesu FT5DE** (app APRS > `9` setup):
+- **My position**: *GPS*, *Typed* o una memoria *P1-P10*; **Positions** las guarda (OK teclea la latitud y luego la longitud en grados, 3653000 = 36,53000, `#` N/S o E/O; `#` en la lista guarda ahí la posición del GPS, `*` usa esa, `0` la borra). Con una posición tecleada las balizas salen sin GPS y las distancias se calculan desde ella.
+- **Ambiguity** (Off, 1-4 cifras en blanco: 36°31,8' queda 36°31,' con 1, 36°3 ,' con 3) y **Speed/course** (On / Off) en la baliza. El formato comprimido sale normal con ambigüedad.
+- **Notice kinds**, **Sound kinds** y **List kinds**: el aviso de estación oída, un sonido corto y lo que se guarda en la lista, por tipo de paquete (Mic-E, posición, meteo, objeto, ítem, estado, otros; y en el sonido: mensajes, mensajes de grupo, boletines, ACK/REJ, tu baliza, tu mensaje).
+- **SB custom**: velocidad baja y alta, ritmo lento y rápido, ángulo, pendiente y tiempo de giro del perfil *Custom*.
+- **Own paths**: hasta 4 rutas tecleadas (`WIDE1-1,WIDE2-2`, hasta 8 digipetidores), elegidas en **Path** como *Own 1-4*.
+- **Status sent** (#1-#5) y **Status 2-5**: cinco textos de estado, se envía uno. **Std messages**: 8 textos que `P1` / `P2` ponen en el mensaje que escribes. **Msg groups**: G1-G5 (se muestra un mensaje dirigido a uno de ellos: ALL, CQ, QST o tu propio grupo, p. ej. REMER; se envía una vez, sin número) y B1-B3 (boletines que empiezan así: BLN, NWS, SKY).
+- **Units** (métricas, náuticas, imperiales) y **Coordinates** (DD.ddddd, DD MM.mmm, DD MM SS), las mismas que en la pantalla GPS.
+
 ## 6. Grupo, EAI y alertas
 
 **Grupo**: en la ficha de una estación, `*` la añade (hasta cinco). La página del grupo (`5` en la lista) muestra a cada miembro IN u OUT de alcance con distancia, rumbo y antigüedad. OK ficha, `#` radar, `*` ping a uno (contestan `pong, 73!`), `0` ping a todos, P1/P2 un texto rápido a todos los que están en alcance.
@@ -268,7 +277,7 @@ Notas: la BLU solo se recibe en USB (LSB se rechaza). Los límites de emisión d
 - **Roaming DMR**: *Settings > DMR & digital > Roaming* = On o **Keep TG** (tu grupo y slot te siguen). *Roam below* / *Roam after* deciden cuándo cambiar. SK2 (si se asigna) o una tecla: *Roam now*.
 - **Textos DMR**: *Settings > DMR & digital > **Text format***: Standard, ETSI o **Motorola** (TMS, para radios MOTOTRBO y BrandMeister).
 - **C4FM**: *DG-ID RX* filtra por DG-ID (*All* = 00). **Cada canal YSF puede tener su propio DG-ID** (*Edit channel > DG-ID*, 01-99; el campo TG / ID de la web): al elegir el canal se transmite con él, como el grupo de conversación de un canal DMR. Un DG-ID escrito en *Tools > Reflectors > YSF* manda en ese canal hasta que cambies de canal; un canal sin él (*Radio's*) envía el de Reflectors, o el oído. Las órdenes WIRES-X y DTMF salen con DG-ID 00 en un canal con DG-ID propio, porque DGIdGateway (YSFClients) tiene YSFGateway en el 00. La pantalla Reflectors muestra el DG-ID que se envía y «(channel)» cuando es el del canal.
-- **Share GPS**: tu posición en las llamadas DMR (GPS Info), en las emisiones D-STAR (D-PRS) y en las emisiones M17 (GNSS en la LSF).
+- **Share GPS**: tu posición en las llamadas DMR (GPS Info), en las emisiones D-STAR (D-PRS), en las M17 (GNSS en la LSF) y en las C4FM (en el canal de datos DN, como la envía un Yaesu: un FT5D, FTM-400 o WIRES-X ve dónde estás). La posición de quien habla en C4FM sale en la pantalla principal (distancia y dirección), y en la brújula `5` sigue al último que habló con posición (C4FM, D-STAR, DMR, M17), como la navegación en tiempo real del FT5DE.
 - **Frecuencia APRS**: *App APRS > `9` setup > AFSK 1200*: las predefinidas, o **Custom** para teclear cualquier frecuencia de 2 m en kHz (144630 = 144,630 MHz, como en la India); la fila la muestra.
 - **Audio**: las tramas perdidas se rellenan con la última buena, cada vez más baja (DMR, M17, P25, NXDN, C4FM, D-STAR); la voz se filtra de 250 Hz a 3,5 kHz y se lleva a un nivel parejo; tras un corte en una llamada la radio espera un poco más antes de sonar (*Radio check* muestra *gaps* y el margen aprendido).
 - **MESSAGES** (icono de sobre, con un círculo rojo con los nuevos): ***Inbox*** (todo lo recibido como texto, lo más nuevo arriba: mensajes y boletines APRS, páginas POCSAG y FLEX, textos DMR, textos WaveX, mensajes de texto de D-STAR y M17; OK lo lee con su fecha y hora, # lo abre en su app; se guardan los 16 últimos, también al apagar, leídos o no), *APRS messages*, *Pager*, *Text*. *Back* vuelve a MESSAGES.
@@ -347,12 +356,12 @@ P1/P2: la frecuencia (434,000 MHz o el canal en que estés). `*`: 4800 / 2400 Bd
 | Herramienta | Uso |
 |---|---|
 | Signal graph | dBm de los últimos 20 s |
-| **Tone scan** | encuentra el CTCSS / DCS de una señal en 1-2 s; OK lo guarda para recepción y emisión; `#` DCS invertido |
+| **Tone scan** | encuentra el CTCSS / DCS de una señal en 1-2 s; OK lo guarda para recepción y emisión; `#` DCS invertido. Abajo: **Pager (2 tones)**, el buscapersonas de dos tonos CTCSS de Yaesu (EPCS): tu código y el que llamas (dos de los 50 tonos, 05 47 de serie); `#` llama, `*` contesta con el tuyo; con la página abierta, tu código oído suena (alternados cada cuarto de segundo o más lento; Yaesu no publica a qué ritmo los alterna: sin probar con uno) |
 | Reverse, Talkaround | en un canal de repetidor |
 | **Morse** | escribir y enviar; **Down**: baliza CW, zorro y ARTS (abajo). Con el VFO en modo CW sale en A1A (la portadora manipulada) |
 | S-meter | aguja, pico, comprobación de antena |
 | Waypoints | tres lugares, GO TO |
-| DTMF dialer | |
+| DTMF dialer | Arriba / Abajo: 10 memorias (lo que tecleas en una se guarda), OK envía |
 | Network | la radio en la red del ordenador |
 | GPS track | GPX por el cable |
 | Freq counter | el transmisor más fuerte cercano |

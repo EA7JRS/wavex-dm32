@@ -281,26 +281,34 @@ static void waypt_key(int k)
 }
 
 // ---- DTMF dialer: type a sequence, # sends it on the air (FM), 100 ms a digit ----
-static char df_txt[24]; static int df_n;
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): and 10 memories, as the FT5DE's DTMF MEMORY: Up / Down pick one (what
+// you type there is kept, 16 digits), OK sends it
+static char df_txt[24]; static int df_n, df_mem;	// df_mem: 0 typed, 1..10 a memory
+static void df_load(void) { if (df_mem) { strcpy(df_txt, aprs_cfg.dtmf[df_mem - 1]); df_n = (int)strlen(df_txt); } }
+static void df_keep(void) { if (df_mem) { strncpy(aprs_cfg.dtmf[df_mem - 1], df_txt, 16); aprs_cfg.dtmf[df_mem - 1][16] = 0; aprs_cfg_dirty(); } }
 static void dtmf_draw(int full)
 {
-	if (full) { app_title("DTMF dialer"); gfx_text_c(&f_tiny, SAFE_W / 2, 262, "0-9 * #: digits   P1 P2: A B", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "OK: send on air   Back: delete", C_DIM, C_BG); }
+	char t[24], *p;
+	if (full) { app_title("DTMF dialer"); gfx_text_c(&f_tiny, SAFE_W / 2, 262, "0-9 * #: digits   P1 P2: A B", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "OK: send on air   Back: delete", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 294, "Up Down: memories 1-10", C_DIM, C_BG); }
 	gfx_round(CARD_X, 60, CARD_W, 70, 14, C_CARD, C_BG);
+	if (df_mem) { p = put_s(t, "Memory "); put_u(p, (uint32_t)df_mem, 1, ' '); } else put_s(t, "Typed");
+	gfx_text(&f_tiny, 16, 64, t, df_mem ? C_CYAN : C_DIM, C_CARD);
 	if (df_n) text_fit(&f_big, 14, 82, df_txt, C_TEXT, C_CARD, SAFE_W - 10);
-	else gfx_text_c(&f_med, SAFE_W / 2, 84, "Type digits", C_SEP, C_CARD);
+	else gfx_text_c(&f_med, SAFE_W / 2, 84, df_mem ? "Empty: type digits" : "Type digits", C_SEP, C_CARD);
 	gfx_round(CARD_X, 140, CARD_W, 110, 14, C_CARD, C_BG);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 150, "Repeater control, autopatch,", C_DIM, C_CARD);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 166, "EchoLink and AllStar nodes", C_DIM, C_CARD);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 194, "While talking on FM, the", C_DIM, C_CARD);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 210, "keypad sends DTMF too", C_DIM, C_CARD);
 }
-static int dtmf_back(void) { if (!df_n) return 0; df_txt[--df_n] = 0; dtmf_draw(0); return 1; }
+static int dtmf_back(void) { if (!df_n) return 0; df_txt[--df_n] = 0; df_keep(); dtmf_draw(0); return 1; }
 static void dtmf_key(int k)
 {
 	char c = 0;
 	if (k >= K_0 && k <= K_9) c = (char)('0' + k - K_0);
 	else if (k == K_STAR) c = '*'; else if (k == K_HASH) c = '#'; else if (k == K_P1) c = 'A'; else if (k == K_P2) c = 'B';
-	if (c) { if (df_n < 22) { df_txt[df_n++] = c; df_txt[df_n] = 0; } dtmf_draw(0); return; }
+	if (c) { if (df_n < (df_mem ? 16 : 22)) { df_txt[df_n++] = c; df_txt[df_n] = 0; df_keep(); } dtmf_draw(0); return; }
+	if (k == K_UP || k == K_DOWN) { df_mem = (df_mem + (k == K_DOWN ? 1 : 10)) % 11; if (df_mem) df_load(); else { df_n = 0; df_txt[0] = 0; } dtmf_draw(0); return; }
 	if (k != K_OK || !df_n) return;
 	if (rv.mode) { toast("DTMF needs an FM channel"); return; }
 	if (!radio_ptt(1)) { toast(radio_tx_why()); return; }
@@ -545,16 +553,50 @@ static void graph_draw(int full)
 // saved.x[45] bit 0: DCS audio upside down (1.5: x[9] is a P25 scan system).
 static uint32_t ts_ms;
 static int ts_dbm = -160;
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the Tone app's second page (Down): the FT5DE's two-tone CTCSS pager
+// (Yaesu EPCS). Your code (two of the 50 tones, either order) and the one you call; # pages, * answers with yours.
+// While the page is open the radio listens for codes (nothing else is heard, as Yaesu's PAGER squelch)
+static uint8_t tn_page, pg_field, pg_called; static uint16_t pg_seen;
+static char *pg_put_code(char *p, const uint8_t *c) { p = put_u(p, c[0], 2, '0'); *p++ = ' '; return put_u(p, c[1], 2, '0'); }
+static int pg_is(const uint8_t *c) { int lo = c[0] < c[1] ? c[0] : c[1], hi = c[0] < c[1] ? c[1] : c[0]; return tonefind.pair_n >= 2 && tonefind.pair_a == lo && tonefind.pair_b == hi; }
+static void epcs_draw(int full)
+{
+	char t[80], *p;
+	if (full) {
+		app_title("Pager (2 tones)");
+		gfx_text_c(&f_tiny, SAFE_W / 2, 238, "P1 P2: change  OK: next number", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 254, "#: page   *: answer with yours", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "Up: tone scan", C_DIM, C_BG);
+	}
+	gfx_round(CARD_X, 52, CARD_W, 176, 14, C_CARD, C_BG);
+	for (int r = 0; r < 2; r++) {
+		const uint8_t *c = aprs_cfg.pager + 2 * r;
+		gfx_text(&f_small, 18, 64 + 40 * r, r ? "Call" : "My code", C_DIM, C_CARD);
+		for (int j = 0; j < 2; j++) {
+			put_u(t, c[j], 2, '0');
+			int sel = pg_field == 2 * r + j, x = 118 + 44 * j, y = 58 + 40 * r;
+			if (sel) gfx_round(x - 4, y, 38, 28, 6, C_BLUE, C_CARD);
+			gfx_text(&f_med, x, y + 2, t, C_TEXT, sel ? C_BLUE : C_CARD);
+		}
+		p = put_s(t, v_ctcss[c[0]]); p = put_s(p, " / "); p = put_s(p, v_ctcss[c[1]]); put_s(p, " Hz");
+		gfx_text(&f_tiny, 18, 86 + 40 * r, t, C_DIM, C_CARD);
+	}
+	if (pg_called) { gfx_text_c(&f_med, SAFE_W / 2, 150, "CALLED", C_GREEN, C_CARD); gfx_text_c(&f_tiny, SAFE_W / 2, 182, "your code was heard", C_DIM, C_CARD); }
+	else if (tonefind.pair_n >= 2) { uint8_t c[2] = { tonefind.pair_a, tonefind.pair_b }; p = put_s(t, "Heard code "); pg_put_code(p, c); gfx_text_c(&f_small, SAFE_W / 2, 156, t, C_CYAN, C_CARD); }
+	else gfx_text_c(&f_small, SAFE_W / 2, 156, "Waiting for your code", C_DIM, C_CARD);
+}
 static void tone_draw(int full)
 {
 	char t[80], *p;
+	if (tn_page) { epcs_draw(full); return; }
 	if (full) {
 		app_title("Tone");
 		gfx_round(CARD_X, 52, CARD_W, 150, 14, C_CARD, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 222, "OK: keep (receive and transmit)", C_DIM, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 238, "Back: leave it   *: again", C_DIM, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 254, "#: DCS the other way up", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "Nothing is heard while it listens", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "Nothing is heard while it listens", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "Down: pager (two tones)", C_DIM, C_BG);	// (EA7JRS)
 	}
 	gfx_fill(12, 56, 198, 142, C_CARD);
 	p = put_freq(t, rv.hz, 4); put_s(p, " MHz");
@@ -593,6 +635,10 @@ static void tone_tick(uint32_t ms)
 	if ((ts_ms += ms) < 250) return;
 	ts_ms = 0;
 	int d = rf_level();
+	if (tn_page && tonefind.pair_n != pg_seen) {	// EA7JRS: the pager: your code heard
+		pg_seen = tonefind.pair_n;
+		if (pg_is(aprs_cfg.pager) && !pg_called) { pg_called = 1; chime(); led_unread |= 1; toast("Pager: you are called"); }
+	}
 	if (d != ts_dbm || tonefind.kind != shown || tonefind.windows != shown_w) { ts_dbm = d; shown = tonefind.kind; shown_w = tonefind.windows; tone_draw(0); }
 }
 static void tone_set(int tx, int rx, uint8_t v) { settings[tx].v = settings[rx].v = v; *slot(tx) = *slot(rx) = v; }
@@ -607,6 +653,23 @@ static void tone_leave(int keep)
 }
 static void tone_key(int k)
 {
+	if (k == K_DOWN && !tn_page) { tn_page = 1; pg_called = 0; tonefind_reset(); tone_draw(1); return; }	// EA7JRS: the pager
+	if (tn_page) {
+		if (k == K_UP) { tn_page = 0; tone_draw(1); return; }
+		if (k == K_OK) { pg_field = (uint8_t)((pg_field + 1) % 4); epcs_draw(0); return; }
+		if (k == K_P1 || k == K_P2) {
+			uint8_t *v = &aprs_cfg.pager[pg_field], *o = &aprs_cfg.pager[pg_field ^ 1];
+			do { *v = (uint8_t)((*v + (k == K_P2 ? 0 : 48)) % 50 + 1); } while (*v == *o);	// (not the same tone twice)
+			aprs_cfg_dirty(); epcs_draw(0); return;
+		}
+		if (k == K_HASH || k == K_STAR) {
+			const uint8_t *c = aprs_cfg.pager + (k == K_HASH ? 2 : 0);
+			radio_tone_find(0);
+			toast(radio_pager_call(ctcss[c[0]], ctcss[c[1]]));
+			radio_tone_find(1); pg_called = 0; tone_draw(1); return;
+		}
+		return;
+	}
 	if (k == K_STAR) tonefind_reset();
 	else if (k == K_HASH) { saved.x[45] ^= 1; tonefind_dcs_swap = saved.x[45] & 1; settings_dirty(); tonefind_reset(); toast(saved.x[45] & 1 ? "DCS read upside down" : "DCS read as it comes"); }
 	else return;

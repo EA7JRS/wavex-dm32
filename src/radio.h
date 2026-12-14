@@ -67,6 +67,7 @@ void radio_set_aprs_hz(uint32_t hz);	// 1.1.3: Settings > APRS frequency
 uint32_t radio_aprs_hz(void);
 void radio_set_aprs_fsk(int on, uint32_t hz);	// EA7JRS: APRS on FSK 4800 at hz (0: AFSK 1200 on the APRS frequency)
 int radio_aprs_fsk(void);
+const char *radio_pager_call(uint16_t a, uint16_t b);	// EA7JRS: a two-tone CTCSS page (0.1 Hz each); what happened
 void radio_set_aprs_off(int off);	// EA7JRS: the APRS modem off: nothing heard or sent on APRS (APRS setup > Modem)
 int radio_aprs_off(void);
 int radio_kiss_here(void);		// EA7JRS: KISS works on the channel tuned (Settings > Cable > KISS on), not the APRS frequency

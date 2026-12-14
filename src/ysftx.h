@@ -2,7 +2,7 @@
 // WaveX DM-32: YSF DN transmit on the physical layer
 #pragma once
 #include <stdint.h>
-typedef struct { char call[11]; uint8_t dgid; } ysftx_cfg_t;
+typedef struct { char call[11]; uint8_t dgid; uint8_t gps; int32_t lat, lon; } ysftx_cfg_t;	// (EA7JRS: gps 1: our position in the DCH of frames 6 and 7, as Yaesu radios send theirs)
 typedef struct { uint32_t frames, voice, silence; } ysftx_stats_t;
 extern ysftx_stats_t ysftx_stats;
 void ysftx_start(const ysftx_cfg_t *c);

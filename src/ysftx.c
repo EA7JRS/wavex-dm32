@@ -10,6 +10,8 @@
 
 ysftx_stats_t ysftx_stats;
 static ysftx_cfg_t c;
+static uint8_t gps_b[20];		// EA7JRS: our position, encoded at the start (ysf_gps_encode)
+void ysf_gps_encode(int32_t lat_e5, int32_t lon_e5, uint8_t radio, uint8_t out[20]);
 static int gb(const uint8_t *p, unsigned i) { return (p[i >> 3] >> (7 - (i & 7))) & 1; }
 static void pb(uint8_t *p, unsigned i, int b) { if (b) p[i >> 3] |= (uint8_t)(0x80u >> (i & 7)); else p[i >> 3] &= (uint8_t)~(0x80u >> (i & 7)); }
 static uint16_t crc16(const uint8_t *d, int n)
@@ -139,7 +141,9 @@ static void voice_frame(void)
 	uint8_t fr[120], d2[25], cs[10];
 	memcpy(fr, sync, 5);
 	fich(1, fn, 2, fr + 5);
-	if (fn == 0) csd((char *)cs, "ALL"); else if (fn == 1) csd((char *)cs, c.call); else memset(cs, ' ', 10);
+	if (fn == 0) csd((char *)cs, "ALL"); else if (fn == 1) csd((char *)cs, c.call);
+	else if (fn >= 6 && c.gps) memcpy(cs, gps_b + (fn - 6) * 10, 10);	// EA7JRS: our GPS, as a Yaesu's (ysf_gps.c; Settings > Share GPS)
+	else memset(cs, ' ', 10);
 	dch(cs, 10, 5, d2, 25);
 	for (int b = 0; b < 5; b++) {
 		memcpy(fr + 30 + 18 * b, d2 + 5 * b, 5);
@@ -157,6 +161,7 @@ static void voice_frame(void)
 void ysftx_start(const ysftx_cfg_t *cfg)
 {
 	c = *cfg; ft_now = 7; bn_now = bt_now = 0; dt_n = 0;
+	if (c.gps) ysf_gps_encode(c.lat, c.lon, 0, gps_b);
 	q_head = q_tail = q_last = 0; f_head = f_tail = 0; p_head = p_tail = 0;
 	memset(&ysftx_stats, 0, sizeof ysftx_stats);
 	fn = 0; state = 0; want_end = 0;

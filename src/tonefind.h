@@ -13,6 +13,8 @@ typedef struct {
 	uint8_t share;		// CTCSS: the tone's part of the audio's energy, %
 	uint16_t value;		// CTCSS: 0.1 Hz; DCS: the octal code
 	uint16_t windows;	// one-second windows listened to
+	uint8_t pair_a, pair_b;	// EA7JRS: two CTCSS tones switched in turn (a Yaesu pager's code), 1..50, a < b; 0 none
+	uint16_t pair_n;	// EA7JRS: windows that heard the pair (counts up while it lasts)
 } tonefind_t;
 extern tonefind_t tonefind;
 extern const uint16_t tonefind_ctcss[51];	// 0, 670 ... 2541 (0.1 Hz)

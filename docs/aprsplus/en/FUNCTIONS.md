@@ -66,6 +66,10 @@ As the APRS LoRa+ app's station card and lists. `src/aprs.c` `raw_keep` / `aprs_
 
 ---
 
+### 1.10 The Yaesu FT5DE's functions — in this fork
+
+From the FT5DE's APRS, GM and Advance manuals. `src/aprs.c` / `aprs.h`: the APRS record grows (after `eai_code`; an older one is taken over, the new fields set by `ext_defaults`): ambiguity (`aprs_fmt.c`: plain blanks the minute digits, Mic-E puts Z / L in the destination, compressed goes plain), no speed/course, my position (GPS, typed, P1-P10: `aprs_my_pos`, `aprs_has_pos`, beacons and distances without a fix), the notice, sound (`aprs_ring_new`) and list by kind (`APK_*`), SmartBeaconing Custom (`sb_now`), own paths (`frame`, up to 8 digipeaters), five status texts, 8 standard messages, message groups G1-G5 and bulletins B1-B3 (`grp_match`: a message to a group shown and sent once without a number), the pager codes and 10 DTMF memories. `src/aprs_ui.inc`: the setup rows and their pages (`AV_SUB`); `src/wx11.inc`: latitude and longitude entry. C4FM: `src/ysftx.c` puts our position (`ysf_gps_encode`) in the DCH of frames 6 and 7 with Share GPS (`tests/dig_air_test.c` reads it back through the receiver); the home screen shows a C4FM talker's distance and direction; the compass's `5` follows the last digital talker. `src/tonefind.c`: a pair of CTCSS tones switched in turn (`pair_a`, `pair_b`, `pair_n`; `tests/tonefind_test.c`: switched every 250 ms to 1 s, 10 of 10; one tone never a pair), `radio_pager_call` (`rf_tx_ctcss`), the Tone app's Pager page; `src/extras.inc`: DTMF memories. DCS search was there already (Tone scan). `tests/aprs_core_test.c`: ambiguity, typed position, own path, groups.
+
 ## 2. Navigation
 
 ### 2.1 GPS and compass with GO TO

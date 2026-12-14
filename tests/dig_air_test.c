@@ -115,7 +115,7 @@ static void make(int mode)	// 0 M17, 1 NXDN 4800, 2 NXDN 9600: the symbols at 48
 		sent = ns / 192;
 		m17_ref_from(sym, ns);
 	} else if (mode == 3) {
-		ysftx_cfg_t c = { "EA7JRS", 0 };
+		ysftx_cfg_t c = { "EA7JRS", 0, 1, 3653000, -617000 };	// (EA7JRS: with our GPS, as a Yaesu)
 		ysftx_start(&c);
 		for (int f = 0; f < 400; f++) {
 			ysftx_pcm(pcm, 160); if (f == 399) ysftx_stop();
@@ -184,6 +184,10 @@ int main(int argc, char **argv)
 		make(1); run(1, 5, 102, 0); if (last_voice_good < 88 || last_voice_wrong > 3) { printf("FAIL NXDN48 voice at C/N 5 dB: %.1f %% decoded right (under 88 %%; hard decision 85 %%), %ld wrong played (over 3)\n", last_voice_good, last_voice_wrong); fails++; }
 		// YSF: soft Viterbi of the FICH, soft majority of the DN voice
 		make(3); double f = run(3, 5, 102, 0); if (f < 80 || last_voice_good < 76) { printf("FAIL YSF at C/N 5 dB: FICH %.1f %% (under 80 %%; hard decision 69 %%), voice %.1f %% right (under 76 %%; hard 72 %%)\n", f, last_voice_good); fails++; }
+		// EA7JRS: our GPS in the DCH of frames 6 and 7, read back as a Yaesu's (to 0.01 minute: 17 e-5 degrees)
+		memset(&ysf, 0, sizeof ysf); make(3); run(3, 20, 7, 1);
+		if (!ysf.gps_seq || abs((int)(ysf.gps_lat - 3653000)) > 20 || abs((int)(ysf.gps_lon + 617000)) > 20) { printf("FAIL YSF GPS sent: read %d times, %ld %ld\n", (int)ysf.gps_seq, (long)ysf.gps_lat, (long)ysf.gps_lon); fails++; }
+		else printf("ok   YSF: our GPS read back (%d superframes) %ld %ld\n", (int)ysf.gps_seq, (long)ysf.gps_lat, (long)ysf.gps_lon);
 		printf("%d failed\n", fails);
 		return fails != 0;
 	}

@@ -91,6 +91,27 @@ int main(void)
 	tonefind_dcs_swap = 1; make_dcs(023, 1, 1500, 0); run(1.5);		// audio upside down, told so: 023 again
 	CHECK(tonefind.kind == 2 && tonefind.value == 023 && !tonefind.inverted, "audio upside down, swap on: %03o", tonefind.value);
 	tonefind_dcs_swap = 0;
+	// EA7JRS: a two-tone pager code (Yaesu EPCS): two CTCSS tones switched in turn, at several speeds, and a single tone
+	// that must not read as a pair
+	{
+		static const int sw_ms[4] = { 100, 250, 500, 1000 };
+		for (int s = 0; s < 4; s++) {
+			int got = 0;
+			for (int k = 0; k < 10; k++) {
+				int a = 1 + (k * 7) % 50, b = 1 + (k * 7 + 17 + k) % 50; if (a == b || a == b + 1 || b == a + 1) b = (b + 5) % 50 + 1;
+				double ph = 0; for (int i = 0; i < 8000 * 4; i++) { int which = (i * 1000 / 8000 / sw_ms[s]) & 1; double hz = tonefind_ctcss[which ? b : a] / 10.0; ph += 2 * M_PI * hz / 8000; buf[i] = (int16_t)(1500 * sin(ph) + voice() * 1500); }
+				run(4);
+				int lo = a < b ? a : b, hi = a < b ? b : a;
+				if (tonefind.pair_a == lo && tonefind.pair_b == hi && tonefind.pair_n >= 2) got++;
+				else if (s) printf("  pager %d %d switched every %d ms -> %d %d (%d)\n", a, b, sw_ms[s], tonefind.pair_a, tonefind.pair_b, tonefind.pair_n);
+			}
+			if (s) CHECK(got >= 9, "pager pair switched every %d ms: %d of 10", sw_ms[s], got);
+			else printf("  (pager pair switched every %d ms: %d of 10; faster than 4 a second spreads into the next tone)\n", sw_ms[s], got);
+		}
+		int fp = 0;
+		for (int k = 1; k <= 50; k += 3) { make_ctcss(tonefind_ctcss[k] / 10.0, 1500, 1500, 0); run(4); if (tonefind.pair_n >= 2) fp++; }
+		CHECK(fp == 0, "one tone read as a pager pair: %d of 17", fp);
+	}
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails != 0;
 }

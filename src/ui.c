@@ -181,7 +181,7 @@ static const char *const v_roger[] = { "Off", "On", "Long", "Low", "Melody" };	/
 static const char *const v_onrev[] = { "On", "Off" };
 static const char *const v_theme[] = { "WaveX", "Night red", "Black/orange", "Light", "Deep sea", "Graphite", "Contrast", "Pink", "Auto", "Green", "APRS+ auto", "APRS+ light", "APRS+ dark", "APRS+ amber", "APRS+ red", "APRS+ green", "APRS+ blue", "Outdoor" };	// 1.2: Green (Discord); APRS+: auto by the sun, light, dark, night in four colours
 static const char *const v_region[] = { "Auto", "IARU R1", "IARU R2", "IARU R3" };	// the band plan for what sends by itself (region.c)
-static const char *const v_apath[] = { "WIDE1,2", "WIDE2-1", "WIDE2-2", "WIDE1-1", "None" };	// 1.2: the APRS path (GitHub #15)
+static const char *const v_apath[] = { "WIDE1,2", "WIDE2-1", "WIDE2-2", "WIDE1-1", "None", "Own 1", "Own 2", "Own 3", "Own 4" };	// (EA7JRS: Own 1-4, APRS setup > Own paths)	// 1.2: the APRS path (GitHub #15)
 static const char *const v_pgalert[] = { "Light + sound", "Light", "Off" };	// 1.2: a new page (0 = the default, also for radios that saved before)
 static const char *const v_pgmode[] = { "POCSAG + FLEX", "POCSAG only", "FLEX only" };	// 1.3: which pager decoders run (0 = both, also for radios that saved before)
 static const char *const v_led[] = { "Off", "RX / TX", "RX/TX + blink", "All" };	// (All: led.h, Copyright (C) 2026 Manuel - EA7JRS)	// 1.2: the top LED (GitHub #24)
@@ -395,7 +395,7 @@ static const setting_t settings_rom[NSET] = {
 	[SET_ZWX] = { "WaveX zone", IC_ZONES, C_TEAL, 2, v_showhide, 0 },
 	[SET_ZOLD] = { "Old zones", IC_ZONES, C_GRAY, 2, v_showhide, 0 },
 	[SET_LED] = { "LED", IC_WEATHER, C_GREEN, 4, v_led, 1 },
-	[SET_APATH] = { "APRS path", IC_APRS, C_GREEN, 5, v_apath, 0 },
+	[SET_APATH] = { "APRS path", IC_APRS, C_GREEN, 9, v_apath, 0 },
 	[SET_REGION] = { "Region", IC_RADIO, C_TEAL, 4, v_region, 0 },	// (its byte, x[156], was the About row's, never written)
 	[SET_PAGERMODE] = { "Pager mode", IC_PAGER, C_PURPLE, 3, v_pgmode, 0 },
 	[SET_PAGEALERT] = { "Page alert", IC_PAGER, C_PURPLE, 3, v_pgalert, 0 },
@@ -1056,6 +1056,8 @@ static const struct { uint32_t id; const char *name; } tgs[] = {
 // A DMR caller as text: callsign and name from the ID database when loaded, else the ID and country; then how far
 // and which way, when their position has been heard (GPS Info / LRRP) and ours is known
 static uint32_t miles10(int32_t la, int32_t lo);
+static char *put_dist10(char *p, uint32_t km10);
+static int call_is(const char *st, const char *src) { int n = 0; while (st[n] && st[n] == src[n]) n++; return !st[n] && (!src[n] || src[n] == ' '); }	// EA7JRS: a list call and a YSF one (padded)
 static const char *dmr_country(uint32_t id);
 static int iddb_has(uint32_t id) { char c[8], n[16]; return iddb_count() && iddb_find(id, c, n); }
 static char *put_caller(char *p, uint32_t id, int with_where)
@@ -1168,6 +1170,15 @@ static void home_side_b(void)
 		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? (ysf.dt == 3 ? "YSF CALL  VW" : "YSF CALL  DN") : "YSF", rv.rx ? C_GREEN : C_DIM);
 		SB_FIT(&f_med, 14, B_Y + 24, ysf.src[0] ? ysf.src : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
 		if (ysf.dst[0]) { p = put_s(t, "To "); put_s(p, ysf.dst); } else if (!codec_ready()) put_s(t, "DN needs the voice codec"); else put_s(t, "DN and VW voice");
+		if (ysf.src[0] && aprs_has_pos())	// EA7JRS: the FT5DE's real-time navigation: where the talker is, from its GPS
+			for (int i = 0; i < nstations; i++) if (stations[i].kind == RXK_C4FM && stations[i].lat_e5 != 0x7FFFFFFF && call_is(stations[i].call, ysf.src)
+			    && (uint16_t)(aprs_now_min() - stations[i].up_min) < 10) {
+				int32_t mla, mlo; aprs_my_pos(&mla, &mlo);
+				int d = geo_bearing_e5(mla, mlo, stations[i].lat_e5, stations[i].lon_e5);
+				static const char *const c8[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+				p = put_dist10(t, miles10(stations[i].lat_e5, stations[i].lon_e5) * 1609 / 1000); p = put_s(p, "  "); p = put_u(p, (uint32_t)d, 1, ' '); p = put_s(p, " "); p = put_s(p, c8[((d + 22) % 360) / 45]); put_s(p, "  GPS");
+				break;
+			}
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
 	} else if (sm == 7) {			// M17: callsigns from the LSF (by the LICH)
 		p = put_s(t, rv.rx ? "M17 CALL   CAN " : "M17   CAN "); put_u(p, m17.can, 1, ' ');
@@ -1850,6 +1861,11 @@ static char *put_coord(char *p, int32_t e5, int lon)	// "36.53000 N" or "36 31.8
 		uint32_t m = a % 100000 * 60;			// minutes x 100000
 		p = put_u(p, a / 100000, lon ? 3 : 2, '0'); *p++ = ' ';
 		p = put_u(p, m / 100000, 2, '0'); *p++ = '.'; p = put_u(p, (m % 100000 + 50) / 100 > 999 ? 999 : (m % 100000 + 50) / 100, 3, '0');
+	} else if (saved.x[135] == 2) {			// EA7JRS: degrees, minutes and seconds (the FT5DE's MM'SS")
+		uint32_t s = (a % 100000 * 3600 + 50000) / 100000;	// seconds
+		if (s >= 3600) s = 3599;
+		p = put_u(p, a / 100000, lon ? 3 : 2, '0'); *p++ = ' ';
+		p = put_u(p, s / 60, 2, '0'); *p++ = '\''; p = put_u(p, s % 60, 2, '0'); *p++ = '"';
 	} else p = put_fix(p, (int32_t)a, 5);
 	return put_s(p, lon ? (e5 < 0 ? " W" : " E") : (e5 < 0 ? " S" : " N"));
 }
@@ -2015,7 +2031,7 @@ static void gps_key(int k)
 	if (gps_page) { nav_key(k); return; }
 	static const char *const un[3] = { "Metric: km, m, km/h", "Nautical: nm, m, knots", "Imperial: mi, ft, mph" };
 	if (k == K_OK) { saved.x[134] = (uint8_t)((ui_units() + 1) % 3 + 1); settings_dirty(); gps_draw_part(0); toast(un[ui_units()]); }
-	else if (k == K_HASH) { saved.x[135] ^= 1; settings_dirty(); gps_draw_part(0); toast(saved.x[135] ? "Degrees and minutes" : "Decimal degrees"); }
+	else if (k == K_HASH) { saved.x[135] = (uint8_t)((saved.x[135] + 1) % 3); settings_dirty(); gps_draw_part(0); toast(saved.x[135] == 2 ? "Degrees, minutes, seconds" : saved.x[135] ? "Degrees and minutes" : "Decimal degrees"); }
 	else if (k == K_STAR) {			// 1.5: the GPS on or off from here too (Settings > Scan & more > GPS)
 		settings[SET_GPS].v ^= 1; *slot(SET_GPS) = settings[SET_GPS].v; settings_dirty(); settings_apply(SET_GPS);
 		status_bar(); gps_draw_part(0); toast(ui_gps_on() ? "GPS on: a fix takes a minute" : "GPS off");
@@ -2849,7 +2865,8 @@ static void recent_draw(void)
 __attribute__((unused)) static uint32_t isqrt64(uint64_t v) { uint64_t r = 0, b = (uint64_t)1 << 62; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return (uint32_t)r; }
 static uint32_t miles10(int32_t la, int32_t lo)	// APRS+: on the great circle (geo.h), as the rest of the APRS LoRa+ project
 {
-	return (uint32_t)((uint64_t)geo_metres_e5(gps.lat_e5, gps.lon_e5, la, lo) * 10 / 1609);
+	int32_t mla, mlo; aprs_my_pos(&mla, &mlo);	// (EA7JRS: or the position typed in APRS setup)
+	return (uint32_t)((uint64_t)geo_metres_e5(mla, mlo, la, lo) * 10 / 1609);
 }
 
 // ---- APRS: stations heard, a station's card, messages, the map, Setup (APRS+: aprs_ui.inc) ----
@@ -3614,7 +3631,7 @@ static void app_key(int k)
 		}
 		break;
 	case A_TONE:
-		if (k == K_OK) { int f = tonefind.kind; tone_leave(1); toast(f ? "Kept: receive and transmit" : "Nothing found"); open_app(A_TOOLS); return; }
+		if (k == K_OK && !tn_page) { int f = tonefind.kind; tone_leave(1); toast(f ? "Kept: receive and transmit" : "Nothing found"); open_app(A_TOOLS); return; }
 		tone_key(k);
 		break;
 	case A_RSSI:

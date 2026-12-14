@@ -31,13 +31,15 @@ uint16_t aprs_digi_min;
 aprs_cfg_t aprs_cfg;
 static int changed, msg_new;
 static void team_heard(const char *call); static void team_message(const char *from, const char *text);	// (the group watch, below)
+static void ring(int k);	// (EA7JRS: below)
 int aprs_new(void) { int c = changed; changed = 0; return c; }
 int aprs_msg_new(void) { int c = msg_new; msg_new = 0; return c; }
 static char emerg_call[10];
 int aprs_emerg_new(char call[10]) { if (!emerg_call[0]) return 0; strcpy(call, emerg_call); emerg_call[0] = 0; return 1; }
 
 const char aprs_syms[NSYMS][3] = { "/[", "/>", "/-", "/s", "/Y", "/b", "/<", "/j", "/k", "/R", "/;", "/'", "/O", "/$" };
-const char *const aprs_sb_names[N_SB] = { "Standard", "Walking", "Cycling", "Driving", "Sailing" };
+const char *const aprs_sb_names[N_SB] = { "Standard", "Walking", "Cycling", "Driving", "Sailing", "Custom" };
+const char *const aprs_kind_names[N_APK] = { "Mic-E", "Position", "Weather", "Object", "Item", "Status", "Other", "Message", "Group msg", "Bulletin", "ACK / REJ", "Your beacon", "Your message" };
 const uint8_t aprs_status_every[N_STATUS_EVERY] = { 0, 1, 3, 6 };
 const uint16_t aprs_txd_ms[N_TXD] = { 150, 250, 350, 500 };
 const char *aprs_fec_name(int f) { static const char *const n[FEC_N] = { "AX.25", "FX.25 16", "FX.25 32", "FX.25 64", "IL2P+CRC" }; return f >= 0 && f < FEC_N ? n[f] : "AX.25"; }
@@ -52,7 +54,28 @@ static const struct { uint16_t slow_s; uint8_t slow; uint16_t fast_s; uint8_t fa
 	{ 1800, 4, 120, 30, 20, 25, 100 },	// Cycling
 	{ 1800, 10, 90, 100, 15, 25, 240 },	// Driving
 	{ 1800, 2, 300, 25, 30, 20, 60 },	// Sailing
+	{ 1800, 5, 120, 70, 30, 28, 260 },	// Custom: aprs_cfg.sbc (sb_custom)
 };
+typedef struct { uint16_t slow_s; uint8_t slow; uint16_t fast_s; uint8_t fast, min_s, turn_min; uint16_t slope; } sb_t;
+// EA7JRS: SmartBeaconing Custom, as the FT5DE's: low / high speed km/h, slow rate min, fast rate s, turn angle, turn
+// slope (x10 here: HamHUD's degrees x mph), turn time s
+static const uint8_t sbc_min[7] = { 2, 6, 1, 10, 5, 1, 5 }, sbc_max[7] = { 30, 90, 100, 180, 90, 255, 180 }, sbc_def[7] = { 5, 70, 30, 120, 28, 26, 30 };
+static sb_t sb_now(int p)
+{
+	sb_t s;
+	if (p < 5) { s.slow_s = sbp[p].slow_s; s.slow = sbp[p].slow; s.fast_s = sbp[p].fast_s; s.fast = sbp[p].fast; s.min_s = sbp[p].min_s; s.turn_min = sbp[p].turn_min; s.slope = sbp[p].slope; return s; }
+	const uint8_t *c = aprs_cfg.sbc;
+	s.slow = c[0]; s.fast = c[1] > c[0] ? c[1] : (uint8_t)(c[0] + 1); s.slow_s = (uint16_t)(c[2] * 60); s.fast_s = c[3];
+	s.turn_min = c[4]; s.slope = (uint16_t)(c[5] * 10); s.min_s = c[6];
+	return s;
+}
+void aprs_sbc_step(int i, int dir)	// EA7JRS: one of the Custom values up or down (APRS setup)
+{
+	if (i < 0 || i > 6) return;
+	int v = aprs_cfg.sbc[i] + dir * (i == 3 || i == 6 ? 5 : 1);
+	if (v < sbc_min[i]) v = sbc_max[i]; else if (v > sbc_max[i]) v = sbc_min[i];
+	aprs_cfg.sbc[i] = (uint8_t)v;
+}
 
 // ---- settings: two 4 KB sectors used in turn, as settings.c does ----
 #define CFG_MAGIC 0x41505231u	// "APR1"
@@ -63,10 +86,12 @@ static uint32_t cfg_sum(const aprs_cfg_t *c)
 	return h;
 }
 static int cfg_dirty; static uint32_t cfg_wait;
+static void ext_defaults(void);
 static void cfg_defaults(void)
 {
 	memset(&aprs_cfg, 0, sizeof aprs_cfg);
 	aprs_cfg.magic = CFG_MAGIC;
+	ext_defaults();
 	aprs_cfg.fec = FEC_AX25;		// as the tracker: plain AX.25 unless chosen (FX.25 and IL2P take longer on the air)
 	aprs_cfg.fmt = FMT_PLAIN;
 	aprs_cfg.alt = 1; aprs_cfg.dao = 1;
@@ -75,21 +100,44 @@ static void cfg_defaults(void)
 	aprs_cfg.txd = 1;
 	strcpy(aprs_cfg.comment, "WaveX DM-32");
 }
+// EA7JRS: the FT5DE-style fields, as a new record (or one from before them) starts
+static void ext_defaults(void)
+{
+	aprs_cfg.ext = 1; aprs_cfg.amb = 0; aprs_cfg.no_spdcse = 0; aprs_cfg.pos_src = 0; aprs_cfg.stat_sel = 0;
+	memcpy(aprs_cfg.sbc, sbc_def, 7);
+	aprs_cfg.pop_on = (uint16_t)((1u << N_APK) - 1);	// the heard notice for every kind (Settings: new stations, all, off)
+	aprs_cfg.ring_on = (uint16_t)(1u << APK_MSG | 1u << APK_GRP | 1u << APK_BLN);	// a sound for messages, as before
+	aprs_cfg.list_on = (uint16_t)((1u << APK_OTHER) - 1);	// every kind in the list but other packets
+	for (int i = 0; i < APRS_NPOS; i++) { aprs_cfg.pos[i][0] = 0x7FFFFFFF; aprs_cfg.pos[i][1] = 0; }
+	static const char *const sm[APRS_NSTD] = { "QRV", "QRT", "On my way", "Call me", "73", "OK", "Thanks", "QSY?" };
+	for (int i = 0; i < APRS_NSTD; i++) strcpy(aprs_cfg.stdmsg[i], sm[i]);
+	memset(aprs_cfg.stat2, 0, sizeof aprs_cfg.stat2);
+	memset(aprs_cfg.grp, 0, sizeof aprs_cfg.grp); strcpy(aprs_cfg.grp[0], "ALL"); strcpy(aprs_cfg.grp[1], "CQ"); strcpy(aprs_cfg.grp[2], "QST");
+	memset(aprs_cfg.bln, 0, sizeof aprs_cfg.bln); strcpy(aprs_cfg.bln[0], "BLN"); strcpy(aprs_cfg.bln[1], "NWS"); strcpy(aprs_cfg.bln[2], "SKY");
+	memset(aprs_cfg.path, 0, sizeof aprs_cfg.path);
+	aprs_cfg.pager[0] = aprs_cfg.pager[2] = 5; aprs_cfg.pager[1] = aprs_cfg.pager[3] = 47;
+	memset(aprs_cfg.dtmf, 0, sizeof aprs_cfg.dtmf);
+}
 // 1.5: the record grew by the group list (aprs.h, at its end): one written by 1.4 (the same up to the status text, then
 // seq and check) is taken over as it is, with no group yet; it is written in the new layout at the next change
 _Static_assert(__builtin_offsetof(aprs_cfg_t, team) == 112, "1.4's record: 112 bytes, then seq and check");
+// EA7JRS: an older record: its head (up to `head` bytes), then seq and check. Read into c (the rest zero)
+static int cfg_read_old(uint32_t addr, aprs_cfg_t *c, uint32_t head)
+{
+	uint8_t b[__builtin_offsetof(aprs_cfg_t, ext) + 8];
+	if (head + 8 > sizeof b || !flash_read(addr, b, head + 8)) return 0;
+	uint32_t h = 2166136261u, m, ck, sq;
+	for (uint32_t i = 0; i < head + 4; i++) h = (h ^ b[i]) * 16777619u;
+	memcpy(&m, b, 4); memcpy(&sq, b + head, 4); memcpy(&ck, b + head + 4, 4);
+	if (m != CFG_MAGIC || ck != h) return 0;
+	memset(c, 0, sizeof *c); memcpy(c, b, head); c->seq = sq;
+	return 1;
+}
 static int cfg_read(uint32_t addr, aprs_cfg_t *c)
 {
 	if (flash_read(addr, c, sizeof *c) && c->magic == CFG_MAGIC && c->check == cfg_sum(c)) return 1;
-	{	// EA7JRS: a 1.5 record (no eai_code after the group): taken over as it is, no EAI code
-		struct { uint8_t head[__builtin_offsetof(aprs_cfg_t, eai_code)]; uint32_t seq, check; } o;
-		if (flash_read(addr, &o, sizeof o)) {
-			uint32_t h = 2166136261u, m;
-			for (uint32_t i = 0; i < sizeof o - 4; i++) h = (h ^ ((const uint8_t *)&o)[i]) * 16777619u;
-			memcpy(&m, o.head, 4);
-			if (m == CFG_MAGIC && o.check == h) { memset(c, 0, sizeof *c); memcpy(c, o.head, sizeof o.head); c->seq = o.seq; return 1; }
-		}
-	}
+	if (cfg_read_old(addr, c, __builtin_offsetof(aprs_cfg_t, ext))) return 1;	// (EA7JRS: before the FT5DE fields)
+	if (cfg_read_old(addr, c, __builtin_offsetof(aprs_cfg_t, eai_code))) return 1;	// (EA7JRS: a 1.5 record, no EAI code)
 	struct { uint8_t head[__builtin_offsetof(aprs_cfg_t, team)]; uint32_t seq, check; } o;
 	if (!flash_read(addr, &o, sizeof o)) return 0;
 	uint32_t h = 2166136261u, m;
@@ -115,6 +163,17 @@ static void cfg_load(void)
 	if (aprs_cfg.mice > MICE_M6) aprs_cfg.mice = MICE_M1;
 	if (aprs_cfg.status_n >= N_STATUS_EVERY) aprs_cfg.status_n = 0;
 	if (aprs_cfg.txd >= N_TXD) aprs_cfg.txd = 1;
+	if (aprs_cfg.ext != 1) ext_defaults();		// (EA7JRS)
+	for (int i = 0; i < 7; i++) if (aprs_cfg.sbc[i] < sbc_min[i] || aprs_cfg.sbc[i] > sbc_max[i]) aprs_cfg.sbc[i] = sbc_def[i];
+	if (aprs_cfg.amb > 4) aprs_cfg.amb = 0;
+	if (aprs_cfg.pos_src >= APRS_NPOS + 1) aprs_cfg.pos_src = 0;
+	if (aprs_cfg.stat_sel > 4) aprs_cfg.stat_sel = 0;
+	for (int i = 0; i < APRS_NSTD; i++) aprs_cfg.stdmsg[i][16] = 0;
+	for (int i = 0; i < 4; i++) { aprs_cfg.stat2[i][43] = 0; aprs_cfg.path[i][31] = 0; }
+	for (int i = 0; i < 5; i++) aprs_cfg.grp[i][9] = 0;
+	for (int i = 0; i < 3; i++) aprs_cfg.bln[i][9] = 0;
+	for (int i = 0; i < 4; i++) if (aprs_cfg.pager[i] < 1 || aprs_cfg.pager[i] > 50) aprs_cfg.pager[i] = i & 1 ? 47 : 5;
+	for (int i = 0; i < 10; i++) aprs_cfg.dtmf[i][16] = 0;
 }
 static void cfg_save(void)
 {
@@ -184,10 +243,10 @@ static uint16_t hash(const uint8_t *f, int len)	// a frame's source, destination
 
 // ---- the frame: destination, you, the path from Settings ----
 static int path_sel;
-void aprs_set_path(int sel) { path_sel = sel >= 0 && sel <= 4 ? sel : 0; }
+void aprs_set_path(int sel) { path_sel = sel >= 0 && sel <= 8 ? sel : 0; }	// (EA7JRS: 5..8 your own paths, aprs_cfg.path)
 static int frame(uint8_t *f, int max, const char *dest, const char *info, int il, int with_path)
 {
-	if (!saved.call[0] || il + 7 * 4 + 2 > max) return 0;
+	if (!saved.call[0] || il + 7 * 10 + 2 > max) return 0;
 	int n = 0;
 	ax25_put_addr(f + n, dest, 0, 0, 0); n += 7;
 	int last = !with_path || (path_sel == 4 && radio_aprs_hz() != 145825000u);
@@ -200,6 +259,21 @@ static int frame(uint8_t *f, int max, const char *dest, const char *info, int il
 		else if (path_sel == 0) { ax25_put_addr(f + n, "WIDE1", 1, 0, 0); n += 7; ax25_put_addr(f + n, "WIDE2", 1, 1, 0); n += 7; }
 		else if (path_sel == 1) { ax25_put_addr(f + n, "WIDE2", 1, 1, 0); n += 7; }
 		else if (path_sel == 2) { ax25_put_addr(f + n, "WIDE2", 2, 1, 0); n += 7; }
+		else if (path_sel >= 5 && aprs_cfg.path[path_sel - 5][0]) {	// EA7JRS: your own path, "WIDE1-1,WIDE2-2" (up to 8)
+			const char *s = aprs_cfg.path[path_sel - 5]; int k = 0;
+			while (*s && k < 8) {
+				char c[10]; int l = 0, ssid = 0;
+				while (*s == ',' || *s == ' ') s++;
+				while (*s && *s != ',' && *s != '-' && l < 6) c[l++] = *s++;
+				c[l] = 0;
+				if (*s == '-') { s++; while (*s >= '0' && *s <= '9') ssid = ssid * 10 + (*s++ - '0'); }
+				while (*s && *s != ',') s++;
+				if (!l) break;
+				const char *r = s; while (*r == ',' || *r == ' ') r++;
+				ax25_put_addr(f + n, c, ssid > 15 ? 15 : ssid, !*r || k == 7, 0); n += 7; k++;
+			}
+			if (!k) { ax25_put_addr(f + n, "WIDE1", 1, 1, 0); n += 7; }
+		}
 		else { ax25_put_addr(f + n, "WIDE1", 1, 1, 0); n += 7; }
 	}
 	f[n++] = 0x03; f[n++] = 0xF0;
@@ -248,19 +322,30 @@ static int beacons_sent, status_due, beacon_due;
 static uint8_t txf[160];		// the frame being sent (beacons, status, messages, acks: one at a time)
 static uint32_t since_beacon = 0xFFFFFFF;	// the SmartBeaconing clock: any beacon restarts it (P2 too)
 static uint16_t last_course;
+// EA7JRS: the position sent, as the FT5DE's MY POSITION: the GPS, or a typed one / a memory P1..P10 (then the GPS is
+// not used for APRS)
+static int typed_pos(void) { int i = aprs_cfg.pos_src - 1; return aprs_cfg.pos_src && i < APRS_NPOS && aprs_cfg.pos[i][0] != 0x7FFFFFFF ? i : -1; }
+int aprs_has_pos(void) { return typed_pos() >= 0 || gps.fix; }
+void aprs_my_pos(int32_t *lat, int32_t *lon)
+{
+	int i = typed_pos();
+	if (i >= 0) { *lat = aprs_cfg.pos[i][0]; *lon = aprs_cfg.pos[i][1]; return; }
+	*lat = gps.lat_e5; *lon = gps.lon_e5;
+	if (gps.fix) gps_best(lat, lon);	// (standing still, the averaged position)
+}
 static void fill_pos(aprs_pos_t *qp)	// our position report from the GPS and the APRS app's settings
 {
 	aprs_pos_t q;
 	memset(&q, 0, sizeof q);
-	q.lat = gps.lat_e5; q.lon = gps.lon_e5;
-	gps_best(&q.lat, &q.lon);		// (EA7JRS: standing still, the averaged position)
-	int kmh = gps.speed_kmh10 / 10;
-	q.speed = kmh >= 3 ? kmh : -1;		// standing still: no course or speed (GPS wander)
-	q.course = kmh >= 3 && gps.hdg_conf ? (gps.hdg10 + 5) / 10 % 360 : -1;	// (EA7JRS: the filtered heading)
-	q.alt = aprs_cfg.alt && gps.fix && gps.alt_ok ? gps.alt_dm / 10 : APRS_NOALT;	// (only from a 3D fix)
+	aprs_my_pos(&q.lat, &q.lon);
+	int typed = typed_pos() >= 0, kmh = typed ? 0 : gps.speed_kmh10 / 10;
+	q.speed = kmh >= 3 && !aprs_cfg.no_spdcse ? kmh : -1;		// standing still: no course or speed (GPS wander)
+	q.course = kmh >= 3 && gps.hdg_conf && !aprs_cfg.no_spdcse ? (gps.hdg10 + 5) / 10 % 360 : -1;	// (EA7JRS: the filtered heading; FT5DE's SPD/CSE)
+	q.alt = aprs_cfg.alt && !typed && gps.fix && gps.alt_ok ? gps.alt_dm / 10 : APRS_NOALT;	// (only from a 3D fix)
+	q.amb = aprs_cfg.amb;			// (EA7JRS: FT5DE's AMBIGUITY)
 	if (aprs_cfg.sym && aprs_cfg.sym <= NSYMS) { q.sym_t = aprs_syms[aprs_cfg.sym - 1][0]; q.sym_c = aprs_syms[aprs_cfg.sym - 1][1]; }
 	else aprs_sym_for_ssid(saved.ssid, &q.sym_t, &q.sym_c);
-	q.msg_cap = 1; q.dao = aprs_cfg.dao; q.mice = aprs_cfg.mice;
+	q.msg_cap = 1; q.dao = aprs_cfg.dao && !q.amb; q.mice = aprs_cfg.mice;
 	q.comment = aprs_cfg.comment;
 	*qp = q;
 }
@@ -298,7 +383,7 @@ int aprs_beacon_send_frame(uint8_t *out, int max)
 {
 	int n = pos_frame(out, max);
 	if (!n) return 0;
-	beacons_sent++;
+	beacons_sent++; ring(APK_TXBCN);	// (EA7JRS: the FT5DE's TX BCN sound)
 	since_beacon = 0; last_course = gps.course10;
 	int every = aprs_status_every[aprs_cfg.status_n < N_STATUS_EVERY ? aprs_cfg.status_n : 0];
 	if (every && beacons_sent % every == 0) status_due = 1;
@@ -309,7 +394,7 @@ int aprs_beacon_now(void)
 	int n = pos_frame(txf, sizeof txf);
 	if (!n) return 0;
 	aprs_send_raw(txf, n);
-	beacons_sent++;
+	beacons_sent++; ring(APK_TXBCN);	// (EA7JRS: the FT5DE's TX BCN sound)
 	since_beacon = 0; last_course = gps.course10;
 	int every = aprs_status_every[aprs_cfg.status_n < N_STATUS_EVERY ? aprs_cfg.status_n : 0];
 	if (every && beacons_sent % every == 0) status_due = 1;
@@ -323,7 +408,39 @@ static void hhmm(uint8_t *h, uint8_t *m) { *h = gps.tod_ok ? rv.hour : 255; *m =
 uint16_t aprs_now_min(void) { return (uint16_t)(now_ms / 60000); }
 // EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the last station heard, for the app's notice (aprs_heard_last)
 static uint16_t heard_seq, heard_seen; static uint8_t heard_new, st_was_new; static char heard_call[10];
+static uint8_t heard_kind, ring_kind;	// EA7JRS: the kind of the last station heard (APK_*), a sound wanted (APK_* + 1)
 static void heard(const char *key) { heard_seq++; strcpy(heard_call, key); heard_new = st_was_new; }	// (positions, objects, status: not messages)
+int aprs_heard_kind(void) { return heard_kind; }
+int aprs_ring_new(void) { int k = ring_kind; ring_kind = 0; return k; }	// EA7JRS: a sound for this kind (APK_* + 1), 0 none
+static void ring(int k) { if (k >= 0 && k < N_APK && (aprs_cfg.ring_on >> k & 1)) ring_kind = (uint8_t)(k + 1); }
+int aprs_kind_of(int type, int wx)
+{
+	switch (type) {
+	case AP_MICE: return APK_MICE;
+	case AP_POS: return wx ? APK_WX : APK_POS;
+	case AP_WX: return APK_WX;
+	case AP_OBJECT: return APK_OBJ;
+	case AP_ITEM: return APK_ITEM;
+	case AP_STATUS: return APK_STATUS;
+	case AP_MSG: case AP_QUERY: return APK_MSG;
+	case AP_BULLETIN: return APK_BLN;
+	case AP_ACK: case AP_REJ: return APK_ACK;
+	default: return APK_OTHER;
+	}
+}
+// EA7JRS: the FT5DE's message groups: a message to G1..G5 (the addressee itself) or to B1..B3 (its start: "BLN" is
+// every BLNx) is shown; 1 a group, 2 a bulletin, 0 neither
+static int grp_match(const char *to)
+{
+	char t[10]; int n = 0;
+	while (n < 9 && to[n] && to[n] != ' ') { t[n] = to[n] >= 'a' && to[n] <= 'z' ? (char)(to[n] - 32) : to[n]; n++; }
+	t[n] = 0;
+	if (!n) return 0;
+	for (int i = 0; i < 5; i++) if (aprs_cfg.grp[i][0] && !strcmp(aprs_cfg.grp[i], t)) return 1;
+	for (int i = 0; i < 3; i++) { int l = (int)strlen(aprs_cfg.bln[i]); if (l && l <= n && !memcmp(aprs_cfg.bln[i], t, (size_t)l)) return 2; }
+	return 0;
+}
+int aprs_is_group(const char *to) { return grp_match(to) || aprs_group_addr(to); }	// EA7JRS: sent once, no ack asked
 int aprs_heard_last(char *call, int *is_new)	// EA7JRS: a station heard since the last ask (1), its call and whether it is new to the list
 {
 	if (heard_seq == heard_seen) return 0;
@@ -401,7 +518,7 @@ int aprs_msg_send(const char *to, const char *text)
 	strncpy(m->call, to, 9);
 	for (int i = 0; m->call[i]; i++) if (m->call[i] >= 'a' && m->call[i] <= 'z') m->call[i] = (char)(m->call[i] - 32);
 	strncpy(m->text, text, sizeof m->text - 1);
-	if (!aprs_group_addr(m->call)) {			// (EA7JRS: to a group: no number, no ack asked)
+	if (!aprs_is_group(m->call)) {			// (EA7JRS: to a group: no number, no ack asked)
 		msg_seq = (uint8_t)(msg_seq % 99 + 1);			// 01..99
 		m->id[0] = (char)('0' + msg_seq / 10); m->id[1] = (char)('0' + msg_seq % 10); m->id[2] = 0;
 	}
@@ -451,17 +568,20 @@ static void query(const aprs_pkt_t *p, const char *path)	// ?APRSP ?APRSS ?APRSD
 }
 static void got_message(const aprs_pkt_t *p, const char *path)
 {
-	if (p->type == AP_BULLETIN) {
+	int g = p->type == AP_BULLETIN || p->type == AP_MSG ? grp_match(p->to) : 0;	// (EA7JRS: the FT5DE's groups)
+	if (p->type == AP_BULLETIN && !g) return;		// a group or bulletin not on your lists
+	if (p->type == AP_BULLETIN || (p->type == AP_MSG && g && !is_me(p->to))) {
 		for (int i = 0; i < aprs_nmsgs; i++)
 			if (aprs_msgs[i].state == MS_BULLETIN && !strcmp(aprs_msgs[i].call, p->src) && !strcmp(aprs_msgs[i].text, p->text)) return;
 		aprs_msg_t *m = msg_add();
 		strcpy(m->call, p->src); memcpy(m->id, p->to, 5); m->id[5] = 0; strcpy(m->text, p->text); m->state = MS_BULLETIN;
 		changed = 1; msgs_changed();
 		if (inbox_add) inbox_add(IN_APRS, p->src, p->text);	// (EA7JRS)
+		ring(g == 1 ? APK_GRP : APK_BLN);
 		return;
 	}
 	if (!is_me(p->to)) return;				// ("EA7JRS" when your SSID is 0)
-	if (p->type == AP_ACK || p->type == AP_REJ) { got_ack(p->src, p->id, p->type == AP_REJ); return; }
+	if (p->type == AP_ACK || p->type == AP_REJ) { got_ack(p->src, p->id, p->type == AP_REJ); ring(APK_ACK); return; }
 	if (p->id[0]) ack_queue(p->src, p->id);			// every copy is acknowledged (the first ack may be lost)
 	if (p->ackid[0]) got_ack(p->src, p->ackid, 0);		// APRS 1.1 reply-ack
 	if (p->type == AP_QUERY) { query(p, path); return; }
@@ -560,6 +680,11 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 		return;
 	}
 	if (aprs_cfg.digi && rf_heard && !seen && rf.hz == radio_aprs_hz() && saved.call[0] && !p.third) digipeat(f, len);
+	int k = aprs_kind_of(p.type, 0);	// (EA7JRS: the FT5DE's filter, notice and ringer by kind)
+	int beacon = k <= APK_OTHER;
+	if (beacon && !(aprs_cfg.list_on >> k & 1)) return;	// not a kind kept in the list
+	heard_kind = (uint8_t)k;
+	if (beacon && !seen) ring(k);
 	st_update(&p, kind);
 	if (p.type != AP_MSG && p.type != AP_ACK && p.type != AP_REJ && p.type != AP_QUERY) raw_keep(p.type == AP_OBJECT || p.type == AP_ITEM ? p.name : p.src, f, len, p.type, kind);	// (EA7JRS)
 	if (rf_heard && (p.type == AP_MSG || p.type == AP_ACK || p.type == AP_REJ || p.type == AP_BULLETIN || p.type == AP_QUERY)) {
@@ -874,15 +999,15 @@ static uint32_t beacon_every(int mode)	// the time between beacons now, ms (mode
 	if (mode == 6) due = 60000;				// your emergency: every minute
 	else if (mode <= 3) { static const uint16_t fixed_s[] = { 0, 300, 600, 1800 }; due = fixed_s[mode] * 1000u; }
 	else {
-		const int p = aprs_cfg.sb < N_SB ? aprs_cfg.sb : 0;
-		int v = gps.speed_kmh10 / 10;
-		uint32_t rate = v <= sbp[p].slow ? sbp[p].slow_s : v >= sbp[p].fast ? sbp[p].fast_s : (uint32_t)sbp[p].fast_s * sbp[p].fast / (uint32_t)v;
-		if (rate > sbp[p].slow_s) rate = sbp[p].slow_s;
+		const sb_t b = sb_now(aprs_cfg.sb < N_SB ? aprs_cfg.sb : 0);
+		int v = typed_pos() >= 0 ? 0 : gps.speed_kmh10 / 10;	// (EA7JRS: a typed position: not moving)
+		uint32_t rate = v <= b.slow ? b.slow_s : v >= b.fast ? b.fast_s : (uint32_t)b.fast_s * b.fast / (uint32_t)v;
+		if (rate > b.slow_s) rate = b.slow_s;
 		due = rate * 1000u;
-		if (v > sbp[p].slow && since_beacon >= sbp[p].min_s * 1000u) {	// corner pegging
+		if (v > b.slow && since_beacon >= b.min_s * 1000u) {	// corner pegging
 			int turn = (int)gps.course10 - (int)last_course; if (turn < 0) turn = -turn; if (turn > 1800) turn = 3600 - turn;
 			int mph = v * 621 / 1000; if (mph < 1) mph = 1;
-			if (turn >= (sbp[p].turn_min + sbp[p].slope / mph) * 10) due = 0;
+			if (turn >= (b.turn_min + b.slope / mph) * 10) due = 0;
 		}
 	}
 	return due;
@@ -896,8 +1021,8 @@ const char *aprs_beacon_hold(uint32_t *next_s)
 	if (!mode) return "Off: # turns it on";
 	if (!saved.call[0]) return "no callsign: * sets it";
 	if (mode == 4) return "after you transmit";
-	if (!gps.fix) return "Waiting for a GPS fix";
-	if (!gps_good() && mode != 6) return "Poor fix (HDOP over 5)";
+	if (!aprs_has_pos()) return "Waiting for a GPS fix";
+	if (typed_pos() < 0 && !gps_good() && mode != 6) return "Poor fix (HDOP over 5)";
 	uint32_t due = beacon_every(mode);
 	*next_s = !first_fix_done || since_beacon >= due ? 0 : (due - since_beacon + 999) / 1000;
 	return 0;
@@ -907,8 +1032,8 @@ static void beacon_timers(uint32_t ms)
 	if (since_beacon < 0xFFFFFFF) since_beacon += ms;
 	int mode = saved.beacon;
 	if (emerg_on) mode = 6;
-	if (!mode || mode == 4 || !gps.fix || !saved.call[0]) return;	// (After TX: radio.c)
-	if (!gps_good() && mode != 6) return;			// a poor fix (HDOP over 5): wait for a better one; an emergency goes anyway
+	if (!mode || mode == 4 || !aprs_has_pos() || !saved.call[0]) return;	// (After TX: radio.c)
+	if (typed_pos() < 0 && !gps_good() && mode != 6) return;			// a poor fix (HDOP over 5): wait for a better one; an emergency goes anyway
 	uint32_t due = beacon_every(mode);
 	if (!first_fix_done) { first_fix_done = 1; due = 0; }	// the first fix after power on: a beacon at once
 	if (since_beacon >= due) {
@@ -967,9 +1092,10 @@ void aprs_tick(uint32_t ms)
 		if (n && send(f, n)) reply_to[0] = 0;
 		return;
 	}
-	if (beacon_due < 0) { beacon_due = 0; if (gps.fix) radio_beacon(); return; }
+	if (beacon_due < 0) { beacon_due = 0; if (aprs_has_pos()) radio_beacon(); return; }
 	if (status_due) {
-		n = aprs_info_status(aprs_cfg.status[0] ? aprs_cfg.status : "WaveX DM-32 APRS", info, sizeof info);
+		const char *stx = aprs_cfg.stat_sel && aprs_cfg.stat_sel <= 4 && aprs_cfg.stat2[aprs_cfg.stat_sel - 1][0] ? aprs_cfg.stat2[aprs_cfg.stat_sel - 1] : aprs_cfg.status;	// (EA7JRS: the one chosen of 5)
+		n = aprs_info_status(stx[0] ? stx : "WaveX DM-32 APRS", info, sizeof info);
 		n = frame(f, fmax, APRS_TOCALL, info, n, 1);
 		if (!n || send(f, n)) status_due = 0;
 		return;
@@ -985,6 +1111,7 @@ void aprs_tick(uint32_t ms)
 		n = aprs_info_msg(m->call, m->text, m->id, info, sizeof info);
 		n = frame(f, fmax, APRS_TOCALL, info, n, 1);
 		if (n && send(f, n)) {
+			ring(APK_TXMSG);			// (EA7JRS: the FT5DE's TX MSG sound)
 			if (!m->id[0]) m->state = MS_GROUP;
 			else { m->next_ms = now_ms + wait_s[m->tries] * 1000u; m->tries++; }
 			changed = 1; msgs_changed();
