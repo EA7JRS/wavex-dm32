@@ -37,6 +37,7 @@ static int share_gps;		// EA7JRS: Settings > Share GPS (radio_set_share_gps, bel
 #include "aprs.h"
 #include "dprs.h"
 #include "afsk.h"		// 1.5: afsk_busy (a packet coming in)
+#include "fsk48.h"		// EA7JRS: APRS on FSK 4800 (the APRS LoRa+ trackers' FSK profile at 4.8 kbps)
 #include "pocsag.h"
 #include "same.h"
 #include "ssdv.h"		// APRS+ (EA7JRS): SSDV images in FSK (tap 12)
@@ -382,6 +383,7 @@ static int b406_on;			// EA7JRS: Distress beacons: 406 MHz beacons from the flat
 static int dsc_on;			// EA7JRS: Marine DSC: channel 70 calls from the flat audio (tap 14)
 static int pager_on;			// the Pager app is open: POCSAG from the flat discriminator audio (tap 10)
 static int ssdv_baud;			// APRS+ (EA7JRS): the SSDV app is open: FSK images from the flat audio (tap 12), 4800 or 2400 Bd
+static int aprs_fsk; static uint32_t fsk_hz;	// EA7JRS: Settings > APRS modem FSK 4800, its frequency (tap 15; radio_set_aprs_fsk)
 static int text_on, text_tx, sms_tx;	// text_on 1: the Text app (raw audio), 2: in the background (Text alerts, normal FM audio)	// the Text app listening (WaveX texts), a text going out, a DMR text going out
 int radio_sending_data(void) { return sms_tx || text_tx; }	// 1.5 (#76): a text, a reply or a position going out (no mic)
 void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx_tg = tg; }
@@ -936,6 +938,17 @@ static void tune(void)
 		rf_dmr(1, hz);
 		c7_tap(1);
 		tap_mode = 14;
+		rf.hz = hz;
+		view();
+		return;
+	}
+	if (aprs_fsk && !digital_now() && rx_now() == fsk_hz && !dual) {	// EA7JRS: APRS FSK 4800: the flat audio, 5 samples a bit
+		uint32_t hz = rx_now();
+		tap_stop();
+		rf_dmr(1, hz);
+		c7_tap(1);
+		tap_mode = 15;
+		fsk48_rx_start(afsk_fec(), aprs_fsk_frame, 0);
 		rf.hz = hz;
 		view();
 		return;
@@ -1673,8 +1686,13 @@ static int idle_extra(uint32_t dt)
 }
 // 1.1.3: the APRS frequency from Settings (144.800 MHz in Region 1: GitHub #15), was always 144.390
 static uint32_t aprs_freq = 144390000;
+// EA7JRS: Settings > APRS modem: FSK 4800 on its own frequency (UHF), for the APRS LoRa+ trackers' FSK profile at
+// 4.8 kbps and 1.2 kHz deviation: the APRS app then listens and sends there in FSK (the tap, the physical layer)
+void radio_set_aprs_fsk(int on, uint32_t hz) { int was = aprs_fsk && fsk_hz; aprs_fsk = on && hz; fsk_hz = hz; if (was != (aprs_fsk != 0) && r_up) tune(); }
+int radio_aprs_fsk(void) { return aprs_fsk; }
+static uint32_t aprs_rf(void) { return aprs_fsk ? fsk_hz : aprs_freq; }	// where the APRS app is
 void radio_set_aprs_hz(uint32_t hz) { if (hz >= 144000000 && hz <= 148000000) aprs_freq = hz; }
-uint32_t radio_aprs_hz(void) { return aprs_freq; }
+uint32_t radio_aprs_hz(void) { return aprs_rf(); }
 // 1.5: a packet coming in on the APRS frequency, while the decoder has the audio (afsk_busy) and a carrier is there:
 // APRS setup's Packet sound Off keeps it off the speaker (Discord: "is there no APRS mute?"), as a text's warble is.
 // Muted, the squelch reads shut (rf.open): our own sends take this as the channel busy instead
@@ -1700,7 +1718,7 @@ static void pump(uint32_t ms)
 	// Text): with Settings > Decoders on, the decoders here took the tap's audio halves (and turned on in P25, set the
 	// HR_C7000 back to FM receive), so P25 heard nothing and found no control channel (Discord, Kr). DMR has no tap
 	if (tap_mode) { aprs_rx_busy = 0; return; }
-	int want = dec_mask | (rf.hz == aprs_freq || radio_kiss_here() ? DEC_APRS : 0) |	// (EA7JRS: and KISS on this channel)
+	int want = dec_mask | ((rf.hz == aprs_freq && !aprs_fsk) || radio_kiss_here() ? DEC_APRS : 0) |	// (EA7JRS: and KISS on this channel)
 		 (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
 		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
 		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0)	// SAME on the NOAA channels
@@ -1837,7 +1855,12 @@ static const char *beacon_go(void)
 		sms_tx = 2; txing = 1; rv.tx = 1; changed = 1;
 		return "Position sent over DMR";
 	}
-	if ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq) return "Channel busy";	// (1.5: a packet coming in, heard or not)
+	if ((rf.open || aprs_rx_busy) && rf.hz == aprs_rf()) return "Channel busy";	// (1.5: a packet coming in, heard or not)
+	if (aprs_fsk) {			// EA7JRS: FSK 4800: the beacon as a frame, through the physical layer
+		static uint8_t bf[160]; int n = aprs_beacon_send_frame(bf, sizeof bf);
+		if (!n) return "Can't make the beacon";
+		return radio_aprs_raw(bf, n) ? "Beacon sent (FSK 4800)" : txing ? "Transmitting" : radio_tx_why();
+	}
 	if (!radio_duty_ok() || !plan_ok(aprs_freq, BP_DATA, 0)) return radio_tx_why();	// 1.5 (PR #86); EA7JRS: the band plan
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return rf_tx_why(aprs_freq);	// (EA7JRS: the reason, bug 38)
 	delay_ms(150);
@@ -1940,6 +1963,17 @@ int radio_kiss_raw(const uint8_t *f, int n)
 }
 int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KISS from the PC, and (APRS+) the APRS app's
 {
+	if (aprs_fsk) {			// EA7JRS: FSK 4800 on its frequency: the symbols to the physical layer, sent from radio_tick
+		if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == fsk_hz)) return 0;
+		if (!radio_duty_ok() || !plan_ok(fsk_hz, BP_DATA, 1)) return 0;
+		uint8_t *c = (uint8_t *)f; ax25_normalize(c, n);	// (the C bits as IL2P rebuilds them, as aprs_send_raw)
+		if (!fsk48_tx_build(c, n, aprs_tx_fec(), aprs_tx_lead_ms())) return 0;
+		tap_stop();
+		phy_data_burst();
+		if (!phy_tx_begin(fsk_hz, power, FSK48_DEV, 0x5F, fsk48_chunk, 0)) { why = rf_tx_why(fsk_hz); tune(); return 0; }
+		text_tx = 1; txing = 1; rv.tx = 1; changed = 1;	// (ends in radio_tick, as a WaveX text burst)
+		return 1;
+	}
 	if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq)) return 0;
 	if (!radio_duty_ok() || !plan_ok(aprs_freq, BP_DATA, 1)) return 0;	// 1.5 (PR #86); EA7JRS: the band plan
 	if (!rf_tx_on(aprs_freq, 1, power, 0, 0)) return 0;
@@ -2180,7 +2214,7 @@ void radio_tick(uint32_t ms)
 		for (int more = 0; n && more < 3; more++) {
 			if (tap_mode == 3) p25_samples(buf, n); else if (tap_mode == 6) ysf_samples(buf, n);
 			else if (tap_mode == 8) m17_samples(buf, n); else if (tap_mode == 9) dstar_samples(buf, n); else if (tap_mode == 10) pocsag_samples(buf, n);
-			else if (tap_mode == 11) tonefind_samples(buf, n); else if (tap_mode == 12) ssdvrx_samples(buf, n); else if (tap_mode == 13) b406_samples(buf, n); else if (tap_mode == 14) dsc_samples(buf, n);
+			else if (tap_mode == 11) tonefind_samples(buf, n); else if (tap_mode == 15) fsk48_samples(buf, n); else if (tap_mode == 12) ssdvrx_samples(buf, n); else if (tap_mode == 13) b406_samples(buf, n); else if (tap_mode == 14) dsc_samples(buf, n);
 			else if (tap_mode == 7) wxtext_samples(buf, n); else nxdn_samples(buf, n);
 			n = c7_audio_half(buf);
 		}
@@ -2221,6 +2255,7 @@ void radio_tick(uint32_t ms)
 			on = (uint8_t)((pager_mode != 2 && pocsag_busy()) || (pager_mode != 1 && flex_busy()));
 		}
 		else if (tap_mode == 11) { if (n) tonefind_samples(buf, n); on = 0; }	// the tone finder
+		else if (tap_mode == 15) { if (n) fsk48_samples(buf, n); on = (uint8_t)fsk48_busy(); aprs_rx_busy = on; }	// APRS FSK 4800 (EA7JRS)
 		else if (tap_mode == 12) { if (n) ssdvrx_samples(buf, n); on = 0; }	// SSDV (EA7JRS)
 		else if (tap_mode == 13) { if (n) b406_samples(buf, n); on = 0; }	// 406 MHz beacons (EA7JRS)
 		else if (tap_mode == 14) { if (n) dsc_samples(buf, n); on = 0; }	// Marine DSC (EA7JRS)

@@ -65,6 +65,8 @@ void radio_cw_key(int down);		// EA7JRS: a Morse element: the carrier in Mode CW
 int radio_sq_now(void);			// 1.1.3: the squelch in use (the channel's own, else the setting)
 void radio_set_aprs_hz(uint32_t hz);	// 1.1.3: Settings > APRS frequency
 uint32_t radio_aprs_hz(void);
+void radio_set_aprs_fsk(int on, uint32_t hz);	// EA7JRS: APRS on FSK 4800 at hz (0: AFSK 1200 on the APRS frequency)
+int radio_aprs_fsk(void);
 int radio_kiss_here(void);		// EA7JRS: KISS works on the channel tuned (Settings > Cable > KISS on), not the APRS frequency
 void radio_set_kiss_here(int on);
 int radio_kiss_raw(const uint8_t *f, int n);	// a KISS frame on the channel tuned (its TX frequency); 0 if it couldn't go now

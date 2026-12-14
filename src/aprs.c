@@ -224,6 +224,7 @@ static void tone_bit(int tone, void *ctx)
 // EA7JRS: a frame from the computer (KISS) may ask for its own FEC (its KISS port) and TX delay (KISS TXDELAY)
 static uint8_t tx_fec = 0xFF; static uint16_t tx_txd_ms;
 int aprs_tx_fec(void) { return tx_fec < FEC_N ? tx_fec : aprs_cfg.fec; }
+int aprs_tx_lead_ms(void) { return tx_txd_ms ? tx_txd_ms : aprs_txd_ms[aprs_cfg.txd < N_TXD ? aprs_cfg.txd : 1]; }	// EA7JRS: FSK 4800 too
 int aprs_send_raw(const uint8_t *f, int len)
 {
 	if (len < 16 || len > AX25_MAX) return 0;
@@ -291,6 +292,17 @@ int aprs_dprs_line(char *out, int max)
 	for (int i = 0; i < il && p < t + sizeof t - 1; i++) *p++ = info[i];
 	*p = 0;
 	return dprs_make(t, out, max);
+}
+// EA7JRS: the beacon frame (and its counting) without sending it: FSK 4800 sends it through the physical layer
+int aprs_beacon_send_frame(uint8_t *out, int max)
+{
+	int n = pos_frame(out, max);
+	if (!n) return 0;
+	beacons_sent++;
+	since_beacon = 0; last_course = gps.course10;
+	int every = aprs_status_every[aprs_cfg.status_n < N_STATUS_EVERY ? aprs_cfg.status_n : 0];
+	if (every && beacons_sent % every == 0) status_due = 1;
+	return n;
 }
 int aprs_beacon_now(void)
 {
@@ -560,6 +572,7 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 		got_message(&p, path);
 	}
 }
+void aprs_fsk_frame(const uint8_t *f, int len, int kind, int fixed, void *ctx) { (void)ctx; on_frame(f, len, kind, fixed); }	// EA7JRS: FSK 4800 (fsk48.c)
 
 void aprs_init(void)
 {
