@@ -129,43 +129,7 @@ static void kiss_byte(int c)
 }
 
 // ---- PC link: AB CD cmd len(2, LE) payload sum8(cmd .. payload); the answer has cmd | 0x80 ----
-// ---- CAT: a Kenwood TS-2000 subset, so hamlib (rigctl / rigctld, model 2014), flrig and logging programs can read
-// and set the frequency, read the mode and S-meter and key the radio. Commands end in ';', answers too
-static char cat[40]; static int cat_n;
-static void cat_out(const char *s) { port_write((const uint8_t *)s, (int)strlen(s)); }
-static char *cat_u(char *p, uint32_t v, int w) { for (int i = w - 1; i >= 0; i--) { p[i] = (char)('0' + v % 10); v /= 10; } return p + w; }
-static int cat_mode(void) { return rv.am ? 5 : rv.mode == 9 ? 2 : rv.mode ? 9 : 4; }	// FM 4, AM 5, USB 2, digital as FSK 9
-static void cat_cmd(void)
-{
-	char o[48], *q = o;
-	uint32_t hz = rv.tx ? rv.tx_hz : rv.hz;
-	if (cat[0] == 'F' && (cat[1] == 'A' || cat[1] == 'B')) {
-		if (cat_n > 3) { uint32_t v = 0; for (int i = 2; i < cat_n && cat[i] >= '0' && cat[i] <= '9'; i++) v = v * 10 + (uint32_t)(cat[i] - '0'); if (v >= 16000000 && v <= rf_rx_max()) { radio_vfo(v); ui_refresh(); } return; }
-		*q++ = 'F'; *q++ = cat[1]; q = cat_u(q, hz, 11);
-	} else if (cat[0] == 'I' && cat[1] == 'F') {	// the status: frequency, step, RIT, TX, mode, ...
-		*q++ = 'I'; *q++ = 'F'; q = cat_u(q, hz, 11); memcpy(q, "0000+0000000000", 15); q += 15; *q++ = rv.tx ? '1' : '0';
-		*q++ = (char)('0' + cat_mode()); memcpy(q, "0000000", 7); q += 7;
-	} else if (cat[0] == 'M' && cat[1] == 'D') { if (cat_n > 2) return; *q++ = 'M'; *q++ = 'D'; *q++ = (char)('0' + cat_mode()); }
-	else if (cat[0] == 'S' && cat[1] == 'M') { memcpy(q, "SM0", 3); q += 3; q = cat_u(q, (uint32_t)(rv.level > 12 ? 12 : rv.level) * 30 / 12, 4); }
-	else if (cat[0] == 'T' && cat[1] == 'X') { if (!radio_ptt(1)) { cat_out("?;"); return; } ui_refresh(); return; }
-	else if (cat[0] == 'R' && cat[1] == 'X') { radio_ptt(0); ui_refresh(); return; }
-	else if (cat[0] == 'I' && cat[1] == 'D') { memcpy(q, "ID019", 5); q += 5; }
-	else if (cat[0] == 'P' && cat[1] == 'S') { memcpy(q, "PS1", 3); q += 3; }
-	else if (cat[0] == 'A' && cat[1] == 'I') { memcpy(q, "AI0", 3); q += 3; }
-	else if ((cat[0] == 'F' && (cat[1] == 'R' || cat[1] == 'T')) || (cat[0] == 'S' && cat[1] == 'P')) { if (cat_n > 2) return; *q++ = cat[0]; *q++ = cat[1]; *q++ = '0'; }
-	else if (cat[0] == 'S' && cat[1] == 'Q') { memcpy(q, "SQ0", 3); q += 3; q = cat_u(q, (uint32_t)rv.sq * 255 / 9, 3); }
-	else if (cat[0] == 'R' && cat[1] == 'M') { memcpy(q, "RM10000", 7); q += 7; }
-	else { cat_out("?;"); return; }
-	*q++ = ';'; *q = 0;
-	cat_out(o);
-}
-static void cat_byte(int c)
-{
-	if (c == ';') { if (cat_n >= 2) cat_cmd(); cat_n = 0; return; }
-	if (c == '\r' || c == '\n' || c == ' ') return;
-	if (c >= 'a' && c <= 'z') c -= 32;
-	if (cat_n < (int)sizeof cat - 1) cat[cat_n++] = (char)c; else cat_n = 0;
-}
+#include "cat.inc"
 static saved_t stage;
 static int staged;
 uint8_t port_sect[4096];	// also chans.c's write buffer
@@ -520,6 +484,18 @@ static int clone_cmd(uint8_t cmd, const uint8_t *p, int n, uint8_t *ans, int ms)
 	}
 	return -1;
 }
+// What the other radio keeps of its own in a copy: its call sign, SSID, DMR and NXDN IDs, the privacy keys and the
+// cable's job (x[64..101]; 1.5.1: x[102..103], the Custom APRS frequency, goes across) and the power-on PIN. 1.5.1: as
+// ranges (a byte-a-byte table here took 2 KB of RAM for good, for this one rare copy)
+static int clone_keeps(uint32_t off)
+{
+	static const struct { uint16_t at, n; } k[] = {
+		{ __builtin_offsetof(saved_t, call), sizeof saved.call }, { __builtin_offsetof(saved_t, ssid), 1 },
+		{ __builtin_offsetof(saved_t, dmr_id), sizeof saved.dmr_id }, { __builtin_offsetof(saved_t, nxdn_id), sizeof saved.nxdn_id },
+		{ __builtin_offsetof(saved_t, x) + 64, 38 }, { __builtin_offsetof(saved_t, x) + 200, 5 } };
+	for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) if (off >= k[i].at && off < (uint32_t)k[i].at + k[i].n) return 1;
+	return 0;
+}
 const char *port_clone(void)
 {
 	uint8_t a[72];
@@ -528,19 +504,11 @@ const char *port_clone(void)
 	if (n < 26) return "No radio on the cable";
 	if ((a[24] | a[25] << 8) != sizeof(saved_t)) return "Other radio: other version";
 	if (clone_cmd('O', 0, 0, a, 800) < 1) return "Other radio didn't answer";
-	static uint8_t keep[sizeof(saved_t)];		// 1: the other radio keeps its own byte
-	memset(keep, 0, sizeof keep);
 	const uint8_t *base = (const uint8_t *)&saved;
-	memset(keep + ((const uint8_t *)saved.call - base), 1, sizeof saved.call);
-	memset(keep + ((uint8_t *)&saved.ssid - base), 1, 1);
-	memset(keep + ((uint8_t *)&saved.dmr_id - base), 1, sizeof saved.dmr_id);
-	memset(keep + ((uint8_t *)&saved.nxdn_id - base), 1, sizeof saved.nxdn_id);
-	memset(keep + ((uint8_t *)&saved.x[64] - base), 1, 40);		// privacy keys and plans' key bytes (x[64..103])
-	memset(keep + ((uint8_t *)&saved.x[200] - base), 1, 5);		// the power-on PIN
 	uint8_t buf[2 + 200];
 	for (uint32_t off = 4; off < sizeof(saved_t) - 4;) {
-		if (keep[off]) { off++; continue; }
-		uint32_t end = off; while (end < sizeof(saved_t) - 4 && !keep[end] && end - off < 200) end++;
+		if (clone_keeps(off)) { off++; continue; }
+		uint32_t end = off; while (end < sizeof(saved_t) - 4 && !clone_keeps(end) && end - off < 200) end++;
 		buf[0] = (uint8_t)off; buf[1] = (uint8_t)(off >> 8); memcpy(buf + 2, base + off, end - off);
 		if (clone_cmd('W', buf, (int)(2 + end - off), a, 800) < 1 || !a[0]) return "A write was refused";
 		off = end;

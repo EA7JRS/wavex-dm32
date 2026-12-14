@@ -6,6 +6,9 @@
 // the edges, the sum over the whole bit; sync with one wrong bit (two between batches), BCH(31,21) with up to two
 // bits corrected; numeric or text chosen by the content, as multimon-ng's auto mode does.
 #include "pocsag.h"
+// EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
+#include "inbox.h"
+extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
 #include "ui.h"
 #include "mini.h"
 
@@ -80,6 +83,7 @@ void pager_add(uint32_t ric, uint8_t func, uint8_t numeric, uint8_t baud, const 
 	for (; text[k] && k < PAGER_TXT - 1; k++) p->text[k] = text[k] == 0x7F ? '?' : text[k];
 	p->text[k] = 0;
 	if (npages < NPAGERMSG) npages++;
+	if (inbox_add) { char c[12]; uint32_t v = ric; int n = 0; char r[12]; do { r[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 10); for (int i = 0; i < n; i++) c[i] = r[n - 1 - i]; c[n] = 0; inbox_add(baud >= 16 ? IN_FLEX : IN_POCSAG, c, p->text); }	// (EA7JRS: the capcode)
 	changed = 1; pager_seq++;
 }
 static void rtrim(char *s) { int n = (int)strlen(s); while (n > 0 && s[n - 1] == ' ') s[--n] = 0; }

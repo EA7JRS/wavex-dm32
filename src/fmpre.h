@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// WaveX DM-32: FM radio presets. 10 slots in FMP_BYTES bytes (1.5: saved.x[166..177]): 9 bits each, the frequency in
+// WaveX DM-32: FM radio presets. FMP_N slots in FMP_BYTES bytes: 9 bits each, the frequency in
 // 100 kHz less 649 (650..1080 is 1..431), 0 empty. Kept packed: slot n is empty from the first empty one on, so a list
 // is just 0..count-1.
 #pragma once
 #include <stdint.h>
-#define FMP_N 10
-#define FMP_BYTES 12
+// 1.5.1: 8 slots in saved.x[169..177] (ui.c FMP_AT). 1.5 kept 10 in x[166..177], where its last three Settings rows
+// (Roger level, DMR replies, Text format) are kept too: every power-on wrote those rows over the first presets
+#define FMP_N 8
+#define FMP_BYTES 9
+#define FMP_AT 169		// saved.x[FMP_AT..]
 static inline int fmp_field(const uint8_t *x, int i)
 {
 	int v = 0;

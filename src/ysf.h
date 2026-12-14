@@ -9,6 +9,9 @@ typedef struct {
 	// WIRES-X: the last answer from the node (YSFGateway / a WIRES-X node), from a Data FR transmission
 	uint32_t wx_seq, wx_node_id, wx_room; uint8_t wx_cmd, wx_status;	// status 0 offline, 1 busy, 2 not linked, 3 linked
 	char wx_node[11], wx_name[17];
+	// EA7JRS: the GPS position a Yaesu radio sent in this transmission (ysf_gps.c): gps_seq counts them
+	uint32_t gps_seq;
+	int32_t gps_lat, gps_lon; const char *gps_radio;
 } ysf_state_t;
 extern ysf_state_t ysf;
 void ysf_start(void);

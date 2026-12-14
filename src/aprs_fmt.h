@@ -76,6 +76,7 @@ int aprs_info_ack(const char *to, const char *id, int reject, char *info, int ma
 // a device from its tocall or Mic-E suffix (a short list of common ones; aprs-deviceid by OH7LZB has them all)
 const char *aprs_device(const char *tocall);
 // the symbol's name for the screen ("Car", "House"...)
+int aprs_group_addr(const char *to);	// BLN, NWS, SKY, CWA, ALL, QST, CQ: a group, never acknowledged
 const char *aprs_sym_name(char t, char c);
 // a symbol for an SSID, as aprs.org/aprs11/SSIDs.txt suggests (-9 a car, -7 a handheld, -8 a boat, ...)
 void aprs_sym_for_ssid(int ssid, char *t, char *c);

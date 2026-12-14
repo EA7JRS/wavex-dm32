@@ -3,6 +3,9 @@
 // WaveX DM-32: APRS (see aprs.h). The demodulator moved to afsk.c, the frames to ax25.c, the formats to aprs_fmt.c;
 // here: what the radio does with them. Defaults and limits follow the APRS LoRa+ tracker where they apply on 2 m FM.
 #include "aprs.h"
+// EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
+#include "inbox.h"
+extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
 #include "afsk.h"
 #include "port.h"
 #include "c7000.h"
@@ -232,9 +235,10 @@ static int pos_frame(uint8_t *f, int max)
 	aprs_pos_t q;
 	memset(&q, 0, sizeof q);
 	q.lat = gps.lat_e5; q.lon = gps.lon_e5;
+	gps_best(&q.lat, &q.lon);		// (EA7JRS: standing still, the averaged position)
 	int kmh = gps.speed_kmh10 / 10;
 	q.speed = kmh >= 3 ? kmh : -1;		// standing still: no course or speed (GPS wander)
-	q.course = kmh >= 3 ? (gps.course10 + 5) / 10 : -1;
+	q.course = kmh >= 3 && gps.hdg_conf ? (gps.hdg10 + 5) / 10 % 360 : -1;	// (EA7JRS: the filtered heading)
 	q.alt = aprs_cfg.alt && gps.fix && gps.alt_ok ? gps.alt_dm / 10 : APRS_NOALT;	// (only from a 3D fix)
 	if (aprs_cfg.sym && aprs_cfg.sym <= NSYMS) { q.sym_t = aprs_syms[aprs_cfg.sym - 1][0]; q.sym_c = aprs_syms[aprs_cfg.sym - 1][1]; }
 	else aprs_sym_for_ssid(saved.ssid, &q.sym_t, &q.sym_c);
@@ -282,6 +286,7 @@ static void st_update(const aprs_pkt_t *p, int kind)
 	strcpy(s->via, p->via);
 	if (p->via[0]) s->flags |= ST_DIGI; else s->flags &= (uint8_t)~ST_DIGI;
 	if (p->msg_cap) s->flags |= ST_MSG;
+	{ size_t l = strlen(s->call); if (l > 3 && !strcmp(s->call + l - 3, "-12")) s->flags &= (uint8_t)~ST_MSG; }	// -12: a one-way tracker, no messages to it
 	if (obj) { s->flags |= ST_OBJ; if (p->killed) s->flags |= ST_KILLED; else s->flags &= (uint8_t)~ST_KILLED; }
 	if (p->emergency) { if (!(s->flags & ST_EMERG)) strcpy(emerg_call, s->call); s->flags |= ST_EMERG; }	// (a new one: the alert)
 	else if (p->lat != APRS_NOPOS || p->type == AP_STATUS) s->flags &= (uint8_t)~ST_EMERG;			// its next report without it: over
@@ -324,8 +329,10 @@ int aprs_msg_send(const char *to, const char *text)
 	strncpy(m->call, to, 9);
 	for (int i = 0; m->call[i]; i++) if (m->call[i] >= 'a' && m->call[i] <= 'z') m->call[i] = (char)(m->call[i] - 32);
 	strncpy(m->text, text, sizeof m->text - 1);
-	msg_seq = (uint8_t)(msg_seq % 99 + 1);			// 01..99
-	m->id[0] = (char)('0' + msg_seq / 10); m->id[1] = (char)('0' + msg_seq % 10); m->id[2] = 0;
+	if (!aprs_group_addr(m->call)) {			// to a group: no number, no ack asked
+		msg_seq = (uint8_t)(msg_seq % 99 + 1);			// 01..99
+		m->id[0] = (char)('0' + msg_seq / 10); m->id[1] = (char)('0' + msg_seq % 10); m->id[2] = 0;
+	}
 	m->state = MS_SENDING; m->tries = 0; m->next_ms = now_ms;
 	changed = 1; msgs_changed();
 	return 1;
@@ -378,6 +385,7 @@ static void got_message(const aprs_pkt_t *p, const char *path)
 		aprs_msg_t *m = msg_add();
 		strcpy(m->call, p->src); memcpy(m->id, p->to, 5); m->id[5] = 0; strcpy(m->text, p->text); m->state = MS_BULLETIN;
 		changed = 1; msgs_changed();
+		if (inbox_add) inbox_add(IN_APRS, p->src, p->text);	// (EA7JRS)
 		return;
 	}
 	if (!is_me(p->to)) return;				// ("EA7JRS" when your SSID is 0)
@@ -392,6 +400,7 @@ static void got_message(const aprs_pkt_t *p, const char *path)
 	aprs_msg_t *m = msg_add();
 	strcpy(m->call, p->src); strcpy(m->id, p->id); strcpy(m->text, p->text); m->state = MS_GOT;
 	msg_new++; changed = 1; msgs_changed();
+	if (inbox_add) inbox_add(IN_APRS, p->src, p->text);	// (EA7JRS)
 	team_message(p->src, p->text);			// "ping" (answered with Answer queries on)
 }
 
@@ -459,6 +468,28 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 	}
 }
 
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): a Yaesu radio's position heard in C4FM (its GPS inside the voice): on
+// the list as a station, and for the group watch, as an APRS beacon would be. Its symbol by the model: a car for the
+// mobiles, a house for the FT-991A, a repeater for the DR-1X / DR-2X, a person for the handhelds
+void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const char *radio)
+{
+	char k[10]; int n = 0;
+	while (n < 9 && call[n] && call[n] != ' ') { k[n] = call[n]; n++; }
+	k[n] = 0;
+	if (!n) return;
+	station_t *s = st_get(k);
+	s->count++; hhmm(&s->hour, &s->minute); s->up_min = aprs_now_min(); s->kind = RXK_C4FM;
+	s->via[0] = 0; s->flags &= (uint8_t)~(ST_DIGI | ST_EMERG);
+	s->lat_e5 = lat_e5; s->lon_e5 = lon_e5; s->course = s->speed = -1; s->alt = -32768;
+	s->sym_t = '/';
+	s->sym_c = !radio ? '[' : radio[1] == 'T' && radio[2] == 'M' ? '>' : radio[0] == 'D' ? 'r' : !strcmp(radio, "FT-991A") ? '-' : '[';
+	char t[sizeof s->text]; char *p = t; const char *w = "C4FM ";
+	while (*w) *p++ = *w++;
+	for (w = radio ? radio : "Yaesu"; *w && p < t + sizeof t - 1; ) *p++ = *w++;
+	*p = 0; strcpy(s->text, t);
+	changed = 1;
+	team_heard(k);
+}
 void aprs_init(void)
 {
 	cfg_load();
@@ -687,7 +718,11 @@ void aprs_tick(uint32_t ms)
 		if (m->tries >= 5) { m->state = MS_FAILED; changed = 1; msgs_changed(); continue; }
 		n = aprs_info_msg(m->call, m->text, m->id, info, sizeof info);
 		n = frame(f, fmax, APRS_TOCALL, info, n, 1);
-		if (n && send(f, n)) { m->tries++; m->next_ms = now_ms + (30000u << (m->tries - 1)); changed = 1; }
+		if (n && send(f, n)) {
+			if (!m->id[0]) { m->state = MS_GROUP; msgs_changed(); }	// to a group: once
+			else { m->tries++; m->next_ms = now_ms + (30000u << (m->tries - 1)); }
+			changed = 1;
+		}
 		return;
 	}
 }

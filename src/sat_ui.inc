@@ -269,7 +269,7 @@ static void sat_page_point(int full, const look_t *L, double now)
 	char t[40], lab[12], *p;
 	const int cx = SAFE_W / 2, cy = 129, r = 72;
 	if (full) { gfx_round(CARD_X, 211, CARD_W, 80, 14, C_CARD, C_BG); sat_last = -1; }
-	int hdg = gps.have_course ? (gps.course10 + 5) / 10 % 360 : -1, moving = gps.fix && gps.speed_kmh10 > 0;
+	int hdg = gps.hdg_conf ? (gps.hdg10 + 5) / 10 % 360 : -1, moving = gps.fix && gps.speed_kmh10 > 0;	// (EA7JRS: the filtered heading)
 	int rot = moving && hdg >= 0 ? hdg : 0, az = (int)L->az % 360, up = L->el > 0;
 	int key = rot | (hdg + 1) << 9 | az << 18 | moving << 27 | up << 28;
 	if (key != sat_last) { sat_last = key; nav_dial(cx, cy, r, rot, hdg, moving, az, up); }
@@ -330,7 +330,7 @@ static void sats_key(int k)
 			sat_base = 0; trk_n = 0; sat_nxi = -1; sat_nx[0].state = sat_nx[1].state = 0;
 			sats_draw(); return;
 		}
-		if (list_key(k)) sats_draw();
+		list_key(k);
 		return;
 	}
 	look_t L;

@@ -2,10 +2,10 @@
 // ---- Tools and the extra tools: a scrolling Tools list; Signal graph, Tone scan, Morse; the repeater helpers
 // (reverse, talkaround) as Tools rows. Included by ui.c after the lists.
 
-enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_WIRESX, T_GW, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_DMRCHK, T_ABOUT, NTOOL };
+enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, NTOOL };
 static const char *const tool_name[NTOOL] = { "Signal graph", "Tone scan", "Reverse", "Talkaround", "Morse",
-	"S-meter", "Waypoints", "DTMF dialer", "WIRES-X", "Reflectors", "SSDV images", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
-	"DMR check", "About WaveX" };
+	"S-meter", "Waypoints", "DTMF dialer", "SSDV images", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
+	"About WaveX" };	// (EA7JRS: WIRES-X, Reflectors and DMR check are in the DV tile)
 static void tool_row(int i, char *a, char *b)
 {
 	put_s(a, tool_name[i]);
@@ -22,13 +22,30 @@ static void tools_draw(void)
 	list_draw("Tools", t);
 }
 
+// ---- EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the DV home tile gathers the digital voice apps: P25 trunking,
+// the reflectors, WIRES-X rooms and the DMR check. Back from each goes back to DV, on its row ----
+static const struct { const char *name, *what; uint8_t app; } dv_apps[4] = {
+	{ "P25 trunking", "Systems, talk groups, NAC", A_P25 }, { "Reflectors", "M17, D-STAR, YSF, DMR rooms", A_GW },
+	{ "WIRES-X", "C4FM rooms", A_WIRESX }, { "DMR check", "Your ID on the air", A_DMRCHK } };
+static void dvapp_row(int i, char *a, char *b) { put_s(a, dv_apps[i].name); put_s(b, ">"); }
+static void dvapps_draw(void)
+{
+	if (lst_row != dvapp_row || lst_n != 4) list_set(4, 0, dvapp_row);
+	list_draw("Digital", dv_apps[lst_i < 4 ? lst_i : 0].what);
+}
+static void dvapps_back(int app)	// back from one of DV's apps: DV, on that app's row
+{
+	int i = 0; while (i < 3 && dv_apps[i].app != app) i++;
+	open_app(A_DV); list_set(4, i, dvapp_row); dvapps_draw();
+}
+
 // ---- Reference: pages of radio facts to look up in the field. Up/Down scroll, P1/P2 page ----
 static const char *const ref_title[] = { "Phonetic alphabet", "Q codes", "2 m band (US)", "70 cm band (US)", "GMRS / FRS", "Signal reports", "Weather radio", "Common tones" };
 static const char *const ref_text[] = {
 	"A Alfa      N November\nB Bravo     O Oscar\nC Charlie   P Papa\nD Delta     Q Quebec\nE Echo      R Romeo\nF Foxtrot   S Sierra\nG Golf      T Tango\nH Hotel     U Uniform\nI India     V Victor\nJ Juliett   W Whiskey\nK Kilo      X X-ray\nL Lima      Y Yankee\nM Mike      Z Zulu",
 	"QRM  interference\nQRN  static, noise\nQRO  more power\nQRP  low power\nQRT  stopping\nQRZ  who is calling?\nQSB  signal fading\nQSL  received, confirm\nQSO  a contact\nQSY  change frequency\nQTH  location",
 	"144.00-144.10  CW, weak\n144.10-144.30  SSB\n144.39  APRS\n145.10-145.50  rpt, -600k\n145.80  ISS, satellites\n146.52  national simplex\n146.61-147.00  rpt, -600k\n147.00-147.39  rpt, +600k\nSimplex: 146.40-146.58",
-	"420-432  ATV, links\n432.10  SSB, weak signal\n435-438  satellites\n440-445  repeaters\n  input +5 MHz above\n  (Auto offset sets it)\n446.00  national simplex\n441.00  DMR simplex",
+	"420-432  ATV, links\n432.10  SSB, weak signal\n435-438  satellites\n440-445  repeaters\n  input +5 MHz above\n  (ARS sets it)\n446.00  national simplex\n441.00  DMR simplex",
 	"1-7  462.5625-.7125\n  5 W, shared with FRS\n8-14  467.5625-.7125\n  0.5 W, narrow\n15-22  462.550-.725\n  50 W, repeater outputs\nRepeater input +5 MHz\nGMRS needs a licence\n(FCC, no test, 10 years)",
 	"R  readability 1-5\n  1 unreadable, 5 perfect\nS  strength 1-9\n  S9 = -73 dBm (HF),\n  -93 dBm (VHF/UHF)\nT  tone 1-9 (CW)\n59  a perfect phone report\n599  a perfect CW report",
 	"NOAA weather radio\n1  162.550   5  162.450\n2  162.400   6  162.500\n3  162.475   7  162.525\n4  162.425\nThe Weather app shows\nwhich one is strongest",
@@ -64,7 +81,7 @@ static void ref_key(int k)
 	else return;
 	ref_draw();
 }
-// ---- CB: the 40 US channels, receive only (the radio may not transmit there), AM like most CB traffic ----
+// ---- CB: the 40 US channels, receive only (the radio may not transmit there), AM like most CB traffic; # AM / FM ----
 static const uint16_t cb_khz[40] = { 26965, 26975, 26985, 27005, 27015, 27025, 27035, 27055, 27065, 27075, 27085, 27105, 27115,
 	27125, 27135, 27155, 27165, 27175, 27185, 27205, 27215, 27225, 27255, 27235, 27245, 27265, 27275, 27285, 27295, 27305,
 	27315, 27325, 27335, 27345, 27355, 27365, 27375, 27385, 27395, 27405 };	// (23 sits between 25 and 26)
@@ -85,7 +102,13 @@ static void cb_row(int i, char *a, char *b)
 }
 static int cb_i = 18;
 static void cb_open(void) { list_set(40, cb_i, cb_row); }
-static void cb_draw(void) { int r = settings[SET_CBREG].v; list_draw("CB radio", r == 1 || r == 3 || r == 4 ? "OK: listen (FM, receive only)" : "OK: listen (AM, receive only)"); }
+static void cb_draw(void) { list_draw(cb_is_fm() ? "CB radio  FM" : "CB radio  AM", cb_is_fm() ? "OK: listen (receive only)  #: AM" : "OK: listen (receive only)  #: FM"); }
+static void cb_mod_toggle(void)		// EA7JRS: # in the list: AM <-> FM, kept (x[45] bits 3-4) until the CB band changes
+{
+	xbits_set(45, 3, 2, cb_is_fm() ? 1u : 2u); settings_dirty(); cb_apply();
+	radio_retune();			// on a CB channel now: heard the new way at once
+	cb_draw(); toast(cb_is_fm() ? "CB in FM" : "CB in AM");
+}
 
 // ---- Clone to radio: this radio's settings and channels to another WaveX DM-32 over a radio-to-radio cable ----
 static void clone_draw(void)
@@ -206,7 +229,7 @@ static void waypt_draw(int full)
 	int32_t la = have ? wp_get(wp_i, 0) : 0, lo = have ? wp_get(wp_i, 1) : 0;
 	uint32_t m = have && fix ? geo_metres_e5(gps.lat_e5, gps.lon_e5, la, lo) : 0;
 	int there = have && fix && m < 30, b = have && fix && !there ? wp_bearing(la, lo) : -1;
-	int course = fix && gps.speed_kmh10 >= 30 ? (gps.course10 + 5) / 10 % 360 : -1;	// moving: your course as a thin line
+	int course = fix && gps.speed_kmh10 >= 30 && gps.hdg_conf ? (gps.hdg10 + 5) / 10 % 360 : -1;	// moving: your course as a thin line
 	uint32_t key = (uint32_t)wp_i | (uint32_t)have << 2 | (uint32_t)fix << 3 | (uint32_t)there << 4 | (uint32_t)(b + 1) << 5 | (uint32_t)(course + 1) << 14;
 	if (full) {
 		app_title("Waypoints");
@@ -255,7 +278,7 @@ static void waypt_key(int k)
 {
 	if (k >= K_1 && k <= K_3) wp_i = k - K_1;
 	else if (k == K_P1 || k == K_P2 || k == K_UP || k == K_DOWN) wp_i = (wp_i + (k == K_P2 || k == K_DOWN ? 1 : NWP - 1)) % NWP;
-	else if (k == K_OK) { if (!gps.fix) { toast("No GPS fix yet"); return; } wp_set(wp_i, gps.lat_e5, gps.lon_e5); toast("Saved here"); }
+	else if (k == K_OK) { if (!gps.fix) { toast("No GPS fix yet"); return; } int32_t la, lo; gps_best(&la, &lo); wp_set(wp_i, la, lo); toast(gps.avg_n >= 10 ? "Saved here (averaged)" : "Saved here"); }	// (EA7JRS: standing still, the average)
 	else if (k == K_STAR) { wp_set(wp_i, 0, 0); toast("Deleted"); }
 	else if (k == K_HASH) { if (!wp_have(wp_i)) { toast("Empty: OK saves here"); return; } char n[8] = "Point "; n[6] = (char)('1' + wp_i); n[7] = 0; nav_goto(2, n, wp_get(wp_i, 0), wp_get(wp_i, 1)); return; }
 	else return;

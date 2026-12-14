@@ -3,7 +3,9 @@
 #include <stdint.h>
 
 void board_init(void);
-typedef struct { uint32_t magic, pc; uint8_t vec, quick, wd_quick, fresh; uint16_t count; } crash_t;
+// EA7JRS: stack_low: the least stack ever left over (bytes; 0xFFFF none under STACK_WARN), kept over a restart like the crash
+typedef struct { uint32_t magic, pc; uint8_t vec, quick, wd_quick, fresh; uint16_t count, stack_low; } crash_t;
+#define STACK_WARN 256			// EA7JRS: less stack than this ever left over: noted (main.c stack_watch)
 #define CRASH_MAGIC 0xC4A5410Bu
 extern crash_t crash_log;		// 1.1: the last crash (kept over the restart)
 void board_cpuid(uint32_t w[4]);	// EA7JRS: the CPU's ID words (cr<13, 0>, read four times), to see which C-SKY core this is

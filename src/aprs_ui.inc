@@ -71,7 +71,10 @@ static int aprs_sym(int x, int y, char t, char c, color_t bg)	// top left corner
 	}
 	return 1;
 }
-static void aprs_row_icon(int i, int x, int y, color_t bg) { if (i < nstations) aprs_sym(x, y, stations[i].sym_t, stations[i].sym_c, bg); }
+static void aprs_row_icon(int i, int x, int y, color_t bg)
+{
+	if (i >= nstations || !aprs_sym(x, y, stations[i].sym_t, stations[i].sym_c, bg)) gfx_fill(x, y, APRS_SYM_N, APRS_SYM_N, bg);
+}
 
 // ---- the list ----
 static void aprs_row(int i, char *a, char *b)
@@ -255,7 +258,7 @@ static void aprs_info_draw(void)
 		aprs_put_qsy(t, &q); aprs_info_line(&y, "QSY", t);
 		if (q.range_km && !st->phg_km) { int u = ui_units(), km = q.range_km; p = put_s(t, "about "); p = put_u(p, (uint32_t)(u == 2 ? (km * 621 + 500) / 1000 : u == 1 ? (km * 540 + 500) / 1000 : km), 1, ' '); put_s(p, unit_dist[u]); aprs_info_line(&y, "Range", t); }
 	  } }
-	p = put_s(t, st->via[0] ? st->via : "direct"); p = put_s(p, "  "); put_s(p, st->kind == RXK_FX25 ? "FX.25" : st->kind == RXK_IL2P ? "IL2P" : "AX.25");
+	p = put_s(t, st->via[0] ? st->via : "direct"); p = put_s(p, "  "); put_s(p, st->kind == RXK_FX25 ? "FX.25" : st->kind == RXK_IL2P ? "IL2P" : st->kind == RXK_C4FM ? "C4FM" : "AX.25");
 	aprs_info_line(&y, "Heard", t);
 	p = aprs_put_when(t, st->hour, st->minute, st->up_min); p = put_s(p, "  x"); put_u(p, st->count, 1, ' ');
 	aprs_info_line(&y, "Last", t);
@@ -278,7 +281,7 @@ static const char *aprs_msg_cap(const aprs_msg_t *m, char *t)
 	if (m->state == MS_GOT) { p = put_s(p, "From "); p = put_s(p, m->call); p = put_s(p, " "); aprs_put_hm(p, m->hour, m->minute); return t; }
 	p = put_s(p, "To "); p = put_s(p, m->call); p = put_s(p, " ");
 	if (m->state == MS_SENDING) { p = put_s(p, "sending "); p = put_u(p, m->tries, 1, ' '); put_s(p, "/5"); }
-	else put_s(p, m->state == MS_ACKED ? "delivered" : m->state == MS_REJECTED ? "rejected" : "not delivered");
+	else put_s(p, m->state == MS_ACKED ? "delivered" : m->state == MS_REJECTED ? "rejected" : m->state == MS_GROUP ? "sent (group)" : "not delivered");
 	return t;
 }
 static void aprs_msgs_draw(int full)
@@ -867,7 +870,7 @@ static void aprs_key(int k)
 			if (lst_i == ASU_FEC) { toast(aprs_cfg.fec == FEC_AX25 ? "Plain AX.25: every APRS radio reads it" : aprs_cfg.fec == FEC_IL2P ? "IL2P: only IL2P stations read it" : "FX.25: AX.25 radios still read it"); }
 			return;
 		}
-		if (list_key(k)) aprs_setup_draw();
+		list_key(k);
 		return;
 	}
 	// the list
@@ -880,7 +883,7 @@ static void aprs_key(int k)
 	if (k == K_HASH) { saved.beacon = (uint8_t)((saved.beacon + 1) % 6); settings_dirty(); aprs_draw(); return; }
 	if (k == K_P2) { const char *w = radio_beacon(); aprs_draw(); toast(w); return; }
 	if (k == K_OK && lst_n) { aprs_info_i = lst_i; aprs_v = AV_INFO; aprs_draw(); return; }
-	if (list_key(k)) aprs_draw();
+	list_key(k);
 }
 
 // a message came in with the messages not on the screen: a banner (as Text's)

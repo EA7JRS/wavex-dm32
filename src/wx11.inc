@@ -128,7 +128,7 @@ static uint32_t ed_parse_mhz(const char *b)	// "14652" -> 146.520 MHz; "*" is th
 }
 static void ed_row(int i, char *a, char *b)
 {
-	put_s(a, ef_label[i]);
+	put_s(a, i == EF_TG && ed_c.digital == 6 ? "DG-ID" : ef_label[i]);	// a YSF channel's DG-ID, sent with it
 	if (ed_typing && i == lst_i) { char *p = put_s(b, ed_buf); put_s(p, "_"); return; }
 	switch (i) {
 	case EF_NAME: put_s(b, ed_c.name); break;
@@ -138,7 +138,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_WIDE: put_s(b, ed_c.wide ? "Wide" : "Narrow"); break;
 	case EF_RXT: put_tone(b, ed_c.rx_tone); break;
 	case EF_TXT: put_tone(b, ed_c.tx_tone); break;
-	case EF_TG: put_u(b, ed_c.tg, 1, ' '); break;
+	case EF_TG: if (ed_c.digital == 6 && (!ed_c.tg || ed_c.tg > 99)) put_s(b, "Radio's"); else put_u(b, ed_c.tg, ed_c.digital == 6 ? 2 : 1, '0'); break;
 	case EF_CC: put_u(b, ed_c.cc, 1, ' '); break;
 	case EF_TS: put_s(b, ed_c.ts == 2 ? "2" : "1"); break;
 	case EF_GRP: put_s(b, ed_c.group ? "Group" : "Private"); break;
@@ -172,7 +172,7 @@ static void ched_commit_typing(void)
 		return;
 	}
 	uint32_t v = 0; for (int i = 0; ed_buf[i]; i++) v = v * 10 + (uint32_t)(ed_buf[i] - '0');
-	if (f == EF_TG) ed_c.tg = v > 16777215 ? 16777215 : v;
+	if (f == EF_TG) ed_c.tg = ed_c.digital == 6 ? (v > 99 ? 99 : v) : v > 16777215 ? 16777215 : v;	// (YSF: the DG-ID, 0 the radio's)
 	if (f == EF_CC) ed_c.cc = (uint8_t)(v > 15 ? 15 : v);
 }
 static void ched_leave(int save)
@@ -194,7 +194,7 @@ static void ched_key(int k)
 	int f = lst_i;
 	if (k == K_BACK) { if (ed_typing) { int n = (int)strlen(ed_buf); if (n) ed_buf[n - 1] = 0; else ed_typing = 0; list_row(f); return; } ched_leave(1); return; }
 	if (k == K_STAR && !ed_typing) { ched_leave(0); toast("Not changed"); return; }
-	if (k == K_UP || k == K_DOWN) { ched_commit_typing(); if (list_key(k)) ched_draw(); else list_row(f); return; }
+	if (k == K_UP || k == K_DOWN) { ched_commit_typing(); list_key(k); return; }
 	if (ed_typing && k == K_OK) { ched_commit_typing(); list_row(f); return; }
 	if (k >= K_0 && k <= K_9) {
 		if (f == EF_NAME) { if (!ed_typing) { ed_typing = 1; ed_buf[0] = 0; mt_tap = -1; } multitap(ed_buf, 13, k); list_row(f); return; }
@@ -468,7 +468,9 @@ static void fcount_draw(int full)
 #include "vor.inc"	// Tools > VOR
 
 // ---- 1.1: typing a custom repeater offset (kHz, # for + / -) or a custom DMR talk group, from Settings ----
+// (1.3: the UTC offset; 1.5.1 (GitHub #111): kind 4, the APRS frequency, six digits, 144630 = 144.630 MHz)
 static int ne_kind; static uint32_t ne_val; static int ne_neg;
+static int ne_nd, ne_fresh;		// kind 4: the digits typed so far; the one shown is replaced by the first digit
 // 1.5 (GitHub #75): the UTC offset also steps with Up / Down through the offsets in use (whole hours, :30 and :45), and
 // the local time it gives shows as it changes
 static const int16_t utc_offs[] = { -720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60, 0, 60, 120, 180,
@@ -478,11 +480,16 @@ static void ne_set_minutes(int m) { ne_neg = m < 0; if (m < 0) m = -m; ne_val = 
 static void nument_draw(void)
 {
 	char t[32], *p;
-	app_title(ne_kind == 1 ? "Custom offset" : ne_kind == 3 ? "UTC offset" : "Talk group");
+	app_title(ne_kind == 1 ? "Custom offset" : ne_kind == 3 ? "UTC offset" : ne_kind == 4 ? "APRS frequency" : "Talk group");
 	gfx_round(CARD_X, 70, CARD_W, 110, 14, C_CARD, C_BG);
 	p = t;
 	if (ne_kind == 1) { *p++ = ne_neg ? '-' : '+'; p = put_u(p, ne_val / 1000, 1, ' '); *p++ = '.'; p = put_u(p, ne_val % 1000, 3, '0'); put_s(p, " MHz"); }
 	else if (ne_kind == 3) { p = put_s(p, "UTC"); *p++ = ne_neg ? '-' : '+'; p = put_u(p, ne_val / 100, 1, ' '); *p++ = ':'; put_u(p, ne_val % 100, 2, '0'); }	// hours:minutes
+	else if (ne_kind == 4) {		// "144.6__ MHz": the digits so far, the rest to come
+		char d[7]; uint32_t v = ne_val; for (int k = ne_nd - 1; k >= 0; k--) { d[k] = (char)('0' + v % 10); v /= 10; }
+		for (int k = 0; k < 6; k++) { if (k == 3) *p++ = '.'; *p++ = k < ne_nd ? d[k] : '_'; }
+		put_s(p, " MHz");
+	}
 	else { if (ne_val) put_u(p, ne_val, 1, ' '); else put_s(p, "_"); }
 	gfx_text_c(&f_big, SAFE_W / 2, ne_kind == 3 ? 82 : 104, t, C_TEXT, C_CARD);
 	if (ne_kind == 3) {
@@ -495,6 +502,10 @@ static void nument_draw(void)
 		} else gfx_text_c(&f_small, SAFE_W / 2, 126, "No time yet (GPS)", C_DIM, C_CARD);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 152, "Up Dn: change   or type 545 = 5:45", C_DIM, C_CARD);
 	}
+	else if (ne_kind == 4) {
+		gfx_text_c(&f_tiny, SAFE_W / 2, 136, "Type 144630 for 144.630 MHz", C_DIM, C_CARD);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 154, "144.000 to 148.000 MHz", C_DIM, C_CARD);
+	}
 	else gfx_text_c(&f_tiny, SAFE_W / 2, 150, ne_kind == 1 ? "Type kHz: 7600 = 7.6 MHz" : "Any DMR talk group number", C_DIM, C_CARD);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 262, ne_kind == 1 || ne_kind == 3 ? "#: + / -   OK: save   Back: delete" : "OK: save   Back: delete", C_DIM, C_BG);
 }
@@ -503,11 +514,24 @@ static void nument_open(int kind)
 	ne_kind = kind;
 	if (kind == 1) { int32_t o = custom_offs(); ne_neg = o < 0; ne_val = (uint32_t)(o < 0 ? -o : o) / 1000; }
 	else if (kind == 3) { int m = tz_custom(); ne_neg = m < 0; if (m < 0) m = -m; ne_val = (uint32_t)(m / 60 * 100 + m % 60); }
+	else if (kind == 4) { uint32_t k = aprs_custom_khz(); ne_val = k ? k : radio_aprs_hz() / 1000; ne_nd = 6; ne_fresh = 1; }	// the one in use to start
 	else ne_val = custom_tg();
 	screen = S_APP; app_id = A_NUMENT; nument_draw();
 }
 static void nument_key(int k)
 {
+	if (ne_kind == 4) {		// 1.5.1 (#111): the APRS frequency
+		if (k >= K_0 && k <= K_9) { if (ne_fresh) ne_val = 0, ne_nd = 0, ne_fresh = 0; if (ne_nd < 6) { ne_val = ne_val * 10 + (uint32_t)(k - K_0); ne_nd++; } nument_draw(); return; }
+		if (k == K_BACK && ne_nd) { ne_val /= 10; ne_nd--; ne_fresh = 0; nument_draw(); return; }
+		if (k == K_OK) {		// 4 or 5 digits are the rest zero: 14463 is 144.630
+			uint32_t v = ne_val; for (int d = ne_nd; d < 6; d++) v *= 10;
+			if (ne_nd < 4 || v < 144000 || v > 148000) { toast("144.000 to 148.000 MHz"); return; }
+			aprs_custom_set(v); settings_dirty(); settings_apply(SET_APRSF); nument_want = 0; toast("APRS frequency saved");
+		} else if (k != K_BACK) return;
+		if (settings[SET_APRSF].v == APRS_CUSTOM && !aprs_custom_khz()) { settings[SET_APRSF].v = aprsf_last; settings_apply(SET_APRSF); }	// left with none: the list's again
+		screen = S_SETTINGS; settings_draw();
+		return;
+	}
 	if (k >= K_0 && k <= K_9) { uint32_t m = ne_kind == 1 ? 99999 : ne_kind == 3 ? 1400 : 16777215; uint32_t v = ne_val * 10 + (uint32_t)(k - K_0); if (v <= m) ne_val = v; nument_draw(); return; }
 	if (k == K_HASH && (ne_kind == 1 || ne_kind == 3)) { ne_neg = !ne_neg; nument_draw(); return; }
 	if ((k == K_UP || k == K_DOWN) && ne_kind == 3) {	// 1.5: the next offset in use, up or down

@@ -69,6 +69,8 @@ uint32_t radio_step_hz(void);
 void radio_set_step(uint32_t hz);
 void radio_set_wide(int w);		// VFO bandwidth
 int radio_wide(void);
+int radio_rpt_ok_take(void);		// 1 once after "Repeater answered"
+int radio_rpt_fail_take(void);		// 1 once after "Repeater didn't answer"
 void radio_tone_find(int on);		// the flat audio to tonefind.c (the Tone app); no voice while it is on
 void radio_set_tone(uint16_t tone);	// the VFO's transmit tone or code (CTCSS 0.1 Hz or DCS 0x8000 | code)
 void radio_set_rtone(uint16_t tone);	// 1.2.1: and the one it listens for
@@ -81,6 +83,7 @@ int radio_sending_data(void);		// 1.5: a data transmission (a text, a reply, a p
 int radio_region(void);
 void radio_set_offset(int32_t hz);
 int radio_vfo_extras(void);		// 1.3: 1 the VFO has an offset, 2 a tone or code (to send or to listen for)
+void radio_cat_tune(uint32_t rx, uint32_t tx);	// CAT: the VFO on rx, transmitting on tx (kept 20 s after the last change)
 void radio_split(uint32_t rx, uint32_t tx, uint16_t tone);	// VFO split (satellites)	// VFO repeater offset (TX = RX + offset)
 uint32_t radio_tx_hz(void);
 void radio_repeater_mode(int m);	// 0 normal, 1 reverse, 2 talkaround
@@ -121,7 +124,13 @@ int radio_scanning(void);
 void radio_force_fm(int on);		// EA7JRS: FM on the frequency while an app decodes its audio (no digital mode, dual watch, scan)
 void radio_dual(int on);
 int radio_dual_on(void);
-void radio_set_b(uint32_t hz, const char *name, int am);
+void radio_set_b_side(int vfo, int z, int i, uint32_t hz, int mode);	// the other side: a channel, or the VFO on hz in mode (Settings > Mode)
+int radio_on_b(void);			// dual watch has side B on the receiver now
+void radio_b_back(void);		// a key pressed: side A on the receiver again
+void radio_chan_tg(uint32_t tg);	// a talk group called on the DMR channel in use (0: the channel's own)
+void radio_chan_call(uint32_t id, int group);	// 1.6: an ID or talk group called on the DMR channel or DMR VFO in use (group 0: private)
+int radio_dmr_in_use(void);		// 1.6: on a DMR channel or the VFO in DMR
+int radio_chan_dmr(void);		// on a DMR channel (not the VFO)
 
 // Band scope: n samples of the signal around the frequency, step apart
 #define SCOPE_N 41
@@ -183,8 +192,12 @@ void radio_text_listen(int on);		// the Text app open: listen for WaveX texts he
 int radio_text_send(const char *t);
 int radio_mem_add(const char *name, uint32_t rx, uint32_t tx, uint16_t rxt, uint16_t txt, int wide);
 int radio_share_position(void);
+void radio_set_c4fm_gps(int on);	// EA7JRS: Share GPS: our position in C4FM transmissions too, as a Yaesu sends it
 int radio_ysf_wx(int cmd, uint32_t room);
 int radio_digital(void);			// the channel's digital mode: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
+int radio_dgid_sent(int *from);	// the YSF DG-ID sent now; from 0 as heard, 1 Reflectors, 2 the channel's, 3 typed on this channel
+void radio_dgid_typed(int d);		// a DG-ID typed in Reflectors (-1: as heard); it beats the channel's until another channel
+int radio_dgid_cmd(void);		// the DG-ID of a WIRES-X command (00 on a channel with its own: YSFGateway)
 int radio_dstar_via(char rpt1[9], char rpt2[9]);	// D-STAR through a gateway: its RPT1 / RPT2 (0: direct)
 int radio_gw_send(const char *s, uint32_t n);
 void radio_ssdv(int baud);		// the SSDV app: FSK images from the flat audio at 4800 / 2400 Bd, 0 off (EA7JRS)	// a gateway command: PTT with s (D-STAR UR, M17 destination) or n (TG / ID)

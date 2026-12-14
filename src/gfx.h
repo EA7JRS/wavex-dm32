@@ -74,8 +74,10 @@ color_t gfx_blend(color_t fg, color_t bg, unsigned a16);
 // so the panel never shows it cleared and half drawn. Each text at (x, y), in the visible area's coordinates; the parts
 // outside the rectangle are cut. A text over another is blended over it
 typedef struct { const font_t *f; int16_t x, y; color_t fg; const char *s; } gfx_item_t;
+void gfx_text_row(color_t *row, int x, int y, int w, const gfx_item_t *it, int n);
 void gfx_text_panel(int x, int y, int w, int h, color_t bg, const gfx_item_t *it, int n);
 void gfx_text_round(int x, int y, int w, int h, int r, color_t c, color_t bg, const gfx_item_t *it, int n);	// the same on a round-cornered c, in bg
 void gfx_round_row(color_t *row, int w, int r, int i, color_t c, color_t bg);	// row i from the top (or bottom) of a w-wide gfx_round
+void gfx_round_row_over(color_t *row, int w, int r, int i, color_t c);
 void gfx_row(int x, int y, const color_t *px, int w);			// a row of pixels made in RAM
 void gfx_text_box(const font_t *f, int x, int y, int w, int h, int tx, int ty, const char *s, color_t fg, color_t bg);	// one text, at (x + tx, y + ty)

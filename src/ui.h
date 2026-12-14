@@ -37,6 +37,9 @@ typedef struct {
 	uint8_t wide, am, scan, dual;	// dual: 1 on, 2 listening to B
 	uint8_t vox;			// 1.2: the transmission was keyed by VOX (the home screen says so)
 	uint8_t blocked;		// 1.3: a signal is here without the tone or code listened for (muted): the home screen says so
+	uint16_t b_tone;		// the other side's receive tone or code
+	uint8_t b_cc, b_ts;		// and its DMR colour code and slot
+	uint32_t b_tg;			// and talk group
 } radio_view_t;
 
 extern radio_view_t rv;
@@ -44,6 +47,7 @@ extern radio_view_t rv;
 void ui_init(void);
 void ui_key(int key);
 void ui_refresh(void);			// redraw the screen (a change made from the cable)		// a key press
+int ui_cat_mode(int v);			// CAT: the VFO's mode (0 FM, 9 SSB, 10 AM)
 void ui_knob(int dir);		// the channel knob: +1 one step clockwise, -1 back
 void ui_redraw(void);		// the whole screen
 void ui_tick(uint32_t ms);	// time passes: clock, GPS, toasts
@@ -62,3 +66,4 @@ void ui_ptt(int down);		// PTT pressed / released	// every key as it is held (th
 void ui_crypt_apply(void);		// the DMR privacy settings to the call stack
 void ui_reapply(void);			// settings changed from the PC: the keys and signalling to the radio
 void ui_clean_start(void);		// 1.3, a personal build kept clean (WAVEX_NORPT) only: the VFO's offset, tone and code off
+void ui_notes(int *txt, int *calls);	// 1.6 (the PC simulator's tests): DMR texts not read, private calls not answered

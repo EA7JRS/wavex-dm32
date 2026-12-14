@@ -2,6 +2,9 @@
 // WaveX DM-32: D-STAR DV (dstar.h). From the JARL specification; DM32-nxdn-p25's dv_frame.c (GPL-3.0, lyra XE1POC) was
 // the reference for the header interleave (24 rows, rows 0-11 one bit longer) and the bit orders.
 #include "dstar.h"
+// EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
+#include "inbox.h"
+extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
 #include "fsk4.h"
 #include "voice.h"
 #include "board.h"
@@ -68,10 +71,14 @@ int dstar_header_decode(const uint8_t a0[83], uint8_t h[41])
 }
 
 // ---- the voice codec ----
-static mbe2400_state_t ds, es; static mbe_params_t dp, ep; static mbe_state_t ms; static mbe_frame_t fprev, fcur;
-static int32_t dbuf[MBE_BUF_WORDS]; static mbe_est_state_t est;
-static const mbe2400_mem_t dmem = { &ds, &dp, { &ms, &fprev, &fcur, dbuf } };
-static const mbe2400_enc_mem_t emem = { &es, &est, &ep, dbuf };	// the scratch shared: never both at once
+// (EA7JRS: the coder's memory in the shared digital voice RAM, dvmem.h)
+#include "dvmem.h"
+struct dsmem { int32_t dbuf[MBE_BUF_WORDS]; mbe2400_state_t ds, es; mbe_params_t dp, ep; mbe_state_t ms; mbe_frame_t fprev, fcur; mbe_est_state_t est; };
+_Static_assert(sizeof(struct dsmem) <= DVMEM_N, "dvmem");
+#define DM ((struct dsmem *)dvmem)
+static const mbe2400_mem_t dmem = { &DM->ds, &DM->dp, { &DM->ms, &DM->fprev, &DM->fcur, DM->dbuf } };
+static const mbe2400_enc_mem_t emem = { &DM->es, &DM->est, &DM->ep, DM->dbuf };	// the scratch shared: never both at once
+static void dec_take(void) { dvmem_owner = DV_DSTAR; mbe2400_dec_init(&dmem); }
 
 // ---- receive: the 4FSK path with two levels; chunks of a third of a superframe (672 bits), the data sync at the
 // start of the first ----
@@ -102,26 +109,49 @@ static void slow(const uint8_t *b, int fr)	// the slow data of frame fr (1..20):
 	} else if (type == 4 && n < 4) {	// the text message, 5 characters a block
 		for (int i = 0; i < 5; i++) dstar.text[5 * n + i] = (char)(blk[1 + i] >= 32 && blk[1 + i] < 127 ? blk[1 + i] : ' ');
 		dstar.text[20] = 0; txt_have |= (uint8_t)(1 << n);
+		if (txt_have == 0x0F && inbox_add) inbox_add(IN_DSTAR, dstar.my, dstar.text);	// (EA7JRS: the whole message)
 	}
 }
+#ifdef DSTAR_TEST
+void dstar_test_voice(const uint8_t *v);	// tests/dstar_air_test.c: the frame as it goes to the vocoder
+#endif
 static void voice_bits(int from)
 {
 	if (vq_h - vq_t >= VQ3) return;
 	uint8_t *v = vq[vq_h % VQ3]; memset(v, 0, 9);
 	for (int i = 0; i < 72; i++) pl(v, i, gl(sfb, from + i));
+#ifdef DSTAR_TEST
+	dstar_test_voice(v);
+#endif
 	WX_SYNC(); vq_h++;
 }
 static int confirmed;
+static uint8_t noisy, faded;	// 1.6: voice frames in a row the error correction all but gave up on; the voice stopped by them
+// 1.6: D-STAR's end pattern where the next frame would be, as dstartx sends it (55 55 55 55 C8 7A, least significant
+// bit first: 32 bits of 1010, then 0001 0011 0101 1110); four of the 48 may be wrong
+static int is_end(int at)
+{
+	static const uint8_t e[6] = { 0x55, 0x55, 0x55, 0x55, 0xC8, 0x7A };
+	int bad = 0;
+	for (int i = 0; i < 48 && bad <= 4; i++) bad += gl(sfb, at + i) != ((e[i >> 3] >> (i & 7)) & 1);
+	return bad <= 4;
+}
 static void frame(const int8_t *s, int n)
 {
-	if (fsk4_syncs != lock_n) { lock_n = fsk4_syncs; chunk = 0; confirmed = 0; }
+	if (fsk4_syncs != lock_n) { lock_n = fsk4_syncs; chunk = 0; confirmed = 0; noisy = 0; faded = 0; }
 	// noise matches the 24-symbol sync now and then: nothing plays until a second sync turns up a superframe later
-	if (chunk == 2 && fsk4_next_ok) confirmed = 1;
+	// (EA7JRS: a sync found in full, not a weak one where it must be). 1.6: after noise stopped the voice, with the lock
+	// still held, a weak one where it must be brings it back (a full one is slow to come on a poor signal)
+	if (chunk == 2 && (fsk4_next_ok == 1 || (fsk4_next_ok == 2 && faded))) { if (!confirmed) noisy = 0; confirmed = 1; faded = 0; }
 	for (int i = 0; i < 672; i++) pl(sfb, 672 * chunk + i, s[i] > 0);
-	if (chunk == 0 && confirmed) { dstar.active = 1; last_t = board_ticks(); }
-	int lo = 672 * chunk, hi = lo + 672;
+	int lo = 672 * chunk, hi = lo + 672, end_at = -1;
+	// 1.6: the call's end pattern in this chunk (where a frame would start): the frames before it play, then the call
+	// stops at once. It went on through four missed superframes, the noise played as voice: a burble after every PTT up
+	if (confirmed) for (int f = 1; f <= 21 && end_at < 0; f++) { int at = 24 + 96 * (f - 1); if (at >= lo && at < hi && is_end(at)) end_at = at; }
+	if (chunk == 0 && confirmed && end_at < 0) { dstar.active = 1; last_t = board_ticks(); }
 	for (int f = 1; f <= 21; f++) {		// 21: frame 0's voice of the next superframe, just before its sync
 		int at = 24 + 96 * (f - 1);
+		if (end_at >= 0 && at >= end_at) { confirmed = 0; dstar.active = 0; fsk4_resync(); return; }	// 1.6: over; hunt for the next
 		if (at >= lo && at < hi && confirmed) voice_bits(at);
 		if (f <= 20 && at + 72 >= lo && at + 72 < hi) { uint8_t b[3] = { 0 }; for (int i = 0; i < 24; i++) pl(b, i, gl(sfb, at + 72 + i)); slow(b, f); }
 	}
@@ -129,21 +159,27 @@ static void frame(const int8_t *s, int n)
 	chunk = (chunk + 1) % 3;		// counted from the lock (a pattern like the sync can turn up in voice bits)
 	(void)n;
 }
-static fsk4_cfg_t cfg = { 5, sync_syms, 24, 672, frame, 0, 0, 0, 0 };
+static fsk4_cfg_t cfg = { 5, sync_syms, 24, 672, frame, 0, 0, 0, 0, 3 };	// (EA7JRS: the sync every third chunk)
 void dstar_start(void)
 {
 	for (int i = 0; i < 24; i++) sync_syms[i] = (int8_t)(gl(SLOW_SYNC, i) ? 3 : -3);
 	memset(&dstar, 0, sizeof dstar); vq_h = vq_t = 0; slow_have = txt_have = 0; lock_n = fsk4_syncs;
-	mbe2400_dec_init(&dmem);
+	dec_take();
 	fsk4_start(&cfg);
 }
 void dstar_samples(const int16_t *x, int n) { fsk4_samples(x, n); }
 void dstar_poll(void)
 {
+	if (vq_h != vq_t && dvmem_owner != DV_DSTAR) dec_take();	// (EA7JRS: another receiver had the RAM)
 	while (vq_h != vq_t && voice_room()) {
 		static int16_t pcm[MBE_FRAME_LEN];
 		uint8_t errs;
 		if (mbe2400_dec_frame(&dmem, vq[vq_t % VQ3], &errs, pcm)) dstar.bad_voice++;
+		// 1.6: six frames in a row that only decode with five or more corrections, or not at all: the carrier went (its
+		// end pattern unheard) or a deep fade. Noise does that nearly every frame, a signal still worth hearing (EA7JRS's
+		// air test, 5 dB and up) next to never. None of it plays, nor what is queued behind it, until a sync turns up again
+		noisy = (uint8_t)(MBE2400_ERRS_BAD(errs) || MBE2400_ERRS_C0(errs) + MBE2400_ERRS_C1(errs) >= 5 ? noisy + 1 : 0);
+		if (noisy >= 6) { noisy = 0; if (confirmed) faded = 1; confirmed = 0; WX_SYNC(); vq_t = vq_h; break; }
 		voice_out(pcm); dstar.voice++;
 		WX_SYNC(); vq_t++;
 	}
@@ -175,6 +211,7 @@ void dstartx_start_via(const char *my, const char *ur, const char *rpt1, const c
 	if (rpt1) { hdr_tx[0] = 0x40; uint16_t f = dstar_fcs(hdr_tx, 39); hdr_tx[39] = (uint8_t)f; hdr_tx[40] = (uint8_t)(f >> 8); }
 	memset(txt_tx, 0, sizeof txt_tx); if (text) strncpy(txt_tx, text, 20);
 	q_head = q_tail = q_last = 0; p_head = p_tail = 0; a_head = a_tail = 0; seq = 0; tstate = 0; twant_end = 0; cycle = 0;
+	if (dvmem_owner != DV_DSTAR) dec_take();	// (EA7JRS: the decoder's half too, for after the transmission)
 	mbe2400_enc_init(&emem);
 	for (int k = 0; k < 64 * 2; k++) bit(!(k & 1));		// preamble 1010... (128 bits: the far end's squelch)
 	static const uint16_t fs = 0x7650;			// frame sync, 15 bits

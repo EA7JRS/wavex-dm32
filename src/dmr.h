@@ -33,8 +33,21 @@ int dmr_tx(int on, uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t 
 int dmr_transmitting(void);
 void dmr_poll(void);			// main loop: codec work, receiver upkeep
 void dmr_set_repeater(int on);		// a repeater channel: aligned transmit, wake-up when not heard
-int dmr_tx_failed(void);			// the repeater didn't answer the wake-up
+int dmr_tx_failed(void);			// 1 the repeater didn't answer the wake-up, 2 it was lost during the over
+int dmr_tx_woke_take(void);		// 1: the repeater answered a wake-up (once)
 void dmr_tx_cleanup(void);
+// 1.6 (GitHub #75): the last data packet and the last control messages (CSBKs, preambles left out) as they came, for
+// Tools > DMR check's second page (0): a photo of it shows how another make sends its texts, checks and alerts
+typedef struct {
+	uint8_t hdr[10];			// the last data header
+	uint8_t pkt[48];			// its packet's first octets (CRC-32 included)
+	uint16_t n;				// the packet's length (0: no blocks taken)
+	uint8_t shown, crc_bad;			// read as a text (or a WaveX signal); its CRC-32 failed
+	uint8_t csbk[3][10];			// the last three CSBKs, newest first
+	uint8_t ncsbk;
+	uint32_t seq;				// counts what was taken
+} dmr_cap_t;
+extern dmr_cap_t dmr_cap;
 #define DMR_NMSG 32
 typedef struct { uint32_t src, dst; uint8_t group, mine; char text[64]; } dmr_msg_t;
 extern dmr_msg_t dmr_msgs[DMR_NMSG];	// the last texts heard (and sent), oldest first

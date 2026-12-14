@@ -114,21 +114,34 @@ void gfx_round(int x, int y, int w, int h, int r, color_t c, color_t bg)
 static void round_any(int x, int y, int w, int h, int r, color_t c, color_t bg_top, color_t bg_bot, int top, int bot);
 // Row i (from the edge) of a w-wide rectangle with corners of radius r: c, the corners' pixels blended into bg by
 // 4 x 4 sampling of the circle
-void gfx_round_row(color_t *row, int ww, int r, int i, color_t c, color_t bg)
+static void round_row(color_t *row, int ww, int r, int i, color_t c, color_t bg, int overlay)
 {
-	for (int k = 0; k < ww; k++) row[k] = c;
-	if (i >= r) return;			// between the corners
-	for (int k = 0; k < r; k++) {
+	int edge = i < r ? r : 0;
+	for (int k = edge; k < ww - edge; k++) row[k] = c;
+	for (int k = 0; k < edge; k++) {
 		int in = 0;
 		for (int sy = 0; sy < 4; sy++)
 			for (int sx = 0; sx < 4; sx++) {
 				int dx = 8 * r - (8 * k + 2 * sx + 1), dy = 8 * r - (8 * i + 2 * sy + 1);	// 1/8 px from centre
 				if (dx * dx + dy * dy <= 64 * r * r) in++;
 			}
-		color_t p = gfx_blend(c, bg, (unsigned)(in * 15 + 8) / 16);
-		row[k] = p;
-		row[ww - 1 - k] = p;
+		unsigned alpha = (unsigned)(in * 15 + 8) / 16;
+		int right = ww - 1 - k;
+		if (overlay) {
+			row[k] = gfx_blend(c, row[k], alpha);
+			row[right] = gfx_blend(c, row[right], alpha);
+		} else {
+			row[k] = row[right] = gfx_blend(c, bg, alpha);
+		}
 	}
+}
+void gfx_round_row(color_t *row, int ww, int r, int i, color_t c, color_t bg)
+{
+	round_row(row, ww, r, i, c, bg, 0);
+}
+void gfx_round_row_over(color_t *row, int ww, int r, int i, color_t c)
+{
+	round_row(row, ww, r, i, c, 0, 1);
 }
 void gfx_round2(int x, int y, int w, int h, int r, color_t c, color_t bg_top, color_t bg_bot)
 {
@@ -216,8 +229,22 @@ int gfx_text_w(const font_t *f, const char *s)
 	return w;
 }
 
+#ifdef SIM_FITCHECK	// 1.6 (simulator only): report text that the screen or its panel cuts off, once per text
+#include <stdio.h>
+#include <string.h>
+static void fit_report(const char *s, int x, int w, int lim)
+{
+	static char seen[256][40]; static int ns;
+	for (int i = 0; i < ns; i++) if (!strncmp(seen[i], s, 39)) return;
+	if (ns < 256) { strncpy(seen[ns], s, 39); seen[ns][39] = 0; ns++; }
+	fprintf(stderr, "FIT x%d w%d > %d '%s'\n", x, w, lim, s);
+}
+#endif
 int gfx_text(const font_t *f, int x, int y, const char *s, color_t fg, color_t bg)
 {
+#ifdef SIM_FITCHECK
+	{ int w = gfx_text_w(f, s); if (*s && (x < 0 || x + w > SAFE_W)) fit_report(s, x, w, SAFE_W); }
+#endif
 	color_t px[64];
 	color_t lut[16];
 	for (int a = 0; a < 16; a++) lut[a] = gfx_blend(fg, bg, (unsigned)a);
@@ -263,26 +290,33 @@ void gfx_text_round(int x, int y, int w, int h, int r, color_t c, color_t bg, co
 		if (i < r) gfx_round_row(row, w, r, i, c, bg);
 		else if (j < r) gfx_round_row(row, w, r, j, c, bg);
 		else for (int k = 0; k < w; k++) row[k] = c;
-		for (int m = 0; m < n; m++) {
-			const font_t *f = it[m].f;
-			int fr = yy - it[m].y;
-			if (!f || !it[m].s || fr < 0 || fr >= f->h) continue;
-			int gx0 = it[m].x;
-			for (const char *s = it[m].s; *s && gx0 < x + w; s++) {
-				const glyph_t *g = find(f, *s);
-				if (!g) continue;
-				int gx = gx0 + g->x0, stride = (g->w + 1) / 2;
-				const uint8_t *b = f->bits + g->off + fr * stride;
-				for (int k = 0; k < g->w; k++) {
-					int px = gx + k - x;
-					if (px < 0 || px >= w) continue;
-					uint8_t v = b[k / 2], a = (k & 1) ? (v & 15) : (v >> 4);
-					if (a) row[px] = gfx_blend(it[m].fg, row[px], a);
-				}
-				gx0 += g->adv;
-			}
-		}
+		gfx_text_row(row, x, yy, w, it, n);
 		disp_push(row + (x0 - x), (uint32_t)cw);
+	}
+}
+void gfx_text_row(color_t *row, int x, int y, int w, const gfx_item_t *it, int n)
+{
+	for (int m = 0; m < n; m++) {
+		const font_t *f = it[m].f;
+		int fr = y - it[m].y;
+		if (!f || !it[m].s || fr < 0 || fr >= f->h) continue;
+#ifdef SIM_FITCHECK
+		if (fr == 0 && *it[m].s) { int tw = gfx_text_w(f, it[m].s); if (it[m].x < x || it[m].x + tw > x + w) fit_report(it[m].s, it[m].x - x, tw, w); }
+#endif
+		int gx0 = it[m].x;
+		for (const char *s = it[m].s; *s && gx0 < x + w; s++) {
+			const glyph_t *g = find(f, *s);
+			if (!g) continue;
+			int gx = gx0 + g->x0, stride = (g->w + 1) / 2;
+			const uint8_t *b = f->bits + g->off + fr * stride;
+			for (int k = 0; k < g->w; k++) {
+				int px = gx + k - x;
+				if (px < 0 || px >= w) continue;
+				uint8_t v = b[k / 2], a = (k & 1) ? (v & 15) : (v >> 4);
+				if (a) row[px] = gfx_blend(it[m].fg, row[px], a);
+			}
+			gx0 += g->adv;
+		}
 	}
 }
 void gfx_row(int x, int y, const color_t *px, int w)	// one row of pixels made by the caller

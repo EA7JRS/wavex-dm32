@@ -370,10 +370,11 @@ static void rx_sub(uint16_t ctcss_x10, uint16_t dcs)
 static int wide_rx;
 void rf_wide_rx(int on) { wide_rx = on; }
 uint32_t rf_rx_max(void) { return wide_rx ? 1300000000u : 740000000u; }
-static int cb_fm;
+static int cb_fm, cb_uk;
 void rf_cb_fm(int on) { cb_fm = on; }		// 1.1.3: Settings > CB channels in FM (CEPT / Poland FM)
+void rf_cb_am_uk(int on) { cb_uk = on; }	// EA7JRS: AM chosen in CB radio: the UK's 27/81 channels too
 int rf_is_air(uint32_t hz) { return hz >= AIR_LO && hz < AIR_HI; }	// 1.3.1: the air band alone (AM only there)
-int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (!cb_fm && hz >= 26955000u && hz <= 27410000u); }	// (26.955: Poland's channel 1)
+int rf_is_am(uint32_t hz) { return (hz >= AIR_LO && hz < AIR_HI) || (!cb_fm && hz >= 26955000u && hz <= (cb_uk ? 27995000u : 27410000u)); }	// (26.955: Poland's channel 1)
 void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10) { rf_tune_tone(hz, wide, ctcss_x10, 0); }
 
 // 1.5 (Discord, Eric: fox hunting close in): Hunt's attenuator. The band's LNA stays off, so a strong transmitter a
@@ -589,6 +590,25 @@ int tx_policy_ok(uint32_t hz, int digital)
 	if ((hz >= 144000000u && hz <= 148000000u) || (hz >= 420000000u && hz <= 450000000u) || IN_220(hz)) return 1;		// 2 m, 70 cm (and 1.25 m)
 	if (digital) return 0;
 	return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u);		// GMRS, FM only
+}
+
+// Why a transmission on hz is refused, in words (two lines): every refusal said "Out of TX band", so a CB channel
+// (no transmitter there), a marine channel and a frequency outside this install's bands looked the same. In the
+// order of the checks: the chip, 406 MHz, the hardware, the install, and else the synthesizer not locking
+// Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later
+const char *rf_tx_why(uint32_t hz, int digital)
+{
+	if (section == '-') return "Radio chip not locked";
+	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
+	if (!tx_hw_ok(hz)) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
+	int m = tx_policy();
+	if (m == 1) return "Listen-only install\n(chosen in the installer)";
+	if (m == 0 && !tx_policy_ok(hz, digital)) {
+		if (digital && tx_policy_ok(hz, 0)) return "GMRS: FM only\n(no digital modes)";
+		if (hz >= 156000000u && hz <= 162025000u) return "Marine VHF: receive only\nTX: 2 m, 70 cm and GMRS (FM)";
+		return "Not in this install's TX bands\nTX: 2 m, 70 cm and GMRS (FM)";
+	}
+	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
 }
 
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value)

@@ -94,7 +94,7 @@ static void cl_dial_draw(void)
 	bar_clear();
 	bar_round(B_OK, C_GREEN, icons[IC_PHONE]);
 	bar_pill(B_P1, cl_num ? "Group" : "Recent", 0);	// 1.1: a typed number can also be a talk group
-	bar_pill(B_P2, "Redial", 0);
+	bar_pill(B_P2, cl_num ? "Private" : "Redial", 0);	// 1.6: a typed ID called privately on the DMR channel in use (bug 44)
 	bar_pill(B_BACK, cl_num ? "Delete" : "Exit", 0);
 	bar_keys(15);
 }
@@ -226,6 +226,11 @@ static int cl_dmr_on(void)		// the radio ready for a call
 }
 static void call_tg11(uint32_t tg)	// 1.1: the DMR VFO on any talk group (kept as Settings > Talkgroup = Custom)
 {
+	if (radio_chan_dmr()) {		// (bug 29) on a DMR channel, the channel stays: the talk group is called on it
+		radio_chan_tg(tg); cl_num = 0; screen = S_HOME; home_draw();
+		{ char t[80], *p = put_s(t, "Talk group "); p = put_u(p, tg, 1, ' '); put_s(p, "\non this channel"); toast(t); }
+		return;
+	}
 	memcpy(&saved.x[130], &tg, 4);
 	settings[SET_TG].v = TG_CUSTOM; settings[SET_MODE].v = 1;
 	saved.v[SET_TG] = TG_CUSTOM; saved.v[SET_MODE] = 1; settings_dirty();
@@ -278,6 +283,13 @@ static void call_key(int k)
 	if (!cl_tab && k == K_P1 && cl_num) {			// 1.1: talk on the typed talk group (DMR, the VFO)
 		uint32_t tg = cl_num; call_tg11(tg); return;
 	}
+	if (!cl_tab && k == K_P2 && cl_num) {			// 1.6 (GitHub bug 44): a standard DMR private call to the ID typed
+		if (cl_num == saved.dmr_id) { toast("That's your own ID"); return; }
+		if (!radio_dmr_in_use()) { toast("Private call: be on a DMR\nchannel or the VFO in DMR"); return; }
+		uint32_t id = cl_num; radio_chan_call(id, 0); cl_recent(id, 0, 0); cl_num = 0; screen = S_HOME; home_draw();
+		{ char w[80], *q = put_s(w, "Private call to "); q = put_caller(q, id, 0); put_s(q, "\nPTT to talk"); toast(w); }
+		return;
+	}
 	if (!cl_tab && k == K_P2) {				// redial: the last call's number
 		if (!cl_nrec) { toast("No calls yet"); return; }
 		cl_num = cl_rec[cl_nrec - 1].id; cl_dial(cl_num); return;
@@ -297,7 +309,7 @@ static void call_key(int k)
 		if (cl_num < 10000000) cl_num = cl_num * 10 + (uint32_t)(k - K_0);
 		int i = k == K_0 ? 10 : k - K_1;
 		int old = cl_hl; cl_hl = i; cl_hl_ms = 0; if (old >= 0) kp_button(old); kp_button(i);
-		cl_number(); bar_pill(B_BACK, "Delete", 0); bar_pill(B_P1, "Group", 0);
+		cl_number(); bar_pill(B_BACK, "Delete", 0); bar_pill(B_P1, "Group", 0); bar_pill(B_P2, "Private", 0);
 		return;
 	}
 	if (k == K_STAR || k == K_HASH) {		// * radio check, # call alert, to the number typed
@@ -307,7 +319,7 @@ static void call_key(int k)
 		if (k == K_STAR) { cl_check_id = cl_num; cl_check_ms = 0; toast("Radio check sent"); } else toast("Call alert sent");
 		return;
 	}
-	if (k == K_BACK) { if (cl_num) { cl_num /= 10; cl_number(); bar_pill(B_BACK, cl_num ? "Delete" : "Exit", 0); bar_pill(B_P1, cl_num ? "Group" : "Recent", 0); } else cl_leave(); return; }
+	if (k == K_BACK) { if (cl_num) { cl_num /= 10; cl_number(); bar_pill(B_BACK, cl_num ? "Delete" : "Exit", 0); bar_pill(B_P1, cl_num ? "Group" : "Recent", 0); bar_pill(B_P2, cl_num ? "Private" : "Redial", 0); } else cl_leave(); return; }
 	if (k == K_OK) { cl_dial(cl_num); return; }
 }
 // every tick (wherever the radio is): the other radio's signals, the rings, the timer
