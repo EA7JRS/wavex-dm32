@@ -171,6 +171,10 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "vfodcs")) { radio_vfo(146520000); radio_set_tone(0x8000 | 023); radio_set_rtone(0x8000 | 023); ui_redraw(); continue; }	// the VFO with DCS 023, for ARTS
 			if (!strcmp(t, "logo")) { void boot_logo(void); void boot_jingle(int, int); boot_logo(); boot_jingle(0, 1); continue; }
 			if (!strncmp(t, "sig:", 4)) { void sim_sig(char k); sim_sig(t[4]); continue; }
+			if (!strncmp(t, "c4fm:", 5)) {	// EA7JRS: a Yaesu radio's GPS heard in C4FM: c4fm:CALL,lat,lon (degrees)
+				char cl[12] = { 0 }; double la = 0, lo = 0; sscanf(t + 5, "%11[^,],%lf,%lf", cl, &la, &lo);
+				void aprs_heard_c4fm(const char *, int32_t, int32_t, const char *); aprs_heard_c4fm(cl, (int32_t)(la * 1e5), (int32_t)(lo * 1e5), "FT5D"); ui_tick(400); ui_redraw(); continue;
+			}
 			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
 			if (!strcmp(t, "mycall")) { strcpy(saved.call, "N0CALL"); saved.ssid = 9; continue; }	// APRS+: a callsign for the APRS demo
 			if (!strcmp(t, "aprsdemo")) {	// APRS+: APRS stations, a message and an object, as if heard

@@ -307,6 +307,7 @@ Conventional P25 (Phase 1) receives and transmits on the ham bands; set your rad
 
 - **NXDN** and **NXDN96**: your ID, talk group and RAN in CONTACTS (My NXDN ID, NXDN talk group, NXDN RAN).
 - **YSF**: sends your call sign. TOOLS \> WIRES-X connects to a room on a YSF channel.
+- **YSF GPS**: the position a Yaesu C4FM radio (FT-2D, FT-3D, FT5D, FTM-300, FTM-400, FT-991A...) sends inside its voice is read (DN frames 6 and 7, or V/D mode 1): the talker goes on the APRS list ("C4FM" under Heard, its model as the comment, a symbol by the model) and the home screen shows its distance and bearing while it talks. With Settings \> Share GPS on, your own YSF transmissions carry your position the same way, so Yaesu radios see you in their GM list.
 - **M17** and **D-STAR**: send your call sign (set it in APRS).
 - **dPMR**: receive only; it shows the caller's ID and the called ID.
 - All of them transmit only on the 2 m and 70 cm ham bands.
@@ -558,7 +559,7 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 |---|---||
 | Channel | Mode (FM, DMR, NXDN, P25, NXDN96, dPMR (RX), YSF, M17, D-STAR, SSB (RX), AM (RX)), Squelch, Step (2.5k to 25k), Width (Narrow, Wide), Offset, Auto offset, TX power, High power (Full, 5 W), TX limit, Busy lock. |
 | FM | CTCSS and DCS (pages with Receive and Transmit), Roger (Off, On, Long, Low, Melody), Roger level (High, Mid, Low), Mic TX (0-7), RX gain (-6 to +6 dB), MDC ID (Off, Start, End, Both), DTMF lead-in. |
-| DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming (Off, On, Keep TG), Roam below, Roam after, Talk tone, Mic TX (As FM or 0-7), RX AGC (Off, Auto), RX gain, Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes), Send alias, DMR replies (On, Off), Text format (Standard, ETSI, Motorola). |
+| DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming (Off, On, Keep TG), Roam below, Roam after, Talk tone, Mic TX (As FM or 0-7), RX AGC (Off, Auto), RX gain, Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes, and inside your YSF voice as Yaesu radios send it), Send alias, DMR replies (On, Off), Text format (Standard, ETSI, Motorola). |
 | Display & sound | Theme (with Outdoor), Brightness, Backlight, When idle (Dim, Dim + signal, Dark), LED (Off, RX / TX, RX/TX + blink, All), Clock (12 h, 24 h), Time zone (<kbd>&#35;</kbd>: the UTC offset), Start-up sound, End beep, Pager mode (POCSAG + FLEX, POCSAG only, FLEX only), Page alert. |
 | Lock & power | Auto lock, Power-on PIN (four digits asked at power-on), Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim. |
 | Scan & more | Resume (Carrier, 5 s, Stop), Scan (This zone, My zones, All zones), Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive (to 1300 MHz, receive only), Freq trim (-5.0 to +5.0 ppm in 0.1 ppm steps), GPS, Text alerts, Cable. |

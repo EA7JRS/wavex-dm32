@@ -424,6 +424,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 	case SET_WXALERT: radio_set_wxalert(v); break;
 	case SET_TRACK: { static const uint16_t ev[] = { 0, 10, 30, 60, 300 }; track_set(ev[v % 5]); break; }
 	case SET_TALIAS: dmr_set_alias(v ? saved.call : ""); break;
+	case SET_SHAREPOS: radio_set_c4fm_gps(v); break;	// EA7JRS: our position in C4FM too
 	case SET_SLEEP: sleep11_set(v); break;
 	case SET_WDOG: if (!restoring) { if (v) wd_start(); else wd_stop(); } break;
 	case SET_BRIGHT: case SET_DIM: { static const uint8_t lv[] = { 100, 75, 50, 25 }; backlight_set(lv[settings[SET_BRIGHT].v % 4], 6, settings[SET_DIM].v == 2); backlight(1); break; }
@@ -918,6 +919,8 @@ static const struct { uint32_t id; const char *name; } tgs[] = {
 // A DMR caller as text: callsign and name from the ID database when loaded, else the ID and country; then how far
 // and which way, when their position has been heard (GPS Info / LRRP) and ours is known
 static uint32_t miles10(int32_t la, int32_t lo);
+static char *put_dist10(char *p, uint32_t km10);
+static int call_is(const char *st, const char *src) { int n = 0; while (st[n] && st[n] == src[n]) n++; return !st[n] && (!src[n] || src[n] == ' '); }	// EA7JRS: a list call and a YSF one (padded)
 static const char *dmr_country(uint32_t id);
 static int iddb_has(uint32_t id) { char c[8], n[16]; return iddb_count() && iddb_find(id, c, n); }
 static char *put_caller(char *p, uint32_t id, int with_where)
@@ -1024,6 +1027,14 @@ static void home_side_b(void)
 		SB_FIT(&f_small, 14, B_Y + 6, rv.rx ? (ysf.dt == 3 ? "YSF CALL  VW" : "YSF CALL  DN") : "YSF", rv.rx ? C_GREEN : C_DIM);
 		SB_FIT(&f_med, 14, B_Y + 24, ysf.src[0] ? ysf.src : rv.rx ? "Voice" : "Listening", rv.rx ? C_CYAN : C_TEXT);
 		if (ysf.dst[0]) { p = put_s(t, "To "); put_s(p, ysf.dst); } else if (!codec_ready()) put_s(t, "DN needs the voice codec"); else put_s(t, "DN and VW voice");
+		if (ysf.src[0] && gps.fix)	// EA7JRS: as a Yaesu's real-time navigation: where the talker is, from its GPS
+			for (int i = 0; i < nstations; i++) if (stations[i].kind == RXK_C4FM && stations[i].lat_e5 != 0x7FFFFFFF && call_is(stations[i].call, ysf.src)
+			    && (uint16_t)(aprs_now_min() - stations[i].up_min) < 10) {
+				int d = geo_bearing_e5(gps.lat_e5, gps.lon_e5, stations[i].lat_e5, stations[i].lon_e5);
+				static const char *const c8[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+				p = put_dist10(t, miles10(stations[i].lat_e5, stations[i].lon_e5) * 1609 / 1000); p = put_s(p, "  "); p = put_u(p, (uint32_t)d, 1, ' '); p = put_s(p, " "); p = put_s(p, c8[((d + 22) % 360) / 45]); put_s(p, "  GPS");
+				break;
+			}
 		SB_FIT(&f_small, 14, B_Y + 46, t, rv.rx ? C_TEXT : C_DIM);
 	} else if (rv.mode == 7) {			// M17: callsigns from the LSF (by the LICH)
 		p = put_s(t, rv.rx ? "M17 CALL   CAN " : "M17   CAN "); put_u(p, m17.can, 1, ' ');

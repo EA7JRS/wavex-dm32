@@ -58,6 +58,7 @@
 - [x] Digital transmit (P25, NXDN, YSF, M17, D-STAR) keeps up when the main loop is slow; P25 voice unit built in the slot interrupt when the queue runs low; PTT again while an over ends starts a new one
 - [x] NXDN: a call needs a VCALL with a good CRC (or a whole SACCH superframe), 4800 and 9600; no false calls on noise
 - [x] YSF: standard wide deviation and a lead-in preamble (hotspots and repeaters decode it) (W4PFI, #63)
+- [x] YSF GPS: a Yaesu radio's position in its voice (DN and V/D mode 1) to the APRS list and the home screen; Share GPS sends ours in DN frames 6 and 7, as Yaesu radios do (EA7JRS)
 - [x] Tools > Reflectors: D-STAR / M17 / P25 / NXDN / YSF / DMR gateway commands; D-STAR Route: Gateway header for MMDVMHost (EA7JRS, #59)
 - [x] Air band always AM; HUNT finds the mode from decoded frames; a channel made from the VFO keeps the mode
 - [b] Settings > Decoders no longer stops P25 / NXDN / YSF / M17 / D-STAR / dPMR receive; the APRS app listens in FM on the APRS frequency

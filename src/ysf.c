@@ -19,6 +19,7 @@
 #include "voice.h"
 #include "imbe/imbe_state.h"
 #include "mini.h"
+#include "ysf_gps.h"
 
 ysf_state_t ysf;
 static const int8_t sync[20] = { -3, 3, 3, 1, 3, -3, 1, 3, -3, 1, -1, 3, 3, -1, 1, -3, 3, 1, -3, 3 };	// D471C9634D
@@ -164,6 +165,22 @@ static void vw_voice(const uint8_t *field)
 	ysf.voice++;
 }
 
+// ---- EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the GPS position of a Yaesu radio (as its GM and YSFGateway read
+// it): V/D mode 2's DCH2 in frames 6 and 7 (10 bytes each), V/D mode 1's DCH1 in frames 3 to FT (20 bytes each); read
+// when the superframe's last frame came with every one of them ----
+static uint8_t gp_buf[100], gp_have;
+static void gps_piece(int vd1, const uint8_t *d)
+{
+	int fn = ysf.fn, first = vd1 ? 3 : 6, size = vd1 ? 20 : 10;
+	if (fn < first || (fn - first + 1) * size > (int)sizeof gp_buf) return;
+	if (fn == first) gp_have = 0;
+	memcpy(gp_buf + (fn - first) * size, d, (size_t)size);
+	gp_have |= (uint8_t)(1u << (fn - first));
+	if (fn != ysf.ft || gp_have != (uint8_t)((1u << (fn - first + 1)) - 1)) return;
+	gp_have = 0;
+	int32_t la, lo; const char *r;
+	if (ysf_gps_decode(gp_buf, (fn - first + 1) * size, &la, &lo, &r)) { ysf.gps_lat = la; ysf.gps_lon = lo; ysf.gps_radio = r; ysf.gps_seq++; }
+}
 static void frame(const int8_t *s, int n)
 {
 	static uint8_t b[120];
@@ -188,8 +205,13 @@ static void frame(const int8_t *s, int n)
 		if (dch(c2, 10, 0, d)) {
 			if (ysf.fn == 0) callsign(ysf.dst, d);
 			else if (ysf.fn == 1) { callsign(ysf.src, d); ysf.ids++; }
+			else gps_piece(0, d);			// (EA7JRS: frames 6 and 7: the GPS)
 		}
 		for (int i = 0; i < 5; i++) dn_voice(pl + 18 * i + 5);
+	} else if (ysf.dt == 0) {			// V/D mode 1 (EA7JRS): only the data, frames 3 on (the GPS); its voice is not decoded
+		uint8_t c1[45], d[20];
+		for (int i = 0; i < 5; i++) memcpy(c1 + 9 * i, pl + 18 * i, 9);
+		if (ysf.fn >= 3 && dch(c1, 20, 1, d)) gps_piece(1, d);
 	} else if (ysf.dt == 3) {			// VW: full-rate IMBE (the first frame has a sub-header in blocks 0-2)
 		int first = (ysf.fn == 0 && ysf.ft == 1) ? 3 : 0;
 		for (int i = first; i < 5; i++) vw_voice(pl + 18 * i);

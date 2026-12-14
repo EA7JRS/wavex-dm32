@@ -4,12 +4,14 @@
 // number (0 destination, 1 source, 2 downlink, 3 uplink, 4-7 blank) and five AMBE+2 voice frames each, then a
 // terminator (FI 2) like the header. The encoders are the inverses of ysf.c's decoders (the same tables).
 #include "ysftx.h"
+#include "ysf_gps.h"
 #include "p25fec.h"
 #include "codec.h"
 #include "mini.h"
 
 ysftx_stats_t ysftx_stats;
 static ysftx_cfg_t c;
+static uint8_t gps_b[20];		// EA7JRS: our position, encoded at the start (ysf_gps_encode)
 static int gb(const uint8_t *p, unsigned i) { return (p[i >> 3] >> (7 - (i & 7))) & 1; }
 static void pb(uint8_t *p, unsigned i, int b) { if (b) p[i >> 3] |= (uint8_t)(0x80u >> (i & 7)); else p[i >> 3] &= (uint8_t)~(0x80u >> (i & 7)); }
 static uint16_t crc16(const uint8_t *d, int n)
@@ -111,7 +113,9 @@ static void voice_frame(void)
 	uint8_t fr[120], d2[25], cs[10];
 	memcpy(fr, sync, 5);
 	fich(1, fn, 2, fr + 5);
-	if (fn == 0) csd((char *)cs, "ALL"); else if (fn == 1) csd((char *)cs, c.call); else memset(cs, ' ', 10);
+	if (fn == 0) csd((char *)cs, "ALL"); else if (fn == 1) csd((char *)cs, c.call);
+	else if (fn >= 6 && c.gps) memcpy(cs, gps_b + (fn - 6) * 10, 10);	// EA7JRS: our GPS, as a Yaesu's (ysf_gps.c; Settings > Share GPS)
+	else memset(cs, ' ', 10);
 	dch(cs, 10, 5, d2, 25);
 	for (int b = 0; b < 5; b++) {
 		memcpy(fr + 30 + 18 * b, d2 + 5 * b, 5);
@@ -127,6 +131,7 @@ static void voice_frame(void)
 void ysftx_start(const ysftx_cfg_t *cfg)
 {
 	c = *cfg; ft_now = 7;
+	if (c.gps) ysf_gps_encode(c.lat, c.lon, 0, gps_b);
 	q_head = q_tail = q_last = 0; f_head = f_tail = 0; p_head = p_tail = 0;
 	memset(&ysftx_stats, 0, sizeof ysftx_stats);
 	fn = 0; state = 0; want_end = 0;
@@ -211,4 +216,19 @@ int ysftx_chunk(uint8_t out[36])
 }
 #ifdef YSFTX_TEST
 void ysftx_test_frame(int fi, int fn, int ft, const uint8_t *a, const uint8_t *b) { ft_now = ft; q_last = 0; data_frame(fi, fn, a, b); }
+// EA7JRS: a frame as a Yaesu radio sends it, with its DCH data given: DN (V/D mode 2, 10 bytes) or V/D mode 1 (20)
+void ysftx_test_vd(const ysftx_cfg_t *cfg, int vd1, int fn, int ft, const uint8_t *d)
+{
+	static const uint8_t silence[49] = { 0 };
+	uint8_t fr[120], dc[45];
+	c = *cfg; ft_now = ft; q_last = 0;
+	memset(fr, 0, sizeof fr); memcpy(fr, sync, 5);
+	fich(1, fn, vd1 ? 0 : 2, fr + 5);
+	if (vd1) { dch(d, 20, 9, dc, 45); for (int b = 0; b < 5; b++) memcpy(fr + 30 + 18 * b, dc + 9 * b, 9); }
+	else { dch(d, 10, 5, dc, 25); for (int b = 0; b < 5; b++) { memcpy(fr + 30 + 18 * b, dc + 5 * b, 5); dn_field(silence, fr + 30 + 18 * b + 5); } }
+	push(fr);
+	while (q_head % 144) { q[q_head % QN] = 1; q_head++; }	// (whole chunks: the test reads 576 symbols a frame, 480 of them)
+}
+// EA7JRS: the DN frames ysftx sends with Share GPS: frames 6 and 7 carry our position
+void ysftx_test_voice(const ysftx_cfg_t *cfg, int f) { c = *cfg; fn = f; voice_frame(); while (q_head % 144) { q[q_head % QN] = 1; q_head++; } }
 #endif

@@ -459,6 +459,28 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 	}
 }
 
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): a Yaesu radio's position heard in C4FM (its GPS inside the voice): on
+// the list as a station, and for the group watch, as an APRS beacon would be. Its symbol by the model: a car for the
+// mobiles, a house for the FT-991A, a repeater for the DR-1X / DR-2X, a person for the handhelds
+void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const char *radio)
+{
+	char k[10]; int n = 0;
+	while (n < 9 && call[n] && call[n] != ' ') { k[n] = call[n]; n++; }
+	k[n] = 0;
+	if (!n) return;
+	station_t *s = st_get(k);
+	s->count++; hhmm(&s->hour, &s->minute); s->up_min = aprs_now_min(); s->kind = RXK_C4FM;
+	s->via[0] = 0; s->flags &= (uint8_t)~(ST_DIGI | ST_EMERG);
+	s->lat_e5 = lat_e5; s->lon_e5 = lon_e5; s->course = s->speed = -1; s->alt = -32768;
+	s->sym_t = '/';
+	s->sym_c = !radio ? '[' : radio[1] == 'T' && radio[2] == 'M' ? '>' : radio[0] == 'D' ? 'r' : !strcmp(radio, "FT-991A") ? '-' : '[';
+	char t[sizeof s->text]; char *p = t; const char *w = "C4FM ";
+	while (*w) *p++ = *w++;
+	for (w = radio ? radio : "Yaesu"; *w && p < t + sizeof t - 1; ) *p++ = *w++;
+	*p = 0; strcpy(s->text, t);
+	changed = 1;
+	team_heard(k);
+}
 void aprs_init(void)
 {
 	cfg_load();

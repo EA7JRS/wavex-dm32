@@ -38,6 +38,7 @@
 #include "net.h"
 #include "flex.h"
 #include "gps.h"
+static int c4fm_gps;			// EA7JRS: Settings > Share GPS: our position in C4FM too
 #include "dmr.h"
 #include "nxdn.h"
 #include "p25.h"
@@ -1054,6 +1055,7 @@ int radio_ptt(int down)
 		ysftx_cfg_t c; memset(&c, 0, sizeof c);
 		for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
 		c.dgid = gw_dgid();
+		if (c4fm_gps && gps.fix) { c.gps = 1; c.lat = gps.lat_e5; c.lon = gps.lon_e5; }	// EA7JRS: Share GPS: our position in C4FM, as a Yaesu
 		ysftx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) {
 			why = rf.section == '-' ? "Radio chip not locked" : tx_policy() == 1 ? "Listen-only install" : "Out of TX band";
@@ -1544,6 +1546,7 @@ int radio_ysf_wx(int cmd, uint32_t room)
 	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 	return 1;
 }
+void radio_set_c4fm_gps(int on) { c4fm_gps = on != 0; }
 int radio_share_position(void)
 {
 	if (txing || !gps.fix || !saved.dmr_id || digital_now() != 1 || !dmr_active()) return 0;
@@ -1820,7 +1823,20 @@ void radio_tick(uint32_t ms)
 		uint8_t on;
 		if (tap_mode == 3) { if (n) p25_samples(buf, n); p25_poll(); on = p25.active; rv.nac = p25.nac; if (trunk_on) trunk_tick(ms); }
 		else if (tap_mode == 5) { if (n) dpmr_samples(buf, n); dpmr_poll(); on = dpmr.active; }
-		else if (tap_mode == 6) { if (n) ysf_samples(buf, n); ysf_poll(); on = ysf.active; }
+		else if (tap_mode == 6) {
+			if (n) ysf_samples(buf, n);
+			ysf_poll(); on = ysf.active;
+			// EA7JRS: a Yaesu radio's GPS: to the APRS list and the group watch, once per transmission or every 20 s
+			static uint32_t gps_seen, gps_age = 99999; static char gps_who[11];
+			if (gps_age < 99999) gps_age += ms;
+			if (ysf.gps_seq != gps_seen && ysf.src[0]) {
+				gps_seen = ysf.gps_seq;
+				if (strcmp(gps_who, ysf.src) || gps_age >= 20000) {
+					strcpy(gps_who, ysf.src); gps_age = 0;
+					aprs_heard_c4fm(ysf.src, ysf.gps_lat, ysf.gps_lon, ysf.gps_radio);
+				}
+			}
+		}
 		else if (tap_mode == 8) { if (n) m17_samples(buf, n); m17_poll(); on = m17.active; }
 		else if (tap_mode == 9) { if (n) dstar_samples(buf, n); dstar_poll(); on = dstar.active; }
 		else if (tap_mode == 10) {	// the Pager: POCSAG and FLEX on the same flat audio (Settings > Pager mode picks)
