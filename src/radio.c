@@ -383,7 +383,7 @@ static int b406_on;			// EA7JRS: Distress beacons: 406 MHz beacons from the flat
 static int dsc_on;			// EA7JRS: Marine DSC: channel 70 calls from the flat audio (tap 14)
 static int pager_on;			// the Pager app is open: POCSAG from the flat discriminator audio (tap 10)
 static int ssdv_baud;			// APRS+ (EA7JRS): the SSDV app is open: FSK images from the flat audio (tap 12), 4800 or 2400 Bd
-static int aprs_fsk; static uint32_t fsk_hz;	// EA7JRS: Settings > APRS modem FSK 4800, its frequency (tap 15; radio_set_aprs_fsk)
+static int aprs_fsk, aprs_off; static uint32_t fsk_hz;	// (EA7JRS: aprs_off: APRS setup > Modem Off, no APRS heard or sent)	// EA7JRS: Settings > APRS modem FSK 4800, its frequency (tap 15; radio_set_aprs_fsk)
 static int text_on, text_tx, sms_tx;	// text_on 1: the Text app (raw audio), 2: in the background (Text alerts, normal FM audio)	// the Text app listening (WaveX texts), a text going out, a DMR text going out
 int radio_sending_data(void) { return sms_tx || text_tx; }	// 1.5 (#76): a text, a reply or a position going out (no mic)
 void radio_set_p25(uint16_t nac, uint16_t tg) { p25_tx_nac = nac & 0xFFF; p25_tx_tg = tg; }
@@ -942,7 +942,7 @@ static void tune(void)
 		view();
 		return;
 	}
-	if (aprs_fsk && !digital_now() && rx_now() == fsk_hz && !dual) {	// EA7JRS: APRS FSK 4800: the flat audio, 5 samples a bit
+	if (aprs_fsk && !aprs_off && !digital_now() && rx_now() == fsk_hz && !dual) {	// EA7JRS: APRS FSK 4800: the flat audio, 5 samples a bit
 		uint32_t hz = rx_now();
 		tap_stop();
 		rf_dmr(1, hz);
@@ -1689,6 +1689,8 @@ static uint32_t aprs_freq = 144390000;
 // EA7JRS: Settings > APRS modem: FSK 4800 on its own frequency (UHF), for the APRS LoRa+ trackers' FSK profile at
 // 4.8 kbps and 1.2 kHz deviation: the APRS app then listens and sends there in FSK (the tap, the physical layer)
 void radio_set_aprs_fsk(int on, uint32_t hz) { int was = aprs_fsk && fsk_hz; aprs_fsk = on && hz; fsk_hz = hz; if (was != (aprs_fsk != 0) && r_up) tune(); }
+void radio_set_aprs_off(int off) { if ((off != 0) != aprs_off) { aprs_off = off != 0; if (r_up) tune(); } }	// EA7JRS: the APRS modem off
+int radio_aprs_off(void) { return aprs_off; }
 int radio_aprs_fsk(void) { return aprs_fsk; }
 static uint32_t aprs_rf(void) { return aprs_fsk ? fsk_hz : aprs_freq; }	// where the APRS app is
 void radio_set_aprs_hz(uint32_t hz) { if (hz >= 144000000 && hz <= 148000000) aprs_freq = hz; }
@@ -1718,7 +1720,7 @@ static void pump(uint32_t ms)
 	// Text): with Settings > Decoders on, the decoders here took the tap's audio halves (and turned on in P25, set the
 	// HR_C7000 back to FM receive), so P25 heard nothing and found no control channel (Discord, Kr). DMR has no tap
 	if (tap_mode) { aprs_rx_busy = 0; return; }
-	int want = dec_mask | ((rf.hz == aprs_freq && !aprs_fsk) || radio_kiss_here() ? DEC_APRS : 0) |	// (EA7JRS: and KISS on this channel)
+	int want = dec_mask | ((rf.hz == aprs_freq && !aprs_fsk && !aprs_off) || radio_kiss_here() ? DEC_APRS : 0) |	// (EA7JRS: and KISS on this channel)
 		 (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
 		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
 		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0)	// SAME on the NOAA channels
@@ -1855,6 +1857,7 @@ static const char *beacon_go(void)
 		sms_tx = 2; txing = 1; rv.tx = 1; changed = 1;
 		return "Position sent over DMR";
 	}
+	if (aprs_off) return "APRS modem off";		// EA7JRS: APRS setup > Modem
 	if ((rf.open || aprs_rx_busy) && rf.hz == aprs_rf()) return "Channel busy";	// (1.5: a packet coming in, heard or not)
 	if (aprs_fsk) {			// EA7JRS: FSK 4800: the beacon as a frame, through the physical layer
 		static uint8_t bf[160]; int n = aprs_beacon_send_frame(bf, sizeof bf);
@@ -1963,6 +1966,7 @@ int radio_kiss_raw(const uint8_t *f, int n)
 }
 int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KISS from the PC, and (APRS+) the APRS app's
 {
+	if (aprs_off) return 0;		// EA7JRS: APRS setup > Modem Off
 	if (aprs_fsk) {			// EA7JRS: FSK 4800 on its frequency: the symbols to the physical layer, sent from radio_tick
 		if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == fsk_hz)) return 0;
 		if (!radio_duty_ok() || !plan_ok(fsk_hz, BP_DATA, 1)) return 0;

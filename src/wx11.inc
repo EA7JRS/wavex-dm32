@@ -553,6 +553,7 @@ static void nument_key(int k)
 		}
 		if (k == K_BACK && ne_kind == 5 && !aprs_fsk_hz()) { settings[SET_APRSMODEM].v = 0; settings_dirty(); settings_apply(SET_APRSMODEM); }	// (EA7JRS: none typed: AFSK 1200)
 		if (k == K_BACK && ne_kind == 4 && !aprs_custom_hz()) { settings[SET_APRSF].v = 0; settings_dirty(); settings_apply(SET_APRSF); }	// (EA7JRS: none typed: back to the first)
+		if (nument_to_aprs) { aprs_setup_back(); return; }	// (EA7JRS: opened from APRS setup)
 		screen = S_SETTINGS; settings_draw();
 	}
 }

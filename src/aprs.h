@@ -127,10 +127,10 @@ void aprs_heard_tnc2(const char *tnc2, int kind);	// EA7JRS: an APRS packet hear
 int aprs_dprs_line(char *out, int max);	// EA7JRS: our position as a D-PRS line for D-STAR; 0 without a fix	// EA7JRS: a Yaesu radio's GPS in C4FM (radio: its model, 0 not known)
 void aprs_tick(uint32_t ms);		// from radio_tick: beacons, messages, acks, the digipeater, saving the settings
 int aprs_beacon_frame(uint8_t *out, int max);	// the position frame as it would go out now (no FCS); 0 none
-int aprs_beacon_now(void);
+int aprs_beacon_now(void);		// the position frame out (the transmitter is already keyed on the APRS frequency)
 int aprs_beacon_send_frame(uint8_t *out, int max);	// EA7JRS: the beacon frame, counted as sent (FSK 4800 sends it)
 int aprs_tx_lead_ms(void);			// EA7JRS: the TX delay (KISS's, else Setup's)
-void aprs_fsk_frame(const uint8_t *f, int len, int kind, int fixed, void *ctx);	// EA7JRS: a frame heard on FSK 4800		// the position frame out (the transmitter is already keyed on the APRS frequency)
+void aprs_fsk_frame(const uint8_t *f, int len, int kind, int fixed, void *ctx);	// EA7JRS: a frame heard on FSK 4800
 const char *aprs_beacon_hold(uint32_t *next_s);	// 1.5: what holds the timed beacons (0 nothing) and the seconds to the next (0xFFFFFFFF none)
 int aprs_send_raw(const uint8_t *frame, int len);	// a frame (no FCS) as tones, in the FEC set (its C bits set
 							// in place, the AX.25 2.0 way); the caller keys
