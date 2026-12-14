@@ -104,9 +104,21 @@ void *sim_load(const char *path, long *n)
 #endif
 void rf_tune_tone(uint32_t hz, int wide, uint16_t t, uint16_t d) { rf_tune(hz, wide, (uint16_t)(t ? t : d)); }
 static int sim_tx;
-int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if ((hz >= 136000000 && hz <= 174000000) || (hz >= 400000000 && hz <= 480000000)) { sim_tx = 1; return 1; } return 0; }
+int tx_policy_ok(uint32_t hz, int digital);
+int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { if (tx_policy_ok(hz, 0)) { sim_tx = 1; return 1; } return 0; }
 int tx_policy(void) { return 0; }
 int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
+const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
+{
+	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
+	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u))) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
+	if (!tx_policy_ok(hz, digital)) {
+		if (digital && tx_policy_ok(hz, 0)) return "GMRS: FM only\n(no digital modes)";
+		if (hz >= 156000000u && hz <= 162025000u) return "Marine VHF: receive only\nTX: 2 m, 70 cm and GMRS (FM)";
+		return "Not in this install's TX bands\nTX: 2 m, 70 cm and GMRS (FM)";
+	}
+	return "TX synthesizer did not lock\nTry again (Radio check counts it)";
+}
 void rf_tx_off(void) { sim_tx = 0; }
 int rf_transmitting(void) { return sim_tx; }
 uint16_t rf_tx_drive(void) { return 0; }
@@ -154,7 +166,7 @@ int codec_selftest(void) { return 0; }
 #include "../src/dmr.h"
 dmr_call_t dmr_call; dmr_stats_t dmr_stats;
 // Tools > DMR check: with SIM_DMRCHK set, a made-up over (for pictures of the screen; the modem isn't simulated)
-dmr_diag_t dmr_diag; uint8_t dmr_cc_mode, dmr_bset; uint32_t dmr_rftx_n;
+dmr_diag_t dmr_diag; dmr_cap_t dmr_cap; uint8_t dmr_cc_mode, dmr_bset; uint32_t dmr_rftx_n;
 // (Tools > DMR check, key 9: the newer RF section's receive set-up; the modem isn't simulated, the screen is)
 void dmr_bset_set(int s) { if (s < 0 || s > 4) return; dmr_bset = (uint8_t)s; if (rf.section == 'B') dmr_diag.bset = (uint8_t)(s ? s : 1); }
 static uint32_t sim_rf_mode = 0x03260860;
@@ -173,7 +185,11 @@ void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; at = hz;	/* EA7JRS: t
 #ifndef WASM
 	if (getenv("SIM_DMRID")) dmr_call.src = (uint32_t)atol(getenv("SIM_DMRID"));	// pictures: a made-up caller ID
 #endif
-	dmr_call.dst = 91; dmr_call.group = 1; dmr_call.seq++; }
+	dmr_call.dst = 91; dmr_call.group = 1;
+#ifndef WASM
+	if (getenv("SIM_DMRPRIV")) { dmr_call.dst = (uint32_t)atol(getenv("SIM_DMRPRIV")); dmr_call.group = 0; }	// 1.6: tests: a private call to that ID (bug 42)
+#endif
+	dmr_call.seq++; }
 void dmr_stop(void) { sim_dmr = 0; }
 int dmr_active(void) { return sim_dmr; }
 static int sim_dmrtx;
@@ -240,7 +256,8 @@ void p25tx_stop(void) { sim_tx = 0; } int p25tx_chunk(uint8_t o[36]) { return 0;
 void phy_data_burst(void) {}
 void rf_ssb(int on) { (void)on; }
 void rf_am(int on) { (void)on; }			// 1.1.3
-void rf_cb_fm(int on) { (void)on; }
+int sim_cb_fm, sim_cb_uk;	// EA7JRS: what CB radio asked for (tests: "cbmod")
+void rf_cb_fm(int on) { sim_cb_fm = on; } void rf_cb_am_uk(int on) { sim_cb_uk = on; }
 void rf_vox_listen(int on) { (void)on; }
 int rf_mic_level(void) {	// (EA7JRS: SIM_MIC, a made-up mic amplitude while transmitting, for the meter's pictures)
 #ifndef WASM
@@ -263,6 +280,7 @@ void nxdn_start_rate(int r) {}
 void c7_dtmf(uint16_t l, uint16_t h) {} void c7_mic_pcm(int on) {}
 void voice_out(const int16_t *p) {}
 int voice_room(void) { return 1; }
+void voice_idle_check(void) {}
 void voice_agc(int on) { (void)on; }
 void voice_gain_db(int db) { (void)db; }	// EA7JRS (#76)
 void irq_set(int n, void (*f)(void)) {} void irq_enable(int n, int on) {}
@@ -280,6 +298,7 @@ int dmr_tx_failed(void) {
 	if (getenv("SIM_DMRFAIL")) return 1;
 #endif
 	return 0; } void dmr_tx_cleanup(void) {}
+int dmr_tx_woke_take(void) { return 0; }
 dmr_msg_t dmr_msgs[DMR_NMSG]; int dmr_nmsg; uint32_t dmr_msg_seq;
 int dmr_send_text(uint32_t a, int b, uint32_t c, int d, uint32_t e, const char *t) { return 1; }
 dmr_sig_t dmr_sig;
