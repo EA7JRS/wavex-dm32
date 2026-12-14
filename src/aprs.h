@@ -45,7 +45,7 @@ int aprs_new(void);			// stations changed since the last call
 
 // ---- messages ----
 #define NMSGS 10
-enum { MS_GOT, MS_SENDING, MS_ACKED, MS_FAILED, MS_REJECTED, MS_BULLETIN };
+enum { MS_GOT, MS_SENDING, MS_ACKED, MS_FAILED, MS_REJECTED, MS_BULLETIN, MS_GROUP };	// MS_GROUP: yours to a group, sent once, no ack
 typedef struct {
 	char call[10];		// from (MS_GOT, MS_BULLETIN) or to (ours)
 	char text[68];

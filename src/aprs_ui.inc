@@ -278,7 +278,7 @@ static const char *aprs_msg_cap(const aprs_msg_t *m, char *t)
 	if (m->state == MS_GOT) { p = put_s(p, "From "); p = put_s(p, m->call); p = put_s(p, " "); aprs_put_hm(p, m->hour, m->minute); return t; }
 	p = put_s(p, "To "); p = put_s(p, m->call); p = put_s(p, " ");
 	if (m->state == MS_SENDING) { p = put_s(p, "sending "); p = put_u(p, m->tries, 1, ' '); put_s(p, "/5"); }
-	else put_s(p, m->state == MS_ACKED ? "delivered" : m->state == MS_REJECTED ? "rejected" : "not delivered");
+	else put_s(p, m->state == MS_ACKED ? "delivered" : m->state == MS_REJECTED ? "rejected" : m->state == MS_GROUP ? "sent (group)" : "not delivered");
 	return t;
 }
 static void aprs_msgs_draw(int full)

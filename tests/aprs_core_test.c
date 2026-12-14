@@ -102,6 +102,16 @@ int main(void)
 	aprs_msg_send("EA7DDD", "Hello?");
 	run(30000 + 60000 + 120000 + 240000 + 480000 + 5000);
 	CHECK(nsent == 5 && aprs_msgs[aprs_nmsgs - 1].state == MS_FAILED, "five tries then failed: %d %d", nsent, aprs_msgs[aprs_nmsgs - 1].state);
+	// to a group: once, no number, no ack asked
+	nsent = 0; aprs_msg_send("ALL", "Net at 20z"); run(60000);
+	CHECK(nsent == 1 && aprs_msgs[aprs_nmsgs - 1].state == MS_GROUP && !aprs_msgs[aprs_nmsgs - 1].id[0], "to ALL: once, %d", nsent);
+	CHECK(aprs_group_addr("BLN1") && aprs_group_addr("BLN4WX   ") && aprs_group_addr("QST") && aprs_group_addr("CQ") && !aprs_group_addr("CQ1ABC") && !aprs_group_addr("EA7JRS"), "group addressees");
+	// a message to ALL heard: shown as a bulletin, not acknowledged
+	nsent = 0; aprs_inject("EA7EEE>APRS::ALL      :Net tonight{12", RXK_AX25); run(2000);
+	CHECK(aprs_msgs[aprs_nmsgs - 1].state == MS_BULLETIN && nsent == 0, "to ALL heard: a bulletin, no ack (%d)", nsent);
+	// -12, a one-way tracker: not one that takes messages
+	aprs_inject("EA7FFF-12>APRS:=3630.00N/00600.00W>tracker", RXK_AX25); run(1000);
+	{ int ok = 0; for (int i = 0; i < nstations; i++) if (!strcmp(stations[i].call, "EA7FFF-12")) ok = !(stations[i].flags & ST_MSG); CHECK(ok, "-12: no messages"); }
 	// a busy channel: it waits
 	nsent = 0; busy = 1;
 	aprs_msg_send("EA7DDD", "Wait");

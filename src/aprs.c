@@ -282,6 +282,7 @@ static void st_update(const aprs_pkt_t *p, int kind)
 	strcpy(s->via, p->via);
 	if (p->via[0]) s->flags |= ST_DIGI; else s->flags &= (uint8_t)~ST_DIGI;
 	if (p->msg_cap) s->flags |= ST_MSG;
+	{ size_t l = strlen(s->call); if (l > 3 && !strcmp(s->call + l - 3, "-12")) s->flags &= (uint8_t)~ST_MSG; }	// -12: a one-way tracker, no messages to it
 	if (obj) { s->flags |= ST_OBJ; if (p->killed) s->flags |= ST_KILLED; else s->flags &= (uint8_t)~ST_KILLED; }
 	if (p->emergency) { if (!(s->flags & ST_EMERG)) strcpy(emerg_call, s->call); s->flags |= ST_EMERG; }	// (a new one: the alert)
 	else if (p->lat != APRS_NOPOS || p->type == AP_STATUS) s->flags &= (uint8_t)~ST_EMERG;			// its next report without it: over
@@ -324,8 +325,10 @@ int aprs_msg_send(const char *to, const char *text)
 	strncpy(m->call, to, 9);
 	for (int i = 0; m->call[i]; i++) if (m->call[i] >= 'a' && m->call[i] <= 'z') m->call[i] = (char)(m->call[i] - 32);
 	strncpy(m->text, text, sizeof m->text - 1);
-	msg_seq = (uint8_t)(msg_seq % 99 + 1);			// 01..99
-	m->id[0] = (char)('0' + msg_seq / 10); m->id[1] = (char)('0' + msg_seq % 10); m->id[2] = 0;
+	if (!aprs_group_addr(m->call)) {			// to a group: no number, no ack asked
+		msg_seq = (uint8_t)(msg_seq % 99 + 1);			// 01..99
+		m->id[0] = (char)('0' + msg_seq / 10); m->id[1] = (char)('0' + msg_seq % 10); m->id[2] = 0;
+	}
 	m->state = MS_SENDING; m->tries = 0; m->next_ms = now_ms;
 	changed = 1; msgs_changed();
 	return 1;
@@ -687,7 +690,11 @@ void aprs_tick(uint32_t ms)
 		if (m->tries >= 5) { m->state = MS_FAILED; changed = 1; msgs_changed(); continue; }
 		n = aprs_info_msg(m->call, m->text, m->id, info, sizeof info);
 		n = frame(f, fmax, APRS_TOCALL, info, n, 1);
-		if (n && send(f, n)) { m->tries++; m->next_ms = now_ms + (30000u << (m->tries - 1)); changed = 1; }
+		if (n && send(f, n)) {
+			if (!m->id[0]) { m->state = MS_GROUP; msgs_changed(); }	// to a group: once
+			else { m->tries++; m->next_ms = now_ms + (30000u << (m->tries - 1)); }
+			changed = 1;
+		}
 		return;
 	}
 }
