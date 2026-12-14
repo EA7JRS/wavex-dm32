@@ -8,7 +8,7 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.5-2EB7FF)
+![Version](https://img.shields.io/badge/firmware-1.6-2EB7FF)
 ![Size](https://img.shields.io/badge/size-693%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
@@ -30,6 +30,23 @@ Install it from your browser. No software to install. The radio's update mode is
 > **You use this at your own risk.** Transmitting needs the right licence (amateur and/or GMRS). Read [Legal and safety](#legal-and-safety) before you key up.
 
 ---
+
+## New in 1.6
+
+- 💬 **MESSAGES** (EA7JRS, [#133](https://github.com/uv32-wavex/wavex-dm32/pull/133)): a new home tile with an **Inbox** of everything received as text (APRS messages and bulletins, POCSAG and FLEX pages, DMR, WaveX, D-STAR and M17 texts; the 16 newest until power-off), with APRS messages, the Pager and Text in the same place. A red badge counts the new ones.
+- 🧩 **DIGITAL** (EA7JRS, [#124](https://github.com/uv32-wavex/wavex-dm32/pull/124)): a home tile, in P25's place, for P25 trunking, Reflectors, WIRES-X and DMR check (these three were in TOOLS). The M17, D-STAR and P25 receivers now share their memory, which leaves the radio about 7 KB more room.
+- 📨 **DMR texts and private calls** ([#136](https://github.com/uv32-wavex/wavex-dm32/issues/136)): a received text shows a banner with the sender and keeps a count on the top bar until you open Text; a private call you didn't answer shows "Missed private call", chimes and goes in Recent calls. In the Call app, type an ID and press **P2** for a standard DMR private call on your DMR channel, so other makes hear it.
+- 🔁 **Repeaters and hotspots** (David Arroyo, [#143](https://github.com/uv32-wavex/wavex-dm32/pull/143)): an OK beep when the DMR repeater answers, failure tones and "Repeater lost" when it doesn't. **XLX through Pi-Star's DMRGateway** and **Link status** in DIGITAL > Reflectors (EA7JRS, [#146](https://github.com/uv32-wavex/wavex-dm32/pull/146)).
+- 🟡 **YSF: a DG-ID for each channel** ([#142](https://github.com/uv32-wavex/wavex-dm32/issues/142), EA7JRS [#145](https://github.com/uv32-wavex/wavex-dm32/pull/145)): a YSF channel's TG / ID field (1-99) is its DG-ID, sent whenever you use that channel; the CPS and the Channel Manager call it DG-ID. **C4FM GPS** (EA7JRS, [#99](https://github.com/uv32-wavex/wavex-dm32/pull/99)): Yaesu radios' positions show on the APRS list, the group watch and the home screen; Settings > Share GPS (Off by default) sends yours.
+- ⭐ **D-STAR**: the receiver goes quiet the moment the other station lets go of PTT (it reads the end-of-transmission pattern, and a signal that just disappears is muted within a fraction of a second), a steadier lock (EA7JRS, [#102](https://github.com/uv32-wavex/wavex-dm32/pull/102), [#112](https://github.com/uv32-wavex/wavex-dm32/pull/112)), and 1,455 reflectors to pick from (EA7JRS, [#147](https://github.com/uv32-wavex/wavex-dm32/pull/147)).
+- 📍 **APRS**: a **Custom** frequency in Settings > APRS, for any channel from 144.000 to 148.000 MHz ([#111](https://github.com/uv32-wavex/wavex-dm32/issues/111)); weak and distorted packets decode better (EA7JRS, [#96](https://github.com/uv32-wavex/wavex-dm32/pull/96), [#116](https://github.com/uv32-wavex/wavex-dm32/pull/116)); symbol names, group messages, and messages to ALL, QST or CQ shown like bulletins (EA7JRS, [#144](https://github.com/uv32-wavex/wavex-dm32/pull/144)). **ARS**: the repeater offset from your region's band plan (Settings > Channel > ARS, Off by default; EA7JRS, [#98](https://github.com/uv32-wavex/wavex-dm32/pull/98)). **GPS**: a steadier course and position, and the error in m or ft (EA7JRS, [#149](https://github.com/uv32-wavex/wavex-dm32/pull/149)).
+- 👀 **Dual watch** listens on side B with B's own channel, tone, squelch and decoder, and stays on B for 5 s after it goes quiet (EA7JRS, [#137](https://github.com/uv32-wavex/wavex-dm32/pull/137)).
+- 🔔 **Settings > Display & sound > Beep level** (Mid, Low, High), DTMF tones that come through on the other radio, and a refused transmission now says why (CB, marine, GMRS FM only and so on) (EA7JRS, [#140](https://github.com/uv32-wavex/wavex-dm32/pull/140), [#135](https://github.com/uv32-wavex/wavex-dm32/pull/135)). Tools > CB: **#** switches AM / FM (receive only; EA7JRS, [#121](https://github.com/uv32-wavex/wavex-dm32/pull/121)).
+- 📻 **Fixed:** FM radio presets are kept over power-off (1.5 lost them: add yours again once, and check Text format, DMR replies and Roger level if you saved presets on 1.5). DMR audio with Decoders On ([#104](https://github.com/uv32-wavex/wavex-dm32/issues/104)). FLEX pages decode again (remko janse, [#115](https://github.com/uv32-wavex/wavex-dm32/pull/115)).
+- 🛠 **DIGITAL > DMR check, key 0**: a raw data page that shows how another radio sends its texts, checks and alerts ([#75](https://github.com/uv32-wavex/wavex-dm32/issues/75)). CAT / rigctld: split, CTCSS and mode (EA7JRS, [#110](https://github.com/uv32-wavex/wavex-dm32/pull/110)). A low-stack warning, kept in the crash log (EA7JRS, [#119](https://github.com/uv32-wavex/wavex-dm32/pull/119)). Settings and long lists scroll without flicker (Eric, [#141](https://github.com/uv32-wavex/wavex-dm32/pull/141)), and messages and pages fit the screen.
+- 🧰 **On the website:** the [WaveX CPS](https://wavexradio.com/dm32/cps) and the [WaveX Channel Manager 1.2.3 beta](https://wavexradio.com/dm32/manager) read and write 1.6's settings (Beep level, Custom APRS, ARS) and a YSF channel's DG-ID.
+
+Thanks to **Nicola OE1PNN** for testing 1.5 in depth and reporting what he found, and to everyone who reported on GitHub and Discord.
 
 ## New in 1.5
 
@@ -160,7 +177,7 @@ You need: a DM-32 (DM-32UV), its USB programming cable (two-pin K-plug), and **C
 
 **Then make it yours:** turn the radio on normally with the cable in and open the [WaveX CPS](https://wavexradio.com/dm32/cps) for channels, repeaters, satellites, settings and Studio (or the classic [My radio](https://wavexradio.com/dm32/radio) page).
 
-Offline: `firmware/wavex-dm32-1.5-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
+Offline: `firmware/wavex-dm32-1.6-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
 
 **The voice codec:** WaveX does not contain Baofeng's voice codec. The installer takes it from Baofeng's own free DM-32 firmware on your computer and writes it to its own slot on the radio.
 
@@ -169,14 +186,14 @@ Offline: `firmware/wavex-dm32-1.5-installer.html` is the same installer as one f
 ```sh
 sh tools/build-csky-toolchain.sh     # C-SKY GCC, installs to ~/tc
 make                                 # -> build/wavex-dm32.bin
-python3 tools/make_flasher.py 1.5    # -> build/wavex-dm32-installer.html
+python3 tools/make_flasher.py 1.6    # -> build/wavex-dm32-installer.html
 make sim                             # desktop simulator
 make test                            # the tests on the PC
 sh wasm/build.sh                     # the browser emulator on wavexradio.com
 make demo                            # the browser emulator, served on your computer
 ```
 
-`src/` builds byte-for-byte into `firmware/wavex-dm32-1.5.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
+`src/` builds byte-for-byte into `firmware/wavex-dm32-1.6.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
 
 ## Status
 
@@ -203,11 +220,11 @@ If you try something from the second row, please [open an issue](../../issues/ne
 
 ## Contributors
 
-Thanks to **Manuel EA7JRS** (APRS, GPS, compass, S-meter, scan, distances, reflectors; in 1.5 the P25 receiver, roaming, weather and SAME, satellites, scope, VOR, SSDV, the tone finder, CW beacon, fox and ARTS, APRS group watch, LED patterns, the audio settings and the transmit limits), **Jlecouffe** (SSTV, POCSAG, the computer page), **W4PFI** (YSF through hotspots), **remko janse** (the FLEX pager and FM radio presets) and **Eric** (the local demo and the Apps screen) for their pull requests, and to everyone who tested and reported on Discord and GitHub.
+Thanks to **Manuel EA7JRS** (APRS, GPS, compass, S-meter, scan, distances, reflectors; in 1.6 MESSAGES, DIGITAL, dual watch, XLX, C4FM GPS, the DG-ID for each channel, D-STAR lock and reflectors, APRS decoding, ARS, CAT and the Beep level; in 1.5 the P25 receiver, roaming, weather and SAME, satellites, scope, VOR, SSDV, the tone finder, CW beacon, fox and ARTS, APRS group watch, LED patterns, the audio settings and the transmit limits), **Jlecouffe** (SSTV, POCSAG, the computer page), **W4PFI** (YSF through hotspots), **remko janse** (the FLEX pager and FM radio presets), **Eric** (the local demo, the Apps screen and flicker-free lists) and **David Arroyo** (DMR repeater answers and tones) for their pull requests, and to everyone who tested and reported on Discord and GitHub.
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL), SSTV receive ported from PicoSSTV by Jonathan P Dawson (MIT, notice in `src/sstv.c`). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`). Reflector lists: D-STAR from DStarGateway's DStar_Hosts.json (G4KLX), M17 from the M17 Project's host files (reflector data by DVRef, CC BY 4.0); see `src/dstar_refl.h` and `src/m17_refl.h`. Voice frame repeat and mute follow the P25 vocoder standard (TIA-102.BABA). FLEX is written from multimon-ng's FLEX decoder (GPL). SSDV follows Philip Heron's ssdv (GPL-3.0) and RadioLib's SSDVClient (MIT); its Reed-Solomon code is Phil Karn's (KA9Q, LGPL; the notice is in `src/rs8.c`). The VOR list is from OurAirports (public domain), the SSTV transmit timings from N7CXI's mode specifications.
+GPL-3.0, see [LICENSE](LICENSE). Parts: the P25 IMBE vocoder by Pavel Yazev (GPL), the MBE 2400 front end and Golay code from Radio Foundry (MIT, notices kept in the files), Codec 2 (LGPL), SSTV receive ported from PicoSSTV by Jonathan P Dawson (MIT, notice in `src/sstv.c`). D-STAR and YSF follow the JARL and Yaesu specifications, with DM32-nxdn-p25 by lyra XE1POC (GPL-3.0) and MMDVMHost as references for the frame details (D-STAR header interleave and bit orders, YSF framing; noted in `src/dstar.c` and `src/ysf.c`). The installer's no-keys way is ported from RadioFoundry's web flasher and carries its universal loader (MIT, the notice is in `tools/flasher-template.html`). Reflector lists: D-STAR from DStarGateway's DStar_Hosts.json (G4KLX) and the reflector names of PA7LIM's BlueDV host lists (DPlus, DExtra, DCS), M17 from the M17 Project's host files (reflector data by DVRef, CC BY 4.0); see `src/dstar_refl.h` and `src/m17_refl.h`. Voice frame repeat and mute follow the P25 vocoder standard (TIA-102.BABA). FLEX is written from multimon-ng's FLEX decoder (GPL). SSDV follows Philip Heron's ssdv (GPL-3.0) and RadioLib's SSDVClient (MIT); its Reed-Solomon code is Phil Karn's (KA9Q, LGPL; the notice is in `src/rs8.c`). The VOR list is from OurAirports (public domain), the SSTV transmit timings from N7CXI's mode specifications.
 
 <div align="center">
 
