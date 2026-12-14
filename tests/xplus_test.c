@@ -66,6 +66,16 @@ int main(void)
 	xplus()[XP_N - 1] = 0x77; xplus_save();
 	RESTART();
 	check("  and the new bytes saved and read back", xplus()[XP_N - 1] == 0x77 && xplus()[XP_MMSI1] == 0x33);
+	// EA7JRS: the 48-byte record ("LPS3", the two sides) taken over into the 52 (the APRS FSK 4800 frequency)
+	memset(mem, 0xFF, sizeof mem);
+	struct { uint32_t magic, seq; uint8_t b[XP_N3]; uint32_t sum; } o3 = { 0x3353504Cu, 9, { 0 }, 0 };
+	o3.b[XP_SIDE + 1] = 0x21; o3.b[XP_N3 - 1] = 0x22; h = 2166136261u ^ 9; for (int i = 0; i < XP_N3; i++) h = (h ^ o3.b[i]) * 16777619u; o3.sum = h;
+	memcpy(mem[1], &o3, sizeof o3);
+	RESTART();
+	check("the 48-byte record taken over, the FSK frequency zero", xplus()[XP_SIDE + 1] == 0x21 && xplus()[XP_N3 - 1] == 0x22 && xplus()[XP_FSKHZ] == 0 && xplus()[XP_FSKHZ + 3] == 0);
+	xplus()[XP_FSKHZ] = 0x5C; xplus_save();
+	RESTART();
+	check("  and the FSK frequency saved and read back", xplus()[XP_FSKHZ] == 0x5C && xplus()[XP_SIDE + 1] == 0x21);
 	// saved later: nothing written until 3 s after the last change, then once
 	xplus()[XP_SIDE] = 1; xplus_later(); xplus_tick(2000);
 	xplus()[XP_SIDE] = 2; xplus_later(); xplus_tick(2900);

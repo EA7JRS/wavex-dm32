@@ -173,7 +173,8 @@ static const char *const v_dhold[] = { "3 s", "5 s", "10 s", "Short", "1 s" };	/
 static const uint16_t dhold_ms[] = { 3000, 5000, 10000, 60, 1000 };
 static const char *const v_dtx[] = { "Side A", "Heard" };
 static const char *const v_gpssys[] = { "As is", "GPS+BDS+GLO" }, *const v_gpsdyn[] = { "As is", "Walk", "Car", "Sea" };	// EA7JRS: the GPS module set up (CASIC, experimental)
-static const char *const v_aprspop[] = { "New stations", "All", "Off" };	// EA7JRS: the notice of a station heard (APRS app closed)
+static const char *const v_aprspop[] = { "New stations", "All", "Off" };
+static const char *const v_aprsmodem[] = { "AFSK 1200", "FSK 4800" };	// EA7JRS: FSK 4800 for the APRS LoRa+ trackers' FSK profile (UHF)	// EA7JRS: the notice of a station heard (APRS app closed)
 static const char *const v_beeplvl[] = { "Mid", "Low", "High" };	// EA7JRS: the beeps' level (OE1PNN bug 33; High: as before)
 static const char *const v_msgpop[] = { "DMR, calls", "All", "Off", "DMR, silent", "All, silent" };	// EA7JRS: the message and missed-call window (OE1PNN bugs 41, 42)	// EA7JRS: dual watch, PTT talks on A or on the side heard
 static const char *const v_roger[] = { "Off", "On", "Long", "Low", "Melody" };	// 1.5 (Discord): longer, lower and three-note roger beeps
@@ -231,6 +232,7 @@ static const uint32_t aprs_hz_of[] = { 144390000, 144800000, 145175000, 14457500
 // EA7JRS: APRS on a frequency typed in (Custom, the last value: India's 144.630, or any other), kept in xplus.c's sector.
 // 144-148 MHz, as radio_set_aprs_hz takes it (the APRS of every region is on 2 m); 0 not typed yet
 #define APRSF_CUSTOM 11
+static uint32_t aprs_fsk_hz(void) { uint32_t v; memcpy(&v, xplus() + XP_FSKHZ, 4); return v >= 420000000u && v <= 450000000u ? v : 0; }	// EA7JRS: FSK 4800's frequency (0: none yet)
 static uint32_t aprs_custom_hz(void) { uint32_t v; memcpy(&v, xplus() + XP_APRSHZ, 4); return v >= 144000000u && v <= 148000000u ? v : 0; }
 static uint32_t aprs_hz_now(int v) { uint32_t h = v == APRSF_CUSTOM ? aprs_custom_hz() : aprs_hz_of[v < 11 ? v : 0]; return h ? h : aprs_hz_of[0]; }
 static const char *const v_cbreg[] = { "US AM", "CEPT FM", "PL AM", "PL FM", "UK FM" };	// 1.1.3: CB receive (US/CEPT in AM, CEPT in FM, Poland, UK 27/81)
@@ -300,7 +302,7 @@ static const uint32_t tg_ids[] = { 91, 93, 3100, 92, 95, 8, 9, 2, 310, 311, 9990
 enum { SET_MODE, SET_SQ, SET_STEP, SET_BW, SET_OFFS, SET_TONE, SET_DCS, SET_CC, SET_TS, SET_TG, SET_POWER, SET_TOT, SET_ROGER, SET_BUSY, SET_MIC,
        SET_LIGHT, SET_GPS, SET_TZ, SET_HOURS, SET_VOX, SET_DECODE, SET_MDC, SET_PERMIT, SET_PORT, SET_TRUNK, SET_ROAM, SET_TEXTBG, SET_BOOTSND, SET_THEME, SET_AUTOLOCK, SET_PIN, SET_DLEVEL, SET_APO, SET_LATCH, SET_CALLCH, SET_SCANRES, SET_SCANBOOT, SET_BTRIM, SET_AUTOOFS, SET_WIDERX, SET_SHAREPOS, SET_SK2, SET_TRIM, SET_BRIGHT, SET_DIM, SET_ENDBEEP,
        SET_SCANALL, SET_PRIOW, SET_SAVER, SET_SLEEP, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_TALIAS, SET_SK1K, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, SET_WDOG,
-       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_SSBSTEP, SET_HFPRE, SET_DGRX, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, SET_ABOUT, SET_SSBFLT, SET_AMFLT, SET_FMNRW, SET_ADSP, SET_DHOLD, SET_DTX, SET_MSGPOP, SET_BEEPLVL, SET_GPSSYS, SET_GPSDYN, SET_APRSPOP, NSET };	// (EA7JRS: the last four in the fork's own sector, xplus.c bytes 8-11)	// (EA7JRS: SSB step and the rows after it, x[169..175]; About's x[176] is never written)	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
+       SET_APRSF, SET_CBREG, SET_ZWX, SET_ZOLD, SET_LED, SET_APATH, SET_RTONE, SET_RDCS, SET_CTCSSM, SET_DCSM, SET_REGION, SET_PAGEALERT, SET_PAGERMODE, SET_MICD, SET_DRXG, SET_ROAMLVL, SET_ROAMT, SET_DTMFLEAD, SET_HIPOW, SET_FMRXG, SET_ROGLVL, SET_DREPLY, SET_TXTFMT, SET_SSBSTEP, SET_HFPRE, SET_DGRX, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, SET_ABOUT, SET_SSBFLT, SET_AMFLT, SET_FMNRW, SET_ADSP, SET_DHOLD, SET_DTX, SET_MSGPOP, SET_BEEPLVL, SET_GPSSYS, SET_GPSDYN, SET_APRSPOP, SET_APRSMODEM, NSET };	// (EA7JRS: the last four in the fork's own sector, xplus.c bytes 8-11)	// (EA7JRS: SSB step and the rows after it, x[169..175]; About's x[176] is never written)	// 1.2.1: the two receive rows	// 1.1.3: the four before About (saved at x[225..228])	// 1.3: APRS path and later rows at x[151..]
 // EA7JRS: the rows as they start, in flash; the working copy (settings[]) is made at power-on (ui_init). It was
 // initialised data, copied from flash into .data, which is full (past 3072 bytes the vectors' alignment takes 1 KB of stack)
 static setting_t settings[NSET];
@@ -410,6 +412,7 @@ static const setting_t settings_rom[NSET] = {
 	[SET_GPSSYS] = { "GPS systems", IC_GPS, C_BLUE, 2, v_gpssys, 0 },
 	[SET_GPSDYN] = { "GPS motion", IC_GPS, C_BLUE, 4, v_gpsdyn, 0 },
 	[SET_APRSPOP] = { "APRS heard", IC_APRS, C_GREEN, 3, v_aprspop, 0 },
+	[SET_APRSMODEM] = { "Mode", IC_APRS, C_GREEN, 2, v_aprsmodem, 0 },
 };
 // The IARU region for the band plan of what sends by itself: the one chosen, or (Auto) the one of the GPS position,
 // of the last position known, or of the time zone chosen in Settings while there has been no position
@@ -476,6 +479,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 		if (v == APRSF_CUSTOM && !restoring) { nument_want = 4; break; }	// EA7JRS: type it (or keep the one typed)
 		if (!restoring) { const char *n = bandplan_note(ui_region(), aprs_hz_now(v), BP_DATA, 0); if (n) toast(n); }	// EA7JRS: a note
 		break;
+	case SET_APRSMODEM: radio_set_aprs_fsk(v == 1, aprs_fsk_hz()); if (v == 1 && !restoring) nument_want = 5; break;	// EA7JRS: FSK 4800: type (or keep) its frequency
 	case SET_APATH: aprs_set_path(v); break;	// 1.2
 	case SET_REGION: region_update(); break;
 	case SET_PAGERMODE: pager_mode = v; break;
@@ -3972,7 +3976,7 @@ static const int8_t grp_rows[][22] = {	// (EA7JRS: 22, Scan & more has 20 rows)
 	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
 	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_DHOLD, SET_DTX, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_GPSSYS, SET_GPSDYN, SET_TEXTBG, SET_PORT, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, -1 },
 	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, -1 },
-	{ SET_ZWX, SET_ZOLD, SET_TZ, SET_REGION, SET_APRSF, SET_APATH, SET_APRSPOP, -1 },	// 1.1.3, 1.2 the APRS path (EA7JRS: CB band no longer shown)
+	{ SET_ZWX, SET_ZOLD, SET_TZ, SET_REGION, SET_APRSF, SET_APRSMODEM, SET_APATH, SET_APRSPOP, -1 },	// 1.1.3, 1.2 the APRS path (EA7JRS: CB band no longer shown)
 	{ -1 },
 	{ SET_RTONE, SET_TONE, -1 },		// [NGRP]: the CTCSS page
 	{ SET_RDCS, SET_DCS, -1 },		// [NGRP + 1]: the DCS page

@@ -66,6 +66,7 @@ En la radio los menús y textos están en inglés; aquí se citan tal cual apare
 | D-STAR | sí | sí | AMBE; la cabecera de radio leída al empezar (Viterbi blando); datos lentos: D-PRS, GPS-A / NMEA, datos de D-RATS; el enganche aguanta hasta tres sincronías de supertrama perdidas |
 | dPMR | no | no | quitado de este fork (no es de radioaficionado), como GMRS, MURS y PMR446 |
 | APRS AFSK 1200 bd | sí | sí | AX.25, FX.25, IL2P; tres decisores |
+| APRS FSK 4800 bit/s (EA7JRS) | sí | sí | AX.25, FX.25, IL2P; aleatorizador G3RUH; con el perfil FSK de los trackers APRS LoRa+ a 4,8 kbps, 1,2 kHz, BT 0,5; 420–450 MHz |
 | POCSAG | sí | no | app del buscapersonas |
 | SAME (NOAA) | sí | no | avisos meteorológicos |
 | SSTV | sí | no | Martin M1, Scottie S1, Robot 36, PD 120 |

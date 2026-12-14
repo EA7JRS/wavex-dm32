@@ -64,6 +64,7 @@
 | D-STAR | yes | yes | AMBE; the radio header read at the start (soft Viterbi); slow data: D-PRS, GPS-A / NMEA, D-RATS data; the lock rides over up to three missed superframe syncs |
 | dPMR | no | no | taken out of this fork (not amateur), as GMRS, MURS and PMR446 |
 | APRS 1200 bd AFSK | yes | yes | AX.25, FX.25, IL2P; three slicers |
+| APRS 4800 bit/s FSK (EA7JRS) | yes | yes | AX.25, FX.25, IL2P; G3RUH scrambler; with the APRS LoRa+ trackers' FSK profile at 4.8 kbps, 1.2 kHz, BT 0.5; 420–450 MHz |
 | POCSAG | yes | no | pager app |
 | SAME (NOAA) | yes | no | weather alerts |
 | SSTV | yes | no | Martin M1, Scottie S1, Robot 36, PD 120 |

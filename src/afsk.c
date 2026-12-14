@@ -37,6 +37,7 @@ static const int8_t off[5] = { 0, 0, 0, 2, 0 };	// the slicers' thresholds, in e
 static const uint8_t by_tone[5] = { 0, 1, 3, 0, 2 };	// EA7JRS: 1 the tones each against its own level; 3 the same on the high-passed audio (2: plainly)
 static slicer_t sl[AFSK_SLICERS];
 static ax25_fec_t fec0;			// FX.25 and IL2P on the first slicer; the other plain AX.25 (RAM)
+ax25_fec_t *afsk_fec(void) { return &fec0; }	// EA7JRS: lent to FSK 4800 (never both at once: the tap or the audio)
 
 // the same frame from two slicers (or a digipeater's copy a moment later is a new frame: only 1 s here)
 static struct { uint16_t fcs, len; uint32_t at; } seen[6];
