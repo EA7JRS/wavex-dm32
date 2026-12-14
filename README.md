@@ -35,7 +35,7 @@ Install it from your browser. No software to install. The radio's update mode is
 
 <img src="assets/wavexplus-logo-small.jpg" width="360" alt="WAVE-X+: radio, APRS+, data network">
 
-**WAVE-X+ 2.0.0** is WaveX **1.5** plus what Manuel, EA7JRS, has added from the [APRS LoRa+](https://github.com/EA7JRS/APRS-LoRa-Plus) project. Much of what began here is now in WaveX itself (1.3 and 1.5: see below); this list is what only this fork has. **Built and checked on the PC (tests and simulator); not yet tried on a radio.** Firmware: `firmware/wavexplus-dm32-2.0.0.bin` and its installer. Documentation, in English and Spanish: [docs/aprsplus](docs/aprsplus/README.md).
+**WAVE-X+ 2.0.0** is WaveX **1.5** plus what Manuel, EA7JRS, has added from the [APRS LoRa+](https://aprsloraplus.com) project. Much of what began here is now in WaveX itself (1.3 and 1.5: see below); this list is what only this fork has. **Built and checked on the PC (tests and simulator); not yet tried on a radio.** Firmware: `firmware/wavexplus-dm32-2.0.0.bin` and its installer. Documentation, in English and Spanish: [docs/aprsplus](docs/aprsplus/README.md).
 
 ### Only in this fork
 
