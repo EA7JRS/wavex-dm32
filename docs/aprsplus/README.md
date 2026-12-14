@@ -1,4 +1,6 @@
-# WaveX+ (APRS+) documentation · Documentación
+# WAVE-X+ (APRS+) documentation · Documentación
+
+<img src="../../assets/wavexplus-logo-small.jpg" width="320" alt="WAVE-X+">
 
 *Firmware WaveX 1.5 + APRS+ for the Baofeng DM-32 (branch `aprs-plus`). Copyright (C) 2026 Manuel - EA7JRS, GPL-3.0-or-later.*
 
@@ -7,6 +9,7 @@
 | User manual · Manual de usuario | [USER_MANUAL.md](en/USER_MANUAL.md) | [MANUAL_USUARIO.md](es/MANUAL_USUARIO.md) |
 | Functions in detail · Funciones en detalle | [FUNCTIONS.md](en/FUNCTIONS.md) | [FUNCIONES.md](es/FUNCIONES.md) |
 | Specifications · Especificaciones | [SPECIFICATIONS.md](en/SPECIFICATIONS.md) | [ESPECIFICACIONES.md](es/ESPECIFICACIONES.md) |
+| Release notes · Notas de la versión | [RELEASE_NOTES.md](RELEASE_NOTES.md) | [RELEASE_NOTES.md](RELEASE_NOTES.md) |
 
 WaveX's own guide and feature list (English): [docs/GUIDE.md](../GUIDE.md), [docs/FEATURES.md](../FEATURES.md).
 

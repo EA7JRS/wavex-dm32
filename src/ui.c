@@ -17,7 +17,7 @@
 #include "same.h"
 #include "fmath.h"
 #include "fonts.h"
-const font_t *const ui_font_big = &f_big, *const ui_font_med = &f_med, *const ui_font_tiny = &f_tiny;	// EA7JRS: for boot.c (one copy of the fonts)
+const font_t *const ui_font_big = &f_big, *const ui_font_med = &f_med, *const ui_font_tiny = &f_tiny, *const ui_font_small = &f_small;	// EA7JRS: for boot.c (one copy of the fonts)
 #include "icons.h"
 #include "radio.h"
 #include "xplus.h"

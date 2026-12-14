@@ -9,7 +9,8 @@
 // EA7JRS: the three fonts the start-up screen uses are ui.c's (fonts.h's are static: including it here put a second
 // copy of the big, medium and tiny fonts in flash, about 39 KB)
 #include "gfx.h"
-extern const font_t *const ui_font_big, *const ui_font_med, *const ui_font_tiny;
+extern const font_t *const ui_font_big, *const ui_font_med, *const ui_font_tiny, *const ui_font_small;
+#define f_small (*ui_font_small)
 #define f_big (*ui_font_big)
 #define f_med (*ui_font_med)
 #define f_tiny (*ui_font_tiny)
@@ -56,21 +57,38 @@ static void half_disc(int cx, int cy, int r, color_t c)
 static void dot(void) { half_disc(CX, CY, 8, C_YELLOW); for (int dy = 1; dy <= 8; dy++) { int dx = 0; while ((dx + 1) * (dx + 1) + dy * dy <= 64) dx++; gfx_fill(CX - dx, CY + dy, 2 * dx + 1, 1, C_YELLOW); } }
 static void wave(int r, color_t c) { half_disc(CX, CY, r, c); half_disc(CX, CY, r - 6, C_BG); dot(); }
 
-// EA7JRS: WaveX's antenna and its waves again; the APRS+ logo picture (44.7 KB of flash) is gone. The name keeps the
-// fork's green "+"
+// EA7JRS: the WAVE-X+ logo (src/logo_wavexplus.h, tools/make_logo.py: the emblem and the word, 21 KB of flash, a
+// palette each) over the subtitle and "by EA7JRS"; the jingle goes without WaveX's waves (they would land on it)
+#include "logo_wavexplus.h"
+static void logo_draw(int y0, int w, int h, const uint16_t *pal, const uint8_t *x0, const uint8_t *n, const uint8_t *px)
+{
+	color_t line[240];
+	for (int y = 0; y < h; y++) {
+		if (!n[y]) continue;
+		for (int i = 0; i < n[y]; i++) line[i] = pal[*px++];
+		gfx_row(CX - w / 2 + x0[y], y0 + y, line, n[y]);
+	}
+}
 void boot_logo(void)
 {
 	gfx_clear(C_BG);
-	gfx_fill(CX - 3, CY + 8, 6, 43, C_CYAN);		// the antenna
-	dot();
-	gfx_fill(CX - 15, CY + 51, 30, 5, C_CYAN);
-	gfx_fill(CX - 24, CY + 61, 48, 3, C_BLUE);
-	int w1 = gfx_text_w(&f_big, "WaveX"), w2 = gfx_text_w(&f_big, "+"), x = CX - (w1 + w2) / 2;
-	gfx_text(&f_big, x, 196, "WaveX", C_TEXT, C_BG);
-	gfx_text(&f_big, x + w1, 196, "+", C_GREEN, C_BG);
-	gfx_text_c(&f_med, CX, 232, "DM-32 RADIO", C_DIM, C_BG);
+	logo_draw(6, EMB_W, EMB_H, emb_pal, emb_x0, emb_n, emb_px);
+	logo_draw(186, WORD_W, WORD_H, word_pal, word_x0, word_n, word_px);
+	{	// RADIO . APRS+ . DATA NETWORK, the brand sheet's subtitle, with its dots
+		static const char *const w[3] = { "RADIO", "APRS+", "DATA NETWORK" };
+		int gap = 12, tw = 2 * gap, x;
+		for (int i = 0; i < 3; i++) tw += gfx_text_w(&f_tiny, w[i]);
+		x = CX - tw / 2;
+		for (int i = 0; i < 3; i++) {
+			gfx_text(&f_tiny, x, 236, w[i], RGB(0xA8, 0xB4, 0xC4), C_BG); x += gfx_text_w(&f_tiny, w[i]);
+			if (i < 2) { gfx_fill(x + gap / 2 - 1, 243, 3, 3, RGB(0xA8, 0xB4, 0xC4)); x += gap; }
+		}
+	}
+	gfx_text_c(&f_small, CX, 256, "by EA7JRS", RGB(0x00, 0xE6, 0x76), C_BG);
 	gfx_text_c(&f_tiny, CX, 286, WAVEX_VERSION, C_SEP, C_BG);
-	gfx_fill(CX - 38, 304, 76, 3, C_GREEN);
+	gfx_fill(CX - 38, 304, 25, 3, RGB(0xFF, 0x1E, 0x4E));	// the brand's magenta, green and cyan
+	gfx_fill(CX - 13, 304, 26, 3, RGB(0x00, 0xE6, 0x76));
+	gfx_fill(CX + 13, 304, 25, 3, RGB(0x00, 0xD2, 0xFF));
 	backlight(1);
 }
 
