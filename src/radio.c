@@ -398,6 +398,7 @@ void radio_set_step(uint32_t hz) { step_hz = hz; }
 int radio_wide(void) { return vfo ? vfo_wide : zone_chan(zone, idx)->wide; }
 uint16_t radio_tone(void) { return vfo ? vfo_rtone : zone_chan(zone, idx)->rx_tone; }
 uint16_t radio_tx_tone(void) { return vfo ? vfo_tone : zone_chan(zone, idx)->tx_tone; }
+static uint8_t dg_over; static int32_t dg_over_at = -1;	// (EA7JRS, bug 46: a DG-ID typed on this channel; see radio_dgid_sent)
 static void tune(void);
 // Repeater helpers: reverse listens on the repeater's input and talks on its output; talkaround talks on the output
 // frequency itself (direct, past the repeater). Both only on a channel or VFO with a split
@@ -612,7 +613,24 @@ int radio_dstar_via(char rpt1[9], char rpt2[9])
 }
 static const char *gw_dstar_ur(void) { return gw_once && gw_ur[0] ? gw_ur : saved.x[38] == 1 ? "       E" : "CQCQCQ"; }
 static const char *gw_m17_dst(void) { return gw_once && gw_dst[0] ? gw_dst : saved.x[39] == 1 ? "ECHO" : "@ALL"; }
-static uint8_t gw_dgid(void) { return saved.x[40] ? (uint8_t)(saved.x[40] - 1) : ysf_dgid_rx ? ysf_dgid_rx : ysf.dgid; }	// (EA7JRS: as heard: the DG-ID listened for, when one is set)
+// The DG-ID sent (EA7JRS, Copyright (C) 2026 Manuel - EA7JRS; bug 46): one typed in Tools > Reflectors while on this
+// channel; else the YSF channel's own (its talk group field, 1-99, as a DMR channel's talk group); else the one set in
+// Reflectors; else as heard (the DG-ID listened for, when one is set, or the last heard). Another channel drops the typed one
+static int32_t dg_here(void) { return vfo ? -2 : zone << 16 | idx; }
+static int ch_dgid(void) { if (vfo) return -1; const chan_t *c = zone_chan(zone, idx); return c->digital == 6 && c->tg >= 1 && c->tg <= 99 ? (int)c->tg : -1; }
+void radio_dgid_typed(int d) { dg_over = (uint8_t)(d < 0 ? 0 : d + 1); dg_over_at = d < 0 ? -1 : dg_here(); }
+int radio_dgid_sent(int *from)	// the DG-ID a YSF transmission sends now; from: 0 as heard, 1 Reflectors, 2 the channel, 3 typed here
+{
+	int c = ch_dgid(), f;
+	uint8_t d = dg_over && dg_over_at == dg_here() ? (f = 3, (uint8_t)(dg_over - 1)) : c >= 0 ? (f = 2, (uint8_t)c) :
+		saved.x[40] ? (f = 1, (uint8_t)(saved.x[40] - 1)) : (f = 0, ysf_dgid_rx ? ysf_dgid_rx : ysf.dgid);
+	if (from) *from = f;
+	return d;
+}
+static uint8_t gw_dgid(void) { return (uint8_t)radio_dgid_sent(0); }
+// WIRES-X and DTMF commands go to YSFGateway, which DGIdGateway keeps on DG-ID 0 (its DGIdGateway.ini: "this must be
+// DGId=0 for Wires-X to work"): on a channel with its own DG-ID they go with 00, the voice with the channel's
+int radio_dgid_cmd(void) { int f, d = radio_dgid_sent(&f); return f == 2 ? 0 : d; }
 static int trunk_on, trunk_voice, trunk_heard;
 static uint32_t trunk_cc, trunk_hz, trunk_ms;
 static uint32_t trunk_sys[4]; static int trunk_nsys, trunk_cur;
@@ -853,8 +871,10 @@ void radio_hotspot(int on, uint32_t hz, int cc)	// the MMDVM hotspot owns the re
 	tune();
 }
 int radio_power(void) { return power; }
+static int32_t dg_here(void);
 static void tune(void)
 {
+	if (dg_over && dg_over_at != dg_here()) dg_over = 0;	// (another channel: the typed DG-ID goes)
 	if (txing || no_tune) return;
 	if (hot_on) {
 		tap_stop();
@@ -1748,7 +1768,7 @@ int radio_ysf_wx(int cmd, uint32_t room, const char *name)	// (EA7JRS: 4 the nod
 	if (!len) { why = "Room ID: 5 digits"; return 0; }
 	ysftx_cfg_t c; memset(&c, 0, sizeof c);
 	for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
-	c.dgid = gw_dgid();
+	c.dgid = (uint8_t)radio_dgid_cmd();	// (EA7JRS: 00 on a channel with its own DG-ID: YSFGateway)
 	ysftx_wx(&c, unit, len);
 	if (!phy_tx_begin(radio_tx_hz(), power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) { why = rf_tx_why(radio_tx_hz()); tune(); return 0; }
 	nx_tx = 4;				// the burst only: it ends by itself
@@ -1766,7 +1786,7 @@ int radio_ysf_dtmf(const char *keys)
 	voice_stop();
 	ysftx_cfg_t c; memset(&c, 0, sizeof c);
 	for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
-	c.dgid = gw_dgid();
+	c.dgid = (uint8_t)radio_dgid_cmd();	// (EA7JRS: 00 on a channel with its own DG-ID: YSFGateway)
 	ysftx_dtmf(&c, keys);
 	if (!phy_tx_begin(radio_tx_hz(), power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) { why = rf_tx_why(radio_tx_hz()); tune(); return 0; }
 	nx_tx = 3;				// as a talk; it turns to its end once the keys are out (radio_tick)

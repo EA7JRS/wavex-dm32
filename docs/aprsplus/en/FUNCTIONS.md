@@ -181,7 +181,7 @@ The LSF's META field, with no encryption, as OpenRTX and the M17 specification 2
 
 ### 5.3 C4FM as on a Yaesu — sent to WaveX
 
-Settings > DMR & digital > **DG-ID RX**: only transmissions with that DG-ID are heard (All = Yaesu's 00). Positions of Yaesu radios with GPS are read (see 1.5).
+Settings > DMR & digital > **DG-ID RX**: only transmissions with that DG-ID are heard (All = Yaesu's 00). **DG-ID per channel** (bug 46): a YSF channel's talk group field (record byte 30, 1-99) is its DG-ID; `radio_dgid_sent()` picks a DG-ID typed in Reflectors on this channel, then the channel's, then Reflectors' (x[40]), then as heard; `radio_dgid_cmd()`: WIRES-X and DTMF commands go with 00 on a channel with its own (DGIdGateway: "DGId=0 for Wires-X"). Edit channel shows the row as DG-ID (Radio's = 0). `tests/dgid_test.sh`. Positions of Yaesu radios with GPS are read (see 1.5).
 
 ### 5.4 DMR
 

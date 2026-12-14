@@ -17,6 +17,7 @@
 #include "../src/analog.h"
 #include "../src/same.h"
 #include "../src/radio.h"
+#include "../src/chans.h"
 #include "../src/settings.h"
 #include "../src/p25.h"
 #include "../src/ysf.h"
@@ -334,6 +335,16 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "scr")) { const char *ui_demo_screen(void); void inbox_read(int); printf("%s|", ui_demo_screen()); continue; }	// EA7JRS: tests: what is on the screen
 			if (!strcmp(t, "inb")) { printf("%d %s %s %s|", ninbox, ninbox ? inbox_type_name(inbox[0].type) : "-", ninbox ? inbox[0].from : "-", ninbox ? inbox[0].text : "-"); continue; }	// EA7JRS: tests: the inbox's newest
 			if (!strcmp(t, "rvab")) { printf("%d %s %u %d t%u sq%d / %s %u %d t%u|", rv.dual, rv.name, (unsigned)rv.hz, rv.mode, (unsigned)radio_tx_tone(), rv.sq, rv.b_name, (unsigned)rv.b_hz, rv.b_mode, (unsigned)rv.b_tone); continue; }	// EA7JRS: tests: dual watch and the two sides
+			if (!strncmp(t, "ysfch:", 6)) {	// EA7JRS (bug 46): a YSF channel "name,Hz,talk group (DG-ID)" in a zone of your own, selected
+				char nm[16] = ""; unsigned hz = 0, tg = 0; sscanf(t + 6, "%15[^,],%u,%u", nm, &hz, &tg);
+				int z = chans_zones() ? 0 : chans_new_zone("YSF");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 6; c.wide = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
+				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
+			if (!strncmp(t, "sel:", 4)) { int z = 0, i = 0; sscanf(t + 4, "%d,%d", &z, &i); radio_select(3 + z, i); continue; }
+			if (!strncmp(t, "xs:", 3)) { int i = 0, v = 0; sscanf(t + 3, "%d,%d", &i, &v); if (i >= 0 && i < (int)sizeof saved.x) saved.x[i] = (uint8_t)v; continue; }	// a byte of saved.x (tests)
+			if (!strncmp(t, "dgtype:", 7)) { radio_dgid_typed(atoi(t + 7)); continue; }
+			if (!strcmp(t, "dgid")) { int f, d = radio_dgid_sent(&f); printf("%d %d %d|", d, f, radio_dgid_cmd()); continue; }
 			if (!strcmp(t, "rfhz")) { printf("%u %d %d|", (unsigned)rf.hz, rv.mode, rv.tx); continue; }	// EA7JRS: tests: what the receiver is tuned to, the mode, transmitting
 			if (!strcmp(t, "PTTUP")) { ui_ptt(0); continue; }
 			if (!strncmp(t, "t:", 2)) {	// let time pass: t:500 = half a second

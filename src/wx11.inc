@@ -128,7 +128,7 @@ static uint32_t ed_parse_mhz(const char *b)	// "14652" -> 146.520 MHz; "*" is th
 }
 static void ed_row(int i, char *a, char *b)
 {
-	put_s(a, ef_label[i]);
+	put_s(a, i == EF_TG && ed_c.digital == 6 ? "DG-ID" : ef_label[i]);	// (EA7JRS, bug 46: a YSF channel's DG-ID, sent with it)
 	if (ed_typing && i == lst_i) { char *p = put_s(b, ed_buf); put_s(p, "_"); return; }
 	switch (i) {
 	case EF_NAME: put_s(b, ed_c.name); break;
@@ -138,7 +138,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_WIDE: put_s(b, ed_c.wide ? "Wide" : "Narrow"); break;
 	case EF_RXT: put_tone(b, ed_c.rx_tone); break;
 	case EF_TXT: put_tone(b, ed_c.tx_tone); break;
-	case EF_TG: put_u(b, ed_c.tg, 1, ' '); break;
+	case EF_TG: if (ed_c.digital == 6 && (!ed_c.tg || ed_c.tg > 99)) put_s(b, "Radio's"); else put_u(b, ed_c.tg, ed_c.digital == 6 ? 2 : 1, '0'); break;
 	case EF_CC: put_u(b, ed_c.cc, 1, ' '); break;
 	case EF_TS: put_s(b, ed_c.ts == 2 ? "2" : "1"); break;
 	case EF_GRP: put_s(b, ed_c.group ? "Group" : "Private"); break;
@@ -172,7 +172,7 @@ static void ched_commit_typing(void)
 		return;
 	}
 	uint32_t v = 0; for (int i = 0; ed_buf[i]; i++) v = v * 10 + (uint32_t)(ed_buf[i] - '0');
-	if (f == EF_TG) ed_c.tg = v > 16777215 ? 16777215 : v;
+	if (f == EF_TG) ed_c.tg = ed_c.digital == 6 ? (v > 99 ? 99 : v) : v > 16777215 ? 16777215 : v;	// (YSF: the DG-ID, 0 the radio's)
 	if (f == EF_CC) ed_c.cc = (uint8_t)(v > 15 ? 15 : v);
 }
 static void ched_leave(int save)

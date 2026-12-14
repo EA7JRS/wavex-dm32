@@ -69,7 +69,7 @@ static void gw_row(int i, char *a, char *b)
 	case GR_TG: put_s(a, "Talk group"); put_u(b, gw_tg_now(), 1, ' '); break;
 	case GR_TGUNLINK: put_s(a, "Unlink (9999)"); put_s(b, "Send"); break;
 	case GR_PARROT: put_s(a, "Parrot (TG 10)"); put_s(b, gw_tg_now() == 10 ? "On" : "Set"); break;
-	case GR_DGID: put_s(a, "DG-ID sent"); if (saved.x[40]) put_u(b, saved.x[40] - 1u, 2, '0'); else put_s(b, "As heard"); break;
+	case GR_DGID: { int f, d = radio_dgid_sent(&f); put_s(a, "DG-ID sent"); if (!f) put_s(b, "As heard"); else { char *p = put_u(b, (uint32_t)d, 2, '0'); if (f == 2) put_s(p, " (channel)"); } break; }	// (EA7JRS, bug 46)
 	case GR_WIRESX: put_s(a, "WIRES-X rooms"); put_s(b, ">"); break;
 	case GR_DMRUNLINK: put_s(a, "Unlink (4000)"); put_s(b, "Send"); break;
 	case GR_DMRPARROT: put_s(a, "Parrot (9990)"); put_s(b, gw_parrot ? "On" : "Off"); break;
@@ -269,7 +269,7 @@ static void gw_key(int k)
 	if (gw_v == 4) {
 		if (k >= K_0 && k <= K_9) { if (gw_num_n < (gw_num_what == 2 ? 4 : gw_num_what ? 2 : 5)) { gw_num = gw_num * 10 + (uint32_t)(k - K_0); gw_num_n++; } gw_draw(1); return; }
 		if (k == K_HASH) { gw_num /= 10; if (gw_num_n) gw_num_n--; gw_draw(1); return; }
-		if (k == K_STAR && gw_num_what) { saved.x[40] = 0; settings_dirty(); gw_v = 0; gw_draw(1); return; }
+		if (k == K_STAR && gw_num_what == 1) { saved.x[40] = 0; radio_dgid_typed(-1); settings_dirty(); gw_v = 0; gw_draw(1); return; }
 		if (k != K_OK || !gw_num_n) return;
 		gw_v = 0;
 		if (gw_num_what == 2) {		// EA7JRS: DMR+ reflector: a short private call to it
@@ -278,7 +278,7 @@ static void gw_key(int k)
 			gw_send(0, dmrp_id(gw_num), "Linking: then TG9 TS2");
 			return;
 		}
-		if (gw_num_what) { saved.x[40] = (uint8_t)((gw_num > 99 ? 99 : gw_num) + 1); settings_dirty(); gw_draw(1); return; }
+		if (gw_num_what == 1) { saved.x[40] = (uint8_t)((gw_num > 99 ? 99 : gw_num) + 1); radio_dgid_typed(gw_num > 99 ? 99 : (int)gw_num); settings_dirty(); gw_draw(1); return; }
 		if (!gw_num || gw_num > 65535) { toast("Talk group 1-65535"); gw_draw(1); return; }
 		if (gw_mode == 3) radio_set_p25(radio_p25_nac(), (uint16_t)gw_num); else saved.nxdn_tg = (uint16_t)gw_num;
 		settings_dirty();

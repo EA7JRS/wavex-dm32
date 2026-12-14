@@ -265,7 +265,7 @@ Notas: la BLU solo se recibe en USB (LSB se rechaza). Los límites de emisión d
 
 - **Roaming DMR**: *Settings > DMR & digital > Roaming* = On o **Keep TG** (tu grupo y slot te siguen). *Roam below* / *Roam after* deciden cuándo cambiar. SK2 (si se asigna) o una tecla: *Roam now*.
 - **Textos DMR**: *Settings > DMR & digital > **Text format***: Standard, ETSI o **Motorola** (TMS, para radios MOTOTRBO y BrandMeister).
-- **C4FM**: *DG-ID RX* filtra por DG-ID (*All* = 00).
+- **C4FM**: *DG-ID RX* filtra por DG-ID (*All* = 00). **Cada canal YSF puede tener su propio DG-ID** (*Edit channel > DG-ID*, 01-99; el campo TG / ID de la web): al elegir el canal se transmite con él, como el grupo de conversación de un canal DMR. Un DG-ID escrito en *Tools > Reflectors > YSF* manda en ese canal hasta que cambies de canal; un canal sin él (*Radio's*) envía el de Reflectors, o el oído. Las órdenes WIRES-X y DTMF salen con DG-ID 00 en un canal con DG-ID propio, porque DGIdGateway (YSFClients) tiene YSFGateway en el 00. La pantalla Reflectors muestra el DG-ID que se envía y «(channel)» cuando es el del canal.
 - **Share GPS**: tu posición en las llamadas DMR (GPS Info), en las emisiones D-STAR (D-PRS) y en las emisiones M17 (GNSS en la LSF).
 - **Frecuencia APRS**: *Settings > Zones & region > APRS*: las predefinidas, o **Custom** para teclear cualquier frecuencia de 2 m en kHz (144630 = 144,630 MHz, como en la India); la fila la muestra.
 - **Audio**: las tramas perdidas se rellenan con la última buena, cada vez más baja (DMR, M17, P25, NXDN, C4FM, D-STAR); la voz se filtra de 250 Hz a 3,5 kHz y se lleva a un nivel parejo; tras un corte en una llamada la radio espera un poco más antes de sonar (*Radio check* muestra *gaps* y el margen aprendido).

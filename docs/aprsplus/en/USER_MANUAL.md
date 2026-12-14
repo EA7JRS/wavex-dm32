@@ -263,7 +263,7 @@ Notes: SSB is received as USB only (LSB is refused). The radio's transmit limits
 
 - **DMR roaming**: Settings > DMR & digital > Roaming = On or **Keep TG** (your talk group and slot follow you). Roam below / after set when to change. SK2 (if set) or a key: Roam now.
 - **DMR texts**: Settings > DMR & digital > **Text format**: Standard, ETSI or **Motorola** (TMS, for MOTOTRBO radios and BrandMeister).
-- **C4FM**: DG-ID RX filters by DG-ID (All = 00).
+- **C4FM**: DG-ID RX filters by DG-ID (All = 00). **Each YSF channel can have its own DG-ID** (Edit channel > DG-ID, 01-99; the website's TG / ID field): selecting the channel sends with it, as a DMR channel's talk group. A DG-ID typed in Tools > Reflectors > YSF wins on that channel until you change channel; a channel with none (Radio's) sends the one set in Reflectors, or as heard. WIRES-X and DTMF commands go with DG-ID 00 on a channel with its own, as DGIdGateway (YSFClients) keeps YSFGateway on 00. The Reflectors screen shows the DG-ID sent and "(channel)" when it is the channel's.
 - **Share GPS**: your position in DMR calls (GPS Info), D-STAR transmissions (D-PRS) and M17 transmissions (GNSS in the LSF).
 - **APRS frequency**: Settings > Zones & region > APRS: the presets, or **Custom** to type any 2 m frequency in kHz (144630 = 144.630 MHz, as in India); the row shows it.
 - **Audio**: lost frames are filled with the last good one, quieter each time (DMR, M17, P25, NXDN, C4FM, D-STAR); the voice is filtered to 250 Hz – 3.5 kHz and brought to an even level; after a gap in a call the radio waits a little longer before playing (Radio check shows *gaps* and the margin it learned).
