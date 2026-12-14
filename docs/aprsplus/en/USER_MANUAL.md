@@ -280,7 +280,7 @@ Notes: SSB is received as USB only (LSB is refused). The radio's transmit limits
 
 | Mode | How |
 |---|---|
-| D-STAR | P1/P2 REF / XRF / DCS, digits the number, OK link; unlink, info, echo |
+| D-STAR | P1/P2 REF / XRF / DCS, digits the number (the lettered ones, DCSCAT, REFJPN..., after 999), OK link; unlink, info, echo. The list joins DStarGateway's and PA7LIM's (BlueDV) |
 | M17 | P1/P2 M17- / URF, type, OK link; UNLINK, INFO, ECHO |
 | YSF | WIRES-X rooms (DV > WIRES-X): P1 all rooms, P2 FCS rooms, OK connects; or three digits and `#` for an FCS room (290 → FCS00290, sent as DTMF), five digits and `#` a room ID, `*` off |
 | P25 / NXDN | the talk group is the reflector; 9999 unlinks, 10 parrot |
