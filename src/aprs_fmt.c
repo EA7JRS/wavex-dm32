@@ -288,13 +288,23 @@ static void mice(aprs_pkt_t *p, const char *s, int n)
 }
 
 // ---- messages ----
+int aprs_group_addr(const char *to)	// EA7JRS: a group or bulletin addressee: never acknowledged (BLNn, BLNnGROUP, NWS, SKY, CWA, ALL, QST, CQ)
+{
+	char t[10]; int n = 0;
+	while (n < 9 && to[n] && to[n] != ' ') { t[n] = to[n] >= 'a' && to[n] <= 'z' ? (char)(to[n] - 32) : to[n]; n++; }
+	t[n] = 0;
+	if (!strcmp(t, "ALL") || !strcmp(t, "QST") || !strcmp(t, "CQ")) return 1;
+	if (n >= 4 && !memcmp(t, "BLN", 3) && ((t[3] >= '0' && t[3] <= '9') || (t[3] >= 'A' && t[3] <= 'Z'))) return 1;
+	return n >= 3 && (!memcmp(t, "NWS", 3) || !memcmp(t, "SKY", 3) || !memcmp(t, "CWA", 3));
+}
 static void message(aprs_pkt_t *p, const char *s, int n)	// after ':'
 {
 	if (n < 10 || s[9] != ':') { p->type = AP_OTHER; return; }
 	cpy(p->to, s, 9, sizeof p->to);
 	const char *t = s + 10; int tn = n - 10;
 	while (tn > 0 && (t[tn - 1] == '\r' || t[tn - 1] == '\n')) tn--;
-	if (!memcmp(p->to, "BLN", 3) || !memcmp(p->to, "NWS", 3) || !memcmp(p->to, "SKY", 3) || !memcmp(p->to, "CWA", 3)) {
+	// (EA7JRS: and the group addressees ALL, QST, CQ: shown, never acknowledged; aprs.world message guide)
+	if (!memcmp(p->to, "BLN", 3) || !memcmp(p->to, "NWS", 3) || !memcmp(p->to, "SKY", 3) || !memcmp(p->to, "CWA", 3) || aprs_group_addr(p->to)) {
 		p->type = AP_BULLETIN; cpy(p->text, t, tn, sizeof p->text); return;
 	}
 	if (tn >= 3 && (!memcmp(t, "ack", 3) || !memcmp(t, "rej", 3))) {
@@ -606,8 +616,9 @@ void aprs_sym_for_ssid(int ssid, char *t, char *c)
 	// aprs.org/aprs11/SSIDs.txt: 0 home, 1-4 other stations, 5 phones and other networks, 6 special events and
 	// satellites, 7 handhelds, 8 boats and RVs, 9 cars, 10 internet links, 11 balloons and aircraft, 12 one-way trackers,
 	// 13 weather, 14 trucks, 15 others
-	static const char sym[16] = { '-', '-', '-', '-', '-', '$', ';', '[', 's', '>', '&', 'O', '[', '_', 'k', '-' };
-	*t = '/'; *c = sym[ssid & 15];
+	// (EA7JRS, aprs.world SSID guide: -2 the digipeater (/#), -10 an internet gateway (the iGate symbol \& with I over it))
+	static const char sym[16] = { '-', '-', '#', '-', '-', '$', ';', '[', 's', '>', '&', 'O', '[', '_', 'k', '-' };
+	*t = (ssid & 15) == 10 ? 'I' : '/'; *c = sym[ssid & 15];
 }
 
 // ---- APRS QSY (EA7JRS): the frequency a station announces, read as the APRS LoRa+ tracker reads it (FmCore::parseQsy)

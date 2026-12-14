@@ -346,6 +346,7 @@ static void st_update(const aprs_pkt_t *p, int kind)
 	strcpy(s->via, kind >= RXK_C4FM ? "" : p->via);	// (EA7JRS: D-PRS's DSTAR* is not a digipeater)
 	if (s->via[0]) s->flags |= ST_DIGI; else s->flags &= (uint8_t)~ST_DIGI;
 	if (p->msg_cap) s->flags |= ST_MSG;
+	{ size_t l = strlen(s->call); if (l > 3 && !strcmp(s->call + l - 3, "-12")) s->flags &= (uint8_t)~ST_MSG; }	// (EA7JRS: -12, a one-way tracker: no messages to it)
 	if (obj) { s->flags |= ST_OBJ; if (p->killed) s->flags |= ST_KILLED; else s->flags &= (uint8_t)~ST_KILLED; }
 	if (p->emergency) { if (!(s->flags & ST_EMERG)) strcpy(emerg_call, s->call); s->flags |= ST_EMERG; }	// (a new one: the alert)
 	else if (p->lat != APRS_NOPOS || p->type == AP_STATUS) s->flags &= (uint8_t)~ST_EMERG;			// its next report without it: over
@@ -388,8 +389,10 @@ int aprs_msg_send(const char *to, const char *text)
 	strncpy(m->call, to, 9);
 	for (int i = 0; m->call[i]; i++) if (m->call[i] >= 'a' && m->call[i] <= 'z') m->call[i] = (char)(m->call[i] - 32);
 	strncpy(m->text, text, sizeof m->text - 1);
-	msg_seq = (uint8_t)(msg_seq % 99 + 1);			// 01..99
-	m->id[0] = (char)('0' + msg_seq / 10); m->id[1] = (char)('0' + msg_seq % 10); m->id[2] = 0;
+	if (!aprs_group_addr(m->call)) {			// (EA7JRS: to a group: no number, no ack asked)
+		msg_seq = (uint8_t)(msg_seq % 99 + 1);			// 01..99
+		m->id[0] = (char)('0' + msg_seq / 10); m->id[1] = (char)('0' + msg_seq % 10); m->id[2] = 0;
+	}
 	m->state = MS_SENDING; m->tries = 0; m->next_ms = now_ms;
 	changed = 1; msgs_changed();
 	return 1;
@@ -498,6 +501,30 @@ static void digipeat(const uint8_t *f, int len)
 
 // ---- a frame heard ----
 static uint8_t ts_have; static uint16_t ts_cand; static uint32_t ts_cand_ms;	// a time heard, waiting for another to agree
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): the last frames heard, as text (TNC2), for a station's card (Packet,
+// as the APRS LoRa+ app's LAST PACKET / DECODED / HOW IT GOT HERE): the last 6 stations, the newest first
+#define NRAW 6
+static struct { char key[10]; char tnc2[110]; uint8_t type, kind; } raws[NRAW];
+static void raw_keep(const char *key, const uint8_t *f, int len, int type, int kind)
+{
+	int a = ax25_addr_end(f, len);
+	if (!a || len < a + 2) return;
+	int k;
+	for (k = 0; k < NRAW - 1 && strcmp(raws[k].key, key); k++) {}
+	memmove(&raws[1], &raws[0], sizeof raws[0] * (size_t)k);
+	char *o = raws[0].tnc2, *e = raws[0].tnc2 + sizeof raws[0].tnc2 - 1;
+	o += ax25_get_addr(f + 7, o); *o++ = '>'; o += ax25_get_addr(f, o);
+	for (int i = 14; i < a && o < e - 12; i += 7) { *o++ = ','; o += ax25_get_addr(f + i, o); if (f[i + 6] & 0x80) *o++ = '*'; }
+	*o++ = ':';
+	for (int i = a + 2; i < len && o < e; i++) *o++ = f[i] >= ' ' && f[i] < 127 ? (char)f[i] : '.';
+	*o = 0;
+	strncpy(raws[0].key, key, 9); raws[0].key[9] = 0; raws[0].type = (uint8_t)type; raws[0].kind = (uint8_t)kind;
+}
+const char *aprs_raw_of(const char *key, int *type)	// the last frame heard from this station (TNC2), 0 not kept
+{
+	for (int k = 0; k < NRAW; k++) if (raws[k].key[0] && !strcmp(raws[k].key, key)) { if (type) *type = raws[k].type; return raws[k].tnc2; }
+	return 0;
+}
 static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 {
 	(void)fixed;
@@ -522,6 +549,7 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 	}
 	if (aprs_cfg.digi && rf_heard && !seen && rf.hz == radio_aprs_hz() && saved.call[0] && !p.third) digipeat(f, len);
 	st_update(&p, kind);
+	if (p.type != AP_MSG && p.type != AP_ACK && p.type != AP_REJ && p.type != AP_QUERY) raw_keep(p.type == AP_OBJECT || p.type == AP_ITEM ? p.name : p.src, f, len, p.type, kind);	// (EA7JRS)
 	if (rf_heard && (p.type == AP_MSG || p.type == AP_ACK || p.type == AP_REJ || p.type == AP_BULLETIN || p.type == AP_QUERY)) {
 		char path[60];				// the path it came by: "SRC>DST,DIGI*,..." (for ?APRST)
 		int a = ax25_addr_end(f, len), k = 0;
@@ -933,13 +961,21 @@ void aprs_tick(uint32_t ms)
 		if (!n || send(f, n)) status_due = 0;
 		return;
 	}
-	for (int i = 0; i < aprs_nmsgs; i++) {			// your messages: again after 30, 60, 120, 240 s until acknowledged
+	// your messages: again after 30 s, 1, 2 and 5 min until acknowledged, then 15 min more for a late ack (EA7JRS, as
+	// the APRS LoRa+ app: 5 sends in about 23 minutes; the aprs.world guide's de facto hour would load the channel); to
+	// a group, once (MS_GROUP)
+	static const uint16_t wait_s[5] = { 30, 60, 120, 300, 900 };
+	for (int i = 0; i < aprs_nmsgs; i++) {
 		aprs_msg_t *m = &aprs_msgs[i];
 		if (m->state != MS_SENDING || (int32_t)(now_ms - m->next_ms) < 0) continue;
 		if (m->tries >= 5) { m->state = MS_FAILED; changed = 1; msgs_changed(); aprs_outcome(2, m->call); continue; }
 		n = aprs_info_msg(m->call, m->text, m->id, info, sizeof info);
 		n = frame(f, fmax, APRS_TOCALL, info, n, 1);
-		if (n && send(f, n)) { m->tries++; m->next_ms = now_ms + (30000u << (m->tries - 1)); changed = 1; }
+		if (n && send(f, n)) {
+			if (!m->id[0]) m->state = MS_GROUP;
+			else { m->next_ms = now_ms + wait_s[m->tries] * 1000u; m->tries++; }
+			changed = 1; msgs_changed();
+		}
 		return;
 	}
 }

@@ -103,8 +103,14 @@ int main(void)
 	// no ack at all: five tries, then "not delivered"
 	nsent = 0;
 	aprs_msg_send("EA7DDD", "Hello?");
-	run(30000 + 60000 + 120000 + 240000 + 480000 + 5000);
-	CHECK(nsent == 5 && aprs_msgs[aprs_nmsgs - 1].state == MS_FAILED, "five tries then failed: %d %d", nsent, aprs_msgs[aprs_nmsgs - 1].state);
+	run(30000 + 60000 + 120000 + 300000 + 5000);
+	CHECK(nsent == 5 && aprs_msgs[aprs_nmsgs - 1].state == MS_SENDING, "five sends in 30 s, 1, 2, 5 min: %d", nsent);
+	run(900000);
+	CHECK(nsent == 5 && aprs_msgs[aprs_nmsgs - 1].state == MS_FAILED, "15 min more, then not delivered: %d %d", nsent, aprs_msgs[aprs_nmsgs - 1].state);
+	// (EA7JRS) to a group: once, no number, no ack asked
+	nsent = 0; aprs_msg_send("ALL", "Net at 20z"); run(60000);
+	CHECK(nsent == 1 && aprs_msgs[aprs_nmsgs - 1].state == MS_GROUP && !aprs_msgs[aprs_nmsgs - 1].id[0], "to ALL: once, %d", nsent);
+	CHECK(aprs_group_addr("BLN1") && aprs_group_addr("BLN4WX   ") && aprs_group_addr("QST") && aprs_group_addr("CQ") && !aprs_group_addr("CQ1ABC") && !aprs_group_addr("EA7JRS"), "group addressees");
 	// a busy channel: it waits
 	nsent = 0; busy = 1;
 	aprs_msg_send("EA7DDD", "Wait");
