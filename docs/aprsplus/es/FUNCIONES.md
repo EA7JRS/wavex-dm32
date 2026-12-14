@@ -191,7 +191,7 @@ El campo META de la LSF, sin cifrado, como lo envían OpenRTX y la especificaci�
 
 ### 5.5 Reflectores — en WaveX (DMR+: enviado, PR #105)
 
-*DV > **Reflectors*** en un canal digital: enlazar, desenlazar, estado y eco para D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (salas WIRES-X, DG-ID), P25 y NXDN (el grupo de conversación es el reflector, 9999 desenlaza, 10 loro), DMR (4000 desenlaza, 9990 loro, DMR+). `src/gw.inc`.
+*DV > **Reflectors*** en un canal digital: enlazar, desenlazar, estado y eco para D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (salas WIRES-X, DG-ID), P25 y NXDN (el grupo de conversación es el reflector, 9999 desenlaza, 10 loro), DMR como lo espera DMRGateway de G4KLX: 4000 / 5000 sin prefijo para BrandMeister y TGIF (PassAllPC, TGDynRewrite), 9990 loro, DMR+ (4001-4999, 5000, 4000, con el prefijo de PCRewrite), XLX (el control de usuario de DMRGateway.cpp con Base 64000: Base+4000+nnn enlaza XLXnnn, Base+1..26 el módulo A..Z, Base desenlaza, Base+1000 estado; se habla en TG 6). `src/gw.inc`, `tests/dmrplus_test.sh`.
 
 **Salas WIRES-X y FCS** — en este fork (*DV > WIRES-X*, canal YSF, a través de un nodo con YSFGateway):
 

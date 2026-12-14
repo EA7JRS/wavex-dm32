@@ -191,7 +191,7 @@ Settings > DMR & digital > **DG-ID RX**: only transmissions with that DG-ID are 
 
 ### 5.5 Reflectors — in WaveX (DMR+: sent, PR #105)
 
-DV > **Reflectors** on a digital channel: link, unlink, status and echo for D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (WIRES-X rooms, DG-ID), P25 and NXDN (talk group = reflector, 9999 unlink, 10 parrot), DMR (4000 unlink, 9990 parrot, DMR+). `src/gw.inc`.
+DV > **Reflectors** on a digital channel: link, unlink, status and echo for D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (WIRES-X rooms, DG-ID), P25 and NXDN (talk group = reflector, 9999 unlink, 10 parrot), DMR as G4KLX's DMRGateway takes them: plain 4000 / 5000 for BrandMeister and TGIF (PassAllPC, TGDynRewrite), 9990 parrot, DMR+ (4001-4999, 5000, 4000, with the PCRewrite prefix), XLX (DMRGateway.cpp's user control with Base 64000: Base+4000+nnn links XLXnnn, Base+1..26 module A..Z, Base unlinks, Base+1000 status; talk on TG 6). `src/gw.inc`, `tests/dmrplus_test.sh`.
 
 **WIRES-X and FCS rooms** — this fork (DV > WIRES-X, YSF channel, through a node running YSFGateway):
 

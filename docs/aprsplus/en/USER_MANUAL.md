@@ -282,7 +282,7 @@ Notes: SSB is received as USB only (LSB is refused). The radio's transmit limits
 | M17 | P1/P2 M17- / URF, type, OK link; UNLINK, INFO, ECHO |
 | YSF | WIRES-X rooms (DV > WIRES-X): P1 all rooms, P2 FCS rooms, OK connects; or three digits and `#` for an FCS room (290 → FCS00290, sent as DTMF), five digits and `#` a room ID, `*` off |
 | P25 / NXDN | the talk group is the reflector; 9999 unlinks, 10 parrot |
-| DMR | 4000 unlinks, 9990 parrot; **DMR+**: type 4001-4999, OK links; *Link status* (5000); *Gateway prefix* for DMRGateway. Talk on **TG9, TS2** |
+| DMR | As G4KLX's DMRGateway (Pi-Star) takes them. **BrandMeister / TGIF**: *Unlink TGs* (private call 4000), *TG status* (5000), *Parrot* (9990). **DMR+**: type 4001-4999, OK links; *DMR+ status*, *DMR+ unlink*; *Gateway prefix* (DMRGateway's PCRewrite: 8 sends 84370). Talk on **TG9, TS2**. **XLX** (DMRGateway's [XLX Network], Base 64000): *XLX reflector* (type 950: a private call to 68950), then *XLX module* (A-Z: 64001-64026), *XLX status* (65000, a voice prompt), *XLX unlink* (64000). Talk on **TG 6**, on the XLX slot of the gateway (TS1 in its .ini; a simplex hotspot works on TS2) |
 
 ## 12. Distress beacons (406 MHz)
 
