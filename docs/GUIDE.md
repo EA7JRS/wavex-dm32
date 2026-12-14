@@ -53,7 +53,7 @@ The numbers on the photo match the table. "Press" is a short press on the home s
 *The DM-32 with WaveX: the keys and knobs, numbered as in the table.*
 
 | Key | Press | Hold |
-|---|---|---||
+|---|---|---|
 | 1 <kbd>PTT</kbd> | Talk while you hold it (see [Talking](#talk)). | - |
 | 2 <kbd>SK1</kbd> | The mode button: from a channel to the VFO in FM, then AM, SSB, P25, DMR, NXDN, NXDN96, YSF, M17, D-STAR, dPMR, then back to the channels. | On the VFO: back to the channels. On a channel: the next ticked zone ([channel mode](#channels)). Settings \> Keys can give it another job. |
 | 3 <kbd>SK2</kbd> | The broadcast FM radio. After a DMR group call on the VFO: talk back to that talk group. | Nothing, unless Settings \> Keys gives it a job. |
@@ -109,7 +109,7 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 ## How do I ...
 
 | To | Do this |
-|---|---||
+|---|---|
 | Switch from a channel to the VFO | Press <kbd>SK1</kbd>. Keep pressing it through the modes: after dPMR it goes back to the channels. |
 | Go to the next channel | <kbd>Up</kbd> or <kbd>Down</kbd>, or turn the channel knob. |
 | Go to another zone | OK, ZONES, pick the zone, <kbd>OK</kbd>, then <kbd>OK</kbd> on a channel. In a channel list <kbd>P1</kbd> / <kbd>P2</kbd> change zone. |
@@ -142,7 +142,7 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 **Zones.** The ZONES app lists them: WaveX's own zone (40 channels; Settings \> Zones & region can hide it), Memories and Repeaters (when they hold channels), your own zones, and the zones the previous firmware left on the radio (marked "old", read only; Settings can hide them too).
 
 | In the zone list | What it does |
-|---|---||
+|---|---|
 | <kbd>OK</kbd> | Open the zone's channels. |
 | <kbd>&#35;</kbd> | A new zone of your own. |
 | <kbd>&#42;</kbd> twice | Delete one of your zones. |
@@ -165,7 +165,7 @@ Tick the zones you use with <kbd>0</kbd> in the zone list: a box at the left of 
 - A quick press of <kbd>SK1</kbd> still steps through the modes as before.
 
 | In a channel list | What it does |
-|---|---||
+|---|---|
 | <kbd>OK</kbd> | Listen to that channel. |
 | <kbd>P1</kbd> <kbd>P2</kbd> | The previous or next zone. |
 | <kbd>3</kbd> <kbd>9</kbd> | A page up or down. |
@@ -258,7 +258,7 @@ Hold <kbd>PTT</kbd> and talk; let go to listen. The name turns to "TX" in red, w
 - **CTCSS / DCS**: Settings \> FM \> CTCSS or DCS, each a page with Receive and Transmit. <kbd>&#35;</kbd> turns a row off. These set the VFO; a channel keeps its own.
 - **1750 Hz**: press <kbd>SK1</kbd> while transmitting.
 - **DTMF**: on FM, <kbd>0</kbd>-<kbd>9</kbd>, <kbd>&#42;</kbd> and <kbd>&#35;</kbd> while transmitting; or TOOLS \> DTMF dialer.
-- **Busy lock** and **High power** (Full, or 5 W for the High setting) are in Settings \> Channel; **Roger** (Off, On, Long, Low, Melody), **Roger level**, **Mic TX**, **MDC ID** and the **DTMF lead-in** in Settings \> FM. There is no VOX in 1.5.
+- **Busy lock** and **High power** (Full, or 5 W for the High setting) are in Settings \> Channel; **Roger** (Off, On, Long, Low, Melody), **Roger level**, **Mic TX**, **MDC ID** and the **DTMF lead-in** in Settings \> FM. There is no VOX in 1.6: it is being rebuilt.
 
 <table>
 <tr><td align="center" valign="top" width="220"><img src="guide/set_ctcss.png" width="200" alt="Settings &gt; FM &gt; CTCSS: Transmit 100.0."><br><sub>Settings &gt; FM &gt; CTCSS: Transmit 100.0.</sub></td></tr>
@@ -269,7 +269,7 @@ Hold <kbd>PTT</kbd> and talk; let go to listen. The name turns to "TX" in red, w
 It shows why, as a message:
 
 | Message | Why |
-|---|---||
+|---|---|
 | No transmitter below 136 MHz / No transmitter on this frequency | The radio transmits on 136-174 and 400-470 MHz only (CB is receive only). |
 | Not in this install's TX bands | Outside the bands this install transmits on. |
 | Marine VHF: receive only | Marine channels are receive only. |
@@ -304,7 +304,7 @@ Pick a mode with <kbd>SK1</kbd> on the VFO, in Settings \> Channel \> Mode, or o
 - **Your DMR ID**: CONTACTS \> My DMR ID (type it, <kbd>OK</kbd>), or the [WaveX CPS](https://wavexradio.com/dm32/cps). Your call sign goes in APRS.
 - **Color code, timeslot, talk group**: Settings \> DMR & digital (Talkgroup: 91, 93, 3100 ... or Custom), or the channel.
 - Every DMR call on the channel's color code and timeslot plays, whatever the talk group; a channel's RX list narrows that down.
-- **Talk groups**: CONTACTS lists them; <kbd>OK</kbd> on one calls it on the VFO in DMR. After a group call on the VFO, <kbd>SK2</kbd> talks back to that talk group.
+- **Talk groups**: CONTACTS lists them; <kbd>OK</kbd> on one calls it on the DMR channel you're on (until you pick another channel), or on the VFO in DMR from anywhere else. After a group call on the VFO, <kbd>SK2</kbd> talks back to that talk group.
 - **Talk group names** show on the home screen: your own names first (from the zone editor), then the built-in ones. Caller names need the DMR ID database from the [WaveX CPS](https://wavexradio.com/dm32/cps) (or the classic [My radio](https://wavexradio.com/dm32/radio) page).
 - **Private calls**: the CALL app, like a phone.
 - **Texts**: the TEXT app sends DMR texts while the radio is in DMR.
@@ -395,7 +395,7 @@ SCAN: <kbd>OK</kbd> starts or stops, <kbd>Up</kbd> / <kbd>Down</kbd> the next. Z
 
 ### CONTACTS
 
-Rows: My DMR ID, My NXDN ID, NXDN talk group, NXDN RAN, My MDC ID, Emergency calls, DMR privacy, Privacy key, Encrypt my TX, then the talk groups. <kbd>OK</kbd> on an ID row types it; <kbd>OK</kbd> on a talk group calls it on the VFO in DMR.
+Rows: My DMR ID, My NXDN ID, NXDN talk group, NXDN RAN, My MDC ID, Emergency calls, DMR privacy, Privacy key, Encrypt my TX, then the talk groups. <kbd>OK</kbd> on an ID row types it; <kbd>OK</kbd> on a talk group calls it on the DMR channel you're on, or on the VFO in DMR.
 
 ### RECENT
 
@@ -586,7 +586,7 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 <kbd>OK</kbd>, then SETUP. <kbd>Up</kbd> / <kbd>Down</kbd> pick a group, <kbd>OK</kbd> opens it. In a group: <kbd>OK</kbd> or <kbd>P2</kbd> the next value, <kbd>P1</kbd> the one before, <kbd>&#35;</kbd> off (or the first value), <kbd>Back</kbd> out. Settings are kept when the radio is off.
 
 | Group | Rows |
-|---|---||
+|---|---|
 | Channel | Mode (FM, DMR, NXDN, P25, NXDN96, dPMR (RX), YSF, M17, D-STAR, SSB (RX), AM (RX)), Squelch, Step (2.5k to 25k), Width (Narrow, Wide), Offset, ARS (the repeater offset from your region's band plan), TX power, High power (Full, 5 W), TX limit, Busy lock. |
 | FM | CTCSS and DCS (pages with Receive and Transmit), Roger (Off, On, Long, Low, Melody), Roger level (High, Mid, Low), Mic TX (0-7), RX gain (-6 to +6 dB), MDC ID (Off, Start, End, Both), DTMF lead-in. |
 | DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming (Off, On, Keep TG), Roam below, Roam after, Talk tone, Mic TX (As FM or 0-7), RX AGC (Off, Auto), RX gain, Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes), Send alias, DMR replies (On, Off), Text format (Standard, ETSI, Motorola). |
@@ -612,7 +612,7 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 All from Chrome or Edge on a computer with the programming cable (the Baofeng two-pin K-plug USB cable). Turn the radio on normally and set Settings \> Scan & more \> Cable = **PC link**. Close CHIRP and Baofeng's software first. If Windows says it cannot open the port, quit RGB lighting software (SignalRGB) too.
 
 | Page | What it is for |
-|---|---||
+|---|---|
 | [Web installer](https://wavexradio.com/dm32/flash) | Install or update WaveX (see the [install guide](https://wavexradio.com/dm32/install)). |
 | [Builder](https://wavexradio.com/dm32/build) | Choose apps, the transmit range, your details, theme and boot picture. |
 | [Zone editor](https://wavexradio.com/dm32/zones) | Zones and channels, CHIRP and CSV import, receive talk group lists. |
@@ -700,7 +700,7 @@ The DM-32 has no clock battery, so the time is lost at power-off. It comes back 
 <details>
 <summary>Where is VOX?</summary>
 
-VOX is not in 1.5: it is being rebuilt on the microphone level Baofeng's own firmware uses. A VOX level set in 1.4 is turned off. Use PTT (or PTT latch, with a TX limit set).
+VOX is not in 1.5 or 1.6: it is being rebuilt on the microphone level Baofeng's own firmware uses. A VOX level set in 1.4 is turned off. Use PTT (or PTT latch, with a TX limit set).
 
 </details>
 
