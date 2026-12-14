@@ -195,7 +195,7 @@ Settings > DMR & digital > **DG-ID RX**: only transmissions with that DG-ID are 
 
 ### 5.5 Reflectors — in WaveX (DMR+: sent, PR #105)
 
-DV > **Reflectors** on a digital channel: link, unlink, status and echo for D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (WIRES-X rooms, DG-ID), P25 and NXDN (talk group = reflector, 9999 unlink, 10 parrot), DMR as G4KLX's DMRGateway takes them: plain 4000 / 5000 for BrandMeister and TGIF (PassAllPC, TGDynRewrite), 9990 parrot, DMR+ (4001-4999, 5000, 4000, with the PCRewrite prefix), XLX (DMRGateway.cpp's user control with Base 64000: Base+4000+nnn links XLXnnn, Base+1..26 module A..Z, Base unlinks, Base+1000 status; talk on TG 6). `src/gw.inc`, `tests/dmrplus_test.sh`.
+DV > **Reflectors** on a digital channel: link, unlink, status and echo for D-STAR (REF/XRF/DCS), M17 (M17-/URF), YSF (WIRES-X rooms, DG-ID), P25 and NXDN (talk group = reflector, 9999 unlink, 10 parrot), DMR as G4KLX's DMRGateway takes them: plain 4000 / 5000 for BrandMeister and TGIF (PassAllPC, TGDynRewrite), 9990 parrot, DMR+ (4001-4999, 5000, 4000, with the PCRewrite prefix), XLX (DMRGateway.cpp's user control with Base 64000: Base+4000+nnn links XLXnnn, Base+1..26 module A..Z, Base unlinks, Base+1000 status; talk on TG 6). `src/gw.inc`, `tests/dmrplus_test.sh`. D-STAR's list (`src/dstar_refl.h`, `tools/gen_dstar_refl.py`): DStarGateway's DStar_Hosts.json together with the REF / XRF / DCS names in PA7LIM's BlueDV host lists (`tools/dstar_refl_pa7lim.txt`, read 2026-12-14): 295 REF, 612 XRF, 548 DCS, the numbered ones first, then the lettered ones (DCSCAT, REFJPN...); `tests/dstar_refl_test.sh`.
 
 **WIRES-X and FCS rooms** — this fork (DV > WIRES-X, YSF channel, through a node running YSFGateway):
 

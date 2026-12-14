@@ -282,7 +282,7 @@ Notas: la BLU solo se recibe en USB (LSB se rechaza). Los límites de emisión d
 
 | Modo | Cómo |
 |---|---|
-| D-STAR | P1/P2 REF / XRF / DCS, las cifras el número, OK enlaza; desenlazar, info, eco |
+| D-STAR | P1/P2 REF / XRF / DCS, las cifras el número (los de letras, DCSCAT, REFJPN..., tras el 999), OK enlaza; desenlazar, info, eco. La lista une la de DStarGateway y la de PA7LIM (BlueDV) |
 | M17 | P1/P2 M17- / URF, escribir, OK enlaza; UNLINK, INFO, ECHO |
 | YSF | salas WIRES-X (*DV > WIRES-X*): P1 todas las salas, P2 salas FCS, OK conecta; o tres cifras y `#` para una sala FCS (290 → FCS00290, enviada en DTMF), cinco cifras y `#` una sala por su ID, `*` desconecta |
 | P25 / NXDN | el grupo de conversación es el reflector; 9999 desenlaza, 10 loro |
