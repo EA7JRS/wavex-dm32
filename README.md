@@ -9,7 +9,7 @@
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
 ![Version](https://img.shields.io/badge/firmware-1.6-2EB7FF)
-![Size](https://img.shields.io/badge/size-693%20of%20880%20KB-orange)
+![Size](https://img.shields.io/badge/size-719%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 ![Views](https://komarev.com/ghpvc/?username=uv32-wavex-wavex-dm32&label=views&color=8a2be2)
@@ -68,74 +68,7 @@ Thanks to **Nicola OE1PNN** for testing 1.5 in depth and reporting what he found
 - ⏸ **VOX is not in 1.5.** It is being rebuilt on the microphone level Baofeng's firmware reads; a VOX level kept from 1.4 is turned off. dPMR, SSB and AM stay receive only.
 - 🧰 **New on the website:** the [WaveX CPS](https://wavexradio.com/dm32/cps) (beta), with zones and channels, repeaters, satellites, contacts and IDs, settings, Studio and live tools in one place; the classic [My radio](https://wavexradio.com/dm32/radio) page is still there. The [WaveX Channel Manager 1.2.2 beta](https://wavexradio.com/dm32/manager) reads and writes 1.5's settings.
 
-## New in 1.4
-
-- 🔄 **Updated to 1.4.1 (December 12):** the [WaveX Channel Manager](https://wavexradio.com/dm32/manager) (1.2 beta) can read back the radio's repeaters, satellites, start-up picture and DMR ID database, list the radio's own zones (the WaveX zone, the old radio's zones) as the ZONES app shows them, and write only what changed: the radio sends a checksum of each part of its channel memory. Nothing else changes; DMR is exactly as in 1.3.
-- 🔊 **P25 sounds clean.** A badly hit voice frame is repeated or muted (the P25 vocoder standard's rules) instead of played as a squawk, and receive audio no longer drops out while the screen updates: a timer interrupt collects it now (reported by Kr on Discord). NXDN, YSF and dPMR get the same repeat and mute.
-- 🎙 **Digital transmit keeps up** when the radio is busy: several voice frames are encoded per pass when it falls behind, and P25 builds its next voice unit in the slot interrupt if the queue runs low, so no gaps and no "Transmit stopped (no slots)" in the middle of an over. PTT pressed again while an over is ending starts a new one.
-- 📻 **NXDN ignores noise:** a call starts only with a VCALL that passes its CRC (or a whole SACCH superframe), at 4800 and 9600. A minute of noise used to bring about 30 false calls, now none ([uv32 #115](https://github.com/uv32-wavex/wavex-uv32/issues/115)).
-- 📡 **YSF through hotspots and repeaters:** sent at the standard wide deviation with a lead-in preamble, so MMDVM / WPSD hotspots decode it and your callsign shows (W4PFI, [#63](https://github.com/uv32-wavex/wavex-dm32/pull/63)).
-- 🌍 **Tools > Reflectors** (EA7JRS, [#59](https://github.com/uv32-wavex/wavex-dm32/pull/59)): link and unlink reflectors through Pi-Star / MMDVMHost hotspots and repeater gateways. D-STAR (REF / XRF / DCS from a list; Route: Gateway now sends the repeater header MMDVMHost needs), M17, P25 and NXDN talk groups, the YSF DG-ID, and the DMR parrot and unlink.
-- ✈️ **Air band:** between 108 and 136 MHz the radio always listens in AM, whatever the mode (a VFO left on NXDN ran the NXDN decoder there). **HUNT** picks a signal's mode only from frames it can decode, otherwise FM.
-- 🧰 **Settings > Decoders** no longer stops P25 receive (or NXDN, YSF, M17, D-STAR and dPMR; reported by Kr). The **APRS app** listens in FM on the APRS frequency even when the VFO was on DMR. A channel made from the VFO keeps the VFO's mode.
-- 📶 **DMR is exactly as in 1.3.**
-- 🛠 `tools/build-csky-toolchain.sh` makes its folders and downloads the sources it needs.
-
-## New in 1.3
-
-- 📶 **DMR on the newer DM-32 (01.050 radios, "RF section B" in Radio check) works.** Those radios have a different RF chip, and WaveX fed its receive audio to the DMR chip the classic radios' way; 1.3 does it the way Baofeng's own 01.050 firmware does, and only listens to the channel's colour code there, as the stock firmware does. Side by side, every radio hears every other at once ([#11](https://github.com/uv32-wavex/wavex-dm32/issues/11), [#31](https://github.com/uv32-wavex/wavex-dm32/issues/31)).
-- 📶 **DMR after a call or your own transmission:** the receiver lets go of the last sender's timing on its own, so the next caller is heard (the "silent until I change the time slot" problem on simplex hotspots). Watchdogs restart a transmission or a receiver that stalls.
-- 🗂 **Channel mode:** tick zones with **0** in ZONES and Up / Down and the knob run through them as one list; Scan > My zones scans them. Hold **SK1**: from the VFO back to the channels, or on a channel to the next ticked zone.
-- 📍 **APRS rebuilt** (EA7JRS, [#42](https://github.com/uv32-wavex/wavex-dm32/pull/42)): messages with acks, every position format read, symbols (pick yours: APRS > 9 Setup > Symbol), station cards, SmartBeaconing profiles, FX.25 and IL2P, a fill-in digipeater (off by default).
-- 🧭 **GPS** (EA7JRS): the fix expires, satellites and signals, 2D / 3D and HDOP, a compass page with GO TO and magnetic variation, great-circle distances ([#38](https://github.com/uv32-wavex/wavex-dm32/pull/38), [#40](https://github.com/uv32-wavex/wavex-dm32/pull/40), [#41](https://github.com/uv32-wavex/wavex-dm32/pull/41)). **S-meter** to S9+60 ([#39](https://github.com/uv32-wavex/wavex-dm32/pull/39)).
-- 🖼 **SSTV receive**, **POCSAG from the flat audio** (512 / 1200 / 2400) and a **computer page** over the cable with the pager history, APRS map, SSTV pictures and audio (Jlecouffe, [#32](https://github.com/uv32-wavex/wavex-dm32/pull/32), [#33](https://github.com/uv32-wavex/wavex-dm32/pull/33), [#36](https://github.com/uv32-wavex/wavex-dm32/pull/36)).
-- 🔎 **Scan** moves on from a digital channel when the call ends ([#37](https://github.com/uv32-wavex/wavex-dm32/issues/37), [#43](https://github.com/uv32-wavex/wavex-dm32/pull/43)); leave a channel out of scans for good (**\*** twice while scanning, or **4** in the channel list).
-- 🎚 **CTCSS and DCS** each with its own Receive and Transmit; tones and codes from the RF chip with your radio's calibrated levels, as Baofeng's firmware sends them; the DCS turn-off code at the end.
-- 📻 **AM** on the VFO and in dual watch (side B listens in AM when that channel is AM, [#35](https://github.com/uv32-wavex/wavex-dm32/issues/35)); dual watch stays on after power-off ([#30](https://github.com/uv32-wavex/wavex-dm32/issues/30)); a UTC offset ([#29](https://github.com/uv32-wavex/wavex-dm32/issues/29)); FM broadcast station name ([#34](https://github.com/uv32-wavex/wavex-dm32/issues/34)); your own talk group names.
-- 🧹 **The VFO starts clean:** a typed frequency no longer carries the last repeater's offset and tone (a message says what was turned off). A signal muted by the tone or code shows a grey meter and "no tone".
-- 🛠 **Tools > DMR check** shows what the DMR modem received and sent, for DMR bug reports. A crash now shows a "WaveX stopped" screen instead of going dark.
-- 📖 **[User guide](docs/GUIDE.md)**: every key, mode and app, with pictures.
-
-## New in 1.2
-
-- 🔊 **FM receive with no audio, fixed.** On many radios FM only played with dual watch, scan or an app open: with Text alerts on, the receiver stayed in a texts-only mode.
-- 🔇 **Squelch:** it could stay open at every level since 1.1.2. Only the noise reading opens it now; the signal level only keeps it open, counted from your radio's own quiet reading. New installs start at SQ 4; a squelch set with P1/P2 stays after power-off.
-- 📶 **DMR:** no more getting stuck "in call" after the first call.
-- 🎙 **VOX** could hold the transmitter on (newer 01.050 radios): it listens to the mic now, PTT takes over, a 60 s limit, and "VOX TX" on the home screen.
-- 📻 **YSF, NXDN, P25, M17, D-STAR:** the carrier drops as soon as PTT is released.
-- 👀 **Dual watch** no longer flashes between the sides, and PTT no longer turns it off. The battery saver no longer leaves the radio deaf.
-- 🎛 **SK1 goes through every mode again**, and YSF / D-STAR channels no longer show as DMR.
-- 🗂 **Per channel:** squelch, power, AM / SSB receive and a DMR receive talk group list. **Zones:** delete your own (\* twice), copy an old radio zone into yours (5), 250 nearest repeaters (was 32), and Settings > Zones & region (hide zones, 27 time zones, APRS frequency and path, CB regions).
-- 💡 Type a channel number to jump to it; an LED setting with a standby blink; a Green theme; the radio's ID in Settings > About; an APRS map; DAPNET 439.9875 and your own frequency in the Pager.
-- 🌐 **Website:** the voice codec from every Baofeng DM-32 firmware (01.032 to 01.050); backup **Restore** and the radio's ID on the backup page; more CSV layouts and zone splitting in the zone editor; your own contacts in the DMR ID database; a [usage guide](https://wavexradio.com/dm32/guide).
-- 🔑 **Install without the keys (beta):** the installer can also load WaveX through the radio's boot ROM, as RadioFoundry's installer does: pick **No keys**, leave the radio off, click Connect and install, then switch it on. It checks it's a DM-32 before writing anything and never writes Baofeng's bootloader. Update mode (PTT + SK1) stays the usual way, and its first answer no longer fails when the cable still holds the radio's power-on bytes.
-- 🟥 The installer and the builder now ask you to tick that WaveX is still being worked on and has bugs.
-
-## New in 1.1.2
-
-- 🔌 **Cable link fixed.** Sending settings, channels, zones, repeaters or a boot picture from the website failed on most radios ("the radio didn't answer", 0 bytes back) while reading worked. The radio threw away long messages from the PC part-way through. That's fixed, on any cable. Also: holding PTT for more than about 51 seconds could let go for a moment.
-- 🌐 **Website and installer:** the DM-32 pages now pick the cable's port the same way the UV-32 pages do (Chrome's list, every time), and a connected page lets go of the cable when you switch to another window, so it no longer blocks the installer.
-- 🚓 **P25 transmit fixed:** the robotic voice is gone (a faster voice encoder; louder, limited mic). P25 receive no longer clicks on a damaged frame.
-- 📶 **DMR fixes:** bursts were cut short; newer 01.050 radios didn't key their amplifier on DMR; calls were sometimes muted as "Encrypted (no key)"; the radio could stop hearing a station after transmitting; a call could be cut short.
-- ⌨️ Hold Back unlocks the keys from any screen; a quick SK1 press does its own action even when an SK1 hold action is set.
-- ⚠️ **Known issue:** DMR from a classic DM-32 (01.049) to a newer 01.050 radio isn't heard yet; the other way works. Being worked on.
-
-> **"Windows wouldn't open that port"?** Another program has the cable. Quit **SignalRGB** (it takes serial ports for itself) and other RGB lighting software, CHIRP, the Baofeng software and 3D printer software such as Cura, close other WaveX tabs, then unplug the cable, plug it back in and connect again.
-
-## New in 1.1.1
-
-- 📻 **Newer DM-32s with Baofeng firmware 01.050** (DM32.NRFB, FD6818B radio chip) are supported. WaveX finds the chip at every start and sets it up by itself, so there is one firmware for both. On these radios the squelch never closed and the signal meter read about 36 dB high; both are fixed and checked on a 01.050 radio. To go back to stock on one of them, use Baofeng's 01.050 file.
-- 🔌 **Cable link:** the cable port is set up only while its line is quiet and from the radio's real clock, so the website can always reach the radio. Tools → Radio check shows the bytes heard on the cable.
-- 🌐 Website: the DM-32 pages no longer stop with an error right after reading the radio, and the installer takes the voice codec from Baofeng's 01.048, 01.049 or 01.050 file.
-
-## New in 1.1
-
-- 🗂 **4,000 channels in 128 zones** stored on the radio. Edit, add, delete and move channels on the radio, or import CHIRP/CSV at [wavexradio.com/dm32/zones](https://wavexradio.com/dm32/zones).
-- 🔎 **Find any channel** by name across every zone; **priority channel**; **scan all zones**.
-- 🔁 **Any repeater offset** (±600 kHz, 1.6, 3, 5, 7.6, 12 MHz or a custom one) and **any DMR talk group** (type it in the Call app and press Group).
-- ⌨️ **Programmable keys**: SK1 short press, and SK1 / SK2 / P1 / P2 held.
-- 📍 **GPS track logger** with GPX export, **NOAA weather alert** (1050 Hz), **satellite pass alarm**, **sleep timer**.
-- 🏷 Talker alias send, battery saver, watchdog and crash log, antenna check, VOR ident, frequency counter (experimental).
+Older versions (1.1 to 1.4): their notes are on the [releases page](../../releases) and at [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
 
 ## Why
 
