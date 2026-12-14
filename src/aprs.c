@@ -203,6 +203,7 @@ static void tone_bit(int tone, void *ctx)
 		if (++spin > 1000 && board_ticks() == t0) break;	// (the simulator's clock stands still)
 	if (!(++bits_out & 63)) wd_feed();	// FX.25 / IL2P frames can take a few seconds
 }
+int aprs_tx_lead_ms(void) { return aprs_txd_ms[aprs_cfg.txd < N_TXD ? aprs_cfg.txd : 1]; }	// EA7JRS: FSK 4800's lead, as the AFSK one
 int aprs_send_raw(const uint8_t *f, int len)
 {
 	if (len < 16 || len > AX25_MAX) return 0;
@@ -246,6 +247,17 @@ static int pos_frame(uint8_t *f, int max)
 	return frame(f, max, fmt == FMT_MICE ? dest : APRS_TOCALL, info, il, 1);
 }
 int aprs_beacon_frame(uint8_t *out, int max) { return pos_frame(out, max); }	// (the tests look at it)
+// EA7JRS: the beacon frame (and its counting) without sending it: FSK 4800 sends it through the physical layer
+int aprs_beacon_send_frame(uint8_t *out, int max)
+{
+	int n = pos_frame(out, max);
+	if (!n) return 0;
+	beacons_sent++;
+	since_beacon = 0; last_course = gps.course10;
+	int every = aprs_status_every[aprs_cfg.status_n < N_STATUS_EVERY ? aprs_cfg.status_n : 0];
+	if (every && beacons_sent % every == 0) status_due = 1;
+	return n;
+}
 int aprs_beacon_now(void)
 {
 	int n = pos_frame(txf, sizeof txf);
@@ -458,6 +470,7 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 		got_message(&p, path);
 	}
 }
+void aprs_fsk_frame(const uint8_t *f, int len, int kind, int fixed, void *ctx) { (void)ctx; on_frame(f, len, kind, fixed); }	// EA7JRS: FSK 4800 (fsk48.c)
 
 void aprs_init(void)
 {

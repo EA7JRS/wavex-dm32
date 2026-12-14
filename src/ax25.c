@@ -191,6 +191,16 @@ static int tx_any(const uint8_t *f, int len, int fec, int lead, bw_t w)
 	} else if (fec == FEC_IL2P) n = tx_il2p(f, len, lead, w);
 	return n ? n : tx_plain(f, len, lead, w);
 }
+int ax25_tx_kind(const uint8_t *f, int len, int fec)	// EA7JRS: the format a frame goes out in (tx_any's choice)
+{
+	if (fec >= FEC_FX25_16 && fec <= FEC_FX25_64) {
+		uint8_t tmp[FX25_MAX_DATA];
+		int used = fx25_stuff(f, len, tmp);
+		return used && fx25_pick_tag(16 << (fec - FEC_FX25_16), used) ? fec : FEC_AX25;
+	}
+	if (fec == FEC_IL2P) return il2p_encode(f, len, scratch.body, sizeof scratch.body) ? FEC_IL2P : FEC_AX25;
+	return FEC_AX25;
+}
 int ax25_tx_bits(const uint8_t *f, int len, int fec, int lead, uint8_t *out, int max)
 {
 	bw_t w = { out, max, 0, 0, 1, 0, 0, 0 };
@@ -313,11 +323,14 @@ void ax25_rx_init(ax25_rx_t *r, ax25_fec_t *fec, ax25_rx_fn cb, void *ctx)
 	if (fec) { memset(fec, 0, sizeof *fec); fec->last_len = -1; }
 }
 
-void ax25_rx_bit(ax25_rx_t *r, int tone)
+void ax25_rx_bit(ax25_rx_t *r, int tone) { ax25_rx_bit2(r, tone, tone); }
+// EA7JRS: G3RUH-style FSK: HDLC and FX.25 take the descrambled line level (NRZI inside), IL2P the bit as it came in
+// (it has its own scrambler; the trackers and Dire Wolf send it without NRZI or G3RUH's)
+void ax25_rx_bit2(ax25_rx_t *r, int level, int raw)
 {
-	tone = tone ? 1 : 0;
-	int bit = tone == r->prev;				// NRZI: no change = 1
-	r->prev = (uint8_t)tone;
-	if (r->fec) { il_bit(r, r->fec, tone); fx_bit(r, r->fec, bit); }	// IL2P: the tone as it is
+	level = level ? 1 : 0;
+	int bit = level == r->prev;				// NRZI: no change = 1
+	r->prev = (uint8_t)level;
+	if (r->fec) { il_bit(r, r->fec, raw ? 1 : 0); fx_bit(r, r->fec, bit); }	// IL2P: as it came in
 	hdlc_bit(r, &r->h, bit, 0);
 }

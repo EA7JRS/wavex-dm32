@@ -55,3 +55,5 @@ typedef struct {
 } ax25_rx_t;
 void ax25_rx_init(ax25_rx_t *r, ax25_fec_t *fec, ax25_rx_fn cb, void *ctx);
 void ax25_rx_bit(ax25_rx_t *r, int tone);		// one received tone bit (1 = mark)
+void ax25_rx_bit2(ax25_rx_t *r, int level, int raw);	// EA7JRS: FSK: the descrambled level for HDLC / FX.25, the raw bit for IL2P
+int ax25_tx_kind(const uint8_t *f, int len, int fec);	// EA7JRS: the FEC_* a frame really goes out in (too long: AX.25)

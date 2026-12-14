@@ -18,6 +18,7 @@ Where to find what is new. The rest of this guide has the details.
 - **WEATHER**: <kbd>P1</kbd> / <kbd>P2</kbd> go through NOAA, Alerts (SAME), APRS weather and Area (up to four 6-digit SAME county codes: with any set, only their alerts sound).
 - **SAT**: sorted by the next pass. <kbd>OK</kbd> opens a satellite; <kbd>Up</kbd> / <kbd>Down</kbd> the figures, the sky and the pointing pages; <kbd>OK</kbd> tunes with Doppler on both links.
 - **APRS**: <kbd>2</kbd> My beacon, <kbd>5</kbd> your group (who is in range, ping, man down, emergency). Setup (<kbd>9</kbd>) has Packet sound.
+- **APRS FSK 4800** (70 cm): APRS app > <kbd>9</kbd> Setup > **FSK 4800**: *432.500* (IARU Regions 1 and 3) or *433.025* (Region 2's data segment). The APRS app then beacons and sends its messages there in 2FSK at 4800 bit/s (1.2 kHz deviation, G3RUH scrambler, AX.25 / FX.25 / IL2P as Setup's FEC); to hear, put the VFO or an FM channel on that frequency. It talks to APRS LoRa+ trackers and iGates with their FSK profile at 4.8 kbps, 1.2 kHz, BT 0.5. *Off*: AFSK 1200, for any other radio.
 - **SCOPE**: a marker, S units, peak hold and the noise floor.
 - **HUNT**: keeps the six strongest signals it found: <kbd>1</kbd>-<kbd>6</kbd> listens there, <kbd>&#42;</kbd> clears the list. <kbd>0</kbd>: the attenuator.
 - **TOOLS**: VOR ident lists the nearest VORs, SSDV images, Waypoints with an arrow, distance and bearing. **Morse**: <kbd>Down</kbd> opens the CW beacon, the fox and ARTS (all Off until you set them).

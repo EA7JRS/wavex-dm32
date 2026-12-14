@@ -17,6 +17,7 @@
 - [x] Weather: SAME alerts for up to four counties, an alerts page, the NOAA channels with S-meters, APRS weather (EA7JRS, #56)
 - [x] Satellites: sorted by the next pass, pass to the second, sky and pointing pages, Doppler on both links, SO-50's 74.4 Hz (EA7JRS, #48)
 - [x] APRS by satellite (145.825, ARISS path), Japan 1200, South Korea (EA7JRS, #52); APRS QSY (#70); APRS+ themes (#58)
+- [x] APRS FSK 4800 on 70 cm (432.500 / 433.025), with the APRS LoRa+ trackers' and iGates' FSK profile: send and receive, AX.25 / FX.25 / IL2P (EA7JRS)
 - [x] APRS group watch: in / out of range, radar, ping and poll (answered only with Answer queries on), man down, emergency signal (EA7JRS, #71); My beacon page; Packet sound
 - [x] Scope: frequency scale, marker, S units, peak hold, noise floor, a waterfall scaled to it, pause (EA7JRS, #53)
 - [x] Hunt: a list of the six strongest signals found (1-6 listens, * clears); attenuator (0)

@@ -23,6 +23,7 @@ typedef struct { uint32_t clk; int last; ax25_rx_t rx; } slicer_t;
 static const int8_t off[2] = { 0, 2 };	// the slicers' thresholds, in eighths of the mark-space gap
 static slicer_t sl[AFSK_SLICERS];
 static ax25_fec_t fec0;			// FX.25 and IL2P on the first slicer; the other plain AX.25 (RAM)
+ax25_fec_t *afsk_fec(void) { return &fec0; }	// EA7JRS: lent to FSK 4800 (never both at once: the tap or the audio)
 
 // the same frame from two slicers (or a digipeater's copy a moment later is a new frame: only 1 s here)
 static struct { uint16_t fcs, len; uint32_t at; } seen[6];

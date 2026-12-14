@@ -373,9 +373,9 @@ static int aprs_type(int k, char *buf, int *len, int max, int call)	// 1 if the 
 }
 
 // ---- Setup ----
-enum { ASU_BEACON, ASU_SB, ASU_FMT, ASU_FEC, ASU_SYM, ASU_ALT, ASU_DAO, ASU_MICE, ASU_DIGI, ASU_STATUS, ASU_QUERY, ASU_CHIME, ASU_QUIET, ASU_TXD,
+enum { ASU_FSK, ASU_BEACON, ASU_SB, ASU_FMT, ASU_FEC, ASU_SYM, ASU_ALT, ASU_DAO, ASU_MICE, ASU_DIGI, ASU_STATUS, ASU_QUERY, ASU_CHIME, ASU_QUIET, ASU_TXD,
        ASU_COMMENT, ASU_STATTXT, ASU_CALL, ASU_EMERG, ASU_EAISIG, ASU_MANDOWN, ASU_EAIMIN, ASU_TOUT, ASU_TKM, ASU_TPOLL, N_ASU };
-static const char *const asu_name[N_ASU] = { "Beacon", "Smart profile", "Format", "FEC", "Symbol", "Altitude",
+static const char *const asu_name[N_ASU] = { "FSK 4800", "Beacon", "Smart profile", "Format", "FEC", "Symbol", "Altitude",
 	"DAO precision", "Mic-E status", "Digipeater", "Status beacon", "Answer queries", "Message chime", "Packet sound", "TX delay",
 	"Comment", "Status text", "Callsign", "Emergency", "Emerg. signal", "Man down", "Emerg. lasts",
 	"Group: OUT after", "Group: max dist.", "Group: poll" };
@@ -385,6 +385,7 @@ static void asu_row(int i, char *a, char *b)
 	strcpy(a, asu_name[i]);
 	char *p;
 	switch (i) {
+	case ASU_FSK: strcpy(b, v_aprsmodem[settings[SET_APRSMODEM].v % 3]); break;	// EA7JRS: APRS FSK 4800 (Settings row, shown here)
 	case ASU_BEACON: strcpy(b, saved.beacon < 6 ? v_beacon[saved.beacon] : "Off"); break;
 	case ASU_SB: strcpy(b, aprs_sb_names[aprs_cfg.sb]); break;
 	case ASU_FMT: strcpy(b, aprs_fmt_names[aprs_cfg.fmt]); break;
@@ -464,6 +465,7 @@ static void asu_change(int dir)
 	#define CYC(v, n) v = (uint8_t)(((int)(v) + dir + (n)) % (n))
 	switch (lst_i) {
 	case ASU_BEACON: CYC(saved.beacon, 6); settings_dirty(); return;
+	case ASU_FSK: CYC(settings[SET_APRSMODEM].v, 3); settings_apply(SET_APRSMODEM); return;	// (EA7JRS: kept as a Settings row)
 	case ASU_SB: CYC(aprs_cfg.sb, N_SB); break;
 	case ASU_FMT: CYC(aprs_cfg.fmt, FMT_N); break;
 	case ASU_FEC: CYC(aprs_cfg.fec, FEC_N); break;
@@ -629,7 +631,7 @@ static void aprs_beacon_draw(int full)
 	int mode = aprs_emergency_on() ? 6 : saved.beacon;
 	bk_line(1, "Beacon", mode == 6 ? "EMERGENCY" : mode < 6 ? v_beacon[mode] : "?", mode == 6 ? C_RED : mode ? C_TEXT : C_ORANGE);
 	if (rv.mode == 1) put_s(t, "DMR, to BrandMeister");
-	else { p = put_freq(t, radio_aprs_hz(), 3); put_s(p, " FM"); }
+	else { p = put_freq(t, radio_aprs_hz(), 3); put_s(p, radio_aprs_fsk() ? " FSK 4800" : " FM"); }	// (EA7JRS: Settings > APRS modem)
 	bk_line(2, "Goes out", t, rv.mode == 1 ? C_ORANGE : C_TEXT);
 	if (!gps.fix) put_s(t, "no fix");
 	else { p = put_s(t, gps.alt_ok ? "3D fix  HDOP " : "2D fix  HDOP "); p = put_u(p, gps.hdop10 / 10, 1, ' '); *p++ = '.'; *put_u(p, gps.hdop10 % 10, 1, '0') = 0; }
@@ -676,7 +678,7 @@ static void aprs_draw(void)
 	if (aprs_v == AV_BEACON) { aprs_beacon_draw(1); return; }
 	list_draw("APRS", "");
 	lst_small = 1;
-	if (!nstations) { char lt[80], *q = put_s(lt, "Listening on "); put_freq(q, radio_aprs_hz(), 3); empty_card(IC_APRS, C_GREEN, lt, "Stations show here when heard"); }
+	if (!nstations) { char lt[80], *q = put_s(lt, "Listening on "); q = put_freq(q, radio_aprs_hz(), 3); if (radio_aprs_fsk()) put_s(q, " FSK"); empty_card(IC_APRS, C_GREEN, lt, "Stations show here when heard"); }
 	gfx_fill(0, 268, SAFE_W, 42, C_BG);
 	// 1.5: "2:" opens My beacon; the call, the beacon mode and the last one sent (or what holds it)
 	p = put_s(t, "2: "); aprs_my_call(p); if (!*p) strcpy(p, "No callsign");

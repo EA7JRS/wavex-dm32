@@ -16,6 +16,7 @@
 #endif
 typedef void (*afsk_frame_fn)(const uint8_t *frame, int len, int kind, int fixed);
 void afsk_init(afsk_frame_fn cb);
+ax25_fec_t *afsk_fec(void);	// EA7JRS: the FX.25 / IL2P decoders' RAM, lent to FSK 4800
 void afsk_samples(const int16_t *x, int n);	// 8 kHz receive audio
 typedef struct { uint32_t frames[3], fixed, dupes; } afsk_stats_t;	// by kind (RXK_*), corrected, found twice
 extern afsk_stats_t afsk_stats;
