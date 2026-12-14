@@ -109,6 +109,7 @@ test: sim
 	sh tests/call_test.sh
 	sh tests/irq_test.sh
 	sh tests/vox_test.sh
+	sh tests/xlx_test.sh
 	gcc -O2 -w -Isrc -o build/sstv_test tests/sstv_test.c src/sstv.c -lm
 	./build/sstv_test
 	gcc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -o build/dpmr_test tests/dpmr_test.c
