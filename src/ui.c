@@ -174,7 +174,7 @@ static const uint16_t dhold_ms[] = { 3000, 5000, 10000, 60, 1000 };
 static const char *const v_dtx[] = { "Side A", "Heard" };
 static const char *const v_gpssys[] = { "As is", "GPS+BDS+GLO" }, *const v_gpsdyn[] = { "As is", "Walk", "Car", "Sea" };	// EA7JRS: the GPS module set up (CASIC, experimental)
 static const char *const v_aprspop[] = { "New stations", "All", "Off" };
-static const char *const v_aprsmodem[] = { "AFSK 1200", "FSK 4800" };	// EA7JRS: FSK 4800 for the APRS LoRa+ trackers' FSK profile (UHF)	// EA7JRS: the notice of a station heard (APRS app closed)
+static const char *const v_aprsmodem[] = { "AFSK 1200", "FSK 4800", "Off" };	// (Off: the APRS modem off; kept as 2 so 0 and 1 mean what they did)	// EA7JRS: FSK 4800 for the APRS LoRa+ trackers' FSK profile (UHF)	// EA7JRS: the notice of a station heard (APRS app closed)
 static const char *const v_beeplvl[] = { "Mid", "Low", "High" };	// EA7JRS: the beeps' level (OE1PNN bug 33; High: as before)
 static const char *const v_msgpop[] = { "DMR, calls", "All", "Off", "DMR, silent", "All, silent" };	// EA7JRS: the message and missed-call window (OE1PNN bugs 41, 42)	// EA7JRS: dual watch, PTT talks on A or on the side heard
 static const char *const v_roger[] = { "Off", "On", "Long", "Low", "Melody" };	// 1.5 (Discord): longer, lower and three-note roger beeps
@@ -417,7 +417,7 @@ static const setting_t settings_rom[NSET] = {
 	[SET_GPSSYS] = { "GPS systems", IC_GPS, C_BLUE, 2, v_gpssys, 0 },
 	[SET_GPSDYN] = { "GPS motion", IC_GPS, C_BLUE, 4, v_gpsdyn, 0 },
 	[SET_APRSPOP] = { "APRS heard", IC_APRS, C_GREEN, 3, v_aprspop, 0 },
-	[SET_APRSMODEM] = { "Mode", IC_APRS, C_GREEN, 2, v_aprsmodem, 0 },
+	[SET_APRSMODEM] = { "Modem", IC_APRS, C_GREEN, 3, v_aprsmodem, 0 },	// (EA7JRS: shown in APRS setup, not in a Settings group)
 };
 // The IARU region for the band plan of what sends by itself: the one chosen, or (Auto) the one of the GPS position,
 // of the last position known, or of the time zone chosen in Settings while there has been no position
@@ -484,7 +484,7 @@ static void settings_apply(int i)	// a row's value to the radio, and kept for th
 		if (v == APRSF_CUSTOM && !restoring) { nument_want = 4; break; }	// EA7JRS: type it (or keep the one typed)
 		if (!restoring) { const char *n = bandplan_note(ui_region(), aprs_hz_now(v), BP_DATA, 0); if (n) toast(n); }	// EA7JRS: a note
 		break;
-	case SET_APRSMODEM: radio_set_aprs_fsk(v == 1, aprs_fsk_hz()); if (v == 1 && !restoring) nument_want = 5; break;	// EA7JRS: FSK 4800: type (or keep) its frequency
+	case SET_APRSMODEM: radio_set_aprs_off(v == 2); radio_set_aprs_fsk(v == 1, aprs_fsk_hz()); if (v == 1 && !restoring && !aprs_fsk_hz()) nument_want = 5; break;	// EA7JRS: FSK 4800 with no frequency yet: type it
 	case SET_APATH: aprs_set_path(v); break;	// 1.2
 	case SET_REGION: region_update(); break;
 	case SET_PAGERMODE: pager_mode = v; break;
@@ -3981,7 +3981,7 @@ static const int8_t grp_rows[][22] = {	// (EA7JRS: 22, Scan & more has 20 rows)
 	{ SET_AUTOLOCK, SET_PIN, SET_APO, SET_SLEEP, SET_SAVER, SET_WDOG, SET_LATCH, SET_BTRIM, -1 },
 	{ SET_SCANRES, SET_SCANALL, SET_PRIOW, SET_DHOLD, SET_DTX, SET_SCANBOOT, SET_WXALERT, SET_TRACK, SET_SATALARM, SET_WIDERX, SET_TRIM, SET_GPS, SET_GPSSYS, SET_GPSDYN, SET_TEXTBG, SET_PORT, SET_KISSF, SET_NMEATK, SET_NMEAWP, SET_AISALM, -1 },
 	{ SET_SK1K, SET_SK2, SET_SK1L, SET_SK2L, SET_P1L, SET_P2L, -1 },
-	{ SET_ZWX, SET_ZOLD, SET_TZ, SET_REGION, SET_APRSF, SET_APRSMODEM, SET_APATH, SET_APRSPOP, -1 },	// 1.1.3, 1.2 the APRS path (EA7JRS: CB band no longer shown)
+	{ SET_ZWX, SET_ZOLD, SET_TZ, SET_REGION, -1 },	// (EA7JRS: the APRS rows are in the APRS app's setup, 9)	// 1.1.3, 1.2 the APRS path (EA7JRS: CB band no longer shown)
 	{ -1 },
 	{ SET_RTONE, SET_TONE, -1 },		// [NGRP]: the CTCSS page
 	{ SET_RDCS, SET_DCS, -1 },		// [NGRP + 1]: the DCS page

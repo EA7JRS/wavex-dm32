@@ -480,18 +480,42 @@ static int aprs_type(int k, char *buf, int *len, int max, int call)	// 1 if the 
 }
 
 // ---- Setup ----
-enum { ASU_BEACON, ASU_SB, ASU_FMT, ASU_FEC, ASU_SYM, ASU_ALT, ASU_DAO, ASU_MICE, ASU_DIGI, ASU_STATUS, ASU_QUERY, ASU_CHIME, ASU_QUIET, ASU_TXD,
+enum { ASU_MODEM, ASU_AFSKHZ, ASU_FSKHZ, ASU_PATH, ASU_HEARD, ASU_BEACON, ASU_SB, ASU_FMT, ASU_FEC, ASU_SYM, ASU_ALT, ASU_DAO, ASU_MICE, ASU_DIGI, ASU_STATUS, ASU_QUERY, ASU_CHIME, ASU_QUIET, ASU_TXD,
        ASU_COMMENT, ASU_STATTXT, ASU_CALL, ASU_EMERG, ASU_EAISIG, ASU_MANDOWN, ASU_EAI, ASU_EAICODE, ASU_EAIMIN, ASU_TOUT, ASU_TKM, ASU_TPOLL, N_ASU };	// (EA7JRS: EAI by message, its code)
-static const char *const asu_name[N_ASU] = { "Beacon", "Smart profile", "Format", "FEC", "Symbol", "Altitude",
+static const char *const asu_name[N_ASU] = { "Modem", "AFSK 1200", "FSK 4800", "Path", "Heard", "Beacon", "Smart profile", "Format", "FEC", "Symbol", "Altitude",
 	"DAO precision", "Mic-E status", "Digipeater", "Status beacon", "Answer queries", "Message chime", "Packet sound", "TX delay",
 	"Comment", "Status text", "Callsign", "Emergency", "Emerg. signal", "Man down", "EAI by message", "EAI code", "Emerg. lasts",
 	"Group: OUT after", "Group: max dist.", "Group: poll" };
 static const char *const aprs_fmt_names[FMT_N] = { "Plain", "Compressed", "Mic-E" };
+// EA7JRS: every APRS setting here: the modem (AFSK 1200, FSK 4800, Off), each one's frequency, the path and the heard
+// notice are Settings rows (kept as before), shown and changed from this list
+static uint8_t nument_to_aprs;		// the number entry opened from here: back to this list
+static int asu_ret_row;
+static void nument_open(int kind);
+static void asu_row(int i, char *a, char *b);
+static void aprs_setup_draw(void);
+static void asu_number(int kind, int row) { nument_want = 0; nument_to_aprs = 1; asu_ret_row = row; nument_open(kind); }
+static void asu_setting(int id, int dir)
+{
+	int n = settings[id].n;
+	settings[id].v = (uint8_t)(((int)settings[id].v + dir + n) % n);
+	settings_dirty(); settings_apply(id);
+}
+static void aprs_setup_back(void)	// from the number entry
+{
+	nument_to_aprs = 0; screen = S_APP; app_id = A_APRS; aprs_v = AV_SETUP;
+	list_set(N_ASU, asu_ret_row, asu_row); lst_small = 1; aprs_setup_draw();
+}
 static void asu_row(int i, char *a, char *b)
 {
 	strcpy(a, asu_name[i]);
 	char *p;
 	switch (i) {
+	case ASU_MODEM: strcpy(b, v_aprsmodem[settings[SET_APRSMODEM].v % 3]); break;
+	case ASU_AFSKHZ: put_freq(b, aprs_hz_now(settings[SET_APRSF].v), 3); break;
+	case ASU_FSKHZ: if (aprs_fsk_hz()) put_freq(b, aprs_fsk_hz(), 3); else strcpy(b, "(none)"); break;
+	case ASU_PATH: strcpy(b, v_apath[settings[SET_APATH].v % 5]); break;
+	case ASU_HEARD: strcpy(b, v_aprspop[settings[SET_APRSPOP].v % 3]); break;
 	case ASU_BEACON: strcpy(b, saved.beacon < 6 ? v_beacon[saved.beacon] : "Off"); break;
 	case ASU_SB: strcpy(b, aprs_sb_names[aprs_cfg.sb]); break;
 	case ASU_FMT: strcpy(b, aprs_fmt_names[aprs_cfg.fmt]); break;
@@ -739,7 +763,8 @@ static void aprs_beacon_draw(int full)
 	int mode = aprs_emergency_on() ? 6 : saved.beacon;
 	bk_line(1, "Beacon", mode == 6 ? "EMERGENCY" : mode < 6 ? v_beacon[mode] : "?", mode == 6 ? C_RED : mode ? C_TEXT : C_ORANGE);
 	if (rv.mode == 1) put_s(t, "DMR, to BrandMeister");
-	else { p = put_freq(t, radio_aprs_hz(), 3); put_s(p, radio_aprs_fsk() ? " FSK 4800" : " FM"); }	// (EA7JRS: Settings > APRS modem)
+	else if (radio_aprs_off()) put_s(t, "nothing: modem off");	// (EA7JRS: APRS setup > Modem)
+	else { p = put_freq(t, radio_aprs_hz(), 3); put_s(p, radio_aprs_fsk() ? " FSK 4800" : " FM"); }
 	bk_line(2, "Goes out", t, rv.mode == 1 ? C_ORANGE : C_TEXT);
 	if (!gps.fix) put_s(t, "no fix");
 	else { p = put_s(t, gps.alt_ok ? "3D fix  HDOP " : "2D fix  HDOP "); p = put_u(p, gps.hdop10 / 10, 1, ' '); *p++ = '.'; *put_u(p, gps.hdop10 % 10, 1, '0') = 0; }
@@ -788,6 +813,7 @@ static void aprs_draw(void)
 	list_draw(flt_name[flt % 5], "");
 	lst_small = 1;
 	if (flt && !flt_n) { static const char *const em[5] = { "", "No station moving", "No weather station", "No digipeater or iGate", "No object" }; empty_card(IC_APRS, C_GREEN, em[flt % 5], "3: the next filter"); }
+	else if (!nstations && radio_aprs_off()) empty_card(IC_APRS, C_GRAY, "APRS modem off", "9: setup > Modem");	// (EA7JRS)
 	else if (!nstations) { char lt[80], *q = put_s(lt, "Listening on "); q = put_freq(q, radio_aprs_hz(), 3); if (radio_aprs_fsk()) put_s(q, " FSK"); empty_card(IC_APRS, C_GREEN, lt, "Stations show here when heard"); }
 	gfx_fill(0, 268, SAFE_W, 42, C_BG);
 	// 1.5: "2:" opens My beacon; the call, the beacon mode and the last one sent (or what holds it)
@@ -982,6 +1008,15 @@ static void aprs_key(int k)
 			if (lst_i == ASU_COMMENT) { aprs_edit_open("Comment", aprs_cfg.comment, 40, 0, AV_SETUP); return; }
 			if (lst_i == ASU_STATTXT) { aprs_edit_open("Status text", aprs_cfg.status, 40, 0, AV_SETUP); return; }
 			if (lst_i == ASU_CALL) { call_edit = 1; call_len = (int)strlen(saved.call); tap_key = 0; aprs_draw(); return; }
+			if (lst_i == ASU_FSKHZ) { asu_number(5, ASU_FSKHZ); return; }	// EA7JRS: the APRS rows of Settings
+			if (lst_i == ASU_MODEM || lst_i == ASU_AFSKHZ || lst_i == ASU_PATH || lst_i == ASU_HEARD) {
+				int id = lst_i == ASU_MODEM ? SET_APRSMODEM : lst_i == ASU_AFSKHZ ? SET_APRSF : lst_i == ASU_PATH ? SET_APATH : SET_APRSPOP;
+				asu_setting(id, k == K_P1 ? -1 : 1);
+				if (nument_want == 5 || nument_want == 4) { asu_number(nument_want, lst_i); return; }	// FSK 4800 with no frequency, Custom: type it
+				if (lst_i == ASU_MODEM) { list_set(N_ASU, lst_i, asu_row); lst_small = 1; aprs_setup_draw();
+					toast(settings[SET_APRSMODEM].v == 2 ? "APRS modem off: nothing heard or sent" : settings[SET_APRSMODEM].v == 1 ? "FSK 4800: APRS LoRa+ trackers and iGates" : "AFSK 1200: any APRS radio"); return; }
+				list_row(lst_i); return;
+			}
 			asu_change(k == K_P1 ? -1 : 1);
 			list_row(lst_i);
 			if (lst_i == ASU_QUIET) toast(aprs_cfg.quiet ? "APRS packets: muted" : "APRS packets: heard");
