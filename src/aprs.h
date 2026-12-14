@@ -40,13 +40,15 @@ typedef struct {
 } station_t;
 #define APRS_TEAM 5
 extern station_t stations[NSTATIONS];
+int aprs_heard_last(char *call, int *is_new);
+const char *aprs_raw_of(const char *key, int *type);	// EA7JRS: the last frame heard from it (TNC2 text), 0 not kept (the last 6 stations)	// EA7JRS: a station heard since the last ask; the list is by the last heard
 extern int nstations;
 extern uint32_t aprs_frames, aprs_bad;	// frames decoded; (kept for Radio check)
 int aprs_new(void);			// stations changed since the last call
 
 // ---- messages ----
 #define NMSGS 10
-enum { MS_GOT, MS_SENDING, MS_ACKED, MS_FAILED, MS_REJECTED, MS_BULLETIN };
+enum { MS_GOT, MS_SENDING, MS_ACKED, MS_FAILED, MS_REJECTED, MS_BULLETIN, MS_GROUP };	// MS_GROUP (EA7JRS): yours to a group, sent once, no ack
 typedef struct {
 	char call[10];		// from (MS_GOT, MS_BULLETIN) or to (ours)
 	char text[68];

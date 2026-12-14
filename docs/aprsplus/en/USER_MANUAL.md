@@ -109,7 +109,7 @@ OK, then SETUP (gear). Up/Down pick a row, OK/P2 next value, P1 previous, Back l
 
 ## 5. APRS
 
-<img src="../img/aprs_list.png" width="200" alt="APRS list"> <img src="../img/aprs_card.png" width="200" alt="A station's card"> <img src="../img/aprs_map.png" width="200" alt="APRS map">
+<img src="../img/aprs_list.png" width="200" alt="APRS list"> <img src="../img/aprs_card.png" width="200" alt="A station's card"> <img src="../img/aprs_map.png" width="200" alt="APRS map"> <img src="../img/aprs_packet.png" width="200" alt="Last packet">
 
 **First steps**
 
@@ -123,6 +123,7 @@ OK, then SETUP (gear). Up/Down pick a row, OK/P2 next value, P1 previous, Back l
 |---|---|
 | OK | the station's card |
 | 1 | messages |
+| 3 | filter: all, moving, weather, digipeaters and iGates, objects |
 | 5 | the group page |
 | 9 | Setup |
 | 0 | the map |
@@ -130,11 +131,15 @@ OK, then SETUP (gear). Up/Down pick a row, OK/P2 next value, P1 previous, Back l
 | `#` | beacon interval |
 | `*` | your callsign |
 
-**On a station's card**: OK message; `0` **QSY** (tunes the VFO to the frequency the station announces, with offset and tones); `#` GO TO; `*` add to / remove from the group; Up/Down the next station.
+**On a station's card**: `2` its **last packet**: the frame as heard, what it says (type, symbol, SSID meaning, radio) and how it got here (who sent it, each digipeater that repeated it and the alias it used, who you heard it from; the last 6 stations are kept); OK message; `0` **QSY** (tunes the VFO to the frequency the station announces, with offset and tones); `#` GO TO; `*` add to / remove from the group; Up/Down the next station.
 
-**Messages**: digits type (like a phone), `#` delete, `*` who to, Up/Down the stations that take messages, P1/P2 quick texts, OK send. Messages to you are acknowledged; yours are sent again after 30, 60, 120 and 240 s until acknowledged.
+**Messages**: digits type (like a phone), `#` delete, `*` who to, Up/Down the stations that take messages, P1/P2 quick texts, OK send. Messages to you are acknowledged; yours are sent again after 30 s, 1, 2 and 5 min until acknowledged (then 15 min more for a late ack). To a group (ALL, QST, CQ, BLNn...) it goes once, with no number and no ack asked; group and bulletin messages heard (BLN, NWS, SKY, ALL, QST, CQ) are shown and never acknowledged. A -12 station (one-way tracker) is not offered for messages.
 
 **Emergency**: Setup > Emergency, OK twice: Mic-E Emergency beacons every minute; OK stops them.
+
+**The list is by the last heard**: a station heard again goes to the top, so the first row is always the latest. The row you are on (and a card you have open) stays on its station while the list moves. With the APRS app closed, a station heard shows a short notice at the top: its symbol, callsign, distance and direction, how it came (direct or which digipeater) and its text. Settings > Zones & region > **APRS heard**: *New stations* (to start), *All* (each one heard, the same one once a minute at most) or *Off*. Not over another notice, an alert or while you transmit.
+
+**Symbols**: the standard APRS pictures, the aprs.fi set by Heikki Hannikainen OH7LZB (github.com/hessu/aprs-symbols) that most APRS programs and maps use, both tables and the overlay characters drawn on the symbol; the names from his APRS symbol index. The three brand logos of the set (Apple, Windows, Kenwood) are left out: the radio shows their code on a grey disc.
 
 ## 6. Group watch, EAI and alerts
 

@@ -111,7 +111,7 @@ OK y luego SETUP (el engranaje). Up/Down eligen fila, OK/P2 el valor siguiente, 
 
 ## 5. APRS
 
-<img src="../img/aprs_list.png" width="200" alt="Lista APRS"> <img src="../img/aprs_card.png" width="200" alt="Ficha de una estación"> <img src="../img/aprs_map.png" width="200" alt="Mapa APRS">
+<img src="../img/aprs_list.png" width="200" alt="Lista APRS"> <img src="../img/aprs_card.png" width="200" alt="Ficha de una estación"> <img src="../img/aprs_map.png" width="200" alt="Mapa APRS"> <img src="../img/aprs_packet.png" width="200" alt="Último paquete">
 
 **Primeros pasos**
 
@@ -125,6 +125,7 @@ OK y luego SETUP (el engranaje). Up/Down eligen fila, OK/P2 el valor siguiente, 
 |---|---|
 | OK | la ficha de la estación |
 | 1 | mensajes |
+| 3 | filtro: todas, en movimiento, meteorológicas, digipetidores e iGates, objetos |
 | 5 | la página del grupo |
 | 9 | *Setup* |
 | 0 | el mapa |
@@ -132,11 +133,15 @@ OK y luego SETUP (el engranaje). Up/Down eligen fila, OK/P2 el valor siguiente, 
 | `#` | intervalo de baliza |
 | `*` | tu indicativo |
 
-**En la ficha de una estación**: OK mensaje; `0` **QSY** (lleva el VFO a la frecuencia que anuncia la estación, con desplazamiento y tonos); `#` GO TO; `*` añadir al grupo / quitar; Up/Down la estación siguiente.
+**En la ficha de una estación**: `2` su **último paquete**: la trama tal como llegó, lo que dice (tipo, símbolo, significado del SSID, radio) y cómo llegó (quién la envió, cada digipetidor que la repitió y el alias que usó, a quién se la oíste; se guardan las 6 últimas estaciones); OK mensaje; `0` **QSY** (lleva el VFO a la frecuencia que anuncia la estación, con desplazamiento y tonos); `#` GO TO; `*` añadir al grupo / quitar; Up/Down la estación siguiente.
 
-**Mensajes**: las cifras escriben (como en un móvil), `#` borra, `*` a quién, Up/Down las estaciones que admiten mensajes, P1/P2 textos rápidos, OK envía. Los mensajes para ti se confirman; los tuyos se repiten a los 30, 60, 120 y 240 s hasta que llega la confirmación.
+**Mensajes**: las cifras escriben (como en un móvil), `#` borra, `*` a quién, Up/Down las estaciones que admiten mensajes, P1/P2 textos rápidos, OK envía. Los mensajes para ti se confirman; los tuyos se repiten a los 30 s, 1, 2 y 5 min hasta que llega la confirmación (y se espera 15 min más por una tardía). A un grupo (ALL, QST, CQ, BLNn...) sale una vez, sin número ni confirmación; los mensajes de grupo y boletines oídos (BLN, NWS, SKY, ALL, QST, CQ) se muestran y nunca se confirman. Una estación -12 (baliza de un solo sentido) no se ofrece para mensajes.
 
 **Emergencia**: *Setup > Emergency*, OK dos veces: balizas Mic-E Emergency cada minuto; OK las detiene.
+
+**La lista va por la última oída**: una estación oída otra vez sube arriba, así que la primera fila es siempre la más reciente. La fila en la que estás (y la ficha que tengas abierta) siguen en su estación aunque la lista se mueva. Con la app APRS cerrada, una estación oída muestra un aviso breve arriba: su símbolo, indicativo, distancia y dirección, cómo llegó (directa o por qué digipetidor) y su texto. Ajustes > Zones & region > **APRS heard**: *New stations* (de serie, solo las nuevas), *All* (cada una, la misma como mucho una vez por minuto) u *Off*. No sale encima de otro aviso, de una alerta ni mientras transmites.
+
+**Símbolos**: los dibujos APRS estándar, el juego de aprs.fi de Heikki Hannikainen OH7LZB (github.com/hessu/aprs-symbols) que usan la mayoría de programas y mapas APRS, las dos tablas y los caracteres superpuestos dibujados sobre el símbolo; los nombres, de su índice de símbolos APRS. Los tres logotipos de marcas del juego (Apple, Windows, Kenwood) se quedan fuera: la radio muestra su código sobre un disco gris.
 
 ## 6. Grupo, EAI y alertas
 
