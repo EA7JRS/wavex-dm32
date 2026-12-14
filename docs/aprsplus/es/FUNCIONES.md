@@ -181,7 +181,7 @@ El campo META de la LSF, sin cifrado, como lo envían OpenRTX y la especificaci�
 
 ### 5.3 C4FM como en un Yaesu — enviado a WaveX
 
-*Settings > DMR & digital > **DG-ID RX***: solo se oyen las emisiones con ese DG-ID (*All* = el 00 de Yaesu). Se leen las posiciones de las radios Yaesu con GPS (ver 1.5).
+*Settings > DMR & digital > **DG-ID RX***: solo se oyen las emisiones con ese DG-ID (*All* = el 00 de Yaesu). **DG-ID por canal** (error 46): el campo de grupo de un canal YSF (byte 30 del registro, 1-99) es su DG-ID; `radio_dgid_sent()` elige el DG-ID escrito en Reflectors en este canal, luego el del canal, luego el de Reflectors (x[40]), luego el oído; `radio_dgid_cmd()`: las órdenes WIRES-X y DTMF salen con 00 en un canal con DG-ID propio (DGIdGateway: «DGId=0 for Wires-X»). *Edit channel* muestra la fila como DG-ID (*Radio's* = 0). `tests/dgid_test.sh`. Se leen las posiciones de las radios Yaesu con GPS (ver 1.5).
 
 ### 5.4 DMR
 

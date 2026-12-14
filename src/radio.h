@@ -137,6 +137,9 @@ int radio_on_b(void);			// dual watch has B on the receiver now
 void radio_b_back(void);		// a key pressed: side A on the receiver again
 void radio_dual_hold(uint32_t ms);	// how long B stays after it goes quiet
 void radio_dual_tx(int heard);		// PTT: 0 side A, 1 the side on the receiver
+int radio_dgid_sent(int *from);	// EA7JRS (bug 46): the YSF DG-ID sent now; from 0 as heard, 1 Reflectors, 2 the channel's, 3 typed on this channel
+void radio_dgid_typed(int d);
+int radio_dgid_cmd(void);		// EA7JRS: the DG-ID of a WIRES-X or DTMF command (00 on a channel with its own: YSFGateway)		// EA7JRS: a DG-ID typed in Reflectors (-1: as heard); it beats the channel's until another channel
 void radio_chan_tg(uint32_t tg);	// EA7JRS: a talk group called on the DMR channel in use (0: the channel's own)
 int radio_chan_dmr(void);		// on a DMR channel (not the VFO)
 
