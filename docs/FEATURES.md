@@ -3,6 +3,32 @@
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
 
+## 1.7
+- [x] Each digital mode's own channel settings (record byte 28 bit 7; chmode.c), "Default" = the radio's own, so 1.6 channels work as before: DMR color code, timeslot, talk group, call, RX list, My ID; P25 NAC (or Any), TX NAC, talk group, call, RX list, Hear, My ID; NXDN RAN, TX RAN and the same; dPMR color code, Talk to, call, RX list, Hear, My ID; YSF Voice (DN / VW), DG-ID TX and RX, room; M17 CAN, Hear, Talk to, reflector and module; D-STAR route, repeater, To (UR), reflector, number and module (#166)
+- [x] A call the channel keeps quiet shows MUTED in grey on the home card, and why (DG-ID, NAC, RAN, CC, CAN, or not for this channel)
+- [x] Contacts: a page for each mode, each with its settings; DMR contacts made and edited on the radio, 255 in name order, sector 0xFBC000 (David Arroyo, #151); PC talk groups, the names the CPS loaded (#182); Last heard; P25 and NXDN talk groups, dPMR contacts, YSF rooms, FM IDs; the 16 RX lists made and edited on the radio
+- [x] dPMR transmit: ETSI TS 102 658 Mode 1, peer to peer (header, superframes, end frame); 7-digit IDs as dPMR radios show them, talk groups with * in the last places, the all call, the colour code (#82)
+- [x] YSF VW (full-rate voice) transmit, per channel or the radio's default (x[50] bit 5); no voice codec needed for it
+- [b] DMR, YSF DN, NXDN and dPMR voice 12 dB louder, with a limiter (the DM-32's mic is low); RPT OK on the TX line once a DMR repeater answers (#168)
+- [x] Squelch tail: a strong FM carrier that drops shuts the speaker at once, weak stations keep the short hold; Radio check "tails cut" (#125). No pops scanning DMR channels, no buzz from a digital side B (#168)
+- [x] Dual watch hears a side B that listens for a tone or code (#159)
+- [b] Roger beep whole through repeaters, on DCS channels too; WIRES-X requests with a lead-in that Pi-Star hotspots hear (#159); room lists, FCS search and FCS rooms by DTMF (EA7JRS, #120)
+- [x] Reflectors: This channel links the channel's own reflector or room; DMR+ reflectors and the DMRGateway prefix (EA7JRS, #105); P25 and NXDN parrot On / Off
+- [x] Chats: DMR texts as conversations, by person or talk group; screens without flicker (David Arroyo, #162, #155)
+- [b] DMR texts from Baofeng's own firmware (D-SMS, H-SMS, M-SMS) read and answered, call alerts both ways (#75); the Call app rings another make with call alerts (#161)
+- [x] Call app: with an ID typed, P1 (group) and P2 (private) call on the channel the radio was on; in Region 1 a Call freq outside 430-440 MHz becomes 433.450 MHz (#183)
+- [x] Quick settings on a key, SK2 hold on a new install: the channel's talk group, slot and color code, then more settings (remko janse, #153)
+- [x] The radio's own clock (RTC) keeps the time with the radio off; CLOCK, Up: the GPS time beside the radio's clock, OK sets it (Eric, #157)
+- [b] FM radio RDS: programme type, traffic news, RadioText+, clock time, other frequencies; de-emphasis by region (EA7JRS, #122)
+- [x] Waypoints: 20 named places (sector 0xFBD000), saved where you are or typed, with distance, bearing and GO TO; 1.6's three come over as Point 1-3; read and written by the CPS (#167)
+- [b] Satellites: FM on the pass, then the radio as it was (David Arroyo, #163)
+- [x] IMAGES tile in SSTV's place: SSTV and SSDV (SSDV out of TOOLS) (EA7JRS, #123)
+- [b] D-STAR header and M17 LSF read at the start, so the first words aren't lost; M17 GNSS and text (EA7JRS, #117, #118, #113)
+- [b] M17 and NXDN receive by soft decision; NXDN 9600 through its own filter (EA7JRS, #94)
+- [x] P25: an encrypted call (the link control's protected bit) muted from its first voice frame (#178)
+- [b] Winlink over KISS (KISS on: x[45] bit 5) (EA7JRS, #107); band plan notes when a frequency isn't meant for the mode (EA7JRS, #100)
+- [x] Screens: Settings rows wrap, scroll bars, key hints written out, frequency digits that don't jump, 6.25 kHz frequencies whole, times in the 12 / 24 h format; VFO-A / VFO-B with the shift and tone on the name line, Back stops a scan (EA7JRS, #180)
+
 ## 1.6
 - [x] MESSAGES home tile: Inbox of everything received as text (APRS messages and bulletins, POCSAG, FLEX, DMR, WaveX, D-STAR and M17 texts; 16 newest until power-off, the same sender and text within ten minutes once), APRS messages, Pager and Text; badge with the new count; opening it clears the top bar's message icon (EA7JRS, #133)
 - [x] DIGITAL home tile in P25's place: P25 trunking, Reflectors, WIRES-X, DMR check (out of TOOLS); M17, D-STAR and P25 receive share 11.6 KB (src/dvmem.h) (EA7JRS, #124)
