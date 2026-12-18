@@ -159,6 +159,45 @@ int main(void)
 		check(N("no tone: 07=0470, 07=21CE, 51=0000 (the stock firmware's)"), wrote(n0, 0x07, 0x0470) >= 0 && wrote(n0, 0x07, 0x21CE) >= 0 && last(n0, 0x51) == 0, logstr(n0));
 		carrier(); polls(3);
 		check(N("no tone: the carrier opens"), rf.open, "");
+		// 1.7 (GitHub #125): the squelch tail. A strong carrier that goes shuts the speaker at the next look; a weak
+		// station that fades keeps the quarter-second hold; Monitor stays open
+		quiet(); polls(1);
+		check(N("1.7: a strong carrier gone: shut at the next look (no tail of noise)"), !rf.open && rf.ste_n >= 1, "");
+		polls(40);
+		regs[0x65] = 30; regs[0x67] = 98; polls(3);		// a weak station: noise 30 (under 37), the level 1 dB over the floor
+		int w1 = rf.open; regs[0x65] = 55; regs[0x67] = 96; polls(1);
+		int w2 = rf.open; polls(12);
+		check(N("1.7: a weak station fading out keeps the hold, then shuts"), w1 && w2 && !rf.open, "");
+		carrier(); for (int i = 0; i < 3; i++) rf_poll(-1);
+		quiet(); rf_poll(-1);
+		check(N("1.7: Monitor: open on the empty channel after a carrier"), rf.open, "");
+		polls(40);
+		carrier(); polls(3); regs[0x65] = 55; regs[0x67] = 150; polls(1);
+		int s1 = rf.open; regs[0x67] = 120; polls(1);
+		check(N("1.7: a level that sinks over a few looks: held while well over the floor, shut within 16 dB of it"), s1 && !rf.open, "");
+		polls(40);
+		// 1.7 test2 (the owner's black radio): after a close transmitter lets go, the level stays 8 dB over the floor
+		// for a while: the empty noise reading shuts it at the next look, not the quarter second later
+		carrier(); polls(3); regs[0x65] = 55; regs[0x67] = 112; polls(1);
+		check(N("1.7 test2: a strong carrier gone, the level held 8 dB over the floor: shut at the next look"), !rf.open, "");
+		polls(40);
+		// ... but a moderate station (16 dB over) fading to that level with a noisy reading keeps the hold
+		regs[0x65] = 20; regs[0x67] = 128; polls(3); regs[0x65] = 55; regs[0x67] = 112; polls(1);
+		int m1 = rf.open; polls(12);
+		check(N("1.7 test2: a station 16 dB over the floor fading out keeps the hold, then shuts"), m1 && !rf.open, "");
+		polls(40);
+		// ... and a noise reading only just over the threshold (a strong station's multipath) doesn't count
+		carrier(); polls(3); regs[0x65] = 40; regs[0x67] = 112; polls(1);
+		check(N("1.7 test2: a reading just over the threshold after a strong carrier: held"), rf.open, "");
+		quiet(); polls(40);
+		// 1.7: a look at a digital channel (scan, dual watch): the squelch opens, the speaker doesn't; a tune ends it
+		rf_tune(146550000, 1, 0); rf_peek_mute(1); carrier(); polls(3);
+		int pk = rf.open && !pins[PIN_AMP & 127];
+		rf_tune(146550000, 1, 0); polls(3);
+		check(N("1.7: a scan's look at a digital channel: squelch open, amplifier off; after a tune, on"), pk && rf.open && pins[PIN_AMP & 127], "");
+		quiet(); polls(40);
+		carrier(); polls(3); regs[0x65] = 50; regs[0x67] = 150; polls(1);
+		check(N("1.7: a carrier still well over the floor with a noisy reading: held open"), rf.open, "");
 		quiet(); polls(40);
 
 		// ---- 1.3 test6: section B's DMR receive set-ups (rf_dmr_b_set). The DMR entry leaves the power-on frequency

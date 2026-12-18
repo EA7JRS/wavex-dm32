@@ -22,6 +22,9 @@ void fsk4_samples(const int16_t *x, int n) { (void)x; (void)n; }
 int fsk4_locked(void) { return 1; }
 int codec_ready(void) { return 1; }
 void codec_encode(const int16_t *pcm, uint8_t *bits) { (void)pcm; memset(bits, 0, 49); }
+void p25tx_vw_begin(void) {}		// 1.7: VW's voice (p25tx.c); DN only here
+void p25tx_vw_frame(int16_t *pcm, uint8_t cw[18]) { (void)pcm; memset(cw, 0, 18); }
+void p25tx_vw_silence(uint8_t cw[18]) { memset(cw, 0, 18); }
 void ysftx_test_vd(const ysftx_cfg_t *cfg, int vd1, int fn, int ft, const uint8_t *d);
 void ysftx_test_voice(const ysftx_cfg_t *cfg, int f);
 static const int8_t sym[4] = { 1, 3, -1, -3 };

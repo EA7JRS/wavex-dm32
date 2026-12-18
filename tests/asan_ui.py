@@ -47,6 +47,14 @@ def channel_image():
     zones.append(('Digital modes', dig))
     zones.append(('AM and SSB', [rec(W, f, tx, am=am, rt=rt) for f in (27185000, 121500000, 144200000) for am in (1, 2) for tx in (0, f) for rt in (0, 1000)]))
     zones.append(('Odd', [rec('', 146520000, 146520000), rec('\x7f\x80\xff', 146520000, 0xFFFFFFFF, 0xFFFF, 0xFFFF), rec(W, 16000000, 1300000000, 1, 0xFFFE), rec(W, 999999999, 1)]))
+    # 1.7: each digital mode with its own settings (byte 28 bit 7) at the edges: all set, all clear, mixed
+    own = []
+    for mode in range(1, 9):
+        for pat in ([0xFF] * 9, [0] * 9, [0x7F, 0x80, 0x55, 0xAA, 0x01, 0xFE, 0x3F, 0x40, 0xC0], [0x9F, 0x9F, 0xFF, 0xFF, 0x1F, 0xFF, 0xFF, 0xFF, 0x5A]):
+            r = bytearray(rec(W, 441000000, 446000000, mode=mode, cc=15, ts=2, tg=[0, 99, 100, 16777215][len(own) % 4], group=len(own) & 1, rxg=17 if len(own) % 3 == 0 else 16))
+            r[22:26] = bytes(pat[0:4]); r[35:40] = bytes(pat[4:9]); r[28] |= 0xE0
+            own.append(bytes(r))
+    zones.append(('Own settings', own))
     zones.append(('Empty', []))
     img = bytearray(b'\xFF' * (48 * 4096)); recs = []; members = []; ze = bytearray()
     for name, chs in zones:
@@ -58,7 +66,7 @@ def channel_image():
         rx = bytearray(56); rx[0:8] = b'WWWWWWWW'; struct.pack_into('<12I', rx, 8, *([16777215] * 12)); img[0xC20 + 56 * z:0xC20 + 56 * z + 56] = rx
     for i, m in enumerate(members): struct.pack_into('<H', img, 4096 + 2 * i, m)
     for i, r in enumerate(recs): img[3 * 4096 + 40 * i:3 * 4096 + 40 * i + 40] = r
-    names = sorted((k << 24 | n, 'WWWWWWWWWWWW') for k in (1, 2, 3) for n in (0, 9, 91, 100, 16777215))
+    names = sorted((k << 24 | n, 'WWWWWWWWWWWW') for k in (1, 2, 3, 4, 5) for n in (0, 9, 91, 100, 16777215))
     t = bytearray(16); t[0:4] = b'WXTN'; struct.pack_into('<HH', t, 4, len(names), 16)
     for key, nm in names: e = bytearray(16); struct.pack_into('<I', e, 0, key); e[4:16] = nm.encode()[:12]; t += e
     img[46 * 4096:46 * 4096 + len(t)] = t
@@ -174,6 +182,37 @@ def main():
             t += ['#', 't:300', 'scankey:40', 'ok', 't:300', 'down', 'scankey:300', '#', 't:300', 'back', 't:300', '#', 'up', 'ok', 't:2000', 'back', 'back', 't:300']
             env = dict(CH, SIM_FLASH=flash, **({'SIM_POKE': poke} if poke else {}))
             run('SSTV send page, %s, %s%s' % ('a start-up picture' if flash == boot else 'no picture', 'callsign' if call else 'no callsign', ', ' + poke if poke else ''), t, env)
+    # 3e. 1.7: the channel editor on every channel of every zone (blindly by row, as 1): each of its rows changed both
+    # ways, typed into (digits, the same key quickly: letters and hex), the mode stepped all the way round; saved
+    for row in range(len(lens) + 3):
+        t = ['gps', 't:300', 'open:4'] + ['down'] * row + ['ok', 't:200']
+        for ch in range(3 if QUICK else 12):
+            t += ['#', 't:200']
+            for r in range(16):
+                t += ['ok', 'ok', 'ok', 'p1', 'p1', 'p2', 't:50', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '1', '2', 'ok', 't:50',
+                      '2', '2', '2', '3', '3', '7', '7', '7', '7', 'ok', 't:1100', 'p2', '#', 'back', 'down', 't:50']
+            t += ['up'] * 3 + ['ok'] * 12 + ['p1'] * 5 + ['back', 't:400', 'down']
+        run('editor on zone row %d' % row, t, CH)
+    # 3f. 1.7: Contacts, every page: every row used, numbers and names added, renamed and deleted, receive lists filled
+    t = ['gps', 'mycall', 't:300']
+    for page in range(8):
+        t += ['open:3', 't:200'] + ['p2'] * page + ['t:100']
+        for r in range(12):
+            t += ['ok', 't:100', '9', '9', '9', '9', '9', '9', '9', '9', '9', 'ok', 't:100', 'back', 'back', 'p1', 'p2']
+            t += ['#', '1', '2', '3', 'ok', '2', '2', '2', 't:1100', '3', 'ok', 't:300', '0', 'back', 'back', 'back', 'back', '4', 'ok', 't:300', '*', '*', 't:200', 'down']
+        t += ['back', 'back', 'back', 't:200']
+    t += ['open:3', 'p1', 'ok', 't:100'] + ['#', '9', '9', '9', 'ok', 't:100'] * 14 + ['0'] + ['9'] * 12 + ['ok', '*', '*', 'up', '*', '*', 'back', 'back']
+    run('Contacts: every page, adding, renaming, deleting', t, CH)
+    # 3g. 1.7 (GitHub #167): Waypoints: saved here past the limit of 20, typed (bad and good), named past 12 letters,
+    # opened, moved, stepped through, deleted down to none, Back from every view
+    t = ['gpsstill:3', 'open:104', 't:200']
+    t += ['ok', 't:100'] * 23
+    t += ['down', 'ok', '9', '9', '9', 'ok', 'back', 'back', 'back', 'back', '4', '0', '*', '7', '5', '#', 'ok', '1', '8', '0', '*', '5', 'ok',
+          'back', 'back', 'back', 'back', 'back', '7', '3', '*', '9', '8', '#', 'ok', 't:100'] + ['2'] * 30 + ['t:1100'] + ['3', 't:1100'] * 14 + ['ok', 't:200']
+    for i in range(24):
+        t += ['down', 'ok', 't:100', 'p2', 'p1', 'ok', 'ok', 't:100', '0', '5', '5', 'ok', 'back', '#', 't:200', 'back', 't:100', 'open:104', 't:100']
+    t += ['down', 'down', '*', '*', 't:100'] * 25 + ['*', 't:3500', '*', 'back', 'back']
+    run('Waypoints: add, type, name, open, move, delete', t, CH)
     # 4. Settings: every group, every row stepped through its values (both ways)
     for g in range(9):
         t = ['gps', 't:300', 'ok', 'p1', 'ok'] + ['down'] * g + ['ok', 't:200']

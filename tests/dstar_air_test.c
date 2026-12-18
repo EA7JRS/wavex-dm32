@@ -46,7 +46,7 @@ static void make(void)
 	nb = 0;
 	for (int k = 0; k < 128; k++) bit(!(k & 1));
 	for (int k = 14; k >= 0; k--) bit((0x7650 >> k) & 1);
-	uint8_t h[41], air[83]; dstar_header_make(h, "EA7JRS", "", "CQCQCQ", "DIRECT", "DIRECT"); dstar_header_encode(h, air); bytes_lsb(air, 660);
+	uint8_t h[41], air[83]; dstar_header_make(h, "N0CALL", "", "CQCQCQ", "DIRECT", "DIRECT"); dstar_header_encode(h, air); bytes_lsb(air, 660);
 	static const uint8_t sync[3] = { 0x55, 0x2D, 0x16 };
 	unsigned rnd = 7;
 	for (uint32_t k = 0; k < NF; k++) {
@@ -79,7 +79,7 @@ static void fir_run(fir_t *f, double *re, double *im)
 	if (++f->p >= f->n) f->p = 0;
 	*re = a; if (im) *im = b;
 }
-static int noise_only;
+static int noise_only, skip_bits;	// skip_bits: the receiver joins that far in (no header, no first sync)
 static double run(double cn_db, int seed, int quiet)
 {
 	srand(seed);
@@ -93,7 +93,7 @@ static double run(double cn_db, int seed, int quiet)
 	for (int n = 0; n < total; n++) {
 		double t = n * rs / fs, f = 0; int k0 = (int)t;
 		for (int k = k0 - 4; k <= k0 + 4; k++) {	// each bit's +-1 rectangle through the Gaussian filter
-			if (k < 0 || k >= nb) continue;
+			if (k < skip_bits || k >= nb) continue;
 			double a = (t - k - 0.5) / (sqrt(2) * sg), b = (t - k + 0.5) / (sqrt(2) * sg);
 			f += (bits[k] ? 1 : -1) * 0.5 * (erf(b) - erf(a));
 		}
@@ -107,7 +107,7 @@ static double run(double cn_db, int seed, int quiet)
 			if (on == 80) { dstar_samples(out, on); tk += 840000; dstar_poll(); on = 0; } }
 	}
 	double pct = 100.0 * right / NF;
-	if (!quiet) printf("  D-STAR  C/N %5.1f dB: voice frames right %4ld of %d (%5.1f %%), wrong ones taken as good %ld (of %ld heard)\n", cn_db, right, NF, pct, wrong_good, seen);
+	if (!quiet) printf("  D-STAR  C/N %5.1f dB: voice frames right %4ld of %d (%5.1f %%), wrong ones taken as good %ld (of %ld heard), radio header %s\n", cn_db, right, NF, pct, wrong_good, seen, dstar.rf_headers ? dstar.my : "-");
 	return pct;
 }
 int main(int argc, char **argv)
@@ -116,7 +116,11 @@ int main(int argc, char **argv)
 	if (argc > 1 && !strcmp(argv[1], "-c")) {
 		int fails = 0;
 		// (before the sync every third chunk: a superframe whose sync was missed lost the lock; 7 dB 63 %, 5 dB 36 %)
-		double c = run(30, 101, 0); if (c < 98) { printf("FAIL clean: %.1f %% (under 98 %%: the first superframe waits for a second sync)\n", c); fails++; }
+		// (EA7JRS: with the radio header read at the start, the first superframe plays: 98.6 % clean before)
+		double c = run(30, 101, 0); if (c < 100 || dstar.rf_headers != 1 || strcmp(dstar.my, "N0CALL")) { printf("FAIL clean: %.1f %% (under 100 %%), radio header %u '%s'\n", c, (unsigned)dstar.rf_headers, dstar.my); fails++; }
+		skip_bits = 128 + 15 + 660 + 96 * 30;		// joined in the middle: no header there, as before
+		double j = run(30, 106, 0); skip_bits = 0;
+		if (j < 90 || dstar.rf_headers) { printf("FAIL joined late: %.1f %% (under 90 %%), radio headers %u (0 wanted)\n", j, (unsigned)dstar.rf_headers); fails++; }
 		double a = run(7, 102, 0); long wa = wrong_good;
 		if (a < 95 || wa > 8) { printf("FAIL C/N 7 dB: %.1f %% (under 95 %%), %ld wrong taken as good (over 8)\n", a, wa); fails++; }
 		double b = (run(5, 103, 0) + run(5, 105, 0) + run(5, 107, 0)) / 3;

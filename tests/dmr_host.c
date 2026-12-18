@@ -480,6 +480,59 @@ static void test_capture(uint32_t t0)
 	      "capture: the last three CSBKs, newest first, the preamble left out (%u)", dmr_cap.ncsbk);
 	rp_type = 0; run_ms(1200); dmr_tx_cleanup(); dmr_nmsg = 0;
 }
+// 1.7 (GitHub #75): texts from Baofeng's own firmware (DM32.NRF.01.049), as a tester's WaveX 1.6 captured them on Tools >
+// DMR check (header and data octets exactly as shown; ID 1002 to 1001): D-SMS (confirmed, rate 3/4, SAP 3: the UDP /
+// IP header compressed, then UTF-16BE to port 5016), H-SMS (defined short data with an answer asked, in confirmed rate
+// 3/4 blocks: binary, Baofeng's own header and UTF-16LE) and M-SMS (Motorola's TMS, confirmed, SAP 4)
+static void raw_in(const uint8_t h[10], const uint8_t *blocks, int nblocks, int bsize)	// as the chip gives them
+{
+	volatile uint8_t *r = RXRAM;
+	for (int i = 0; i < 24; i++) r[i] = i < 10 ? h[i] : 0;
+	run_ms(60); deframed(INFO_DATA(6, 1));
+	for (int k = 0; k < nblocks; k++) {
+		for (int i = 0; i < 24; i++) r[i] = i < bsize ? blocks[k * bsize + i] : 0;
+		run_ms(60); deframed(INFO_DATA(bsize == 18 ? 8 : bsize == 24 ? 10 : 7, 1));
+	}
+}
+static void test_factory(uint32_t t0)
+{
+	const uint32_t me = 1001, him = 1002;
+	fresh('B', 0, t0);
+	dmr_set_my_id(me); rp_type = 0; tms_to = 0; dmr_nmsg = 0; memset(&dmr_cap, 0, sizeof dmr_cap);
+	sender_on();
+	// D-SMS: the 32 data octets after each block's serial number and CRC-9 (not shown on the page: zeros here)
+	{ static const uint8_t h[10] = { 0x43, 0x31, 0x00, 0x03, 0xE9, 0x00, 0x03, 0xEA, 0x82, 0x38 };
+	  static const uint8_t d[32] = { 0x07, 0x00, 0x00, 0x01, 0x01, 0x00, 0x74, 0x00, 0x65, 0x00, 0x73, 0x00, 0x74, 0x00, 0x20, 0x00,
+		0x31, 0x00, 0x32, 0x00, 0x33, 0x00, 0x34, 0x00, 0x35, 0x00, 0x36, 0x00, 0x86, 0xAC, 0x14, 0xBD };
+	  uint8_t b[36]; memset(b, 0, sizeof b); memcpy(b + 2, d, 16); memcpy(b + 20, d + 16, 16);
+	  raw_in(h, b, 2, 18);
+	  CHECK(dmr_nmsg == 1 && !strcmp(dmr_msgs[0].text, "test 123456") && dmr_msgs[0].src == him && !dmr_cap.crc_bad, "factory D-SMS (SAP 3): %d '%s' crc_bad %d", dmr_nmsg, dmr_nmsg ? dmr_msgs[0].text : "", dmr_cap.crc_bad);
+	  CHECK(rp_type == 0x60 && (rp_b[1] >> 4) == 3 && id24(rp_b + 2) == him && id24(rp_b + 5) == me && rp_b[9] == (1 << 3 | 3), "its ACK owed: SAP %d N(S) %d", rp_b[1] >> 4, rp_b[9] & 7); }
+	rp_type = 0; sender = 0; run_ms(2100); sender_on();
+	// H-SMS: the 36 octets as received (each block's serial number and CRC-9 in front: 00 84, 03 57)
+	{ static const uint8_t h[10] = { 0x4D, 0xA2, 0x00, 0x03, 0xE9, 0x00, 0x03, 0xEA, 0x01, 0x20 };
+	  static const uint8_t b[36] = { 0x00, 0x84, 0x00, 0x03, 0x74, 0x00, 0x65, 0x00, 0x73, 0x00, 0x74, 0x00, 0x20, 0x00, 0x31, 0x00, 0x32, 0x00,
+		0x03, 0x57, 0x33, 0x00, 0x34, 0x00, 0x35, 0x00, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF2, 0x4A, 0x4C, 0x9E };
+	  raw_in(h, b, 2, 18);
+	  CHECK(dmr_nmsg == 2 && !strcmp(dmr_msgs[1].text, "test 123456") && !dmr_cap.crc_bad, "factory H-SMS (short data in confirmed blocks): %d '%s' crc_bad %d", dmr_nmsg, dmr_nmsg > 1 ? dmr_msgs[1].text : "", dmr_cap.crc_bad);
+	  CHECK(rp_type == 0x60 && rp_b[0] == 0x01 && (rp_b[1] >> 4) == 10 && id24(rp_b + 2) == him, "its ACK owed (it said the message failed without one): %02X SAP %d", rp_b[0], rp_b[1] >> 4); }
+	rp_type = 0; sender = 0; run_ms(2100); sender_on();
+	// M-SMS: TMS with CR LF, its UDP / IP header in full; the packet rebuilt whole from the captured start (60 octets) and
+	// its CRC-32, as WaveX 1.6 read it already: still read, and the TMS ACK owed
+	{ static const uint8_t h[10] = { 0x43, 0x40, 0x00, 0x03, 0xE9, 0x00, 0x03, 0xEA, 0x84, 0x58 };
+	  uint8_t d[64] = { 0x45, 0x00, 0x00, 0x3C, 0x00, 0x08, 0x00, 0x00, 0x40, 0x11, 0x5A, 0xD7, 0x0C, 0x00, 0x03, 0xEA, 0x0C, 0x00, 0x03, 0xE9,
+		0x0F, 0xA7, 0x0F, 0xA7, 0x00, 0x28, 0x2B, 0x57, 0x00, 0x1E, 0xE0, 0x00, 0x89, 0x04, 0x0D, 0x00, 0x0A, 0x00, 0x74, 0x00, 0x65, 0x00, 0x73, 0x00, 0x74, 0x00,
+		0x20, 0x00, 0x31, 0x00, 0x32, 0x00, 0x33, 0x00, 0x34, 0x00, 0x35, 0x00, 0x36, 0x00 };
+	  uint32_t c = crc32_dmr(d, 60); d[60] = (uint8_t)c; d[61] = (uint8_t)(c >> 8); d[62] = (uint8_t)(c >> 16); d[63] = (uint8_t)(c >> 24);
+	  uint8_t b[72]; memset(b, 0, sizeof b); for (int k = 0; k < 4; k++) memcpy(b + 18 * k + 2, d + 16 * k, 16);
+	  raw_in(h, b, 4, 18);
+	  CHECK(dmr_nmsg == 3 && !strcmp(dmr_msgs[2].text, "test 123456") && tms_to == him && tms_seq == 9, "factory M-SMS (TMS): %d '%s' TMS ACK to %u seq %u", dmr_nmsg, dmr_nmsg > 2 ? dmr_msgs[2].text : "", tms_to, tms_seq); }
+	rp_type = 0; tms_to = 0; sender = 0; run_ms(2100); sender_on();
+	// a call alert in Motorola's form (FID 10): shown and acknowledged with its FID
+	{ uint8_t q[10] = { 0x80 | 0x1F, 0x10, 0x00, 0x00, ID3(me), ID3(him) }; csbk_in(q);
+	  CHECK(dmr_ev.kind == 'L' && dmr_ev.from == him && rp_type == 0x30 && rp_b[0] == 0xA0 && rp_b[1] == 0x10, "call alert, FID 10: %c %02X %02X", dmr_ev.kind, rp_b[0], rp_b[1]); }
+	rp_type = 0; sender = 0; run_ms(2100); dmr_tx_cleanup(); dmr_nmsg = 0;
+}
 static void test_texts(uint32_t t0)
 {
 	const uint32_t me = 3187654, him = 3100001;
@@ -556,29 +609,32 @@ static void test_texts(uint32_t t0)
 	{ int ok = 0; for (int b = 0; b < nb; b++) if (bt[b] == 0x70 && bd[b][0] == 0x45) { const uint8_t *a = bd[b + 2];
 		ok = (bd[b + 1][10] << 8 | bd[b + 1][11]) == 5016 && a[4] == 'H' && a[5] == 0 && a[6] == 'i' && a[7] == 0; break; }
 	  CHECK(ok, "Standard: 'H' 00 'i' 00 on UDP 5016"); }
-	run_ms(1200); dmr_tx_cleanup();
+	run_ms(2400); dmr_tx_cleanup();		// (1.7: 16 preambles before a text: on the air longer)
 	dmr_text_format(1);
 	CHECK(dmr_send_text(441000000, 0, him, 0, me, "Hi") == 1, "ETSI text sent");
 	{ int ok = 0; for (int b = 0; b < nb; b++) if (bt[b] == 0x70 && bd[b][0] == 0x45) { const uint8_t *a = bd[b + 2];
 		ok = (bd[b + 1][10] << 8 | bd[b + 1][11]) == 5016 && a[4] == 0 && a[5] == 'H' && a[6] == 0 && a[7] == 'i'; break; }
 	  CHECK(ok, "ETSI: 00 'H' 00 'i' on UDP 5016"); }
-	run_ms(1200); dmr_tx_cleanup();
+	run_ms(2400); dmr_tx_cleanup();
 	dmr_text_format(2);
 	CHECK(dmr_send_text(441000000, 0, him, 0, me, "#WXH CH|1|1|0|0|1") == 1, "a shared channel sent");
 	{ int ok = 0; for (int b = 0; b < nb; b++) if (bt[b] == 0x70 && bd[b][0] == 0x45) { const uint8_t *a = bd[b + 2];
 		ok = (bd[b + 1][10] << 8 | bd[b + 1][11]) == 5016 && a[4] == 0 && a[5] == '#' && a[6] == 0 && a[7] == 'W'; break; }
 	  CHECK(ok, "WaveX's own text: ETSI on 5016 whatever the setting (WaveX 1.4 reads it)"); }
 	run_ms(1500); dmr_tx_cleanup();
-	// our own as TMS (Settings > Text format: Motorola): 4007, A0, no address, sequence, then UTF-16LE
+	// our own as TMS (Settings > Text format: Motorola): 4007, A0, no address, sequence, then (1.7) CR LF and the UTF-16LE text
 	sender = 0; run_ms(500);
 	dmr_text_format(2);
 	CHECK(dmr_send_text(441000000, 0, him, 0, me, "Hi") == 1, "TMS text sent");
-	{ int ok = 0; for (int b = 0; b < nb; b++) if (bt[b] == 0x70 && bd[b][0] == 0x45) { const uint8_t *a = bd[b + 2];
-		ok = (bd[b + 1][10] << 8 | bd[b + 1][11]) == 4007 && a[4] == 0x00 && a[5] == 8 && a[6] == 0xA0 && a[7] == 0x00 && (a[8] & 0x80) && a[9] == 0x04 && a[10] == 'H' && a[11] == 0 && bd[b + 3][0] == 'i' && bd[b + 3][1] == 0; break; }
-	  CHECK(ok, "TMS layout: 00 08 A0 00 8s 04 'H' 00 'i' 00"); }
-	run_ms(1200); dmr_tx_cleanup();
+	{ int ok = 0, pre = 0; for (int b = 0; b < nb; b++) { if (bt[b] == 0x30 && bd[b][0] == 0xBD) pre++;
+		if (bt[b] == 0x70 && bd[b][0] == 0x45) { const uint8_t *a = bd[b + 2], *c = bd[b + 3];
+		ok = (bd[b + 1][10] << 8 | bd[b + 1][11]) == 4007 && a[4] == 0x00 && a[5] == 12 && a[6] == 0xA0 && a[7] == 0x00 && (a[8] & 0x80) && a[9] == 0x04 && a[10] == 0x0D && a[11] == 0 &&
+		     c[0] == 0x0A && c[1] == 0 && c[2] == 'H' && c[3] == 0 && c[4] == 'i' && c[5] == 0; break; } }
+	  CHECK(ok && pre == 16, "TMS layout: 00 0C A0 00 8s 04 0D 00 0A 00 'H' 00 'i' 00, after 16 preambles (%d)", pre); }
+	run_ms(2400); dmr_tx_cleanup();
 	dmr_text_format(0);
 	test_capture(t0);
+	test_factory(t0);
 }
 
 int main(void)
