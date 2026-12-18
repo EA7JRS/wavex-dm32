@@ -8,8 +8,8 @@
 
 Install it from your browser. No software to install. The radio's update mode is never touched, so Baofeng's firmware can always go back on.
 
-![Version](https://img.shields.io/badge/firmware-1.6-2EB7FF)
-![Size](https://img.shields.io/badge/size-719%20of%20880%20KB-orange)
+![Version](https://img.shields.io/badge/firmware-1.7-2EB7FF)
+![Size](https://img.shields.io/badge/size-785%20of%20880%20KB-orange)
 ![MCU](https://img.shields.io/badge/MCU-C--SKY%20CK803S-blue)
 ![License](https://img.shields.io/badge/license-GPL--3.0-green)
 ![Views](https://komarev.com/ghpvc/?username=uv32-wavex-wavex-dm32&label=views&color=8a2be2)
@@ -31,6 +31,27 @@ Install it from your browser. No software to install. The radio's update mode is
 
 ---
 
+## New in 1.7
+
+- 🎛 **Every digital mode has its own channel settings** ([#166](https://github.com/uv32-wavex/wavex-dm32/issues/166)): Edit channel shows each mode's own rows, in the radio's words. DMR: color code, timeslot, talk group, call, RX list, My ID. P25: NAC, TX NAC, talk group, call, RX list, Hear, My ID. NXDN: RAN, TX RAN and the same. dPMR: color code, Talk to, call, RX list, Hear, My ID. YSF: Voice (DN or VW), DG-ID TX and RX, WIRES-X room. M17: CAN, Hear, Talk to, reflector and module. D-STAR: route, repeater, To (UR), reflector. "Default" means the radio's own setting, so channels from 1.6 work as before. A call the channel keeps quiet (another DG-ID, NAC, RAN, color code or CAN, or not for this channel) now says **MUTED** and why, in grey.
+- 📇 **Contacts for every mode**: a page for each mode. DMR contacts you add and edit on the radio, and talk to without leaving your channel (David Arroyo, [#151](https://github.com/uv32-wavex/wavex-dm32/pull/151)); the talk groups the CPS loaded (**PC talk groups**, [#182](https://github.com/uv32-wavex/wavex-dm32/issues/182)); the last caller; P25 and NXDN talk groups, dPMR contacts, YSF rooms, FM IDs, and **RX lists** you make and change on the radio.
+- 📡 **dPMR transmit** ([#82](https://github.com/uv32-wavex/wavex-dm32/issues/82)): ETSI TS 102 658 Mode 1 voice, with IDs as dPMR radios show them (7 digits, talk groups like 123456*, All call) and the channel's color code.
+- 🟡 **YSF VW transmit**: full-rate voice as many Yaesu repeaters use, set per channel or for the radio, and no voice codec needed for it. **WIRES-X**: the node's rooms to pick from, FCS rooms by DTMF (EA7JRS, [#120](https://github.com/uv32-wavex/wavex-dm32/pull/120)), and requests that Pi-Star hotspots hear ([#159](https://github.com/uv32-wavex/wavex-dm32/issues/159)).
+- 🔊 **Louder on the networks** ([#168](https://github.com/uv32-wavex/wavex-dm32/issues/168)): DMR, YSF DN, NXDN and dPMR voice 12 dB louder, with a limiter, since the DM-32's mic is low. **RPT OK** on the TX line once a DMR repeater answers.
+- 🤫 **No squelch tail** ([#125](https://github.com/uv32-wavex/wavex-dm32/issues/125)): the speaker shuts the moment a strong FM carrier goes, and weak stations aren't chopped. No pops while scanning DMR channels, no buzz from a digital side B in dual watch ([#168](https://github.com/uv32-wavex/wavex-dm32/issues/168)). Dual watch hears a side B that listens for a tone or code, and the roger beep comes through repeaters whole, on DCS channels too ([#159](https://github.com/uv32-wavex/wavex-dm32/issues/159)).
+- 🔗 **Reflectors**: "This channel" links the channel's own reflector or room when you press Link. **DMR+ reflectors** and the DMRGateway prefix (EA7JRS, [#105](https://github.com/uv32-wavex/wavex-dm32/pull/105)). The P25 and NXDN parrot as On / Off.
+- 💬 **Chats** (David Arroyo, [#162](https://github.com/uv32-wavex/wavex-dm32/pull/162), [#155](https://github.com/uv32-wavex/wavex-dm32/pull/155)): DMR texts as conversations, by person or talk group, and screens that no longer flicker. **Texts with Baofeng's own firmware** read and answered, and call alerts both ways ([#75](https://github.com/uv32-wavex/wavex-dm32/issues/75)). The Call app rings other makes with call alerts ([#161](https://github.com/uv32-wavex/wavex-dm32/issues/161)); with an ID typed, its P1 (group) and P2 (private) now call on the channel you were on, and in Region 1 its call channel is 433.450 MHz unless you set one inside 430-440 MHz ([#183](https://github.com/uv32-wavex/wavex-dm32/issues/183)).
+- ⚡ **Quick settings** (remko janse, [#153](https://github.com/uv32-wavex/wavex-dm32/pull/153)): a short page with the channel's own talk group, slot and color code, and more settings. Put it on a key in Settings > Keys (a new install has it on SK2 held).
+- 🕐 **The radio's own clock** (Eric, [#157](https://github.com/uv32-wavex/wavex-dm32/pull/157)): the time is kept with the radio off, and set from the GPS. **FM radio**: RDS programme type, traffic news, RadioText+, the clock time and other frequencies, with de-emphasis by region (EA7JRS, [#122](https://github.com/uv32-wavex/wavex-dm32/pull/122)).
+- 📍 **Waypoints** ([#167](https://github.com/uv32-wavex/wavex-dm32/issues/167)): 20 named places, saved where you are or typed, with distance, bearing and GO TO. The CPS reads and writes them.
+- 🛰 **Satellites** (David Arroyo, [#163](https://github.com/uv32-wavex/wavex-dm32/pull/163)): FM on the pass, then the radio back as it was. **IMAGES** tile: SSTV and SSDV (EA7JRS, [#123](https://github.com/uv32-wavex/wavex-dm32/pull/123)).
+- 🧠 **Better decoding**: the D-STAR header and the M17 LSF read at the start, so the first words aren't lost, and M17 GNSS and text (EA7JRS, [#117](https://github.com/uv32-wavex/wavex-dm32/pull/117), [#118](https://github.com/uv32-wavex/wavex-dm32/pull/118), [#113](https://github.com/uv32-wavex/wavex-dm32/pull/113)). Soft decision for M17 and NXDN, and NXDN 9600 through its own filter (EA7JRS, [#94](https://github.com/uv32-wavex/wavex-dm32/pull/94)). Encrypted P25 calls are silent from their first frame ([#178](https://github.com/uv32-wavex/wavex-dm32/issues/178)).
+- 🧰 **Winlink over KISS** (EA7JRS, [#107](https://github.com/uv32-wavex/wavex-dm32/pull/107)) and **band plan notes** that say when a frequency isn't meant for the mode (EA7JRS, [#100](https://github.com/uv32-wavex/wavex-dm32/pull/100)).
+- 🖥 **Screens**: Settings rows wrap instead of cutting names, scroll bars, key hints written out, frequency digits that don't jump, 6.25 kHz frequencies shown whole, and every time in your 12 or 24 h format. **VFO-A / VFO-B** on the name line, with the shift and the tone beside it, and **Back** stops a scan (EA7JRS, [#180](https://github.com/uv32-wavex/wavex-dm32/pull/180)).
+- 🧰 **On the website:** the [WaveX CPS](https://wavexradio.com/dm32/cps) and the [WaveX Channel Manager 1.3.1 beta](https://wavexradio.com/dm32/manager) read and write everything new in 1.7: each mode's own settings, DMR contacts, waypoints, and receive lists in WaveX CSV files. Boxes with a list open on one click. In the CPS: FM radio presets, bulk edit of ticked channels, and Up / Down to move a channel in its zone ([#158](https://github.com/uv32-wavex/wavex-dm32/issues/158)).
+
+Thanks to everyone who tested the 1.7 builds and sent reports, captures and ideas on GitHub and Discord.
+
 ## New in 1.6
 
 - 💬 **MESSAGES** (EA7JRS, [#133](https://github.com/uv32-wavex/wavex-dm32/pull/133)): a new home tile with an **Inbox** of everything received as text (APRS messages and bulletins, POCSAG and FLEX pages, DMR, WaveX, D-STAR and M17 texts; the 16 newest until power-off), with APRS messages, the Pager and Text in the same place. A red badge counts the new ones.
@@ -48,27 +69,7 @@ Install it from your browser. No software to install. The radio's update mode is
 
 Thanks to **Nicola OE1PNN** for testing 1.5 in depth and reporting what he found, and to everyone who reported on GitHub and Discord.
 
-## New in 1.5
-
-- 📶 **DMR with Baofeng's own firmware and the other makes** ([#75](https://github.com/uv32-wavex/wavex-dm32/issues/75)): private call requests, radio checks (ETSI and Motorola forms) and call alerts are answered, confirmed data is acknowledged, and Motorola TMS texts are read and acknowledged. New in Settings > DMR & digital: **DMR replies** (On; the radio only ever answers its own ID) and **Text format**: Standard (what Anytone, TYT and Baofeng's own firmware send), ETSI or Motorola. Texts between WaveX radios work as before.
-- 🚓 **A new P25 receiver** (EA7JRS, [#85](https://github.com/uv32-wavex/wavex-dm32/pull/85)): integrate-and-dump C4FM, soft-decision Golay and a NID flywheel, for weak and fading signals. Scan passes encrypted calls, and encrypted voice is muted instead of played as noise.
-- 🔀 **DMR roaming from Settings** (EA7JRS, [#77](https://github.com/uv32-wavex/wavex-dm32/pull/77)): Roaming On or Keep TG, Roam below, Roam after, and Roam now on a key; the card goes back to the channel's talk group after a call. **dPMR** shows the caller's and the called ID ([#83](https://github.com/uv32-wavex/wavex-dm32/issues/83)).
-- 🖼 **SSTV transmit:** the SSTV app's send page (**#** on the receive page) sends your start-up picture or a test card in Robot 36/72, Martin M1/M2 or Scottie S1/S2, with your callsign in a bar and in Morse after it (FM, ham bands only, never the satellite sub-bands). Pictures now start from their VIS code, and SSTV keeps the radio in FM while it is open (EA7JRS, [#90](https://github.com/uv32-wavex/wavex-dm32/pull/90)).
-- 📟 **FLEX pager** (1600 bps, as P2000) beside POCSAG, with a capcode filter and the Pager mode and Page alert settings (remko janse, [#60](https://github.com/uv32-wavex/wavex-dm32/pull/60)). **FM radio presets**: 10 of them, **#** saves, **\*** lists (remko janse, [#65](https://github.com/uv32-wavex/wavex-dm32/pull/65)). RDS names show on weaker stations too.
-- 🌦 **Weather** (EA7JRS, [#56](https://github.com/uv32-wavex/wavex-dm32/pull/56)): NOAA SAME alerts decoded, only for your counties if you set them (up to four), the seven NOAA channels with an S-meter each, and APRS weather stations nearest first.
-- 🛰 **Satellites** (EA7JRS, [#48](https://github.com/uv32-wavex/wavex-dm32/pull/48)): sorted by the next pass, the pass to the second, sky and pointing pages, Doppler on both links. APRS through the ISS (145.825, [#52](https://github.com/uv32-wavex/wavex-dm32/pull/52)) and APRS QSY ([#70](https://github.com/uv32-wavex/wavex-dm32/pull/70)).
-- 📍 **APRS group watch** (EA7JRS, [#71](https://github.com/uv32-wavex/wavex-dm32/pull/71)): who in your group is in range, a radar, ping and poll, man down and an emergency signal; a My beacon page; a Packet sound setting; APRS+ themes ([#58](https://github.com/uv32-wavex/wavex-dm32/pull/58)).
-- 📈 **Scope** (EA7JRS, [#53](https://github.com/uv32-wavex/wavex-dm32/pull/53)): a frequency scale, a marker, S units, peak hold and the noise floor. **Hunt** keeps the six strongest signals it found (**1**-**6** listens, **\*** clears).
-- 🧭 **More tools** (EA7JRS): VOR (the nearest VORs, tune one, check its ident, your radial from the GPS, [#54](https://github.com/uv32-wavex/wavex-dm32/pull/54)), SSDV images in FSK ([#68](https://github.com/uv32-wavex/wavex-dm32/pull/68)), a CTCSS and DCS tone finder ([#45](https://github.com/uv32-wavex/wavex-dm32/pull/45)), a CW beacon, a fox and ARTS in the Morse app ([#44](https://github.com/uv32-wavex/wavex-dm32/pull/44), [#72](https://github.com/uv32-wavex/wavex-dm32/pull/72)), repeaters with their mode ([#69](https://github.com/uv32-wavex/wavex-dm32/pull/69)). Waypoints now show an arrow, distance and bearing.
-- 🎚 **Audio settings that say RX or TX** (EA7JRS, [#78](https://github.com/uv32-wavex/wavex-dm32/pull/78), [#76](https://github.com/uv32-wavex/wavex-dm32/issues/76)): Mic TX for FM and for the digital modes, FM RX gain, digital RX AGC and RX gain, and a mic meter while you talk. **Roger**: Off, On, Long, Low or Melody, with a Roger level.
-- 📡 **Transmit:** High power starts at Full, as on Baofeng's firmware (5 W is the other choice). Never on 406.0-406.1 MHz (the emergency beacons' band); the factory range tops out at 470 MHz. What the radio sends by itself (beacons, the CW fox, ARTS, frames from the PC) keeps a 50 % duty limit over 6 minutes and follows your IARU region; PTT is never held back (EA7JRS, [#86](https://github.com/uv32-wavex/wavex-dm32/pull/86), [#50](https://github.com/uv32-wavex/wavex-dm32/pull/50)). **Freq trim** in 0.1 ppm steps ([#67](https://github.com/uv32-wavex/wavex-dm32/issues/67)).
-- 🎨 **Outdoor theme** (black, with a bright yellow bar, [#75](https://github.com/uv32-wavex/wavex-dm32/issues/75)), LED patterns ([#57](https://github.com/uv32-wavex/wavex-dm32/pull/57)), screens drawn without flicker (EA7JRS, [#80](https://github.com/uv32-wavex/wavex-dm32/pull/80), [#74](https://github.com/uv32-wavex/wavex-dm32/issues/74)), Settings rows in one size, and a ring round the selected app (Eric, [#93](https://github.com/uv32-wavex/wavex-dm32/pull/93)). Time zone: **#** opens the UTC offset.
-- 🔑 A key held for Key lock also unlocks. The Call app keeps P1, P2, Back and OK while it transmits, and hands-free talk ends after 3 minutes when no TX limit is set. The GPS app turns the GPS on and off with **\***.
-- 🛠 `make demo` builds the browser emulator and serves it on your computer (Eric, [#51](https://github.com/uv32-wavex/wavex-dm32/pull/51)).
-- ⏸ **VOX is not in 1.5.** It is being rebuilt on the microphone level Baofeng's firmware reads; a VOX level kept from 1.4 is turned off. dPMR, SSB and AM stay receive only.
-- 🧰 **New on the website:** the [WaveX CPS](https://wavexradio.com/dm32/cps) (beta), with zones and channels, repeaters, satellites, contacts and IDs, settings, Studio and live tools in one place; the classic [My radio](https://wavexradio.com/dm32/radio) page is still there. The [WaveX Channel Manager 1.2.2 beta](https://wavexradio.com/dm32/manager) reads and writes 1.5's settings.
-
-Older versions (1.1 to 1.4): their notes are on the [releases page](../../releases) and at [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
+Older versions (1.1 to 1.5): their notes are on the [releases page](../../releases) and at [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
 
 ## Why
 
@@ -82,7 +83,7 @@ The DM-32 has a colour screen, GPS, a DMR baseband and a fast processor, and the
 | 📞 **Call app** | Private DMR calls like a phone: keypad, ringing, answer and decline, recents and redial. Call sign and name from the DMR ID database, with distance and direction. |
 | 📶 **DMR** | Tier II voice, talkgroups, contacts, talker alias, roaming, emergency, call alert, radio check, Tier III trunking receive, privacy with your own keys. Answers the radio checks, call alerts and texts of Baofeng's own firmware and the other makes. |
 | 🚓 **P25 and trunking** | P25 Phase 1 receive and conventional transmit; P25 trunking receive follows the control channel and its alternates, with talkgroup hold and lockout. |
-| 🔀 **More digital modes** | NXDN 4800/9600 with trunking receive, Yaesu System Fusion with **WIRES-X room control**, M17 (Codec 2), D-STAR, dPMR receive, reflector linking through hotspots. |
+| 🔀 **More digital modes** | NXDN 4800/9600 with trunking receive, Yaesu System Fusion (DN and VW) with **WIRES-X room control**, M17 (Codec 2), D-STAR, dPMR, reflector linking through hotspots. Each channel keeps its own digital settings (NAC, RAN, DG-IDs, CAN, reflector). |
 | 📡 **Repeaters near you** | Type your ZIP code at [wavexradio.com/dm32/repeaters](https://wavexradio.com/dm32/repeaters): the repeaters around you go into the radio, and it shows the nearest by GPS with offset, tone, distance and direction. No reflash. |
 | 🛰 **Satellites** | Fresh orbits from the website; the radio works out the passes to the second, points you and follows Doppler on both links. APRS through the ISS. |
 | 🧰 **WaveX CPS** | Plug in the cable and open [wavexradio.com/dm32/cps](https://wavexradio.com/dm32/cps): zones and channels (import from CHIRP), repeaters, satellites, contacts and the DMR ID database, settings, Studio and live tools, all without reinstalling. The classic [My radio](https://wavexradio.com/dm32/radio) page is still there, and the [Channel Manager](https://wavexradio.com/dm32/manager) works offline. |
@@ -110,7 +111,7 @@ You need: a DM-32 (DM-32UV), its USB programming cable (two-pin K-plug), and **C
 
 **Then make it yours:** turn the radio on normally with the cable in and open the [WaveX CPS](https://wavexradio.com/dm32/cps) for channels, repeaters, satellites, settings and Studio (or the classic [My radio](https://wavexradio.com/dm32/radio) page).
 
-Offline: `firmware/wavex-dm32-1.6-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
+Offline: `firmware/wavex-dm32-1.7-installer.html` is the same installer as one file. Every version, each with its installer, firmware, source and SHA-256 checksums: [wavexradio.com/dm32/releases](https://wavexradio.com/dm32/releases).
 
 **The voice codec:** WaveX does not contain Baofeng's voice codec. The installer takes it from Baofeng's own free DM-32 firmware on your computer and writes it to its own slot on the radio.
 
@@ -119,14 +120,14 @@ Offline: `firmware/wavex-dm32-1.6-installer.html` is the same installer as one f
 ```sh
 sh tools/build-csky-toolchain.sh     # C-SKY GCC, installs to ~/tc
 make                                 # -> build/wavex-dm32.bin
-python3 tools/make_flasher.py 1.6    # -> build/wavex-dm32-installer.html
+python3 tools/make_flasher.py 1.7    # -> build/wavex-dm32-installer.html
 make sim                             # desktop simulator
 make test                            # the tests on the PC
 sh wasm/build.sh                     # the browser emulator on wavexradio.com
 make demo                            # the browser emulator, served on your computer
 ```
 
-`src/` builds byte-for-byte into `firmware/wavex-dm32-1.6.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
+`src/` builds byte-for-byte into `firmware/wavex-dm32-1.7.bin`. Personal builds: `make EXTRA=-DWAVEX_MINE` adds your own channel list as a zone; make `src/mine.h` from a CHIRP .csv with `tools/gen_mine.py` (it is never part of this repository).
 
 ## Status
 
@@ -153,7 +154,7 @@ If you try something from the second row, please [open an issue](../../issues/ne
 
 ## Contributors
 
-Thanks to **Manuel EA7JRS** (APRS, GPS, compass, S-meter, scan, distances, reflectors; in 1.6 MESSAGES, DIGITAL, dual watch, XLX, C4FM GPS, the DG-ID for each channel, D-STAR lock and reflectors, APRS decoding, ARS, CAT and the Beep level; in 1.5 the P25 receiver, roaming, weather and SAME, satellites, scope, VOR, SSDV, the tone finder, CW beacon, fox and ARTS, APRS group watch, LED patterns, the audio settings and the transmit limits), **Jlecouffe** (SSTV, POCSAG, the computer page), **W4PFI** (YSF through hotspots), **remko janse** (the FLEX pager and FM radio presets), **Eric** (the local demo, the Apps screen and flicker-free lists) and **David Arroyo** (DMR repeater answers and tones) for their pull requests, and to everyone who tested and reported on Discord and GitHub.
+Thanks to **Manuel EA7JRS** (APRS, GPS, compass, S-meter, scan, distances, reflectors; in 1.7 WIRES-X FCS rooms, DMR+ reflectors, IMAGES and SSDV, the D-STAR header and M17 LSF, GNSS and text, soft-decision M17 and NXDN, Winlink over KISS, band plan notes, RDS and the VFO name line; in 1.6 MESSAGES, DIGITAL, dual watch, XLX, C4FM GPS, the DG-ID for each channel, D-STAR lock and reflectors, APRS decoding, ARS, CAT and the Beep level; in 1.5 the P25 receiver, roaming, weather and SAME, satellites, scope, VOR, SSDV, the tone finder, CW beacon, fox and ARTS, APRS group watch, LED patterns, the audio settings and the transmit limits), **Jlecouffe** (SSTV, POCSAG, the computer page), **W4PFI** (YSF through hotspots), **remko janse** (the FLEX pager, FM radio presets and Quick settings), **Eric** (the local demo, the Apps screen, flicker-free lists and the radio's own clock) and **David Arroyo** (DMR repeater answers and tones, DMR contacts on the radio, Chats and FM on satellite passes) for their pull requests, and to everyone who tested and reported on Discord and GitHub.
 
 ## License
 
