@@ -19,6 +19,8 @@
 #include "../src/settings.h"
 #include "../src/p25.h"
 #include "../src/dmr.h"
+#include "../src/ysf.h"
+#include "../src/dpmr.h"
 void gps_power(int on) { (void)on; }
 void gps_poll(void) {}
 
@@ -98,6 +100,16 @@ int main(int argc, char **argv)
 		for (int i = 0; i < n; i++) { unsigned char *r = m + 16 + 16 * i; r[0] = (unsigned char)e[i].key; r[1] = (unsigned char)(e[i].key >> 8); r[2] = (unsigned char)(e[i].key >> 16); r[3] = (unsigned char)(e[i].key >> 24); memset(r + 4, 0, 12); memcpy(r + 4, e[i].name, strlen(e[i].name)); }
 	}
 #endif
+	const char *rtc = getenv("SIM_RTC");
+	if (rtc) {
+		int year, month, day, hour, minute, second, end = 0;
+		if (sscanf(rtc, "%d-%d-%dT%d:%d:%dZ%n", &year, &month, &day, &hour, &minute, &second, &end) != 6 ||
+		    !end || rtc[end] ||
+		    !gps_set_time(GPS_TIME_RTC, year, month, day, hour, minute, second)) {
+			fprintf(stderr, "Invalid SIM_RTC: %s\n", rtc);
+			return 1;
+		}
+	}
 	ui_init();
 	radio_init();
 	ui_redraw();
@@ -176,6 +188,15 @@ int main(int argc, char **argv)
 				char nm[16] = ""; unsigned hz = 0, tg = 0; sscanf(t + 6, "%15[^,],%u,%u", nm, &hz, &tg);
 				int z = chans_zones() ? 0 : chans_new_zone("YSF");
 				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 6; c.wide = 1; c.tg = tg; c.cc = 1; c.ts = 1; c.group = 1;
+				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
+			if (!strncmp(t, "dpmrch:", 7)) {	// 1.7 tests: a dPMR channel "name,Hz,Talk to,My ID,colour code (-1 the radio's)" in a zone of your own, selected
+				char nm[16] = ""; unsigned hz = 0, to = 0, me = 0; int cc = -1; sscanf(t + 7, "%15[^,],%u,%u,%u,%d", nm, &hz, &to, &me, &cc);
+				int z = chans_zones() ? 0 : chans_new_zone("dPMR");
+				chan_t c; memset(&c, 0, sizeof c); strncpy(c.name, nm, 14); c.rx = c.tx = hz; c.digital = 5; c.tg = to; c.cc = 1; c.ts = 1; c.group = 1;
+				void chm_set_own_id(chan_t *, uint32_t); void chm_set_dpmr_cc(chan_t *, int);
+				if (me) chm_set_own_id(&c, me);
+				if (cc >= 0) chm_set_dpmr_cc(&c, cc);
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
 			}
 			if (!strncmp(t, "sel:", 4)) { int z = 0, i = 0; sscanf(t + 4, "%d,%d", &z, &i); radio_select(3 + z, i); continue; }	// tests: channel i of your zone z
@@ -264,7 +285,22 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "phyoff")) { extern int sim_phy_off_asks; printf("%d|", sim_phy_off_asks); sim_phy_off_asks = 0; continue; }	// 1.5: phy_busy() asked with it off
 			if (!strcmp(t, "aprshz")) { printf("%u|", (unsigned)radio_aprs_hz()); continue; }	// 1.5.1: tests: the APRS frequency in use
 			if (!strncmp(t, "myid:", 5)) { saved.dmr_id = (uint32_t)atol(t + 5); continue; }	// 1.6: tests: this radio's DMR ID
-			if (!strncmp(t, "dmrtext:", 8)) { extern dmr_msg_t dmr_msgs[]; extern int dmr_nmsg; extern uint32_t dmr_msg_seq; if (dmr_nmsg < DMR_NMSG) { dmr_msg_t *m = &dmr_msgs[dmr_nmsg++]; memset(m, 0, sizeof *m); m->src = (uint32_t)atol(t + 8); m->dst = saved.dmr_id; strcpy(m->text, "HELLO FROM DMR"); dmr_msg_seq++; } continue; }	// 1.6: tests: a DMR text from that ID (bug 41)
+			if (!strncmp(t, "dmrtext:", 8)) { extern dmr_msg_t dmr_msgs[]; extern int dmr_nmsg; extern uint32_t dmr_msg_seq; if (dmr_nmsg < DMR_NMSG) { dmr_msg_t *m = &dmr_msgs[dmr_nmsg++]; memset(m, 0, sizeof *m); m->src = (uint32_t)atol(t + 8); m->dst = saved.dmr_id; m->unread = 1; m->at = dmr_clock_min; strcpy(m->text, "HELLO FROM DMR"); dmr_msg_seq++; } continue; }
+			if (!strncmp(t, "dmrmsg:", 7)) {	// tests: a DMR text heard, dmrmsg:<from>,<to>,<g>,<text> (g 1: to a talk group; _ for a space)
+				unsigned s = 0, d = 0, g = 0; char x[64] = { 0 };
+				if (sscanf(t + 7, "%u,%u,%u,%63s", &s, &d, &g, x) == 4) {
+					for (char *q = x; *q; q++) if (*q == '_') *q = ' ';
+					if (dmr_nmsg == DMR_NMSG) { memmove(&dmr_msgs[0], &dmr_msgs[1], sizeof dmr_msgs[0] * (DMR_NMSG - 1)); dmr_nmsg--; }
+					dmr_msg_t *m = &dmr_msgs[dmr_nmsg++]; memset(m, 0, sizeof *m);
+					m->src = s; m->dst = d; m->group = (uint8_t)(g != 0); m->unread = 1; m->at = dmr_clock_min; strcpy(m->text, x); dmr_msg_seq++;
+					char f[12]; snprintf(f, sizeof f, "%u", s); void inbox_add(int, const char *, const char *); inbox_add(3, f, x);
+				}
+				continue;
+			}
+			if (!strcmp(t, "msgs")) {	// tests: the DMR texts kept, oldest first: from>to (p: private) state (u: unread, s: sent, f: not sent) text
+				for (int i = 0; i < dmr_nmsg; i++) { const dmr_msg_t *m = &dmr_msgs[i]; printf("%u>%u%s%s%s:%s;", m->src, m->dst, m->group ? "" : "p", m->unread ? "u" : "", m->mine ? (m->st == DMR_ST_SENT ? "s" : m->st == DMR_ST_FAILED ? "f" : "o") : "", m->text); }
+				printf("|"); continue;
+			}	// 1.6: tests: a DMR text from that ID (bug 41)
 			if (!strcmp(t, "dmrcap")) { static const uint8_t h[10] = { 0x43, 0x40, 0x30, 0xA3, 0xC6, 0x2F, 0x4D, 0x61, 0x05, 0x50 }; memcpy(dmr_cap.hdr, h, 10); for (int i = 0; i < 48; i++) dmr_cap.pkt[i] = (uint8_t)(0x45 + i * 7); dmr_cap.n = 60; dmr_cap.shown = 0; for (int j = 0; j < 3; j++) for (int i = 0; i < 10; i++) dmr_cap.csbk[j][i] = (uint8_t)(0xA4 + j * 16 + i); dmr_cap.ncsbk = 3; dmr_cap.seq++; continue; }	// 1.6: tests: Tools > DMR check's raw page, filled (GitHub #75)
 			if (!strcmp(t, "callend")) { dmr_call.active = 0; continue; }	// 1.6: tests: the DMR call heard ends
 			if (!strcmp(t, "notes")) { int a, b; ui_notes(&a, &b); printf("txt=%d call=%d|", a, b); continue; }	// 1.6: tests: the top bar's TXT and CALL counts
@@ -305,6 +341,12 @@ int main(int argc, char **argv)
 				continue;
 			}
 			if (!strcmp(t, "dstartx")) { extern char sim_dstar_ur[9], sim_dstar_rpt1[9]; printf("%s|%s|", sim_dstar_rpt1, sim_dstar_ur); continue; }
+			if (!strcmp(t, "why")) { printf("%s|", radio_tx_why()); continue; }	// 1.7 tests: what the last PTT said
+			if (!strncmp(t, "dpmrrx:", 7)) {	// 1.7 pictures: a dPMR call heard, dpmrrx:<own ID>,<called ID> (24 bits, hex),<colour code>
+				unsigned a = 0, b = 0; int cc = -1; sscanf(t + 7, "%x,%x,%d", &a, &b, &cc); dpmr.id = a; dpmr.to = b; dpmr.cc = (int8_t)cc; dpmr.active = 1; rv.rx = 1; rv.level = 9;
+				continue;
+			}
+			if (!strcmp(t, "dpmrtx")) { extern uint32_t sim_dpmr_own, sim_gw_dst; extern int sim_dpmr_cc; printf("%06X>%06X cc%d|", sim_dpmr_own, sim_gw_dst, sim_dpmr_cc); continue; }	// 1.7 tests: what dPMR transmit sent (its 24-bit IDs)
 			if (!strcmp(t, "gwtx")) { extern char sim_m17_dst[10]; extern uint32_t sim_gw_dst; extern int sim_gw_grp; printf("%s|%u%s|", sim_m17_dst, sim_gw_dst, sim_gw_grp ? "" : "p"); continue; }	// tests: the last M17 / TG destination	// tests: the last D-STAR header sent (EA7JRS)
 			if (!strcmp(t, "pagedemo")) {	// pictures: made-up FLEX pages in the Pager list (not real traffic)
 				void pager_add(uint32_t, uint8_t, uint8_t, uint8_t, const char *);
@@ -316,9 +358,14 @@ int main(int argc, char **argv)
 				ui_redraw(); continue;
 			}
 			if (!strcmp(t, "offs")) { int ui_demo_offs(void); printf("%d|", ui_demo_offs()); continue; }	// tests: the Offset row, as its index
+			if (!strncmp(t, "m17gps:", 7)) {	// EA7JRS: an M17 radio's GNSS META heard: m17gps:CALL,lat,lon,type[,text]
+				char cl[12] = { 0 }, tx[40] = { 0 }; double la = 0, lo = 0; int ty = 2; sscanf(t + 7, "%11[^,],%lf,%lf,%d,%39[^\n]", cl, &la, &lo, &ty, tx);
+				void aprs_heard_m17(const char *, int32_t, int32_t, int, int, int, int, const char *); aprs_heard_m17(cl, (int32_t)(la * 1e5), (int32_t)(lo * 1e5), ty, ty == 1 ? 90 : -1, ty == 1 ? 50 : -1, 120, tx); ui_tick(400); ui_redraw(); continue;
+			}
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use
+			if (!strcmp(t, "cc")) { printf("%u|", (unsigned)rv.cc); continue; }	// 1.7: tests: the colour code in use (Quick settings)
 			if (!strncmp(t, "st:", 3)) {	// EA7JRS: tests: a signal on the air, st:<slot 0-11>,<Hz>,<dBm> (slots past the last are added)
 				void sim_station(int, uint32_t, int); void sim_stations(int); static int nst_used;
 				int i = atoi(t + 3); const char *c1 = strchr(t, ','); const char *c2 = c1 ? strchr(c1 + 1, ',') : 0;
@@ -340,9 +387,27 @@ int main(int argc, char **argv)
 				for (int ms = atoi(t + 2); ms > 0; ms -= 10) { fl_begin(); radio_tick(10); ui_tick(10); fl_end(); }
 				continue;
 			}
+			if (!strncmp(t, "wxlist:", 7)) {	// EA7JRS: a node's rooms arrived in the WIRES-X tool: "wxlist:n,total[,cut]"
+				extern ysf_wx_list_t *ysf_wx_list; int n = 0, tot = 0, cut = 0; sscanf(t + 7, "%d,%d,%d", &n, &tot, &cut);
+				if (ysf_wx_list) { ysf_wx_list_t *L = ysf_wx_list; L->n = 0; L->total = (uint16_t)tot;
+					static const char *const nm[] = { "FCS00100", "FCS00290", "FCS00291", "FCS00330", "FCS00464", "FCS00500", "FCS00515" };
+					static const char *const ds[] = { "REPEATER", "ESPANA", "ANDALUCIA", "UK", "NETHERLANDS", "SCANDINAVIA", "PORTUGAL" };
+					for (int i = 0; i < n && i < 20; i++) { L->r[i].id = (uint32_t)(10 + i); snprintf(L->r[i].name, 17, "%s", nm[i % 7]); snprintf(L->r[i].desc, 15, "%s", ds[i % 7]); L->r[i].users = (uint8_t)(i * 3 % 7); }
+					L->n = (uint8_t)(n > 20 ? 20 : n); L->done = (uint8_t)(cut ? 2 : 1); L->seq++; }
+				continue; }
+			if (!strcmp(t, "rdsdemo")) {	// EA7JRS: pictures: a station's RDS as rds.c takes it (pop, TP, RT+ artist / title)
+				int rds_group(uint16_t, uint16_t, uint16_t, uint16_t, uint16_t);
+				const char *rt = "ADELE - HELLO   \r   ";
+				for (int pass = 0; pass < 2; pass++) {
+					for (int sg = 0; sg < 5; sg++) rds_group(0, 0xE211, (uint16_t)(0x2000 | 1 << 10 | 10 << 5 | sg), (uint16_t)((unsigned char)rt[sg * 4] << 8 | (unsigned char)rt[sg * 4 + 1]), (uint16_t)((unsigned char)rt[sg * 4 + 2] << 8 | (unsigned char)rt[sg * 4 + 3]));
+					rds_group(0, 0xE211, (uint16_t)(0x3000 | 1 << 10 | 10 << 5 | 22), 0, 0x4BD7);
+					rds_group(0, 0xE211, (uint16_t)(0xB000 | 1 << 10 | 10 << 5 | 1 << 4 | 1 << 3), (uint16_t)(4 << 13 >> 3 & 0 | (4 & 7) << 13 | 0 << 7 | 4 << 1), (uint16_t)(1 << 11 | 8 << 5 | 4));
+				}
+				ui_redraw(); continue; }
 			if (!strncmp(t, "rx:", 3)) { rv.rx = 1; rv.level = (uint8_t)atoi(t + 3); ui_redraw(); continue; }
 			int k = key_of(t);
 			if (!strcmp(t, "watchkeys")) { fl_keys = 1; continue; }
+			if (!strcmp(t, "flkreset")) { fl_px = 0; fl_ticks = 0; continue; }	// tests: what blinked while setting up is not counted
 			if (k) {
 				if (fl_keys) fl_begin();
 				ui_key(k);
