@@ -296,6 +296,7 @@ int main(int argc, char **argv)
 			if (!strncmp(t, "tz:", 3)) { void ui_demo_tz(int); ui_demo_tz(atoi(t + 3)); continue; }	// pictures: a time zone by its number (6 Eastern)
 			if (!strcmp(t, "crash")) { void ui_crash_screen(uint32_t, uint32_t); ui_crash_screen(2, 0x0301ABCDu); continue; }	// what a crash shows
 			if (!strcmp(t, "quiet")) { void sim_stations(int n); sim_stations(0); continue; }	// tests: nothing on the air
+			if (!strcmp(t, "scan")) { radio_scan(1); ui_tick(20); continue; }	// EA7JRS: tests: a scan where the radio is (the VFO too; # steps VFO > MR > SCAN)
 			if (!strncmp(t, "scankey:", 8)) { extern int sim_scan_from, sim_scan_n; sim_scan_n = 0; sim_scan_from = atoi(t + 8); continue; }	// 1.5 (sim_hw.c)
 			if (!strncmp(t, "pcnote:", 7)) {	// pictures: what the PC is doing over the cable (1.3.1), pcnote:w12 r5 s f c
 				void ui_pc_note(const char *, uint32_t, uint32_t, int); char k = t[7]; uint32_t v = (uint32_t)atoi(t + 8);

@@ -4339,7 +4339,12 @@ static void home_key(int k)
 		home_pills();
 		if (radio_sq_now() != rv.sq) toast("This channel has its own squelch");	// 1.1.3: per-channel squelch wins
 		return;
-	case K_HASH: radio_scan(!radio_scanning()); home_live(); return;	// # scans (the SCAN pill shows it), as on the UV-32
+	case K_HASH:			// EA7JRS: # steps VFO > MR (the memory channels) > SCAN > VFO (it only turned the scan on and off); Back or
+		// PTT stops a scan where it is; the VFO's own scan is on the keys (Settings > Keys > Scan)
+		if (rv.scan) { if (radio_is_vfo()) radio_scan(0); else mode_button(); }
+		else if (radio_is_vfo() && chan_zone() >= 0) { to_channels(); toast("MR"); }
+		else radio_scan(1);		// (the SCAN pill shows it)
+		home_live(); return;
 	case K_BACK: if (rv.scan) { radio_scan(0); home_live(); } return;	// EA7JRS: Back stops the scan where it is (as PTT does)
 	case K_STAR:
 		if (rv.scan) {		// *: this one out until power-off; * again within 3 s: for good (1.3)

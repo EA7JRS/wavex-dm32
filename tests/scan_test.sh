@@ -15,12 +15,12 @@ check "all zones: the WaveX zone, the Memories, and round again" "$(run "$P,x211
 check "all zones, the WaveX zone hidden: not gone back into" "$(run "$P,x211=2,x227=1,$M" "quiet # $(steps 38)" | cut -d'|' -f31-)" "MARINE 16|AIR GUARD|M0|M5|M9|M0|M5|M9|"
 check "downwards: the last channel of the last zone first" "$(run "$P,x211=1,$M" "quiet # down who t:80 who t:80 who t:80 who")" "M9|M5|M0|M9|"
 check "* once: out until the radio is switched off; the others go on" "$(run "$P,x211=1,$M" "quiet # down who t:80 who * who t:80 who t:80 who")" "M9|M5|M0|M9|M0|"
-check "* twice: out for good (still out after the scan is stopped and started)" "$(run "$P,x211=1,$M" "quiet # down who t:80 who * * # # who t:80 who t:80 who t:80 who")" "M9|M5|M0|M9|M0|M9|"
+check "* twice: out for good (still out after the scan is stopped and started)" "$(run "$P,x211=1,$M" "quiet # down who t:80 who * * back # who t:80 who t:80 who t:80 who")" "M9|M5|M0|M9|M0|M9|"
 check "4 in the channel list puts a NOAA channel back in" "$(run "$P" "quiet open:5 down down down down 4 back back back # who $(steps 5)")" "2M CALL|70CM CALL|APRS|ISS VOICE|NOAA 1|GMRS 1|"
 # 1.5 (Discord: encrypted P25 traffic): a P25 call that turns out encrypted doesn't hold the scan; one in the clear does.
 # The VFO in P25 on a signal; "hz" prints its frequency (s: scanning); p25enc:<algorithm> as the call's sync gives it
-V="vfo:156000000 vfomode:3 quiet st:0,156000000,-60 t:500 # t:500 hz p25call:100 t:500 hz"
+V="vfo:156000000 vfomode:3 quiet st:0,156000000,-60 t:500 scan t:500 hz p25call:100 t:500 hz"
 check "P25 scan: an encrypted call is passed over" "$(run "$P" "$V p25enc:132 t:40 hz")" "156000000s|156000000s|156002500s|"
 check "P25 scan: a call in the clear holds it" "$(run "$P" "$V p25enc:128 t:40 hz t:4000 hz")" "156000000s|156000000s|156000000s|156000000s|"
-check "P25 scan: no call found, on after 3 s (as before)" "$(run "$P" "vfo:156000000 vfomode:3 quiet st:0,156000000,-60 t:500 # t:500 hz t:2000 hz t:1000 hz")" "156000000s|156000000s|156002500s|"
+check "P25 scan: no call found, on after 3 s (as before)" "$(run "$P" "vfo:156000000 vfomode:3 quiet st:0,156000000,-60 t:500 scan t:500 hz t:2000 hz t:1000 hz")" "156000000s|156000000s|156002500s|"
 echo "$n checks, $fails failed"; [ $fails = 0 ]
