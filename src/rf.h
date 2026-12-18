@@ -18,6 +18,7 @@ typedef struct {
 	uint8_t carrier;	// 1.2.1: a signal is there (the squelch's own decision, before the tone or code is asked)
 	uint16_t sub;		// 1.2.1: the chip's status word (0x0C) at the last look, with a receive tone or code set
 	uint16_t sub_n, sub_found, sub_tail;	// looks with a carrier since the tune, and how many had "found" / "tail"
+	uint16_t ste_n;		// 1.7: times the squelch shut at once on a carrier that went (no tail of noise)
 } rf_status_t;
 extern rf_status_t rf;
 
@@ -26,6 +27,7 @@ void rf_tune(uint32_t hz, int wide, uint16_t ctcss_x10);	// receive; 108-136 MHz
 void rf_tune_tone(uint32_t hz, int wide, uint16_t ctcss_x10, uint16_t dcs);	// dcs: octal code, bit 15 inverted
 void rf_poll(int sq);			// the signal, the squelch, the speaker (every 20 ms)
 void rf_mute(int m);
+void rf_peek_mute(int on);	// 1.7: a look at a digital channel on FM (scan, dual watch): the squelch works, the speaker stays off
 void rf_decode(int on);			// audio to the HR_C7000 for the APRS / pager decoders			// hold the speaker off (broadcast FM, scope)
 int rf_level(void);			// one signal reading in dBm
 int rf_quiet_dbm(void);			// 1.1.3: the quiet-channel reading at this frequency (0: not read yet)
@@ -59,6 +61,9 @@ int bcast_probe(void);			// the chip's ID (0x58xx) or 0 if it doesn't answer
 int bcast_on(uint32_t khz);		// power on and tune; 0 if the chip didn't answer
 void bcast_off(void);
 void bcast_tune(uint32_t khz);
+void bcast_af_tune(uint32_t khz);	// EA7JRS: an AF of the same station: its RDS name and lists kept
+void bcast_deemph50(int on50);		// EA7JRS: 50 us de-emphasis (Regions 1 and 3) from the next power-on
+int bcast_rssi(void);			// EA7JRS: the signal now (0-127), -1 off
 void bcast_seek(int up);
 void bcast_volume(int v);		// 0..15
 // status: the frequency it's on (after a seek), the signal 0..127, stereo, seek done

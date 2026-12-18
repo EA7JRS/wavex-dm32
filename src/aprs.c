@@ -278,6 +278,25 @@ static station_t *st_get(const char *key)
 	if (nstations < NSTATIONS) nstations++;
 	return s;
 }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): an M17 radio's position (its LSF's GNSS META): on the list as a station
+// heard by M17, and for the group watch, as an APRS beacon would be. The symbol by its station type (a house fixed, a
+// car mobile, a person handheld), its course, speed and altitude when it sent them, its META text as the comment
+void aprs_heard_m17(const char *call, int32_t lat_e5, int32_t lon_e5, int type, int course, int speed_kmh, int alt_m, const char *text)
+{
+	char k[10]; int n = 0;
+	while (n < 9 && call[n] && call[n] != ' ') { k[n] = call[n]; n++; }
+	k[n] = 0;
+	if (!n) return;
+	station_t *s = st_get(k);
+	s->count++; hhmm(&s->hour, &s->minute); s->up_min = aprs_now_min(); s->kind = RXK_M17;
+	s->via[0] = 0; s->flags &= (uint8_t)~(ST_EMERG | ST_DIGI);
+	s->lat_e5 = lat_e5; s->lon_e5 = lon_e5; s->course = (int16_t)course; s->speed = (int16_t)speed_kmh; s->alt = (int16_t)alt_m;
+	s->sym_t = '/'; s->sym_c = type == 0 ? '-' : type == 1 ? '>' : '[';
+	const char *w = text && text[0] ? text : type == 1 ? "M17 mobile" : type == 0 ? "M17 fixed" : "M17 GNSS";
+	strncpy(s->text, w, sizeof s->text - 1); s->text[sizeof s->text - 1] = 0;
+	changed = 1;
+	team_heard(k);
+}
 static void st_update(const aprs_pkt_t *p, int kind)
 {
 	int obj = p->type == AP_OBJECT || p->type == AP_ITEM;	// (a message only notes its sender as heard)

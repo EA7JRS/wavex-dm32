@@ -22,3 +22,7 @@ void p25tx_poll(void);				// main loop: encode, build the next LDU when the queu
 void p25tx_stop(void);				// finish: the terminator follows what is queued
 int p25tx_chunk(uint8_t out[36]);		// interrupt: 1 a chunk, 2 the last one, 0 nothing ready
 int p25tx_queued(void);				// symbols waiting
+// 1.7: YSF VW's voice (ysftx.c): P25's full-rate code word, 144 bits packed in order (c0's top bit first)
+void p25tx_vw_begin(void);			// at the key-up
+void p25tx_vw_frame(int16_t *pcm, uint8_t cw[18]);	// 160 samples, 20 ms (the mic chain changes them in place)
+void p25tx_vw_silence(uint8_t cw[18]);

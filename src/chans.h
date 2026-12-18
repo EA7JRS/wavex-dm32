@@ -16,6 +16,24 @@
 //   1.3: flags bit 6: left out of scans.
 //             byte 34 receive talk group list (0 none: every group plays; 1-16). Sector 0 from 0xC20: the 16 lists, 56 bytes
 //             each: name (8, zero padded), 12 talk groups (u32; 0 or FFFFFFFF unused)
+//   1.7: each digital mode's own settings (chmode.h reads and writes them). Only with byte 28 bit 7 set; without it,
+//             or on a channel written before 1.7, each is the radio's setting (Settings > Digital), as before. 0 in a
+//             field is the radio's setting too. On a digital channel bytes 22-25 are these (an FM channel's tones
+//             otherwise). Byte 28 bits 0-4 stay DMR's color code and timeslot, byte 30 the talk group or ID, byte 34
+//             the receive list, byte 26 bit 1 group (1) or private / unit call (0), where a mode has them.
+//             DMR      35-37 this radio's ID on the channel (u24)
+//             P25      22-23 RX NAC (0x8000 | NAC; F7E / F7F any)   24-25 TX NAC (0 the RX NAC)   35-37 unit ID (u24)
+//                      38 bit 0 selective (only our talk group, the all call FFFF, unit calls to us and the receive list)
+//             NXDN     22 RX RAN (1 + RAN; RAN 0 hears every RAN)   23 TX RAN (0 the RX RAN)   35-36 unit ID (u16)
+//             NXDN96   38 bit 0 selective (our group, the all call FFFF, calls to us and the receive list)
+//             dPMR     22 color code (1 + CC, 0-63)   35-37 this radio's ID (u24)   38 bit 0 selective; 30 the ID called
+//             YSF      30 TX DG-ID (1-99, 100 = 00, as 1.6)   22 RX DG-ID (0 open: every DG-ID; 1-99)   35-37 WIRES-X room
+//             M17      22 bits 0-4 CAN (1 + CAN), bit 7 only that CAN is heard   23 talk to (0 the radio's, 1 @ALL, 2 ECHO)
+//                      24-25 and 35-37 the reflector (base-40, 40 bits: 24-25 low, 35-37 high)   38 its module (A-Z)
+//             D-STAR   22-25 and 39 the repeater's callsign (base-40, 40 bits; 0 the radio's gateway callsign)
+//                      35 bits 0-4 route (0 the radio's, 1-26 that repeater's module A-Z, 31 direct), bits 5-6 UR
+//                      (0 the radio's, 1 CQCQCQ, 2 echo)   36-37 and byte 28 bit 5 the reflector: bits 0-9 number,
+//                      10-11 kind (1 REF, 2 XRF, 3 DCS), 12-16 module (1-26 = A-Z)
 #pragma once
 #include <stdint.h>
 #include "radio.h"
@@ -54,6 +72,12 @@ int chans_rxg(int n, char name[9], uint32_t *tg);	// 1.1.3: receive talk group l
 // record size (u16, 16), 8 spare; then records sorted by key: key (u32) = kind << 24 | number, name (12, zero padded)
 #define CH_TGN_AT (46u * 4096u)
 #define CH_TGN_MAX 511
-enum { TGN_DMR = 1, TGN_P25 = 2, TGN_NXDN = 3 };
+enum { TGN_DMR = 1, TGN_P25 = 2, TGN_NXDN = 3, TGN_DPMR = 4, TGN_YSF = 5 };	// 1.7: dPMR IDs, YSF / WIRES-X rooms
 const char *chans_tg_name(int kind, uint32_t number);	// 0 if it has none
 int chans_tg_names(void);				// how many names there are
+uint32_t chans_tg_step(int kind, uint32_t from, int dir);	// 1.7: the next (dir 1) or previous named number of a kind, 0 none
+int chans_tg_set(int kind, uint32_t number, const char *name);	// 1.7: a name written on the radio (new, or renamed); 0 failed / full
+int chans_tg_del(int kind, uint32_t number);
+uint32_t chans_tg_at(int kind, int i);			// 1.7: the i-th named number of a kind (number order), 0 none
+int chans_tg_count(int kind);
+int chans_rxg_set(int n, const char *name, const uint32_t *tg, int count);	// 1.7: a receive list written on the radio

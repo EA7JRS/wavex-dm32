@@ -105,9 +105,8 @@ static int16_t fq[FQ][8];
 static volatile uint32_t f_head, f_tail;
 static int16_t silence[8];
 
-static void voice_put(int v, const int16_t *u)
+static void cw_of(const int16_t *u, uint8_t cw[144])	// the frame vector to the 144-bit code word, in order (c0 first)
 {
-	static uint8_t cw[144];
 	uint32_t p = (uint32_t)(u[0] & 0xFFF) << 4;	// the scrambling of words 1..6 comes from u0
 	uint32_t w[8];
 	w[0] = fec_golay23((uint16_t)u[0]);
@@ -121,8 +120,25 @@ static void voice_put(int v, const int16_t *u)
 	static const uint8_t len[8] = { 23, 23, 23, 23, 15, 15, 15, 7 };
 	int o = 0;
 	for (int k = 0; k < 8; k++) for (int b = len[k] - 1; b >= 0; b--) cw[o++] = (uint8_t)((w[k] >> b) & 1);
+}
+static void voice_put(int v, const int16_t *u)
+{
+	static uint8_t cw[144];
+	cw_of(u, cw);
 	for (int i = 0; i < 144; i++) bits[voice_codeword_bits[v][i]] = cw[i];
 }
+// 1.7 (Discord: VW requested; RadioFoundry's ysf-air.md 8.1, MIT: a VW subframe is this very code word): YSF's VW
+// voice from the same encoder and mic chain. Never at the same time as a P25 transmission (one transmitter)
+static void cw_pack(const int16_t *u, uint8_t out[18])
+{
+	static uint8_t cw[144];
+	cw_of(u, cw);
+	memset(out, 0, 18);
+	for (int i = 0; i < 144; i++) if (cw[i]) out[i >> 3] |= (uint8_t)(0x80u >> (i & 7));
+}
+void p25tx_vw_begin(void) { fec_init(); imbe_enc_init(&enc_mem); miclimit_reset(&mic_lim, MIC_GAIN_Q8); bytes_to_fv(imbe_silence, silence); }
+void p25tx_vw_frame(int16_t *pcm, uint8_t cw[18]) { int16_t fv[8]; encode20(fv, pcm); cw_pack(fv, cw); }
+void p25tx_vw_silence(uint8_t cw[18]) { cw_pack(silence, cw); }
 
 static void ldu(void)
 {

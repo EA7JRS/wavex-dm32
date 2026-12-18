@@ -6,7 +6,11 @@
 // interleaved (QPP 45 i + 92 i^2 mod 368) and randomized.
 #pragma once
 #include <stdint.h>
-typedef struct { uint32_t frames, voice, lsf_ok, lich_ok, bad; uint8_t active, can; char src[10], dst[10]; uint16_t fn; } m17_state_t;
+#include "m17meta.h"
+// EA7JRS: gps and gps_seq: the GNSS position in the LSF's META (a new one counts gps_seq up)
+typedef struct { uint32_t frames, voice, lsf_ok, lich_ok, bad; uint8_t active, can; char src[10], dst[10]; uint16_t fn;
+	m17_gnss_t gps; uint32_t gps_seq, lsf_frames; } m17_state_t;	// (EA7JRS: lsf_frames: LSF frames read at the start)
+const char *m17_meta_text(void);		// EA7JRS: the META text message of the call ("" none yet)
 extern m17_state_t m17;
 // the codec layer (FEC independent)
 int m17_call_encode(const char *call, uint8_t out[6]);	// base-40; "@ALL" or "" = broadcast
@@ -24,6 +28,7 @@ void m17_samples(const int16_t *x, int n);
 void m17_poll(void);
 // transmit (radio.c: phy_tx_begin(hz, power, 2400, ..., m17tx_chunk, m17tx_pcm))
 void m17tx_start(const char *src, const char *dst, uint8_t can);
+void m17tx_meta_gnss(const uint8_t meta[14]);	// EA7JRS: before m17tx_start: the next transmission's LSF carries this GNSS META
 void m17tx_pcm(const int16_t *x, int n);
 void m17tx_poll(void);
 void m17tx_stop(void);

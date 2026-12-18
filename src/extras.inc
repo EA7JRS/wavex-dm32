@@ -2,10 +2,10 @@
 // ---- Tools and the extra tools: a scrolling Tools list; Signal graph, Tone scan, Morse; the repeater helpers
 // (reverse, talkaround) as Tools rows. Included by ui.c after the lists.
 
-enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_SSDV, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, NTOOL };
+enum { T_GRAPH, T_TONE, T_REV, T_TALK, T_MORSE, T_SMETER, T_WAYPT, T_DTMF, T_NET, T_TRACK, T_FCOUNT, T_VOR, T_FIND, T_REF, T_LIGHT, T_SAVE, T_CLONE, T_CHECK, T_ABOUT, NTOOL };
 static const char *const tool_name[NTOOL] = { "Signal graph", "Tone scan", "Reverse", "Talkaround", "Morse",
-	"S-meter", "Waypoints", "DTMF dialer", "SSDV images", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
-	"About WaveX" };	// (EA7JRS: WIRES-X, Reflectors and DMR check are in the DV tile)
+	"S-meter", "Waypoints", "DTMF dialer", "Network", "GPS track", "Freq counter", "VOR ident", "Find channel", "Reference", "Flashlight", "Save VFO", "Clone to radio", "Radio check",
+	"About WaveX" };	// (EA7JRS: WIRES-X, Reflectors and DMR check are in the DV tile, SSDV images in IMAGES)
 static void tool_row(int i, char *a, char *b)
 {
 	put_s(a, tool_name[i]);
@@ -38,6 +38,17 @@ static void dvapps_back(int app)	// back from one of DV's apps: DV, on that app'
 	int i = 0; while (i < 3 && dv_apps[i].app != app) i++;
 	open_app(A_DV); list_set(4, i, dvapp_row); dvapps_draw();
 }
+// ---- EA7JRS (Copyright (C) 2026 Manuel - EA7JRS, PR #123): IMAGES, a home tile (the SSTV tile's place) with SSTV
+// (receive and send) and SSDV (FSK packet images, out of Tools); Back from either comes back here, on its row ----
+static const struct { const char *name, *what; uint8_t app; } img_apps[2] = {
+	{ "SSTV", "Receive and send pictures", A_SSTV }, { "SSDV", "Packet images (FSK)", A_SSDV } };
+static void images_row(int i, char *a, char *b) { put_s(a, img_apps[i].name); put_s(b, ">"); }
+static void images_draw(void)
+{
+	if (lst_row != images_row || lst_n != 2) list_set(2, 0, images_row);
+	list_draw("Images", img_apps[lst_i < 2 ? lst_i : 0].what);
+}
+static void images_back(int app) { open_app(A_IMAGES); list_set(2, app == A_SSDV, images_row); images_draw(); }
 
 // ---- Reference: pages of radio facts to look up in the field. Up/Down scroll, P1/P2 page ----
 static const char *const ref_title[] = { "Phonetic alphabet", "Q codes", "2 m band (US)", "70 cm band (US)", "GMRS / FRS", "Signal reports", "Weather radio", "Common tones" };
@@ -46,7 +57,7 @@ static const char *const ref_text[] = {
 	"QRM  interference\nQRN  static, noise\nQRO  more power\nQRP  low power\nQRT  stopping\nQRZ  who is calling?\nQSB  signal fading\nQSL  received, confirm\nQSO  a contact\nQSY  change frequency\nQTH  location",
 	"144.00-144.10  CW, weak\n144.10-144.30  SSB\n144.39  APRS\n145.10-145.50  rpt, -600k\n145.80  ISS, satellites\n146.52  national simplex\n146.61-147.00  rpt, -600k\n147.00-147.39  rpt, +600k\nSimplex: 146.40-146.58",
 	"420-432  ATV, links\n432.10  SSB, weak signal\n435-438  satellites\n440-445  repeaters\n  input +5 MHz above\n  (ARS sets it)\n446.00  national simplex\n441.00  DMR simplex",
-	"1-7  462.5625-.7125\n  5 W, shared with FRS\n8-14  467.5625-.7125\n  0.5 W, narrow\n15-22  462.550-.725\n  50 W, repeater outputs\nRepeater input +5 MHz\nGMRS needs a licence\n(FCC, no test, 10 years)",
+	"1-7  462.5625-.7125\n  5 W, shared with FRS\n8-14  467.5625-.7125\n  0.5 W, narrow\n15-22  462.550-.725\n  50 W, repeater outputs\nRepeater input +5 MHz\nGMRS needs a license\n(FCC, no test, 10 years)",
 	"R  readability 1-5\n  1 unreadable, 5 perfect\nS  strength 1-9\n  S9 = -73 dBm (HF),\n  -93 dBm (VHF/UHF)\nT  tone 1-9 (CW)\n59  a perfect phone report\n599  a perfect CW report",
 	"NOAA weather radio\n1  162.550   5  162.450\n2  162.400   6  162.500\n3  162.475   7  162.525\n4  162.425\nThe Weather app shows\nwhich one is strongest",
 	"CTCSS often used here:\n100.0  103.5  110.9\n114.8  123.0  127.3\n131.8  136.5  141.3\n146.2  151.4  156.7\nTools > Tone scan finds\nthe one a station uses",
@@ -70,7 +81,7 @@ static void ref_draw(void)
 		else gfx_text(&f_small, 14, y, l, C_TEXT, C_CARD);
 		y += 20;
 	}
-	char t[80], *p = put_u(t, (uint32_t)ref_page + 1, 1, ' '); *p++ = '/'; p = put_u(p, NREF, 1, ' '); put_s(p, "   P1 P2: page   Up/Down");
+	char t[80], *p = put_u(t, (uint32_t)ref_page + 1, 1, ' '); *p++ = '/'; p = put_u(p, NREF, 1, ' '); put_s(p, "   P1 P2: page   Up Dn: scroll");	// 1.7: what Up / Down do
 	gfx_text_c(&f_tiny, SAFE_W / 2, 284, t, C_DIM, C_BG);
 }
 static void ref_key(int k)
@@ -189,12 +200,17 @@ static void smeter_draw(int full)
 }
 
 static void nav_goto(int kind, const char *name, int32_t la, int32_t lo);	// (nav.inc)
-// ---- Waypoints: three places saved from the GPS (saved.x[230..253]); how far and which way, and your course ----
-#define NWP 3
-static int wp_i;
-static int32_t wp_get(int i, int lon) { const uint8_t *b = &saved.x[230 + 8 * i + (lon ? 4 : 0)]; return (int32_t)((uint32_t)b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24); }
-static int wp_have(int i) { int32_t a = wp_get(i, 0); return a != 0 && a != -1 && a >= -9000000 && a <= 9000000; }
-static void wp_set(int i, int32_t la, int32_t lo) { uint8_t *b = &saved.x[230 + 8 * i]; for (int k = 0; k < 4; k++) { b[k] = (uint8_t)(la >> (8 * k)); b[4 + k] = (uint8_t)(lo >> (8 * k)); } settings_dirty(); }
+// ---- Waypoints (1.7, GitHub #167): up to 20 named places (waypts.h), saved where you are, typed in, or from the PC.
+// The list says how far and which way each is; OK opens one: the rose points at it, with the distance, the bearing,
+// where you are and when you are there; # GO TO (with turn and time left). 1.6 had three, in the settings ----
+static void multitap(char *s, int max, int k);	// (ui.c; its state is wx11.inc's, included after this file)
+static void wp_multitap(char *s, int max, int k);
+static void wp_tap_reset(void);
+static int wp_i;			// the point open (its index in waypts.c)
+static uint8_t wp_v;			// 0 the list, 1 a point, 2 typing a position (latitude, then longitude), 3 typing a name
+static uint8_t wp_field;		// typing: 0 latitude, 1 longitude
+static char wp_buf[14]; static uint8_t wp_neg; static int32_t wp_lat;
+static uint32_t wp_del_ms, wp_move_ms;	// '*' (delete) and OK (move here) want a second press within 3 s
 static int wp_bearing(int32_t la, int32_t lo)		// degrees from north, 0-359 (great circle, geo.h)
 {
 	return geo_bearing_e5(gps.lat_e5, gps.lon_e5, la, lo);
@@ -209,6 +225,24 @@ static char *put_dist_m(char *p, uint32_t m)	// 1.5: metres (feet) when close, e
 	if (u == 2 && m < 300) { p = put_u(p, m * 328 / 100, 1, ' '); return put_s(p, " ft"); }
 	return put_dist10(p, (m + 50) / 100);
 }
+static void wp_row(int i, char *a, char *b)
+{
+	if (i == 0) { put_s(a, "Save where you are"); put_s(b, gps.fix ? "+" : ""); return; }
+	if (i == 1) { put_s(a, "Type a position"); put_s(b, ">"); return; }
+	const waypt_t *w = waypts_get(i - 2);
+	if (!w) { a[0] = b[0] = 0; return; }
+	put_s(a, w->name);
+	if (gps.fix) { uint32_t m = geo_metres_e5(gps.lat_e5, gps.lon_e5, w->lat, w->lon); char *p = put_dist_m(b, m); if (m >= 30) { p = put_s(p, " "); put_s(p, dir16(wp_bearing(w->lat, w->lon))); } }
+	else put_s(b, ">");
+}
+static const char *wp_hint(void)
+{
+	if (wp_del_ms) return "* again: delete this waypoint";
+	if (lst_i >= 2) return "OK: open   #: GO TO   *: delete   0: rename";
+	if (waypts_count() >= WP_MAX) return "20 waypoints: delete one to add";
+	return lst_i == 0 && !gps.fix ? "Needs a GPS fix (outside)" : "OK: add one";
+}
+static void wp_list(int sel) { list_set(2 + waypts_count(), sel, wp_row); list_draw("Waypoints", wp_hint()); }
 // 1.5 (GitHub #75: "only a point and a line"): an arrow with a head, the four points of the compass, the distance and
 // the bearing in large, where you are, and when you are there; the rose is drawn again only when what it shows changes
 static uint32_t wp_key = 0xFFFFFFFFu;
@@ -221,32 +255,49 @@ static void wp_arrow(int cx, int cy, int r, int b, int w, color_t c)
 	line(cx, cy, xb, yb, w, c);
 	nav_tri(xe, ye, xb + (int)(9 * cs), yb + (int)(9 * sn), xb - (int)(9 * cs), yb - (int)(9 * sn), c);
 }
+static void wp_card(const char *title, const char *big, const char *help, const char *keys)	// typing a position or a name
+{
+	app_title(title);
+	gfx_round(CARD_X, 80, CARD_W, 60, 14, C_CARD, C_BG);
+	gfx_text_c(gfx_text_w(&f_big, big) <= CARD_W - 16 ? &f_big : &f_med, SAFE_W / 2, 94, big, C_TEXT, C_CARD);
+	gfx_text_c(&f_small, SAFE_W / 2, 160, help, C_DIM, C_BG);
+	gfx_text_c(&f_small, SAFE_W / 2, 184, keys, C_DIM, C_BG);
+}
 static void waypt_draw(int full)
 {
 	char t[80], *p;
-	const int cx = SAFE_W / 2, cy = 162, r = 50;
-	int have = wp_have(wp_i), fix = gps.fix;
-	int32_t la = have ? wp_get(wp_i, 0) : 0, lo = have ? wp_get(wp_i, 1) : 0;
-	uint32_t m = have && fix ? geo_metres_e5(gps.lat_e5, gps.lon_e5, la, lo) : 0;
-	int there = have && fix && m < 30, b = have && fix && !there ? wp_bearing(la, lo) : -1;
-	int course = fix && gps.speed_kmh10 >= 30 && gps.hdg_conf ? (gps.hdg10 + 5) / 10 % 360 : -1;	// moving: your course as a thin line
-	uint32_t key = (uint32_t)wp_i | (uint32_t)have << 2 | (uint32_t)fix << 3 | (uint32_t)there << 4 | (uint32_t)(b + 1) << 5 | (uint32_t)(course + 1) << 14;
-	if (full) {
-		app_title("Waypoints");
-		gfx_round(CARD_X, 50, CARD_W, 212, 14, C_CARD, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "1-3: pick   OK: save here   *: delete", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "#: GO TO, with turn and time left", C_DIM, C_BG);
-		wp_key = 0xFFFFFFFFu;
+	if (wp_v == 0) { if (full) { lst_row = wp_row; lst_n = 2 + waypts_count(); if (lst_i >= lst_n) lst_i = lst_n - 1; list_draw("Waypoints", wp_hint()); } else list_rows(); return; }
+	if (wp_v == 2) {
+		p = t; if (wp_neg) *p++ = '-'; p = put_s(p, wp_buf); put_s(p, "_");
+		gfx_clear(C_BG);
+		wp_card(wp_field ? "Longitude" : "Latitude", t, wp_field ? "Degrees, -180 to 180" : "Degrees, -90 to 90", wp_field ? "*: decimal point   #: E / W" : "*: decimal point   #: N / S");
+		gfx_text_c(&f_small, SAFE_W / 2, 208, wp_field ? "OK: save   Back: delete" : "OK: next   Back: delete", C_DIM, C_BG);
+		return;
 	}
-	if ((key & 7u) != (wp_key & 7u)) {			// the three, as pills, and the point's own position
-		for (int i = 0; i < NWP; i++) {
-			color_t c = i == wp_i ? C_BLUE : wp_have(i) ? C_GROUP : C_SEP;
-			gfx_round(18 + i * 64, 58, 56, 26, 13, c, C_CARD);
-			char n[9] = "Point "; n[6] = (char)('1' + i); n[7] = 0;
-			gfx_text_c(&f_tiny, 46 + i * 64, 63, n, i == wp_i ? C_WHITE : C_TEXT, c);
-		}
-		if (have) { p = put_coord(t, la, 0); p = put_s(p, "  "); put_coord(p, lo, 1); } else put_s(t, "Empty: OK saves where you are");
-		gfx_text_box(&f_tiny, CARD_X + 4, 88, CARD_W - 8, 14, (CARD_W - 8 - gfx_text_w(&f_tiny, t)) / 2, 1, t, C_DIM, C_CARD);
+	if (wp_v == 3) {
+		p = put_s(t, wp_buf); put_s(p, "_");
+		gfx_clear(C_BG);
+		wp_card("Name", t, "0-9: letters (12 at most)", "Back: delete    OK: save");
+		return;
+	}
+	const waypt_t *w = waypts_get(wp_i);
+	if (!w) { wp_v = 0; waypt_draw(1); return; }
+	const int cx = SAFE_W / 2, cy = 162, r = 50;
+	int fix = gps.fix;
+	int32_t la = w->lat, lo = w->lon;
+	uint32_t m = fix ? geo_metres_e5(gps.lat_e5, gps.lon_e5, la, lo) : 0;
+	int there = fix && m < 30, b = fix && !there ? wp_bearing(la, lo) : -1;
+	int course = fix && gps.speed_kmh10 >= 30 && gps.hdg_conf ? (gps.hdg10 + 5) / 10 % 360 : -1;	// moving: your course as a thin line
+	uint32_t key = (uint32_t)wp_i | (uint32_t)fix << 5 | (uint32_t)there << 6 | (uint32_t)(b + 1) << 7 | (uint32_t)(course + 1) << 16;
+	if (full) {
+		gfx_clear(C_BG);
+		app_title(w->name);
+		gfx_round(CARD_X, 50, CARD_W, 212, 14, C_CARD, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "P1 P2: other   #: GO TO   0: rename", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "OK twice: move it here   * twice: delete", C_DIM, C_BG);
+		wp_key = 0xFFFFFFFFu;
+		p = put_coord(t, la, 0); p = put_s(p, "  "); put_coord(p, lo, 1);
+		gfx_text_box(&f_tiny, CARD_X + 4, 60, CARD_W - 8, 16, (CARD_W - 8 - gfx_text_w(&f_tiny, t)) / 2, 1, t, C_DIM, C_CARD);
 	}
 	if (key != wp_key) {					// the rose: north up, the arrow points at the waypoint
 		circle(cx, cy, 2 * r + 8, C_CARD, C_CARD);
@@ -257,32 +308,141 @@ static void waypt_draw(int full)
 		gfx_text_c(&f_tiny, cx - r + 9, cy - 6, "W", C_DIM, C_CARD);
 		if (course >= 0) { double t2 = course * M_PI_D / 180; line(cx, cy, cx + (int)((r - 10) * m_sin(t2)), cy - (int)((r - 10) * m_cos(t2)), 1, C_DIM); }
 		if (!fix) gfx_text_c(&f_small, cx, cy - 10, "Needs a GPS fix", C_DIM, C_CARD);
-		else if (!have) gfx_text_c(&f_small, cx, cy - 10, "Empty", C_DIM, C_CARD);
 		else if (there) { circle(cx, cy, 34, C_GREEN, C_CARD); gfx_text_c(&f_small, cx, cy - 9, "OK", ink_on(C_GREEN), C_GREEN); }
 		else { wp_arrow(cx, cy, r, b, 4, C_GREEN); circle(cx, cy, 10, C_TEXT, C_CARD); }
 		wp_key = key;
 	}
 	// the figures, in panels (no flicker when they change)
-	if (!fix || !have) put_s(t, fix ? "OK saves where you are" : "Waiting for the GPS");
+	if (!fix) put_s(t, "Waiting for the GPS");
 	else { p = put_dist_m(t, m); if (b >= 0) { p = put_s(p, "   "); p = put_u(p, (uint32_t)b, 1, ' '); p = put_s(p, " deg "); put_s(p, dir16(b)); } }
-	gfx_text_box(fix && have ? &f_med : &f_small, CARD_X + 4, 216, CARD_W - 8, 24, (CARD_W - 8 - gfx_text_w(fix && have ? &f_med : &f_small, t)) / 2, fix && have ? 0 : 4, t, fix && have ? C_TEXT : C_DIM, C_CARD);
+	gfx_text_box(fix ? &f_med : &f_small, CARD_X + 4, 216, CARD_W - 8, 24, (CARD_W - 8 - gfx_text_w(fix ? &f_med : &f_small, t)) / 2, fix ? 0 : 4, t, fix ? C_TEXT : C_DIM, C_CARD);
 	color_t c2 = C_DIM;
 	if (there) { put_s(t, ui_units() == 2 ? "You are there (within 100 ft)" : "You are there (within 30 m)"); c2 = C_GREEN; }
 	else if (fix) { p = put_s(t, "You "); p = put_coord(p, gps.lat_e5, 0); p = put_s(p, " "); put_coord(p, gps.lon_e5, 1); }
 	else put_s(t, "Outside, with a view of the sky");
 	gfx_text_box(&f_tiny, CARD_X + 4, 242, CARD_W - 8, 16, (CARD_W - 8 - gfx_text_w(&f_tiny, t)) / 2, 2, t, c2, C_CARD);
 	if (there && !wp_there) toast("You have arrived");
-	wp_there = (uint8_t)(have && fix && m < 60 ? (there || wp_there) : 0);	// (again only after 60 m away)
+	wp_there = (uint8_t)(fix && m < 60 ? (there || wp_there) : 0);	// (again only after 60 m away)
+}
+static void wp_open(int i) { wp_i = i; wp_v = 1; wp_del_ms = wp_move_ms = 0; wp_there = 0; waypt_draw(1); }
+static void waypt_open(void) { wp_v = 0; wp_del_ms = wp_move_ms = 0; list_set(2 + waypts_count(), 0, wp_row); }	// (open_app draws it)
+static void wp_type_start(void) { wp_v = 2; wp_field = 0; wp_buf[0] = 0; wp_neg = 0; waypt_draw(1); }
+static int32_t wp_parse(const char *s, int neg, int32_t max, int *ok)	// "45.12345" to 1e-5 degree
+{
+	int32_t whole = 0, frac = 0; int nf = 0, dot = 0, any = 0;
+	for (; *s; s++) {
+		if (*s == '.') { if (dot) { *ok = 0; return 0; } dot = 1; continue; }
+		any = 1;
+		if (!dot) { whole = whole * 10 + (*s - '0'); if (whole > 180) { *ok = 0; return 0; } }
+		else if (nf < 5) { frac = frac * 10 + (*s - '0'); nf++; }
+	}
+	while (nf < 5) { frac *= 10; nf++; }
+	int32_t v = whole * 100000 + frac;
+	*ok = any && v <= max;
+	return neg ? -v : v;
 }
 static void waypt_key(int k)
 {
-	if (k >= K_1 && k <= K_3) wp_i = k - K_1;
-	else if (k == K_P1 || k == K_P2 || k == K_UP || k == K_DOWN) wp_i = (wp_i + (k == K_P2 || k == K_DOWN ? 1 : NWP - 1)) % NWP;
-	else if (k == K_OK) { if (!gps.fix) { toast("No GPS fix yet"); return; } int32_t la, lo; gps_best(&la, &lo); wp_set(wp_i, la, lo); toast(gps.avg_n >= 10 ? "Saved here (averaged)" : "Saved here"); }	// (EA7JRS: standing still, the average)
-	else if (k == K_STAR) { wp_set(wp_i, 0, 0); toast("Deleted"); }
-	else if (k == K_HASH) { if (!wp_have(wp_i)) { toast("Empty: OK saves here"); return; } char n[8] = "Point "; n[6] = (char)('1' + wp_i); n[7] = 0; nav_goto(2, n, wp_get(wp_i, 0), wp_get(wp_i, 1)); return; }
-	else return;
-	waypt_draw(0);
+	int dig = k >= K_0 && k <= K_9 ? k - K_0 : -1;
+	if (wp_v == 2) {					// typing a position
+		int n = (int)strlen(wp_buf);
+		if (dig >= 0 && n < 9) { wp_buf[n] = (char)('0' + dig); wp_buf[n + 1] = 0; }
+		else if (k == K_STAR && n < 9) { int dot = 0; for (int i = 0; i < n; i++) dot |= wp_buf[i] == '.'; if (!dot) { wp_buf[n] = '.'; wp_buf[n + 1] = 0; } }
+		else if (k == K_HASH) wp_neg = !wp_neg;
+		else if (k == K_OK) {
+			int ok = 0; int32_t v = wp_parse(wp_buf, wp_neg, wp_field ? 18000000 : 9000000, &ok);
+			if (!ok) { toast(wp_field ? "Longitude: -180 to 180" : "Latitude: -90 to 90"); return; }
+			if (!wp_field) { wp_lat = v; wp_field = 1; wp_buf[0] = 0; wp_neg = 0; }
+			else {
+				waypt_t w; memset(&w, 0, sizeof w); w.lat = wp_lat; w.lon = v;
+				if (!waypts_valid(w.lat, w.lon)) { toast("Not a position"); return; }
+				char *p = put_s(w.name, "Point "); put_u(p, (uint32_t)waypts_count() + 1, 1, ' ');
+				int i = waypts_add(&w);
+				if (i < 0) { toast(waypts_count() >= WP_MAX ? "20 waypoints: delete one first" : "Not saved: flash busy"); return; }
+				wp_i = i; wp_v = 3; strcpy(wp_buf, w.name); wp_tap_reset();	// then its name
+				waypt_draw(1); toast("Saved: now its name"); return;
+			}
+		}
+		else return;
+		waypt_draw(1); return;
+	}
+	if (wp_v == 3) {					// typing a name
+		if (dig >= 0) { wp_multitap(wp_buf, WP_NAME, k); waypt_draw(1); return; }
+		if (k == K_OK) {
+			const waypt_t *o = waypts_get(wp_i); if (!o) { wp_v = 0; waypt_draw(1); return; }
+			waypt_t w = *o; int n = 0; while (wp_buf[n] == ' ') n++;
+			if (!wp_buf[n]) { toast("Type a name"); return; }
+			memset(w.name, 0, sizeof w.name); strncpy(w.name, wp_buf + n, WP_NAME);
+			if (!waypts_set(wp_i, &w)) { toast("Not saved: flash busy"); return; }
+			wp_open(wp_i); toast("Saved"); return;
+		}
+		return;
+	}
+	if (wp_v == 1) {					// a point
+		const waypt_t *w = waypts_get(wp_i); if (!w) { wp_v = 0; waypt_draw(1); return; }
+		if (k != K_STAR) wp_del_ms = 0;
+		if (k != K_OK) wp_move_ms = 0;
+		if (k == K_P1 || k == K_P2 || k == K_UP || k == K_DOWN) { int n = waypts_count(); wp_open((wp_i + (k == K_P2 || k == K_DOWN ? 1 : n - 1)) % n); return; }
+		if (k == K_HASH) { nav_goto(2, w->name, w->lat, w->lon); return; }
+		if (k == K_0) { strcpy(wp_buf, w->name); wp_tap_reset(); wp_v = 3; waypt_draw(1); return; }
+		if (k == K_STAR) {
+			if (!wp_del_ms) { wp_del_ms = 1; toast("* again: delete it"); return; }
+			wp_del_ms = 0;
+			if (!waypts_del(wp_i)) { toast("Not saved: flash busy"); return; }
+			wp_v = 0; wp_list(wp_i + 2 < 2 + waypts_count() ? wp_i + 2 : 1 + waypts_count()); toast("Deleted"); return;
+		}
+		if (k == K_OK) {
+			if (!gps.fix) { toast("No GPS fix yet"); return; }
+			if (!wp_move_ms) { wp_move_ms = 1; toast("OK again: move it to where you are"); return; }
+			wp_move_ms = 0;
+			waypt_t m = *w; gps_best(&m.lat, &m.lon);
+			if (!waypts_set(wp_i, &m)) { toast("Not saved: flash busy"); return; }
+			wp_open(wp_i); toast(gps.avg_n >= 10 ? "Moved here (averaged)" : "Moved here"); return;
+		}
+		return;
+	}
+	// the list
+	if (list_key(k)) { wp_del_ms = 0; list_hint(wp_hint()); return; }
+	if (k != K_STAR) { int was = wp_del_ms != 0; wp_del_ms = 0; if (was) list_hint(wp_hint()); }
+	int pi = lst_i - 2;
+	if (k == K_OK) {
+		if (lst_i == 0) {
+			if (!gps.fix) { toast("No GPS fix yet"); return; }
+			waypt_t w; memset(&w, 0, sizeof w); gps_best(&w.lat, &w.lon);
+			char *p = put_s(w.name, "Point "); put_u(p, (uint32_t)waypts_count() + 1, 1, ' ');
+			int i = waypts_add(&w);
+			if (i < 0) { toast(waypts_count() >= WP_MAX ? "20 waypoints: delete one first" : "Not saved: flash busy"); return; }
+			wp_list(i + 2); toast(gps.avg_n >= 10 ? "Saved here (averaged)   0: name it" : "Saved here   0: name it"); return;
+		}
+		if (lst_i == 1) { if (waypts_count() >= WP_MAX) { toast("20 waypoints: delete one first"); return; } wp_type_start(); return; }
+		wp_open(pi); return;
+	}
+	if (pi < 0 || !waypts_get(pi)) return;
+	if (k == K_HASH) { const waypt_t *w = waypts_get(pi); nav_goto(2, w->name, w->lat, w->lon); return; }
+	if (k == K_0) { wp_i = pi; strcpy(wp_buf, waypts_get(pi)->name); wp_tap_reset(); wp_v = 3; waypt_draw(1); return; }
+	if (k == K_STAR) {
+		if (!wp_del_ms) { wp_del_ms = 1; list_hint(wp_hint()); return; }
+		wp_del_ms = 0;
+		if (!waypts_del(pi)) { toast("Not saved: flash busy"); return; }
+		wp_list(lst_i < 2 + waypts_count() ? lst_i : 1 + waypts_count()); toast("Deleted"); return;
+	}
+}
+static int waypt_back(void)		// Back inside the app: typing deletes, then out to the list
+{
+	if (wp_v == 2) { int n = (int)strlen(wp_buf); if (n) { wp_buf[n - 1] = 0; waypt_draw(1); return 1; } if (wp_field) { wp_field = 0; waypt_draw(1); return 1; } wp_v = 0; wp_list(1); return 1; }
+	if (wp_v == 3) { int n = (int)strlen(wp_buf); if (n) { wp_buf[n - 1] = 0; waypt_draw(1); return 1; } wp_open(wp_i); return 1; }
+	if (wp_v == 1) { wp_v = 0; wp_list(wp_i + 2); return 1; }
+	return 0;
+}
+static void waypt_tick(uint32_t ms)	// the distances and the rose follow you
+{
+	static uint32_t acc; static uint8_t last_del;
+	if (wp_del_ms && (wp_del_ms += ms) > 3000) { wp_del_ms = 0; if (wp_v == 0) list_hint(wp_hint()); }
+	if (wp_move_ms && (wp_move_ms += ms) > 3000) wp_move_ms = 0;
+	(void)last_del;
+	if ((acc += ms) < 2000 || toast_ms) return;
+	acc = 0;
+	if (wp_v == 0 && gps.fix) list_rows(); else if (wp_v == 1) waypt_draw(0);
 }
 
 // ---- DTMF dialer: type a sequence, # sends it on the air (FM), 100 ms a digit ----
@@ -317,14 +477,50 @@ static void dtmf_key(int k)
 }
 
 // ---- WIRES-X: search the node, connect to a room by its 5-digit ID, disconnect (YSF channel; the node answers) ----
-static uint32_t wx_room_in; static int wx_n; static uint32_t wx_seen;
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): and the node's rooms (P1: all, P2: the FCS ones, by a search for
+// "FCS"), 20 at a time, to pick one and connect; three digits and # link an FCS room by DTMF, as a Yaesu radio does
+// (A290: FCS00290), for YSFGateway. The list is read into the band scope's waterfall (scope.inc: never open at the
+// same time), so it costs no RAM
+static uint8_t wf[64][SCOPE_N] __attribute__((aligned(4)));	// (scope.inc's waterfall, shared)
+#define WXL ((ysf_wx_list_t *)(void *)wf)
+_Static_assert(sizeof(ysf_wx_list_t) <= sizeof wf, "the WIRES-X rooms' list fits in the scope's waterfall");
+static uint32_t wx_room_in; static int wx_n; static uint32_t wx_seen, wxl_seen;
+static int wx_view, wx_kind, wx_start, wx_wait_ms;	// view 1: the rooms; kind 4 all, 5 FCS; the first asked
+static void wxl_row(int i, char *a, char *b)
+{
+	const ysf_wx_room_t *r = &WXL->r[i];	// the name, and on the right its description (the room's ID: on connecting)
+	put_s(a, r->name);
+	int n = 0; if (strcmp(r->desc, r->name)) for (; n < 9 && r->desc[n]; n++) b[n] = r->desc[n];
+	b[n] = 0;
+}
+static void wiresx_list_draw(void)
+{
+	ysf_wx_list_t *L = WXL;
+	char t[48], *p = put_s(t, wx_kind == 5 ? "FCS " : "Rooms ");	// (the title: "FCS 1-7/7", "Rooms 21-40/412")
+	if (L->n) { p = put_u(p, (uint32_t)wx_start, 1, ' '); *p++ = '-'; p = put_u(p, (uint32_t)(wx_start + L->n - 1), 1, ' '); p = put_s(p, "/"); put_u(p, L->total, 1, ' '); }
+	else put_s(p, wx_kind == 5 ? "rooms" : "of node");
+	list_set(L->n, lst_i < L->n ? lst_i : 0, wxl_row); lst_small = 1;
+	if (!L->n) {
+		const char *l1 = L->done == 1 ? "No rooms" : L->done == 2 ? "Reply cut short" : wx_wait_ms >= 20000 ? "No answer" : "Asking the node...";
+		app_title(t);
+		empty_card(IC_RADIO, C_BLUE, l1, L->done == 2 || wx_wait_ms >= 20000 ? "P1 / P2: ask again" : "A YSFGateway node answers");
+		gfx_text_c(&f_tiny, SAFE_W / 2, LIST_Y + LROWS * LROW_H + 8, "Back: the node", C_DIM, C_BG);
+	} else {
+		char h[48]; p = put_s(h, L->done == 2 ? "Cut short  OK: connect  P1 P2: again" : "OK: connect");
+		if (L->done != 2 && wx_start > 1) p = put_s(p, "   P1: back");
+		if (L->done != 2 && wx_start + L->n <= L->total) put_s(p, "   P2: next 20");
+		list_draw(t, h);
+	}
+	wxl_seen = L->seq;
+}
 static void wiresx_draw(int full)
 {
 	char t[80], *p;
-	if (full) { app_title("WIRES-X"); gfx_text_c(&f_tiny, SAFE_W / 2, 262, "OK: search   0-9 + #: connect   *: off", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "On a YSF channel (Mode: YSF)", C_DIM, C_BG); }
+	if (wx_view) { wiresx_list_draw(); wx_seen = ysf.wx_seq; return; }
+	if (full) { app_title("WIRES-X"); gfx_text_c(&f_tiny, SAFE_W / 2, 262, "OK: node   0-9 #: connect   *: off", C_DIM, C_BG); gfx_text_c(&f_tiny, SAFE_W / 2, 278, "P1: all rooms   P2: FCS rooms", C_DIM, C_BG); }
 	gfx_round(CARD_X, 52, CARD_W, 110, 14, C_CARD, C_BG);
 	gfx_text(&f_tiny, 14, 58, "NODE", C_DIM, C_CARD);
-	if (!ysf.wx_seq) gfx_text(&f_small, 14, 76, rv.mode == 6 ? "Not asked yet: OK searches" : "Switch to YSF first", C_DIM, C_CARD);
+	if (!ysf.wx_seq) gfx_text(&f_small, 14, 76, rv.mode == 6 ? "Not asked yet: OK asks it" : "Switch to YSF first", C_DIM, C_CARD);
 	else {
 		p = put_u(t, ysf.wx_node_id, 5, '0'); p = put_s(p, "  "); put_s(p, ysf.wx_node);
 		text_fit(&f_med, 14, 74, t, C_TEXT, C_CARD, SAFE_W - 10);
@@ -332,24 +528,70 @@ static void wiresx_draw(int full)
 		gfx_text(&f_small, 14, 102, st[ysf.wx_status & 3], ysf.wx_status == 3 ? C_GREEN : ysf.wx_status == 2 ? C_DIM : C_ORANGE, C_CARD);
 		if (ysf.wx_status == 3) { p = put_s(t, "Room "); p = put_u(p, ysf.wx_room, 5, '0'); p = put_s(p, "  "); put_s(p, ysf.wx_name); text_fit(&f_small, 14, 126, t, C_CYAN, C_CARD, SAFE_W - 10); }
 	}
-	gfx_round(CARD_X, 172, CARD_W, 74, 14, C_CARD, C_BG);
+	gfx_round(CARD_X, 172, CARD_W, 82, 14, C_CARD, C_BG);
 	gfx_text(&f_tiny, 14, 178, "CONNECT TO ROOM", C_DIM, C_CARD);
 	if (wx_n) { p = put_u(t, wx_room_in, (int)wx_n, '0'); for (int i = wx_n; i < 5; i++) *p++ = '-'; *p = 0; }
 	else put_s(t, "-----");
-	gfx_text_c(&f_big, SAFE_W / 2, 200, t, wx_n ? C_TEXT : C_SEP, C_CARD);
+	gfx_text_c(&f_big, SAFE_W / 2, 196, t, wx_n ? C_TEXT : C_SEP, C_CARD);
+	if (wx_n == 3) { p = put_s(t, "#: FCS00"); p = put_u(p, wx_room_in, 3, '0'); put_s(p, " by DTMF"); }
+	else if (wx_n == 5) put_s(t, "#: this room ID");
+	else put_s(t, "5 digits: a room   3: an FCS room");
+	gfx_text_c(&f_tiny, SAFE_W / 2, 234, t, wx_n == 3 || wx_n == 5 ? C_CYAN : C_DIM, C_CARD);
 	wx_seen = ysf.wx_seq;
+}
+static void wiresx_open(void) { memset(WXL, 0, sizeof *WXL); ysf_wx_list = WXL; wx_view = 0; wxl_seen = 0; wx_start = 1; }
+static void wiresx_ask(int kind, int start)
+{
+	if (start < 1) start = 1;
+	if (!radio_ysf_wx(kind, (uint32_t)start, kind == 5 ? "FCS" : 0)) { toast(radio_tx_why()); return; }
+	WXL->n = 0; WXL->done = 0; WXL->seq++;
+	wx_kind = kind; wx_start = start; wx_wait_ms = 0; wx_view = 1; lst_i = 0;
+	wiresx_draw(1);
+}
+static void wiresx_connect(uint32_t room)
+{
+	if (!radio_ysf_wx(2, room, 0)) { toast(radio_tx_why()); return; }
+	char t[32]; put_u(put_s(t, "Connecting to "), room, 5, '0'); toast(t);
 }
 static void wiresx_key(int k)
 {
+	if (k == K_P1 || k == K_P2) {		// the rooms: P1 all, P2 FCS; in the list P1 back 20, P2 the next 20
+		if (!wx_view) { wiresx_ask(k == K_P1 ? 4 : 5, 1); return; }
+		int s = WXL->done == 2 || !WXL->n ? wx_start : k == K_P2 ? wx_start + 20 : wx_start - 20;
+		if (k == K_P2 && WXL->n && WXL->done != 2 && s > WXL->total) { toast("The last rooms"); return; }
+		wiresx_ask(wx_kind, s); return;
+	}
+	if (wx_view) {
+		if (list_key(k)) { wiresx_list_draw(); return; }
+		if ((k == K_OK || k == K_HASH) && WXL->n) wiresx_connect(WXL->r[lst_i < WXL->n ? lst_i : 0].id);
+		else if (k == K_STAR && radio_ysf_wx(3, 0, 0)) toast("Disconnecting...");
+		return;
+	}
 	if (k >= K_0 && k <= K_9) { if (wx_n < 5) { wx_room_in = wx_room_in * 10 + (uint32_t)(k - K_0); wx_n++; } wiresx_draw(0); return; }
+	if (k == K_HASH && wx_n == 3) {		// an FCS room by DTMF: "A" and its three digits
+		char d[5] = { 'A', (char)('0' + wx_room_in / 100), (char)('0' + wx_room_in / 10 % 10), (char)('0' + wx_room_in % 10), 0 };
+		if (!radio_ysf_dtmf(d)) { toast(radio_tx_why()); return; }
+		toast("Linking the FCS room..."); wx_n = 0; wx_room_in = 0; wiresx_draw(0); return;
+	}
 	int cmd = k == K_OK ? 1 : k == K_HASH ? 2 : k == K_STAR ? 3 : 0;
 	if (!cmd) return;
-	if (cmd == 2 && wx_n != 5) { toast("Type the 5-digit room ID"); return; }
-	if (!radio_ysf_wx(cmd, wx_room_in)) { toast(radio_tx_why()); return; }
+	if (cmd == 2 && wx_n != 5) { toast("5 digits: a room ID   3: FCS"); return; }
+	if (!radio_ysf_wx(cmd, wx_room_in, 0)) { toast(radio_tx_why()); return; }
 	toast(cmd == 1 ? "Searching the node..." : cmd == 2 ? "Connecting..." : "Disconnecting...");
-	if (cmd == 2) { wx_n = 0; wx_room_in = 0; }
+	if (cmd == 2) { wx_n = 0; wx_room_in = 0; wiresx_draw(0); }
 }
-static int wiresx_back(void) { if (!wx_n) return 0; wx_n--; wx_room_in /= 10; wiresx_draw(0); return 1; }
+static int wiresx_back(void)
+{
+	if (wx_view) { wx_view = 0; wiresx_draw(1); return 1; }
+	if (!wx_n) return 0;
+	wx_n--; wx_room_in /= 10; wiresx_draw(0); return 1;
+}
+static void wiresx_tick(int ms)
+{
+	if (wx_view && !WXL->n && !WXL->done && wx_wait_ms < 20000 && (wx_wait_ms += ms) >= 20000) wiresx_draw(1);	// no answer
+	if (WXL->seq != wxl_seen && wx_view) wiresx_draw(1);
+	else if (ysf.wx_seq != wx_seen && !wx_view) wiresx_draw(0);
+}
 
 // ---- Network: the radio as a tiny IP host on the cable (net.h) ----
 static uint32_t net_seen = 0xFFFFFFFF; static int net_was = -1;
@@ -385,9 +627,9 @@ static void net_key(int k)
 static void light_draw(void) { gfx_clear(RGB(255, 255, 255)); backlight_full(); }
 
 // ---- Signal graph: dBm on this frequency over the last 20 s, even with the squelch shut (antenna pointing) ----
-#define GR_X 6
+#define GR_X 34			// 1.7: the scale is left of the graph (it was in it, and the sweep wiped it each time round)
 #define GR_Y 96
-#define GR_W 208
+#define GR_W 180
 #define GR_H 150
 static int gr_x, gr_scale_auto, gr_lo = -130, gr_hi = -40, gr_win = 3;	// window: 2, 5, 10, 20, 30 s
 static const uint8_t gr_secs[5] = { 2, 5, 10, 20, 30 };
@@ -396,9 +638,10 @@ static int gr_y(int dbm) { int y = GR_Y + GR_H - 1 - (dbm - gr_lo) * (GR_H - 1) 
 static void graph_labels(void)
 {
 	char t[80];
+	gfx_fill(0, GR_Y - 10, GR_X - 3, GR_H + 20, C_BG);
 	for (int d = -120; d <= -40; d += 20) if (d > gr_lo && d < gr_hi) {
 		int y = gr_y(d);
-		t[0] = '-'; put_u(t + 1, (uint32_t)-d, 1, ' '); gfx_text(&f_tiny, GR_X + 2, y - 14, t, C_DIM, C_CARD);
+		t[0] = '-'; put_u(t + 1, (uint32_t)-d, 1, ' '); gfx_text_r(&f_tiny, GR_X - 5, y - 8, t, C_DIM, C_BG);
 	}
 }
 static void graph_grid_col(int x)		// one column of the card with its grid lines (the sweep clears as it goes)
@@ -426,7 +669,7 @@ static void graph_draw(int full)
 		p = put_freq(t, rv.hz, 4); put_s(p, " MHz");
 		gfx_text_c(&f_small, SAFE_W / 2, 52, t, C_DIM, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 270, gr_scale_auto ? "OK: fixed scale   (auto now)" : "OK: auto scale   (fixed now)", C_DIM, C_BG);
-		{ char w[80], *q = put_s(w, "Up/Down: "); q = put_u(q, gr_secs[gr_win], 1, ' '); put_s(q, " s across"); gfx_text_c(&f_tiny, SAFE_W / 2, 286, w, C_DIM, C_BG); }
+		{ char w[80], *q = put_s(w, "Up Dn: "); q = put_u(q, gr_secs[gr_win], 1, ' '); put_s(q, " s across"); gfx_text_c(&f_tiny, SAFE_W / 2, 286, w, C_DIM, C_BG); }
 		graph_frame();
 		for (int i = 0; i < GR_W; i++) gr_v[i] = -200;
 		gr_x = 0;
@@ -452,7 +695,6 @@ static void graph_draw(int full)
 		if (top + h > GR_Y + GR_H) gfx_fill(GR_X + gr_x, GR_Y + GR_H, 1, top + h - (GR_Y + GR_H), bar);	// (as before: the trace's last 2 rows)
 	}
 	gr_x = (gr_x + 1) % GR_W;
-	if (gr_x == 36 || gr_x == 0) graph_labels();	// the sweep has passed the scale: put it back on top
 	if (gr_scale_auto && gr_x == 0) {	// auto: the next sweep fitted to what this one saw
 		int lo = 0, hi = -200;
 		for (int i = 0; i < GR_W; i++) if (gr_v[i] > -200) { if (gr_v[i] < lo) lo = gr_v[i]; if (gr_v[i] > hi) hi = gr_v[i]; }
@@ -550,9 +792,9 @@ static void morse_draw(int full)
 	if (mo_page) { cwb_draw(full); return; }
 	if (full) {
 		app_title("Morse");
-		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "Down: CW beacon and fox", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "*: practice   Down: beacon and fox", C_DIM, C_BG);	// 1.7: "delete" whole ("del")
 		gfx_text_c(&f_tiny, SAFE_W / 2, 254, "OK: play here   #: send on air", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "*: practice   P1 P2: speed   Back: del", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "P1 P2: speed   Back: delete", C_DIM, C_BG);
 	}
 	gfx_round(CARD_X, 52, CARD_W, 190, 14, C_CARD, C_BG);
 	p = put_u(t, (uint32_t)mo_wpm, 1, ' '); put_s(p, " words a minute");

@@ -56,7 +56,7 @@ static void sv_info_draw(void)
 	p = put_freq(t, rv.hz, 4); p = put_s(p, sv_hz[sv_fi] ? " MHz  " : " yours  "); p = put_u(p, (uint32_t)sv_baud, 1, ' ');
 	p = put_s(p, " Bd  "); p = put_u(p, ssdvrx_good + ssdvrx_fixed, 1, ' '); p = put_s(p, " ok "); put_u(p, ssdvrx_bad, 1, ' ');
 	gfx_text_c(&f_tiny, SAFE_W / 2, 262, t, C_CYAN, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 280, "P1/P2: frequency   *: 4800 / 2400 Bd", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 280, "P1 P2: frequency   *: 4800 / 2400 Bd", C_DIM, C_BG);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 296, "0: clear the picture", C_DIM, C_BG);
 }
 static void sv_new_image(const ssdv_info_t *i)

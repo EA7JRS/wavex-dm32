@@ -102,11 +102,17 @@ static void build(void)
 	}
 }
 
+// 1.7 (GitHub #168: "barely audible" on DMR networks): the mic's PCM reaches the AMBE+2 encoder about 13 dB under
+// other makers' radios (RadioFoundry measured -31 dBFS of loud speech against -18; its DM-32 board adds 12 dB). P25
+// has had +12 dB with the peak limiter since 1.1.2 (miclimit.h, header only); now the AMBE+2 modes too
+#include "mbe/miclimit.h"
+static miclimit_t mic_lim;
+#define MIC_GAIN_Q8 1019u	/* +12 dB */
 void nxdntx_start(const nxdntx_cfg_t *cfg)
 {
 	c = *cfg;
 	q_head = q_tail = q_last = 0; f_head = f_tail = 0; p_head = p_tail = 0;
-	memset(&nxdntx_stats, 0, sizeof nxdntx_stats);
+	memset(&nxdntx_stats, 0, sizeof nxdntx_stats); miclimit_reset(&mic_lim, MIC_GAIN_Q8);
 	msg(vcall, 0x01); msg(rel, 0x08);
 	state = S_PRE; want_end = 0;
 	build(); build();				// the preamble and the first frame
@@ -120,6 +126,7 @@ void nxdntx_poll(void)
 		static uint8_t bits[49];
 		for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = pend[(p_tail + (uint32_t)i) & 1023];
 		WX_SYNC(); p_tail += CODEC_FRAME;
+		miclimit_block(&mic_lim, MIC_GAIN_Q8, pcm, pcm, CODEC_FRAME);
 		codec_encode(pcm, bits);
 		ambe_encode(bits, fq[f_head % FQ]);
 		WX_SYNC(); f_head++;

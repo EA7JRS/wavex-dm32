@@ -18,6 +18,11 @@ typedef struct {
 	uint8_t am;		// 1.1.3: an FM channel received as 1 AM, 2 SSB
 	uint8_t rxg;		// 1.1.3: DMR receive talk group list (0 none)
 	uint8_t skip;		// 1.3: left out of scans
+	// 1.7: each digital mode's own settings, as the record keeps them (chans.h); read and changed through chmode.h.
+	// x28 bit 2 (record byte 28 bit 7) says they are set; without it every one is the radio's setting
+	uint8_t xt[4];		// record bytes 22-25 on a digital channel (an FM channel's tones are rx_tone / tx_tone)
+	uint8_t xb[5];		// record bytes 35-39
+	uint8_t x28;		// record byte 28 bits 5-7
 } chan_t;
 
 #define MAX_ZONES 12
@@ -62,6 +67,9 @@ int radio_is_vfo(void);
 int radio_sq_now(void);			// 1.1.3: the squelch in use (the channel's own, else the setting)
 void radio_set_aprs_hz(uint32_t hz);	// 1.1.3: Settings > APRS frequency
 uint32_t radio_aprs_hz(void);
+int radio_kiss_here(void);		// EA7JRS: KISS works on the channel tuned (Settings > Cable > KISS on), not the APRS frequency
+void radio_set_kiss_here(int on);
+int radio_kiss_raw(const uint8_t *f, int n);	// a KISS frame on the channel tuned (its TX frequency); 0 if it couldn't go now
 void radio_codeplug_hide(int on);	// 1.1.3: Settings > Old radio zones
 void radio_step(int dir);		// Up / Down: next channel, or the VFO by the step
 void radio_toggle_vfo(void);		// SK1: VFO <-> channel
@@ -84,6 +92,9 @@ int radio_region(void);
 void radio_set_offset(int32_t hz);
 int radio_vfo_extras(void);		// 1.3: 1 the VFO has an offset, 2 a tone or code (to send or to listen for)
 void radio_cat_tune(uint32_t rx, uint32_t tx);	// CAT: the VFO on rx, transmitting on tx (kept 20 s after the last change)
+void radio_sat_begin(void);		// the Satellites app: the VFO in FM, what the radio was on kept (channel, DMR, SSB...)
+void radio_sat_end(void);		// and back (not while transmitting)
+int radio_sat_on(void);
 void radio_split(uint32_t rx, uint32_t tx, uint16_t tone);	// VFO split (satellites)	// VFO repeater offset (TX = RX + offset)
 uint32_t radio_tx_hz(void);
 void radio_repeater_mode(int m);	// 0 normal, 1 reverse, 2 talkaround
@@ -161,7 +172,13 @@ const char *radio_beacon_last(uint32_t *try_s, uint32_t *ok_s, int *by_dmr);	// 
 
 // DMR on the VFO, and your ID
 void radio_set_dmr(int on, int cc, int ts, uint32_t tg);
+void radio_quick_tscc(int ts, int cc);	// Quick settings (PR #153): the DMR channel's slot and colour code for now (not saved)
+void radio_quick_clear(void);		// back to what the channel says (talk group, slot, colour code)
+int radio_quick_active(void);
+uint32_t radio_quick_tg(void);		// the talk group the channel (or the VFO) talks to now
 uint32_t radio_dmr_id(void);
+int radio_gate_why(void);		// 1.7 test2: why the call heard is muted: 1 another code (DG-ID, NAC, RAN, colour code, CAN), 2 not for this channel
+void radio_dpmr_ids(uint32_t *me, uint32_t *to);	// 1.7: dPMR's IDs PTT sends with now (chmode.h's numbers; me 0: none set)
 
 extern uint8_t dsp_load;		// % of the time in the NXDN / P25 demodulator and vocoder
 void radio_set_p25(uint16_t nac, uint16_t tg);	// what P25 transmit sends
@@ -172,6 +189,11 @@ void radio_roam_set(int mode, int below_dbm, uint32_t after_ms);	// EA7JRS (#66)
 int radio_roam_now(void);		// look for a better repeater now; 0 if not on a DMR repeater channel
 int radio_roam_mode(void);
 int radio_roam_kept(void);		// on a repeater reached by roaming, with the talk group you brought
+void radio_dst_set(uint32_t id, int group);	// DMR: talk to this talk group (group 1) or ID (0) on the channel in use
+void radio_dst_clear(void);		// back to the channel's own talk group
+int radio_dst_active(void);		// a destination from Contacts is in use on this channel
+int radio_dst_group(void);		// the call type PTT uses now: 1 group, 0 private
+uint32_t radio_chan_own_tg(void);	// the channel's own talk group
 int radio_trunk(int on);			// P25 trunking on the current frequency (the control channel)
 int radio_trunking(void);
 int radio_trunk_cc_lost(void);		// P25: no control channel for 3 s (trying the others)
@@ -190,15 +212,26 @@ int radio_trunk_system(void);		// which of them now (1..), 0 one system
 void radio_trunk_priority(uint16_t tg);	// this talk group pre-empts
 void radio_text_listen(int on);		// the Text app open: listen for WaveX texts here
 int radio_text_send(const char *t);
+int radio_text_send_to(const char *t, uint32_t dst, int group);	// Chats: a DMR text to an ID (group 0) or talk group, on the DMR channel in use
 int radio_mem_add(const char *name, uint32_t rx, uint32_t tx, uint16_t rxt, uint16_t txt, int wide);
 int radio_share_position(void);
-void radio_set_c4fm_gps(int on);	// EA7JRS: Share GPS: our position in C4FM transmissions too, as a Yaesu sends it
-int radio_ysf_wx(int cmd, uint32_t room);
+void radio_set_c4fm_gps(int on);	// EA7JRS: Share GPS: our position in C4FM transmissions too, as a Yaesu sends it, and (PR #113) in M17's LSF META, as OpenRTX does
+int radio_ysf_wx(int cmd, uint32_t room, const char *name);	// EA7JRS (PR #120): also 4 the node's rooms, 5 a search by name (room: the first)
+int radio_ysf_dtmf(const char *keys);	// EA7JRS (PR #120): DTMF keys to YSFGateway (A290: FCS00290; #: off)
 int radio_digital(void);			// the channel's digital mode: 0 FM, 1 DMR, 2 NXDN, 3 P25, 4 NXDN 9600, 5 dPMR, 6 YSF, 7 M17, 8 D-STAR
+int radio_rpt_state(void);		// 1.7: DMR through a repeater, transmitting: 1 waking it, 2 it answered; 0 direct / not
+int radio_ysf_vw(void);			// 1.7: YSF sends VW (1, full rate) or DN (0) now: the channel's own, else the radio's
+int radio_ysf_vw_default(void);
+void radio_set_ysf_vw_default(int on);
 int radio_dgid_sent(int *from);	// the YSF DG-ID sent now; from 0 as heard, 1 Reflectors, 2 the channel's, 3 typed on this channel
 void radio_dgid_typed(int d);		// a DG-ID typed in Reflectors (-1: as heard); it beats the channel's until another channel
 int radio_dgid_cmd(void);		// the DG-ID of a WIRES-X command (00 on a channel with its own: YSFGateway)
 int radio_dstar_via(char rpt1[9], char rpt2[9]);	// D-STAR through a gateway: its RPT1 / RPT2 (0: direct)
+int radio_ds_route(char rpt1[9], char rpt2[9]);	// 1.7: the same for the route in use (the channel's own, else the radio's)
+const chan_t *radio_dch(void);			// 1.7: the channel in use (0 on the VFO)
+uint32_t radio_ch_tg(void);			// 1.7: its talk group now (a call's for the time being), 0 on the VFO
+int radio_p25_nac_now(void); int radio_nxdn_ran_now(void); int radio_m17_can_now(void); int radio_dpmr_cc_now(void);	// 1.7: what is sent now
+uint32_t radio_p25_tg_now(void); uint32_t radio_p25_id_now(void); int radio_p25_nac_own(void);
 int radio_gw_send(const char *s, uint32_t n);
 void radio_ssdv(int baud);		// the SSDV app: FSK images from the flat audio at 4800 / 2400 Bd, 0 off (EA7JRS)	// a gateway command: PTT with s (D-STAR UR, M17 destination) or n (TG / ID)
 int radio_repeaters_web(void);		// repeaters loaded from the website (count), 0: WaveX's own list

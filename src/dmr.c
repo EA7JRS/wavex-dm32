@@ -208,10 +208,11 @@ void dmr_set_repeater(int on) { repeater = on; }
 // Send: ETSI IP text, unconfirmed (a full IPv4 / UDP header, 12.x.y.z / 225.x.y.z addresses), after preamble CSBKs.
 dmr_msg_t dmr_msgs[DMR_NMSG];
 int dmr_nmsg;
+uint16_t dmr_clock_min;
 uint32_t dmr_msg_seq;
 static uint8_t pkt[288];
 dmr_cap_t dmr_cap;		// 1.6 (GitHub #75): see dmr.h
-static int data_left, data_len, data_sap, data_dpf, data_group, data_pad, data_ns;
+static int data_left, data_len, data_sap, data_dpf, data_group, data_pad, data_ns, data_ack, data_dd, data_padbits, data_bsize;	// 1.7: A bit, DD format, bit padding, block size
 static uint32_t data_src, data_dst;
 // 1.5 (GitHub #75: texts and private calls with Baofeng's own firmware): replies this radio owes another one (radio.c
 // sends them, when Settings > DMR & digital > DMR replies is on and it may transmit there): the answer to a private
@@ -247,10 +248,11 @@ static void data_header(const volatile uint8_t *h)
 	dmr_cap.n = 0; dmr_cap.shown = dmr_cap.crc_bad = 0; dmr_cap.seq++;
 	data_dpf = h[0] & 0x0F;
 	data_group = (h[0] >> 7) & 1;
+	data_ack = (h[0] >> 6) & 1; data_dd = h[8] >> 2; data_padbits = 0; data_bsize = 0; data_ns = 0;
 	data_sap = h[1] >> 4;
 	data_dst = id24(h + 2); data_src = id24(h + 5);
 	if (data_dpf == 2) { data_left = h[8] & 0x7F; data_pad = (h[0] & 0x10) | (h[1] & 0x0F); }		// unconfirmed
-	else if (data_dpf == 13) { data_left = (h[0] & 0x30) | (h[1] & 0x0F); data_pad = h[9]; data_sap = 10; }	// defined short data
+	else if (data_dpf == 13) { data_left = (h[0] & 0x30) | (h[1] & 0x0F); data_padbits = h[9]; data_pad = h[9] / 8; data_sap = 10; }	// defined short data (1.7: octet 9 is the padding in bits)
 	else if (data_dpf == 3) { data_left = h[8] & 0x7F; data_pad = (h[0] & 0x10) | (h[1] & 0x0F); data_ns = (h[9] >> 4) & 7; }	// confirmed: blocks carry 2 extra octets
 	else data_left = 0;
 	if (data_left > 24) data_left = 0;
@@ -271,7 +273,7 @@ static void msg_add(const char *t)
 	}
 	if (dmr_nmsg == DMR_NMSG) { memmove(&dmr_msgs[0], &dmr_msgs[1], sizeof dmr_msgs[0] * (DMR_NMSG - 1)); dmr_nmsg--; }
 	dmr_msg_t *m = &dmr_msgs[dmr_nmsg++];
-	m->src = data_src; m->dst = data_dst; m->group = (uint8_t)data_group; m->mine = 0;
+	m->src = data_src; m->dst = data_dst; m->group = (uint8_t)data_group; m->mine = 0; m->unread = 1; m->st = 0; m->at = dmr_clock_min;
 	strncpy(m->text, t, sizeof m->text - 1); m->text[sizeof m->text - 1] = 0;
 	dmr_msg_seq++;
 	if (inbox_add) { char c[12]; uint32_t v = data_src; int n = 0; char r[12]; do { r[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 10); for (int i = 0; i < n; i++) c[i] = r[n - 1 - i]; c[n] = 0; inbox_add(IN_DMR, c, m->text); }	// (EA7JRS: the sender's ID)
@@ -321,13 +323,22 @@ static void data_done(void)
 	char t[64];
 	int n = data_len - 4 - data_pad;			// the user octets
 	dmr_cap.n = (uint16_t)data_len; for (int i = 0; i < data_len && i < (int)sizeof dmr_cap.pkt; i++) dmr_cap.pkt[i] = pkt[i];	// 1.6 (GitHub #75)
-	if (n <= 0 || crc32_dmr(pkt, data_len - 4) != (uint32_t)(pkt[data_len - 4] | pkt[data_len - 3] << 8 | pkt[data_len - 2] << 16 | (uint32_t)pkt[data_len - 1] << 24)) { dmr_stats.bad_data++; dmr_cap.crc_bad = 1; dmr_cap.seq++; return; }
+	int ok = n > 0 && crc32_dmr(pkt, data_len - 4) == (uint32_t)(pkt[data_len - 4] | pkt[data_len - 3] << 8 | pkt[data_len - 2] << 16 | (uint32_t)pkt[data_len - 1] << 24);
+	// 1.7 (GitHub #75, Baofeng's "H-SMS"): defined short data with an answer asked can come in confirmed blocks (their
+	// serial number and CRC-9 first, rate 3/4 here): read again without those two octets of each block
+	if (!ok && data_dpf == 13 && data_ack && data_bsize > 2 && data_len % data_bsize == 0) {
+		int k = 0;
+		for (int b = 0; b < data_len / data_bsize; b++) for (int i = 2; i < data_bsize; i++) pkt[k++] = pkt[b * data_bsize + i];
+		data_len = k; n = data_len - 4 - data_pad;
+		ok = n > 0 && crc32_dmr(pkt, data_len - 4) == (uint32_t)(pkt[data_len - 4] | pkt[data_len - 3] << 8 | pkt[data_len - 2] << 16 | (uint32_t)pkt[data_len - 1] << 24);
+	}
+	if (!ok) { dmr_stats.bad_data++; dmr_cap.crc_bad = 1; dmr_cap.seq++; return; }
 	dmr_cap.seq++;
 	// 1.5: a confirmed packet to us: the sender waits for its acknowledgement (else it sends it again and says it
 	// failed). The response header: DPF 1, the same SAP, to the sender from us, no blocks; class 0 type 1 (ACK) with
 	// its N(S)
 	int dup = 0;
-	if (data_dpf == 3 && !data_group && dmr_my_id && data_dst == dmr_my_id) {
+	if ((data_dpf == 3 || (data_dpf == 13 && data_ack)) && !data_group && dmr_my_id && data_dst == dmr_my_id) {	// (1.7: short data asking for one too)
 		uint8_t r[10] = { 0x01, (uint8_t)(data_sap << 4), 0, 0, 0, 0, 0, 0, 0x00, (uint8_t)(0 << 6 | 1 << 3 | (data_ns & 7)) };
 		r[2] = (uint8_t)(data_src >> 16); r[3] = (uint8_t)(data_src >> 8); r[4] = (uint8_t)data_src;
 		r[5] = (uint8_t)(dmr_my_id >> 16); r[6] = (uint8_t)(dmr_my_id >> 8); r[7] = (uint8_t)dmr_my_id;
@@ -336,11 +347,23 @@ static void data_done(void)
 		  dup = c == dd_c && data_src == dd_src;
 		  dd_c = c; dd_src = data_src; dd_t = board_ticks(); }
 	}
+	int dport = -1; const uint8_t *u = 0; int un = 0;
 	if (data_sap == 4 && n > 28 && (pkt[0] >> 4) == 4) {	// IPv4 / UDP
 		int ihl = (pkt[0] & 15) * 4;
 		if (pkt[9] != 17 || ihl + 8 > n) return;
-		int dport = pkt[ihl + 2] << 8 | pkt[ihl + 3];
-		const uint8_t *u = pkt + ihl + 8; int un = n - ihl - 8;
+		dport = pkt[ihl + 2] << 8 | pkt[ihl + 3];
+		u = pkt + ihl + 8; un = n - ihl - 8;
+	} else if (data_sap == 3 && n > 5 && !(pkt[3] & 0x80)) {	// 1.7 (GitHub #75, Baofeng's "D-SMS"): UDP with the IP and UDP
+		// headers compressed (TS 102 361-3 7.2.4; RadioFoundry's dmr-data.md 11): IPv4 identification (2), SAID / DAID,
+		// opcode + source port ID, opcode + destination port ID, then each port that has no ID (0) in full
+		static const uint16_t pid[3] = { 5016, 5017, 4007 };	// IDs 1, 2 and 98 (MOTOTRBO's for TMS)
+		int sp = pkt[3] & 0x7F, dp = pkt[4] & 0x7F, at = 5;
+		if (!sp) at += 2;
+		if (!dp) { if (at + 2 > n) return; dport = pkt[at] << 8 | pkt[at + 1]; at += 2; }
+		else dport = dp == 1 ? pid[0] : dp == 2 ? pid[1] : dp == 98 ? pid[2] : 0x8000 | dp;
+		u = pkt + at; un = n - at;
+	}
+	if (u && un >= 0) {
 		if (dport == 4001) {			// LRRP: find the point token (0x51: lat, lon, 4 bytes each)
 			for (int i = 0; i + 9 <= un; i++) if (u[i] == 0x51 || u[i] == 0x54 || u[i] == 0x55) {
 				uint32_t la = (uint32_t)u[i + 1] << 24 | u[i + 2] << 16 | u[i + 3] << 8 | u[i + 4];
@@ -371,16 +394,30 @@ static void data_done(void)
 			if (text_run(u, un, t, sizeof t) < 2) return;
 		} else return;
 		if (!dup) msg_add(t);
-	} else if (data_sap == 10 && n > 0) {		// defined short data: 8-bit text (ISO 8859-1 as ASCII)
+	} else if (data_sap == 10 && n > 0) {		// defined short data, by its format (1.7: TS 102 361-1 Table 9.50)
 		int k = 0;
-		for (int i = 0; i < n && k < (int)sizeof t - 1; i++) t[k++] = (char)(pkt[i] >= 32 && pkt[i] < 127 ? pkt[i] : '?');
-		t[k] = 0;
-		if (!dup) msg_add(t);
+		if (data_dd == 0x13 || data_dd == 0x14 || data_dd == 0x15) text16(pkt, n, data_dd == 0x15, t, sizeof t);	// UTF-16 (BOM / BE / LE)
+		else if (data_dd == 0x02) {		// 7-bit characters, packed (the bit padding says how many)
+			int bits = n * 8 - (data_padbits & 7);
+			for (int b = 0; b + 7 <= bits && k < (int)sizeof t - 1; b += 7) {
+				int c = 0; for (int j = 0; j < 7; j++) c = c << 1 | ((pkt[(b + j) / 8] >> (7 - (b + j) % 8)) & 1);
+				t[k++] = (char)(c >= 32 && c < 127 ? c : '?');
+			}
+			t[k] = 0;
+		} else if (data_dd >= 0x02 && data_dd <= 0x12) {	// ISO 8859-x and UTF-8: the ASCII part
+			for (int i = 0; i < n && k < (int)sizeof t - 1; i++) if (pkt[i]) t[k++] = (char)(pkt[i] >= 32 && pkt[i] < 127 ? pkt[i] : '?');
+			t[k] = 0;
+		} else if (text_run(pkt, n, t, sizeof t) < 2) {	// binary (0): Baofeng's and Hytera's own (a header, UTF-16LE); else 8-bit
+			for (int i = 0; i < n && k < (int)sizeof t - 1; i++) if (pkt[i]) t[k++] = (char)(pkt[i] >= 32 && pkt[i] < 127 ? pkt[i] : '?');
+			t[k] = 0;
+		}
+		if (t[0] && !dup) msg_add(t);
 	}
 }
 static void data_block(const volatile uint8_t *b, int size)
 {
 	int off = data_dpf == 3 ? 2 : 0, len = size - off;	// confirmed blocks: serial number and CRC-9 first
+	data_bsize = size;
 	for (int i = 0; i < len && data_len < (int)sizeof pkt; i++) pkt[data_len++] = b[off + i];
 	if (--data_left == 0) data_done();
 }
@@ -410,7 +447,7 @@ static void csbk_rx(const volatile uint8_t *d)
 		owe(r, 0x30); ev('C', b);
 		return;
 	case 0x1F:				// a call alert to us: shown, and acknowledged (Ack_Rsp, the IDs swapped)
-		if (fid || a != dmr_my_id) return;
+		if ((fid && fid != 0x10) || a != dmr_my_id) return;	// 1.7 (GitHub #75): Motorola's FID too, answered with it
 		r[0] = 0x80 | 0x20; r[4] = d[7]; r[5] = d[8]; r[6] = d[9];
 		r[7] = (uint8_t)(dmr_my_id >> 16); r[8] = (uint8_t)(dmr_my_id >> 8); r[9] = (uint8_t)dmr_my_id;
 		owe(r, 0x30); ev('L', b);
@@ -726,6 +763,12 @@ static void ts_isr(void)
 	C7(0x408) = recent ? 0x8040 : 0x40;
 }
 
+// 1.7 (GitHub #168: "barely audible" on DMR networks): the mic's PCM reaches the AMBE+2 encoder about 13 dB under
+// other makers' radios (RadioFoundry measured -31 dBFS of loud speech against -18; its DM-32 board adds 12 dB). P25
+// has had +12 dB with the peak limiter since 1.1.2 (miclimit.h, header only); now the AMBE+2 modes too
+#include "mbe/miclimit.h"
+static miclimit_t mic_lim;
+#define MIC_GAIN_Q8 1019u	/* +12 dB */
 // ---- the mic, 80 samples every 10 ms ----
 #define MQ 1024
 static int16_t micq[MQ];
@@ -849,7 +892,7 @@ int dmr_tx(int on, uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t 
 		ambe_decode(silence, silence_bits);
 		tx_lc[3] = (uint8_t)(dst >> 16); tx_lc[4] = (uint8_t)(dst >> 8); tx_lc[5] = (uint8_t)dst;
 		tx_lc[6] = (uint8_t)(src >> 16); tx_lc[7] = (uint8_t)(src >> 8); tx_lc[8] = (uint8_t)src;
-		tq_head = tq_tail = 0; mic_head = mic_tail = 0;
+		tq_head = tq_tail = 0; mic_head = mic_tail = 0; miclimit_reset(&mic_lim, MIC_GAIN_Q8);
 		tx_state = T_HDR1; tx_n = 0; parity = 0; tx_want_end = 0;
 		C7(0x080) |= 1u << 4;			// mic PCM to the CPU
 		want_ts_tx = want_ts ? want_ts : 1; tx_failed = 0; wake_try = 0; data_mode = 0;
@@ -884,7 +927,14 @@ static uint16_t ip_sum(const uint8_t *p, int n, uint32_t s)
 	return (uint16_t)s;
 }
 // A UDP datagram (full IPv4 header, SAP 4) to a radio or a talk group, unconfirmed, after preamble CSBKs
+static int send_udp_pre(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, uint16_t port, const uint8_t *data, int dlen, int pre);
 static int send_udp(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, uint16_t port, const uint8_t *data, int dlen)
+{
+	return send_udp_pre(tx_hz, power, dst, group, src, port, data, dlen, 4);
+}
+// 1.7 (GitHub #75): texts and their acknowledgements go after 16 preamble CSBKs, as MOTOTRBO radios send them
+// (RadioFoundry's dmr-data.md 5.1: BrandMeister answers only packets with many; a radio saving its battery wakes on them)
+static int send_udp_pre(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t src, uint16_t port, const uint8_t *data, int dlen, int pre)
 {
 	if (!active || txing || rf.section == '-') return 0;
 	if (!tx_policy_ok(tx_hz, 1)) return 0;
@@ -912,7 +962,8 @@ static int send_udp(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t
 	memcpy(pk, ip, (size_t)n);
 	uint32_t c = crc32_dmr(pk, n + pad);
 	pk[n + pad] = (uint8_t)c; pk[n + pad + 1] = (uint8_t)(c >> 8); pk[n + pad + 2] = (uint8_t)(c >> 16); pk[n + pad + 3] = (uint8_t)(c >> 24);
-	const int pre = 4;
+	if (pre < 1) pre = 1;
+	if (pre > 16) pre = 16;
 	nb = 0; bi = 0;
 	for (int k = 0; k < pre; k++) {
 		uint8_t *b = bd[nb]; memset(b, 0, 12);
@@ -973,7 +1024,7 @@ int dmr_reply_poll(uint32_t tx_hz, int power, int allowed)
 		uint8_t a[6] = { 0x00, 0x03, 0xBF, 0x00, tms_seq, 0 }; int an = 5;
 		if (tms_hi) { a[1] = 0x04; a[4] = (uint8_t)(0x80 | tms_seq); a[5] = (uint8_t)(tms_hi << 5); an = 6; }
 		uint32_t to = tms_to; tms_to = 0;
-		return send_udp(tx_hz, power, to, 0, dmr_my_id, 4007, a, an);
+		return send_udp_pre(tx_hz, power, to, 0, dmr_my_id, 4007, a, an, 16);
 	}
 	if (!rp_type) return 0;
 	if (!allowed || now - rp_at > 2000u * TICK_MS) { rp_type = 0; return 0; }
@@ -1016,16 +1067,17 @@ int dmr_send_text(uint32_t tx_hz, int power, uint32_t dst, int group, uint32_t s
 		b[2] = 0xA0; b[3] = 0x00; b[4] = (uint8_t)(0x80 | (seq & 0x1F)); b[5] = (uint8_t)(((seq >> 5) & 3) << 5 | 0x04);
 		seq = (uint8_t)((seq + 1) & 0x7F);
 		n = 6;
-		while (text[tl] && tl < 58) { b[n++] = (uint8_t)text[tl]; b[n++] = 0; tl++; }
+		b[n++] = 0x0D; b[n++] = 0; b[n++] = 0x0A; b[n++] = 0;	// 1.7 (GitHub #75): CR LF first, as MOTOTRBO and Baofeng's own M-SMS send it
+		while (text[tl] && tl < 56) { b[n++] = (uint8_t)text[tl]; b[n++] = 0; tl++; }
 		b[0] = (uint8_t)((n - 2) >> 8); b[1] = (uint8_t)(n - 2);
-		if (!send_udp(tx_hz, power, dst, group, src, 4007, b, n)) return 0;
+		if (!send_udp_pre(tx_hz, power, dst, group, src, 4007, b, n, 16)) return 0;
 	} else {			// UTF-16 on UDP 5016: little-endian (Standard) or big-endian (ETSI)
 		while (text[tl] && tl < 60) { b[2 * tl + (f == 1)] = (uint8_t)text[tl]; b[2 * tl + (f != 1)] = 0; tl++; }
-		if (!send_udp(tx_hz, power, dst, group, src, 5016, b, 2 * tl)) return 0;
+		if (!send_udp_pre(tx_hz, power, dst, group, src, 5016, b, 2 * tl, text[0] == '#' && text[1] == 'W' ? 4 : 16)) return 0;
 	}
 	if (dmr_nmsg == DMR_NMSG) { memmove(&dmr_msgs[0], &dmr_msgs[1], sizeof dmr_msgs[0] * (DMR_NMSG - 1)); dmr_nmsg--; }
 	dmr_msg_t *m = &dmr_msgs[dmr_nmsg++];
-	m->src = src; m->dst = dst; m->group = (uint8_t)group; m->mine = 1;
+	m->src = src; m->dst = dst; m->group = (uint8_t)group; m->mine = 1; m->unread = 0; m->st = DMR_ST_SENDING; m->at = dmr_clock_min;
 	strncpy(m->text, text, sizeof m->text - 1); m->text[sizeof m->text - 1] = 0;
 	dmr_msg_seq++;
 	return 1;
@@ -1192,6 +1244,7 @@ void dmr_poll(void)
 			static uint8_t bits[49];
 			for (int i = 0; i < CODEC_FRAME; i++) pcm[i] = micq[(mic_tail + (uint32_t)i) & (MQ - 1)];
 			WX_SYNC(); mic_tail += CODEC_FRAME;
+			miclimit_block(&mic_lim, MIC_GAIN_Q8, pcm, pcm, CODEC_FRAME);
 			codec_encode(pcm, bits);
 			uint8_t *q = tq[tq_head % TQ]; memset(q, 0, 9);
 			for (int i = 0; i < 49; i++) if (bits[i]) q[i >> 3] |= (uint8_t)(0x80 >> (i & 7));

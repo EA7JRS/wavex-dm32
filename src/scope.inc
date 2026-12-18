@@ -117,7 +117,7 @@ static void scope_draw_part(int full)
 		app_title("Scope");
 		gfx_round(CARD_X, SC_Y - 4, CARD_W, WF_Y + WF_ROWS + 6 - (SC_Y - 4), 12, C_CARD, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 254, "* # knob: marker   OK: listen there", C_DIM, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "P1 P2: signals   1 3: width   5: centre", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 270, "P1 P2: signals   1 3: width   5: center", C_DIM, C_BG);
 		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "Up Dn: move   0: pause", C_DIM, C_BG);
 		scope_waterfall();
 	}

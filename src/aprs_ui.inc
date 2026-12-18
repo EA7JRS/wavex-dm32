@@ -258,7 +258,7 @@ static void aprs_info_draw(void)
 		aprs_put_qsy(t, &q); aprs_info_line(&y, "QSY", t);
 		if (q.range_km && !st->phg_km) { int u = ui_units(), km = q.range_km; p = put_s(t, "about "); p = put_u(p, (uint32_t)(u == 2 ? (km * 621 + 500) / 1000 : u == 1 ? (km * 540 + 500) / 1000 : km), 1, ' '); put_s(p, unit_dist[u]); aprs_info_line(&y, "Range", t); }
 	  } }
-	p = put_s(t, st->via[0] ? st->via : "direct"); p = put_s(p, "  "); put_s(p, st->kind == RXK_FX25 ? "FX.25" : st->kind == RXK_IL2P ? "IL2P" : st->kind == RXK_C4FM ? "C4FM" : "AX.25");
+	p = put_s(t, st->via[0] ? st->via : "direct"); p = put_s(p, "  "); put_s(p, st->kind == RXK_FX25 ? "FX.25" : st->kind == RXK_IL2P ? "IL2P" : st->kind == RXK_C4FM ? "C4FM" : st->kind == RXK_M17 ? "M17" : "AX.25");
 	aprs_info_line(&y, "Heard", t);
 	p = aprs_put_when(t, st->hour, st->minute, st->up_min); p = put_s(p, "  x"); put_u(p, st->count, 1, ' ');
 	aprs_info_line(&y, "Last", t);
@@ -289,7 +289,7 @@ static void aprs_msgs_draw(int full)
 	char t[80];
 	if (full) {
 		app_title("APRS messages");
-		gfx_text_c(&f_tiny, SAFE_W / 2, 294, "OK send  # del  * to  Up Dn: who", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 294, "OK: send  #: delete  *: to  Up Dn: who", C_DIM, C_BG);
 	}
 	gfx_fill(0, 50, SAFE_W, 204, C_BG);
 	if (!aprs_nmsgs) empty_card_at(60, IC_CHAT, C_GREEN, "No messages yet", "Messages to you and bulletins", "show here; acks go by themselves");
@@ -524,7 +524,7 @@ static void aprs_group_draw(int full)
 	gfx_fill(0, 264, SAFE_W, 50, C_BG);
 	if (aprs_emergency_on()) { p = put_s(t, "EMERGENCY ON"); if (aprs_eai_by[0]) { p = put_s(p, " by "); p = put_s(p, aprs_eai_by); } *p = 0; gfx_text_c(&f_tiny, SAFE_W / 2, 264, t, C_RED, C_BG); }
 	else { p = put_s(t, "1: \""); p = put_s(p, grp_quick[grp_q]); put_s(p, "\" to all IN  (P1 P2)"); gfx_text_c(&f_tiny, SAFE_W / 2, 264, t, C_CYAN, C_BG); }
-	gfx_text_c(&f_tiny, SAFE_W / 2, 280, "OK card  # radar  * ping  0 ping all", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 280, "OK: card  #: radar  *: ping  0: ping all", C_DIM, C_BG);
 	gfx_text_c(&f_tiny, SAFE_W / 2, 296, "Add or remove: * on a station's card", C_DIM, C_BG);
 }
 static void aprs_group_key(int k)
@@ -665,7 +665,7 @@ static void aprs_draw(void)
 		gfx_text_c(&f_big, SAFE_W / 2, 84, saved.call[0] ? t : "(none)", C_TEXT, C_CARD);
 		gfx_text_c(&f_small, SAFE_W / 2, 150, "Keys type letters like a phone:", C_DIM, C_BG);
 		gfx_text_c(&f_small, SAFE_W / 2, 172, "2 = A B C 2, press again to cycle", C_DIM, C_BG);
-		gfx_text_c(&f_small, SAFE_W / 2, 204, "Back: delete    P1/P2: SSID", C_DIM, C_BG);
+		gfx_text_c(&f_small, SAFE_W / 2, 204, "Back: delete   P1 P2: SSID", C_DIM, C_BG);
 		gfx_text_c(&f_small, SAFE_W / 2, 226, "OK: done", C_DIM, C_BG);
 		return;
 	}

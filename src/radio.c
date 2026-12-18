@@ -14,6 +14,7 @@
 #include "board.h"
 #include "settings.h"
 #include "chans.h"
+#include "chmode.h"
 #include "c7000.h"
 #include "voice.h"
 #include "p25tx.h"
@@ -23,6 +24,7 @@
 #include "codec.h"
 #include "analog.h"
 #include "dpmr.h"
+#include "dpmrtx.h"
 #include "ysf.h"
 #include "ysftx.h"
 #include "wxtext.h"
@@ -40,15 +42,16 @@
 #include "flex.h"
 static void pager_feed(const int16_t *b, int n) { if (pager_mode != 2) pocsag_samples(b, n); if (pager_mode != 1) flex_samples(b, n); }	// Settings > Pager mode picks the decoders
 #include "gps.h"
-static int c4fm_gps;			// EA7JRS: Settings > Share GPS: our position in C4FM too
+static int c4fm_gps;			// EA7JRS: Settings > Share GPS: our position in C4FM too, and in M17's LSF META (PR #113)
 #include "dmr.h"
 #include "nxdn.h"
 #include "p25.h"
+#include "port.h"
 
 // ---- WaveX's own channels (zone 0) ----
 #define W 1
 #define NW 0
-#define CH(n, hz, w) { n, hz, hz, 0, 0, 0, w, 0, 1, 1, 0, 0, 0, 0, 0, 0 }
+#define CH(n, hz, w) { n, hz, hz, 0, 0, 0, w, 0, 1, 1, 0, 0, 0, 0, 0, 0, {0}, {0}, 0 }
 static const chan_t builtin[] = {
 	CH("2M CALL", 146520000, W), CH("70CM CALL", 446000000, W), CH("APRS", 144390000, W), CH("ISS VOICE", 145800000, W),
 	CH("NOAA 1", 162550000, W), CH("NOAA 2", 162400000, W), CH("NOAA 3", 162475000, W), CH("NOAA 4", 162425000, W),
@@ -185,7 +188,7 @@ static void mem_build(void)
 		mem_slot[mem_n++] = (uint8_t)i;
 	}
 }
-static const chan_t empty_mem = { "(empty)", 146520000, 146520000, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0 };
+static const chan_t empty_mem = { "(empty)", 146520000, 146520000, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, {0}, {0}, 0 };
 // Zone 2: the repeaters, nearest first once GPS has a fix. From the website's list in the data flash (FLASH_RPT: "WXRP",
 // count, record size 32; records: rx, tx (u32 Hz), tone (u16, CTCSS 0.1 Hz or DCS 0x8000|octal), lat, lon (i32, 1e-5 deg),
 // name 13, wide) when there is one, else the built-in list (empty in the public build). The NRPT nearest are kept here.
@@ -431,6 +434,10 @@ static volatile uint8_t rpt_fail;	// a repeater didn't answer the wake-up: ui.c 
 int radio_rpt_fail_take(void) { int f = rpt_fail; rpt_fail = 0; return f; }
 static volatile uint8_t rpt_ok;		// the repeater answered the wake-up: ui.c plays the short OK beep once
 int radio_rpt_ok_take(void) { int f = rpt_ok; rpt_ok = 0; return f; }
+// 1.7 (GitHub #168: "hard to tell when I'm reaching the repeater"): through a DMR repeater, while transmitting: 1 still
+// waking it, 2 it answered (the transmission goes on through it); 0 direct, or not transmitting DMR. The home card shows it
+static uint8_t rpt_st;
+int radio_rpt_state(void) { return txing && dmr_active() ? rpt_st : 0; }
 uint32_t radio_tx_seconds(void) { return tx_ms / 1000; }
 static void remember(void)	// what the radio is on, for the next power-on
 {
@@ -461,8 +468,29 @@ void radio_chan_tg(uint32_t tg) { radio_chan_call(tg, 1); }
 int radio_chan_dmr(void) { return !vfo && zone_chan(zone, idx)->digital == 1; }
 int radio_dmr_in_use(void) { return vfo ? vfo_dmr == 1 : zone_chan(zone, idx)->digital == 1; }
 static uint32_t ch_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : ch_over_tg ? ch_over_tg : zone_chan(zone, idx)->tg; }
-static int ch_ts(void) { if (vfo) return vfo_ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
+// Quick settings (remko janse, PR #153): the timeslot and colour code of the DMR channel in use, changed for now (not
+// saved) for that one channel (zone and place); its talk group goes through ch_over_tg, as Contacts' does
+static struct { uint8_t on, ts, cc; int z, i; } ov;
+static int ov_ok(void) { return ov.on && !vfo && ov.z == zone && ov.i == (int)idx; }
+static int ch_ts(void) { if (vfo) return vfo_ts; if (ov_ok()) return ov.ts; return roam_keep ? roam_k_ts : zone_chan(zone, idx)->ts; }
+static int ch_cc(void) { if (vfo) return vfo_cc; if (ov_ok()) return ov.cc; return zone_chan(zone, idx)->cc; }
 static int ch_group(void) { if (vfo) return vfo_grp; return roam_keep ? roam_k_grp : ch_over_tg ? ch_over_grp : zone_chan(zone, idx)->group; }
+// Contacts (contacts.inc, PR #151): a contact picked for the channel in use goes through radio_chan_call above; these read it back
+int radio_dst_active(void) { return !vfo && !roam_keep && ch_over_tg; }	// on a channel, a destination from Contacts
+int radio_dst_group(void) { return ch_group(); }	// the call type PTT uses now (1 group, 0 private)
+uint32_t radio_chan_own_tg(void) { if (vfo) return vfo_tg; return roam_keep ? roam_k_tg : zone_chan(zone, idx)->tg; }	// the channel's own
+void radio_dst_set(uint32_t id, int group) { if (!vfo) roam_keep = 0; radio_chan_call(id, group); changed = 1; }
+void radio_dst_clear(void) { ch_over_tg = 0; view(); changed = 1; }
+// Quick settings (PR #153): the timeslot and colour code for now on this DMR channel; back to what the channel says
+void radio_quick_tscc(int ts, int cc)
+{
+	if (vfo) return;
+	ov.on = 1; ov.z = zone; ov.i = (int)idx; ov.ts = (uint8_t)(ts == 2 ? 2 : 1); ov.cc = (uint8_t)(cc & 15);
+	tune(); changed = 1;
+}
+void radio_quick_clear(void) { if (!ov.on && !ch_over_tg) return; ov.on = 0; ch_over_tg = 0; tune(); changed = 1; }
+int radio_quick_active(void) { return ov_ok() || radio_dst_active(); }
+uint32_t radio_quick_tg(void) { return ch_tg(); }	// the talk group this channel (or the VFO) talks to now
 
 // ---- Dual watch with side B's whole state (GitHub bugs 25 and 31, OE1PNN; Copyright (C) 2026 Manuel - EA7JRS,
 // GPL-3.0-or-later). Before, dual watch looked at B as FM without its tone: a DMR B was never heard, and with DMR (or
@@ -538,7 +566,7 @@ static void view(void)		// the home card
 	if (vfo) {
 		strcpy(rv.name, "VFO");
 		rv.hz = rx_now(); rv.ch = 0; rv.mode = vfo_ssb ? 9 : vfo_dmr == 2 ? 3 : vfo_dmr == 3 ? 2 : vfo_dmr >= 4 ? vfo_dmr : vfo_dmr ? 1 : 0;	// 7 M17, 8 D-STAR, 9 SSB
-		rv.ts = (uint8_t)vfo_ts; rv.cc = (uint8_t)vfo_cc; rv.tg = vfo_tg;
+		rv.ts = (uint8_t)vfo_ts; rv.cc = (uint8_t)vfo_cc; rv.tg = ch_tg();
 	} else {
 		const chan_t *c = zone_chan(zone, idx);
 		strcpy(rv.name, c->name[0] ? c->name : "CHANNEL");
@@ -547,7 +575,7 @@ static void view(void)		// the home card
 		int d = c->digital;
 		rv.hz = rx_now(); rv.ch = (uint16_t)(idx + 1); rv.mode = (uint8_t)(d == 2 ? 3 : d == 3 ? 2 : d >= 4 ? d : d ? 1 : 0);
 		if (!d && c->am == 2) rv.mode = 9;	// 1.1.3: an SSB channel
-		rv.ts = (uint8_t)ch_ts(); rv.cc = c->cc; rv.tg = ch_tg();
+		rv.ts = (uint8_t)ch_ts(); rv.cc = (uint8_t)ch_cc(); rv.tg = ch_tg();
 	}
 	if (rf_is_air(rv.hz)) rv.mode = 10;	// 1.4: the air band is AM in any mode: the card shows it so (not a digital mode's lines)
 	rv.tone = radio_tone();
@@ -576,7 +604,7 @@ int radio_digital(void) { return digital_now(); }	// 5 dPMR, 6 YSF, 7 M17, 8 D-S
 
 // ---- Gateways: hotspots and repeaters with Pi-Star / MMDVMHost and G4KLX's gateways (Copyright (C) 2026 Manuel -
 // EA7JRS). Settings x[28] D-STAR route (0 direct, 1 through a gateway), x[29] its module letter (0: B), x[30..37] the
-// gateway's callsign (0: yours), x[38] D-STAR "talk to" (0 CQCQCQ, 1 echo), x[39] M17 "talk to" (0 @ALL, 1 ECHO),
+// gateway's callsign (0: yours), x[38] D-STAR "talk to" (0 CQCQCQ, 1 echo), x[39] M17 "talk to" (bit 0: 0 @ALL, 1 ECHO; bits 4-7 the DMR+ gateway prefix, gw.inc),
 // x[40] YSF DG-ID sent (0 the one heard last, n + 1 DG-ID n). A command (link, unlink, info...) is a short
 // transmission with the gateway's command in place of the destination: gw_once, then back to normal ----
 static char gw_ur[9], gw_dst[10]; static uint32_t gw_tg; static int gw_once;
@@ -590,14 +618,64 @@ int radio_dstar_via(char rpt1[9], char rpt2[9])
 	rpt1[7] = (char)(saved.x[29] >= 'A' && saved.x[29] <= 'Z' ? saved.x[29] : 'B'); rpt2[7] = 'G'; rpt1[8] = rpt2[8] = 0;
 	return 1;
 }
-static const char *gw_dstar_ur(void) { return gw_once && gw_ur[0] ? gw_ur : saved.x[38] == 1 ? "       E" : "CQCQCQ"; }
-static const char *gw_m17_dst(void) { return gw_once && gw_dst[0] ? gw_dst : saved.x[39] == 1 ? "ECHO" : "@ALL"; }
+// 1.7: a channel's own UR / M17 destination (chmode.h), else the radio's (x[38], x[39])
+static const chan_t *dch(void) { return vfo ? 0 : zone_chan(zone, idx); }	// the channel's own settings (0: the VFO)
+// 1.7: the DMR ID this channel sends as: its own (Edit channel > My ID), else yours (Contacts)
+static uint32_t dmr_me(void) { const chan_t *c = dch(); uint32_t id = c && c->digital == 1 ? chm_own_id(c) : 0; return id ? id : saved.dmr_id; }
+static const char *gw_dstar_ur(void)
+{
+	if (gw_once && gw_ur[0]) return gw_ur;
+	int u = dch() ? chm_ds_ur(dch()) : DSUR_RADIO;
+	return u == DSUR_CQ ? "CQCQCQ" : u == DSUR_ECHO ? "       E" : saved.x[38] == 1 ? "       E" : "CQCQCQ";
+}
+static const char *gw_m17_dst(void)
+{
+	if (gw_once && gw_dst[0]) return gw_dst;
+	int to = dch() ? chm_m17_to(dch()) : M17TO_RADIO;
+	return to == M17TO_ALL ? "@ALL" : to == M17TO_ECHO ? "ECHO" : (saved.x[39] & 1) ? "ECHO" : "@ALL";	// (bit 0: x[39] bits 4-7 hold the DMR+ gateway prefix, gw.inc)
+}
+// 1.7: the D-STAR route a transmission takes: the channel's own (its repeater's callsign, or the radio's gateway
+// callsign, and its module; or direct), else the radio's (Reflectors > Route). 0: direct
+static int ds_route(char rpt1[9], char rpt2[9])
+{
+	const chan_t *c = dch(); int r = c ? chm_ds_route(c) : 0;
+	if (r == DS_DIRECT) return 0;
+	if (!r) return radio_dstar_via(rpt1, rpt2);
+	char cs[8]; int n = 0;
+	if (!chm_ds_rpt(c, cs)) {	// the radio's gateway callsign (x[30..37]), else yours
+		const char *g = saved.x[30] ? (const char *)&saved.x[30] : saved.call;
+		for (; n < 7 && g[n] && g[n] != ' ' && g[n] != '-'; n++) cs[n] = g[n];
+		cs[n] = 0;
+	}
+	for (n = 0; n < 7 && cs[n]; n++) rpt1[n] = rpt2[n] = cs[n];
+	for (; n < 7; n++) rpt1[n] = rpt2[n] = ' ';
+	rpt1[7] = (char)('A' + r - 1); rpt2[7] = 'G'; rpt1[8] = rpt2[8] = 0;
+	return 1;
+}
+const chan_t *radio_dch(void) { return dch(); }	// 1.7: the channel in use, for its own settings (0: the VFO)
+int radio_ds_route(char rpt1[9], char rpt2[9]) { return ds_route(rpt1, rpt2); }	// 1.7: the D-STAR route in use (the channel's, else the radio's)
+uint32_t radio_ch_tg(void) { return vfo ? 0 : ch_tg(); }
+// 1.7: what this radio sends on the channel in use (its own settings, else the radio's), for the home screen while
+// nothing is heard (it showed the last NAC / RAN / CAN heard: 000 before any)
+static int p25_tx_nac_of(const chan_t *c);
+int radio_p25_nac_now(void) { return p25_tx_nac_of(dch()); }
+int radio_nxdn_ran_now(void) { const chan_t *c = dch(); int rr = c ? chm_ran_rx(c) : -1, rt = c ? chm_ran_tx(c) : -1; return rt >= 0 ? rt : rr > 0 ? rr : saved.nxdn_ran ? saved.nxdn_ran : 1; }
+int radio_m17_can_now(void) { int can = dch() ? chm_can(dch()) : -1; return can >= 0 ? can : saved.x[120] & 15; }
+uint32_t radio_p25_tg_now(void) { uint32_t c = dch() ? ch_tg() : 0; return c ? c : p25_tx_tg; }
+uint32_t radio_p25_id_now(void) { uint32_t id = dch() && dch()->digital == 3 ? chm_own_id(dch()) : 0; return id ? id : saved.dmr_id; }
+int radio_p25_nac_own(void) { const chan_t *c = dch(); return c && (chm_nac_rx(c) >= 0 || chm_nac_tx(c) >= 0); }	// the channel sets its NAC
+int radio_dpmr_cc_now(void) { int cc = dch() ? chm_dpmr_cc(dch()) : -1; return cc >= 0 ? cc : 0; }	// 1.7: the colour code dPMR sends (the channel's own, else 0: dpmr_cfg)
 // The DG-ID sent: one typed in Tools > Reflectors while on this channel; else the YSF channel's own (its talk group
 // field, 1-99, as a DMR channel's talk group); else the one set in Reflectors; else as heard. Another channel drops the
 // typed one (tune)
 static int32_t dg_here(void) { return vfo ? -2 : zone << 16 | idx; }
-static int ch_dgid(void) { if (vfo) return -1; const chan_t *c = zone_chan(zone, idx); return c->digital == 6 && c->tg >= 1 && c->tg <= 99 ? (int)c->tg : -1; }
+static int ch_dgid(void) { if (vfo) return -1; return chm_dgid_tx(zone_chan(zone, idx)); }	// 1.7: 00 too (chmode.h)
 void radio_dgid_typed(int d) { dg_over = (uint8_t)(d < 0 ? 0 : d + 1); dg_over_at = d < 0 ? -1 : dg_here(); }
+// 1.7 (Discord: a repeater where everyone talks VW): the YSF voice sent, VW (full rate) or DN: the channel's own, else
+// the radio's (Contacts > YSF settings: saved.x[50] bit 5; bits 0-4 are Freq trim's tenths)
+int radio_ysf_vw_default(void) { return (saved.x[50] >> 5) & 1; }
+void radio_set_ysf_vw_default(int on) { saved.x[50] = (uint8_t)((saved.x[50] & ~0x20u) | (on ? 0x20u : 0)); settings_dirty(); }
+int radio_ysf_vw(void) { int v = dch() ? chm_ysf_vw(dch()) : -1; return v >= 0 ? v : radio_ysf_vw_default(); }
 int radio_dgid_sent(int *from)	// the DG-ID a YSF transmission sends now; from: 0 as heard, 1 Reflectors, 2 the channel, 3 typed here
 {
 	int c = ch_dgid(), f;
@@ -610,6 +688,105 @@ static uint8_t gw_dgid(void) { return (uint8_t)radio_dgid_sent(0); }
 // WIRES-X commands go to YSFGateway, which DGIdGateway keeps on DG-ID 0 (its DGIdGateway.ini: "this must be DGId=0 for
 // Wires-X to work"): on a channel with its own DG-ID they go with 00, the voice with the channel's
 int radio_dgid_cmd(void) { int f, d = radio_dgid_sent(&f); return f == 2 ? 0 : d; }
+// 1.7: P25 and NXDN transmit with the channel's own settings (chmode.h), else the radio's (P25 app, Contacts)
+static int p25_tx_nac_of(const chan_t *c)
+{
+	int rx = c ? chm_nac_rx(c) : -1, tx = c ? chm_nac_tx(c) : -1;
+	return tx >= 0 ? tx : rx >= 0xF7E ? 0x293 : rx >= 0 ? rx : p25_tx_nac;
+}
+static uint32_t ch_tg(void);
+static void p25_cfg(p25tx_cfg_t *c)
+{
+	const chan_t *ch = dch(); uint32_t t = ch ? ch_tg() : 0, id = ch ? chm_own_id(ch) : 0;
+	c->nac = (uint16_t)p25_tx_nac_of(ch);
+	if (gw_once && gw_tg) { c->dst = gw_tg; c->group = 1; }
+	else if (t) { c->dst = t; c->group = (uint8_t)(ch_over_tg ? ch_over_grp : ch->group); }	// (picked on the channel: as picked)
+	else { c->dst = p25_tx_tg; c->group = 1; }
+	c->src = id ? id : saved.dmr_id; c->ss = 2;
+}
+static void nxdn_cfg(nxdntx_cfg_t *c)
+{
+	const chan_t *ch = dch(); int rr = ch ? chm_ran_rx(ch) : -1, rt = ch ? chm_ran_tx(ch) : -1;
+	uint32_t t = gw_once && gw_tg ? gw_tg : ch ? ch_tg() : 0, id = ch ? chm_own_id(ch) : 0;
+	int grp = 1;
+	if (!(gw_once && gw_tg) && t && t <= 65535) grp = ch_over_tg ? ch_over_grp : ch->group;
+	if (!t || t > 65535) t = saved.nxdn_tg ? saved.nxdn_tg : 1;
+	c->src = (uint16_t)(id ? id : saved.nxdn_id ? saved.nxdn_id : 1); c->dst = (uint16_t)t; c->group = (uint8_t)grp;
+	c->ran = (uint8_t)(rt >= 0 ? rt : rr > 0 ? rr : saved.nxdn_ran ? saved.nxdn_ran : 1);
+	c->rate9600 = (uint8_t)(digital_now() == 4);
+}
+// 1.7: dPMR (ETSI TS 102 658) with the channel's own settings: this radio's ID (My ID, else yours from Contacts: its
+// last 7 digits), the ID called (Talk to, or one picked for the channel; none: the all call, as on the VFO) and the
+// colour code (the radio's: 0). IDs as chmode.h keeps them, the 7 digits a dPMR radio shows
+static uint32_t dpmr_me(const chan_t *c) { uint32_t id = c ? chm_own_id(c) : 0; return (id ? id : saved.dmr_id) % 10000000u; }
+static uint32_t dpmr_to(const chan_t *c) { uint32_t t = c ? ch_tg() : 0; return t && dpmr_id_air(t) ? t : DPMR_ALL; }
+void radio_dpmr_ids(uint32_t *me, uint32_t *to) { *me = dpmr_me(dch()); *to = dpmr_to(dch()); }
+static void dpmr_cfg(dpmrtx_cfg_t *x)
+{
+	const chan_t *c = dch(); int cc = c ? chm_dpmr_cc(c) : -1;
+	x->own = dpmr_id_air(dpmr_me(c)); x->dst = dpmr_id_air(dpmr_to(c)); x->cc = (uint8_t)(cc >= 0 ? cc : 0);
+}
+// 1.7: what a channel lets through (chmode.h): the NAC, RAN, DG-ID or CAN it listens on and, on a selective channel,
+// only its talk group, the all call, calls to this radio and its receive list. The decoders ask before each voice
+// frame (voice_gated, voice.h); a call that doesn't pass shows on the card but stays silent. The VFO lets all through
+int (*voice_gate)(void);
+static uint32_t dv_rx[CH_RXG_N]; static int dv_rx_n;	// the channel's receive list, loaded when it's tuned
+static int dv_in_list(uint32_t tg) { for (int i = 0; i < dv_rx_n; i++) if (dv_rx[i] == tg) return 1; return 0; }
+static void dv_load(void)
+{
+	const chan_t *c = dch();
+	dv_rx_n = c && c->rxg && chm_has_rxg(c->digital) ? chans_rxg(c->rxg, 0, dv_rx) : 0;
+}
+// 1 plays, 0 not for this channel (its talk group, receive list or ID), -1 sent with another code (NAC, RAN, colour
+// code, DG-ID, CAN)
+static int dv_gate_look(void)
+{
+	const chan_t *c = dch();
+	if (!c || txing) return 1;
+	switch (digital_now()) {
+	case 3: {
+		int n = chm_nac_rx(c);
+		if (n >= 0 && n < 0xF7E && p25.nac != n) return -1;
+		if (!chm_selective(c)) return 1;
+		uint32_t tg = ch_tg(), me = chm_own_id(c);
+		if (!tg) tg = p25_tx_tg;
+		if (p25.group) return p25.tg && (p25.tg == tg || p25.tg == 0xFFFF || dv_in_list(p25.tg));	// (0: not known yet)
+		return p25.dst == (me ? me : saved.dmr_id);
+	}
+	case 2: case 4: {
+		int r = chm_ran_rx(c);
+		if (r > 0 && nxdn.ran != r) return -1;
+		if (!chm_selective(c)) return 1;
+		uint32_t tg = ch_tg(), me = chm_own_id(c);
+		if (!tg || tg > 65535) tg = saved.nxdn_tg ? saved.nxdn_tg : 1;
+		if (!me) me = saved.nxdn_id ? saved.nxdn_id : 1;
+		if (nxdn.group) return nxdn.dst && (nxdn.dst == tg || nxdn.dst == 0xFFFF || dv_in_list(nxdn.dst));
+		return nxdn.dst == me;
+	}
+	case 5: {	// 1.7: dPMR: the channel's colour code (when it sets one); IDs as a dPMR radio has them (chmode.h)
+		int cc = chm_dpmr_cc(c);
+		if (cc >= 0 && dpmr.cc >= 0 && dpmr.cc != cc) return -1;
+		if (!chm_selective(c) || !dpmr.to) return 1;	// (the called ID: once both halves are in)
+		uint32_t to = dpmr_id_of_air(dpmr.to), tg = ch_tg();
+		// a call to all (format 00, or to every radio or a talk group whose digits fit ours: annex A.1.3.3), to us, to
+		// the channel's Talk to when that is a group (Call: Group), or to one on its receive list
+		return !dpmr.fmt || dpmr_id_hits(to, dpmr_me(c)) || (tg && to == tg && ch_group()) || dv_in_list(to);
+	}
+	case 6: { int d = chm_dgid_rx(c); return !d || ysf.dgid == d ? 1 : -1; }
+	case 7: return !chm_can_only(c) || m17.can == chm_can(c) ? 1 : -1;
+	}
+	return 1;
+}
+// 1.7 test2 (the owner's YSF test: DG-ID 12 and 15 seemed to hear each other): a call kept from the speaker looked like
+// one playing. Why the last look kept it, for the home card: 1 another code, 2 not for this channel
+static uint8_t gate_why;
+static int dv_gate_fn(void)
+{
+	int r = dv_gate_look();
+	gate_why = (uint8_t)(r > 0 ? 0 : r < 0 ? 1 : 2);
+	return r > 0;
+}
+int radio_gate_why(void) { return gate_why; }
 static int trunk_on, trunk_voice, trunk_heard;
 static uint32_t trunk_cc, trunk_hz, trunk_ms;
 static uint32_t trunk_sys[4]; static int trunk_nsys, trunk_cur;
@@ -755,7 +932,7 @@ static void trunk_tick(uint32_t ms)
 	}
 	trunk_ms += ms;
 	if (p25.active) { trunk_heard = 1; trunk_ms = 0; }
-	if (trunk_heard && p25.alg != 0x80) trunk_ms = 5000;	// encrypted (no P25 keys here): nothing to hear, back at once
+	if (trunk_heard && p25_encrypted()) trunk_ms = 5000;	// encrypted (no P25 keys here): nothing to hear, back at once (1.7, #178: by the link control too)
 	if (trunk_ms > (trunk_heard ? 800u : 1500u)) {	// the call ended (or never came): back to the control channel
 		trunk_voice = 0;
 		p25t.g_tail = p25t.g_head;		// grants that came meanwhile are stale
@@ -774,16 +951,29 @@ void radio_text_listen(int on)		// the Text app: WaveX texts on this frequency (
 	if (on) wxtext_init((uint8_t)((saved.dmr_id ? saved.dmr_id : board_ticks()) & 0xFF) | 1u);
 	tune();
 }
+// Chats: a DMR text to this ID (group 0) or talk group (1) on the DMR channel or VFO in use (its frequency, color
+// code and slot); the channel's own destination stays. 0 if it can't go now (why says it)
+int radio_text_send_to(const char *t, uint32_t dst, int group)
+{
+	if (txing) { why = "Still sending the last one"; return 0; }
+	if (!(digital_now() == 1 && dmr_active())) { why = "Be on a DMR channel"; return 0; }
+	if (!dmr_me()) { why = "Set your DMR ID (Contacts)"; return 0; }
+	if (!dst || dst > 0xFFFFFF) { why = "No one to send it to"; return 0; }
+	if (!dmr_send_text(radio_tx_hz(), power_now(), dst, group != 0, dmr_me(), t)) { why = "Can't send now"; return 0; }	// (1.7: the channel's own ID where it has one)
+	sms_tx = 1; txing = 1; rv.tx = 1; changed = 1;
+	return 1;
+}
+static void text_sent(int ok)		// a DMR text went out (or not): its state in the list, for Chats
+{
+	for (int i = dmr_nmsg - 1; i >= 0; i--)
+		if (dmr_msgs[i].mine && dmr_msgs[i].st == DMR_ST_SENDING) { dmr_msgs[i].st = (uint8_t)(ok ? DMR_ST_SENT : DMR_ST_FAILED); dmr_msg_seq++; break; }
+}
 int radio_text_send(const char *t)
 {
 	if (txing) return 0;
 	if (digital_now() == 1 && dmr_active()) {	// DMR: an ETSI IP text to the talk group (or the private ID)
-		if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
 		uint32_t tg = ch_tg();
-		int grp = ch_group();
-		if (!dmr_send_text(radio_tx_hz(), power_now(), tg ? tg : 9, grp, saved.dmr_id, t)) { why = "Can't send now"; return 0; }
-		sms_tx = 1; txing = 1; rv.tx = 1; changed = 1;
-		return 1;
+		return radio_text_send_to(t, tg ? tg : 9, ch_group());
 	}
 	if (!text_on) return 0;
 	return wxtext_send(t);
@@ -794,7 +984,7 @@ static uint32_t call_dst;
 void radio_call_target(uint32_t dst) { call_dst = dst; }
 static int ham_hz(uint32_t hz) { return (hz >= 144000000u && hz <= 148000000u) || (hz >= 222000000u && hz <= 225000000u) || (hz >= 420000000u && hz <= 450000000u); }	// 1.2.1: and 1.25 m
 static int gmrs_hz(uint32_t hz) { return (hz >= 462550000u && hz <= 462725000u) || (hz >= 467550000u && hz <= 467725000u); }	// 1.2.1
-int radio_call_ready(void) { return digital_now() == 1 && dmr_active() && saved.dmr_id; }
+int radio_call_ready(void) { return digital_now() == 1 && dmr_active() && dmr_me(); }
 // What sends by itself (the CW beacon, the fox) only does so on a band that is amateur in the IARU region the radio is
 // in (region.c; the interface says which: GPS, the last position, or the time zone chosen). 0: not told, any ham band
 static uint8_t tx_region;
@@ -812,9 +1002,9 @@ int radio_call_secure(void) { return crypt_tx_on() && !crypt_ham(radio_tx_hz()) 
 int radio_call_signal(uint32_t dst, char kind)
 {
 	if (txing) { why = "Busy transmitting"; return 0; }
-	if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
+	if (!dmr_me()) { why = "Set your DMR ID (Contacts)"; return 0; }
 	if (digital_now() != 1 || !dmr_active()) { why = "Calls need DMR"; return 0; }
-	dmr_set_my_id(saved.dmr_id);
+	dmr_set_my_id(dmr_me());
 	// 1.5 (GitHub #75): the radio check (P) and call alert (L) go as the standard CSBKs, which Baofeng's own firmware
 	// and the other makes answer too (and WaveX 1.5); the answers come back as dmr_ev Q / K. (WaveX 1.4.1 answered
 	// its own text form, P / Q, which is still answered here)
@@ -823,7 +1013,7 @@ int radio_call_signal(uint32_t dst, char kind)
 		sms_tx = 4; txing = 1; rv.tx = 1; changed = 1;
 		return 1;
 	}
-	if (!dmr_send_sig(radio_tx_hz(), power_now(), dst, saved.dmr_id, kind)) { why = "Can't send now"; return 0; }
+	if (!dmr_send_sig(radio_tx_hz(), power_now(), dst, dmr_me(), kind)) { why = "Can't send now"; return 0; }
 	sms_tx = 3; txing = 1; rv.tx = 1; changed = 1;
 	return 1;
 }
@@ -837,6 +1027,7 @@ int radio_power(void) { return power; }
 static void tune(void)
 {
 	if (dg_over && dg_over_at != dg_here()) dg_over = 0;	// another channel: the typed DG-ID goes
+	if (ov.on && (vfo || ov.z != zone || ov.i != (int)idx)) ov.on = 0;	// Quick settings (PR #153): left that channel
 	if (txing) return;
 	if (hot_on) {
 		tap_stop();
@@ -900,6 +1091,7 @@ static void tune(void)
 		c7_tap(1);
 		voice_init();
 		tap_mode = digital_now() == 7 ? 8 : digital_now() == 8 ? 9 : digital_now();	// (tap 7 is WaveX TEXT)
+		dv_load(); voice_gate = dv_gate_fn;	// 1.7
 		if (tap_mode == 3) p25_start(); else if (tap_mode == 5) dpmr_start(); else if (tap_mode == 6) ysf_start();
 		else if (tap_mode == 8) m17_start(); else if (tap_mode == 9) dstar_start(); else nxdn_start_rate(tap_mode == 4);
 		rf.hz = hz;
@@ -909,7 +1101,7 @@ static void tune(void)
 	tap_stop();
 	if (digital_now()) {			// DMR: the modem takes the receiver
 		uint32_t hz = rx_now();
-		int cc = vfo ? vfo_cc : zone_chan(zone, idx)->cc, ts = ch_ts();
+		int cc = ch_cc(), ts = ch_ts();
 		if (dmr_active()) dmr_stop();
 		dmr_start(hz, cc, ts);
 		{ uint32_t g[12]; int n = vfo ? 0 : zone_chan(zone, idx)->rxg ? chans_rxg(zone_chan(zone, idx)->rxg, 0, g) : 0; dmr_rx_groups(g, n); }	// 1.1.3
@@ -964,7 +1156,7 @@ void radio_step(int dir)
 	} else {
 		int n = zone_len(zone);
 		if (n < 1) return;
-		roam_keep = 0;				// EA7JRS: a channel picked by hand
+		roam_keep = 0; ch_over_tg = 0;		// EA7JRS: a channel picked by hand (and the talk group or person from Contacts with it)
 		// 1.3: past the end of a zone in channel mode: on into the next ticked zone (its first channel going up, its
 		// last going down). Alone in the ring, or not in it (a zone opened by hand), the zone goes round as before
 		if ((dir > 0 ? idx + 1 >= n : idx == 0) && ch_ring(zone)) {
@@ -1026,6 +1218,27 @@ static void cat_tick(uint32_t ms)
 	if (cat_pend && !txing) radio_cat_tune(cat_prx, cat_ptx);
 	if (cat_keep_ms && (cat_keep_ms = cat_keep_ms > ms ? cat_keep_ms - ms : 0) == 0) remember();
 }
+// The Satellites app: what the radio was on (a channel, or the VFO in DMR, FM, SSB...) kept while it follows a satellite,
+// then put back. Following one, the VFO is plain FM: left in DMR, the split made the radio take the satellite for a DMR
+// repeater, try to wake it and give "Repeater didn't answer"
+static struct { int on, vfo, zone, idx, dmr, ssb, am, rpt; uint8_t wide; uint32_t hz; int32_t offs; uint16_t tone, rtone; } sat_was;
+void radio_sat_begin(void)
+{
+	if (sat_was.on) return;
+	sat_was.on = 1; sat_was.vfo = vfo; sat_was.zone = zone; sat_was.idx = idx; sat_was.dmr = vfo_dmr; sat_was.ssb = vfo_ssb; sat_was.am = vfo_am;
+	sat_was.rpt = rpt_mode; sat_was.wide = vfo_wide; sat_was.hz = vfo_hz; sat_was.offs = vfo_offset; sat_was.tone = vfo_tone; sat_was.rtone = vfo_rtone;
+	if (scanning) radio_scan(0);
+	vfo = 1; vfo_dmr = 0; vfo_ssb = 0; vfo_am = 0; rpt_mode = 0;
+}
+void radio_sat_end(void)
+{
+	if (!sat_was.on || txing) return;
+	sat_was.on = 0;
+	vfo = sat_was.vfo; zone = sat_was.zone; idx = sat_was.idx; vfo_dmr = sat_was.dmr; vfo_ssb = sat_was.ssb; vfo_am = sat_was.am;
+	rpt_mode = sat_was.rpt; vfo_wide = sat_was.wide; vfo_hz = sat_was.hz; vfo_offset = sat_was.offs; vfo_tone = sat_was.tone; vfo_rtone = sat_was.rtone;
+	tune(); view(); changed = 1;
+}
+int radio_sat_on(void) { return sat_was.on; }
 void radio_split(uint32_t rx, uint32_t tx, uint16_t tone)	// VFO on rx, transmitting on tx (satellites)
 {
 	vfo = 1; vfo_hz = rx; vfo_offset = (int32_t)tx - (int32_t)rx; vfo_tone = tone; vfo_rtone = 0;	// (a satellite sends no tone down)
@@ -1103,14 +1316,18 @@ int radio_ptt(int down)
 		if (nx_tx == 3) { ysftx_stop(); nx_tx = 4; return 0; }
 		if (nx_tx == 5) { m17tx_stop(); nx_tx = 6; return 0; }
 		if (nx_tx == 7) { dstartx_stop(); nx_tx = 8; return 0; }
+		if (nx_tx == 9) { dpmrtx_stop(); nx_tx = 10; return 0; }	// 1.7: dPMR (the superframe, then the end frame)
 		if (nx_tx) return 0;
 		if (dmr_active()) { dmr_tx(0, 0, 0, 0, 0, 0); txing = 0; rv.tx = 0; changed = 1; return 0; }
 		if (bursting) radio_burst(0);
 		if (dtmf_ms) { c7_dtmf(0, 0); dtmf_ms = 0; }
 		if (mdc_mode & 2) mdc_send(0x00);		// MDC-1200 PTT ID at the end
 		vox_tx = 0; rv.vox = 0;
-		if (rf_tx_tail()) delay_ms(180);		// DCS turn-off code: squelch tails close cleanly (1.2.1: from the FD6818)
-		else if (roger) {			// 1.5 (Discord: quiet on the other radio): Long, Low and Melody besides the short one
+		// 1.7 (GitHub #159 BUG 02: through a repeater On wasn't heard, Long sounded short, Melody came once in ten): the
+		// beep first, then the carrier stays a while before it drops: a repeater (and its tone decoder) cuts the last
+		// part of what it hears, which was the beep. On a DCS channel the beep comes before the turn-off code (it was
+		// left out there)
+		if (roger) {			// 1.5 (Discord: quiet on the other radio): Long, Low and Melody besides the short one
 			static const uint16_t pat[4][4][2] = {
 				{ { 1600, 60 }, { 1100, 70 } },				// On: as before
 				{ { 1600, 150 }, { 1100, 200 } },			// Long
@@ -1123,6 +1340,8 @@ int radio_ptt(int down)
 			c7_tone(0);
 			c7_tone_level(0xFF);
 		}
+		if (rf_tx_tail()) delay_ms(180);		// DCS turn-off code: squelch tails close cleanly (1.2.1: from the FD6818)
+		else if (roger) delay_ms(150);		// 1.7: the beep's end through a repeater
 		rf_tx_off();
 		txing = 0; rv.tx = 0;
 		tune();
@@ -1130,7 +1349,7 @@ int radio_ptt(int down)
 	}
 	// test4: PTT pressed again while the last digital over still sends its end: a new over follows it (until now the
 	// press was lost and the radio went back to receive with PTT held)
-	if (txing && (p25_tx == 2 || nx_tx == 2 || nx_tx == 4 || nx_tx == 6 || nx_tx == 8)) { ptt_again = 1; return 1; }
+	if (txing && (p25_tx == 2 || nx_tx == 2 || nx_tx == 4 || nx_tx == 6 || nx_tx == 8 || nx_tx == 10)) { ptt_again = 1; return 1; }
 	if (txing) { if (vox_tx) { vox_tx = 0; rv.vox = 0; vox_hold = 1; changed = 1; } return 1; }	// 1.1.3: PTT takes over a VOX transmission
 	if (scanning) radio_scan(0);
 	if (busylock && (rf.open || rf.carrier)) { why = "Channel busy"; return 0; }	// 1.2.1: a carrier with another tone is busy too
@@ -1145,9 +1364,9 @@ int radio_ptt(int down)
 	if (digital_now() == 3 && trunk_on) { why = "Talking on a trunked system needs registration"; return 0; }
 	if (digital_now() && permit) permit_tone();
 	if (digital_now() == 3) {			// P25: the physical layer, voice from the IMBE encoder
-		if (!saved.dmr_id) { why = "Set your radio ID (Contacts)"; return 0; }
+		if (!saved.dmr_id && !(dch() && chm_own_id(dch()))) { why = "Set your P25 ID (Contacts)"; return 0; }	// (1.7: or the channel's own ID; Contacts > P25 settings names it so)
 		voice_stop();
-		p25tx_cfg_t c = { p25_tx_nac, gw_once && gw_tg ? (uint16_t)gw_tg : p25_tx_tg, saved.dmr_id, 1, 2 };
+		p25tx_cfg_t c; p25_cfg(&c);
 		gw_once = 0;
 		p25tx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 1800, 0x5F, p25tx_chunk, p25tx_pcm)) {
@@ -1159,14 +1378,37 @@ int radio_ptt(int down)
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 		return 1;
 	}
-	if (digital_now() == 5) { why = "dPMR: receive only"; return 0; }
+	if (digital_now() == 5) {			// 1.7: dPMR: AMBE+2 voice, the physical layer (+-1050 Hz at +-3)
+		if (!codec_ready()) { why = "No voice codec installed"; return 0; }
+		if (!dpmr_me(dch())) { why = "Set your dPMR ID (Contacts)"; return 0; }	// (or the channel's My ID; Contacts > dPMR settings names it so)
+		voice_stop();
+		dpmrtx_cfg_t c; dpmr_cfg(&c);
+		gw_once = 0;
+		dpmrtx_start(&c);
+		if (!phy_tx_begin(hz, power_now(), 1050, 0x5F, dpmrtx_chunk, dpmrtx_pcm)) {
+			why = rf_tx_why(radio_tx_hz(), digital_now());
+			tune();
+			return 0;
+		}
+		nx_tx = 9;
+		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
+		return 1;
+	}
 	if (digital_now() == 7 || digital_now() == 8) {	// M17 (Codec 2) / D-STAR (2400 MBE): our own codecs, the physical layer
 		if (!saved.call[0]) { why = "Set your callsign (APRS app)"; return 0; }
 		voice_stop();
 		char cs[12]; int i = 0; for (; i < 9 && saved.call[i]; i++) cs[i] = saved.call[i]; cs[i] = 0;
 		int m = digital_now() == 7;
-		if (m) m17tx_start(cs, gw_m17_dst(), saved.x[120] & 15);
-		else { char r1[9], r2[9]; int via = radio_dstar_via(r1, r2); dstar_tx_invert = saved.x[121] & 1; dstartx_start_via(cs, gw_dstar_ur(), via ? r1 : 0, via ? r2 : 0, "WaveX DM-32"); }
+		int can = dch() ? chm_can(dch()) : -1;	// 1.7: the channel's CAN, else the radio's
+		if (m) {
+			if (c4fm_gps && gps.fix) {	// EA7JRS (PR #113): Share GPS: the position in the LSF's META (GNSS), as OpenRTX sends it
+				m17_gnss_t g = { gps.lat_e5, gps.lon_e5, gps.alt_ok ? (int16_t)(gps.alt_dm / 10) : (int16_t)-32768, -1, -1, 2, 0 };
+				if (gps.have_course) { g.course = (int16_t)((gps.course10 + 5) / 10 % 360); g.speed_kmh = (int16_t)((gps.speed_kmh10 + 5) / 10); }
+				uint8_t meta[14]; m17_gnss_encode(meta, &g); m17tx_meta_gnss(meta);
+			}
+			m17tx_start(cs, gw_m17_dst(), (uint8_t)(can >= 0 ? can : saved.x[120] & 15));
+		}
+		else { char r1[9], r2[9]; int via = ds_route(r1, r2); dstar_tx_invert = saved.x[121] & 1; dstartx_start_via(cs, gw_dstar_ur(), via ? r1 : 0, via ? r2 : 0, "WaveX DM-32"); }
 		gw_once = 0;
 		if (!phy_tx_begin(hz, power_now(), m ? 2400 : 1200, 0x5F, m ? m17tx_chunk : dstartx_chunk, m ? m17tx_pcm : dstartx_pcm)) {
 			why = rf_tx_why(radio_tx_hz(), digital_now());
@@ -1178,12 +1420,13 @@ int radio_ptt(int down)
 		return 1;
 	}
 	if (digital_now() == 6) {			// YSF DN: AMBE+2 voice, the physical layer (C4FM wide, outer dev 2700 Hz)
-		if (!codec_ready()) { why = "No voice codec installed"; return 0; }
+		int vw = radio_ysf_vw();		// 1.7: or VW, full-rate voice (P25's encoder: no codec needed)
+		if (!vw && !codec_ready()) { why = "No voice codec installed"; return 0; }
 		if (!saved.call[0]) { why = "Set your callsign (APRS app)"; return 0; }
 		voice_stop();
 		ysftx_cfg_t c; memset(&c, 0, sizeof c);
 		for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
-		c.dgid = gw_dgid();
+		c.dgid = gw_dgid(); c.vw = (uint8_t)vw;
 		if (c4fm_gps && gps.fix) { c.gps = 1; c.lat = gps.lat_e5; c.lon = gps.lon_e5; }	// EA7JRS: Share GPS: our position in C4FM, as a Yaesu
 		ysftx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) {
@@ -1198,8 +1441,7 @@ int radio_ptt(int down)
 	if (digital_now() == 2 || digital_now() == 4) {	// NXDN: AMBE+2 voice, the physical layer
 		if (!codec_ready()) { why = "No voice codec installed"; return 0; }
 		voice_stop();
-		nxdntx_cfg_t c = { saved.nxdn_id ? saved.nxdn_id : 1, gw_once && gw_tg ? (uint16_t)gw_tg : saved.nxdn_tg ? saved.nxdn_tg : 1, 1,
-				   saved.nxdn_ran ? saved.nxdn_ran : 1, (uint8_t)(digital_now() == 4) };
+		nxdntx_cfg_t c; nxdn_cfg(&c);
 		gw_once = 0;
 		nxdntx_start(&c);
 		if (!phy_tx_begin(hz, power_now(), digital_now() == 4 ? 2400 : 1050, 0x5F, nxdntx_chunk, nxdntx_pcm)) {
@@ -1217,14 +1459,15 @@ int radio_ptt(int down)
 		if (call_dst) { tg = call_dst; grp = 0; }	// in a call: to that radio only
 		if (gw_once && gw_tg) { tg = gw_tg; grp = 0; }	// a gateway command: a private call (4000 unlinks)
 		gw_once = 0;
-		if (!saved.dmr_id) { why = "Set your DMR ID (Contacts)"; return 0; }
+		if (!dmr_me()) { why = "Set your DMR ID (Contacts)"; return 0; }
 		// Encryption to hide the meaning is not allowed on the amateur bands, nor on GMRS: clear only there. 1.2.1: GMRS
 		// too (a factory-range build could send encrypted DMR on the GMRS channels)
 		if (crypt_tx_on() && (crypt_ham(hz) || gmrs_hz(hz))) {
 			why = "No encryption on ham or GMRS"; return 0;
 		}
-		if (!dmr_tx(1, hz, power_now(), tg ? tg : 9, grp, saved.dmr_id)) { why = rf_tx_why(radio_tx_hz(), digital_now()); return 0; }
+		if (!dmr_tx(1, hz, power_now(), tg ? tg : 9, grp, dmr_me())) { why = rf_tx_why(radio_tx_hz(), digital_now()); return 0; }
 		txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
+		rpt_st = radio_tx_hz() != rx_now() && !hot_on ? 1 : 0;	// 1.7: a split channel: a repeater to wake
 		return 1;
 	}
 	if (!rf_tx_on(hz, radio_wide(), power_now(), type, (uint16_t)(type >= 2 ? (t & 0x1FF) : t))) {
@@ -1338,6 +1581,7 @@ static void scan_peek(void)
 	tap_stop();
 	if (dmr_active()) dmr_stop();
 	rf_tune(hz, 1, 0);
+	rf_peek_mute(digital_now() != 0);	// 1.7: a digital channel's carrier opens the squelch, not the speaker (it popped)
 	rf.hz = hz;
 	view();
 }
@@ -1563,7 +1807,7 @@ static int idle_extra(uint32_t dt)
 	idle_ms += dt;
 	if (look_ms < 1000) look_ms += dt;
 	if (prio_on && !vfo && radio_prio(0, 0) && !(zone == prio_z && idx == prio_i) && (prio_ms += dt) >= 2000) {
-		prio_ms = 0; prio_look = 1; rf_quick_tune(zone_chan(prio_z, prio_i)->rx); return 1;
+		prio_ms = 0; prio_look = 1; rf_quick_tune(zone_chan(prio_z, prio_i)->rx); rf_peek_mute(zone_chan(prio_z, prio_i)->digital != 0); return 1;
 	}
 	if (wxa_on && (wxa_ms += dt) >= 5000) {
 		wxa_ms = 0;
@@ -1602,7 +1846,7 @@ static void duty_roll(void)
 }
 void radio_duty_add(uint32_t ms) { duty_roll(); duty_b[duty_at % 36] += ms; }
 uint32_t radio_duty_ms(void) { duty_roll(); uint32_t s = 0; for (int i = 0; i < 36; i++) s += duty_b[i]; return s; }
-int radio_duty_ok(void) { if (radio_duty_ms() < 180000u) return 1; why = "Duty cycle: 50 % of 6 min used, waits"; return 0; }
+int radio_duty_ok(void) { if (radio_duty_ms() < 180000u) return 1; why = "Duty cycle: waiting (50% of 6 min used)"; return 0; }
 static void pump(uint32_t ms)
 {
 	// the Pager's samples come from the tap (radio_tick). 1.4: and every other tap's (P25, NXDN, dPMR, YSF, M17, D-STAR,
@@ -1614,7 +1858,8 @@ static void pump(uint32_t ms)
 	// receive under the running DMR, garbled until the frequency changed. In DMR the route is left as it is (on, from FM
 	// before, it does no harm: only turning it on did); an app that needs the FM audio (SSTV) makes the channel FM first
 	int dmr = digital_now() == 1;
-	int want = dmr ? 0 : dec_mask | (rf.hz == aprs_freq ? DEC_APRS : 0) | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
+	int want = dmr ? 0 : dec_mask | (rf.hz == aprs_freq || radio_kiss_here() ? DEC_APRS : 0)	// (EA7JRS, PR #107: and KISS on this channel)
+		 | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
 		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
 		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0);	// SAME on the NOAA channels
 	int dec_on = want != 0 && !scanning && !dual;
@@ -1660,30 +1905,49 @@ int radio_gw_send(const char *s, uint32_t n)
 	return ok;
 }
 // WIRES-X (YSF channel): a short Data FR transmission with the command; the node answers in kind (ysf.wx_*)
-int radio_ysf_wx(int cmd, uint32_t room)
+int radio_ysf_wx(int cmd, uint32_t room, const char *name)	// (EA7JRS: 4 the node's rooms, 5 a search by name; room: the first)
 {
 	static uint8_t serial;
 	if (txing) { why = "Busy transmitting"; return 0; }
 	if (digital_now() != 6) { why = "WIRES-X needs a YSF channel"; return 0; }
 	if (!saved.call[0]) { why = "Set your callsign (APRS app)"; return 0; }
-	uint8_t unit[20];
-	if (!ysftx_wx_unit(cmd, room, ++serial, unit)) { why = "Room ID: 5 digits"; return 0; }
+	uint8_t unit[60]; int len = ysftx_wx_req(cmd, room, name, ++serial, unit);
+	if (!len) { why = "Room ID: 5 digits"; return 0; }
 	ysftx_cfg_t c; memset(&c, 0, sizeof c);
 	for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
 	c.dgid = (uint8_t)radio_dgid_cmd();	// (00 on a channel with its own DG-ID: YSFGateway)
-	ysftx_wx(&c, unit);
+	ysftx_wx(&c, unit, len);
 	if (!phy_tx_begin(radio_tx_hz(), power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) { why = rf_tx_why(radio_tx_hz(), 1); tune(); return 0; }
 	nx_tx = 4;				// the burst only: it ends by itself
 	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 	return 1;
 }
 void radio_set_c4fm_gps(int on) { c4fm_gps = on != 0; }
+// EA7JRS (Copyright (C) 2026 Manuel - EA7JRS, PR #120): DTMF keys to YSFGateway on a YSF channel, as a Yaesu radio
+// sends them in DN: "A" and three digits links an FCS room (A290: FCS00290), "#" and five a room by its ID, "#" alone
+// unlinks. Sent as a short talk (no microphone) that ends by itself; with the DG-ID of commands (00 on a channel with
+// its own: YSFGateway)
+int radio_ysf_dtmf(const char *keys)
+{
+	if (txing) { why = "Busy transmitting"; return 0; }
+	if (digital_now() != 6) { why = "DTMF needs a YSF channel"; return 0; }
+	if (!saved.call[0]) { why = "Set your callsign (APRS app)"; return 0; }
+	voice_stop();
+	ysftx_cfg_t c; memset(&c, 0, sizeof c);
+	for (int i = 0; i < 10 && saved.call[i]; i++) c.call[i] = saved.call[i];
+	c.dgid = (uint8_t)radio_dgid_cmd();
+	ysftx_dtmf(&c, keys);
+	if (!phy_tx_begin(radio_tx_hz(), power_now(), 2700, 0x5F, ysftx_chunk, ysftx_pcm)) { why = rf_tx_why(radio_tx_hz(), 1); tune(); return 0; }
+	nx_tx = 3;				// as a talk; it turns to its end once the keys are out (radio_tick)
+	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
+	return 1;
+}
 int radio_share_position(void)
 {
-	if (txing || !gps.fix || !saved.dmr_id || digital_now() != 1 || !dmr_active()) return 0;
+	if (txing || !gps.fix || !dmr_me() || digital_now() != 1 || !dmr_active()) return 0;
 	uint32_t tg = call_dst ? call_dst : ch_tg();
 	if (!tg) return 0;
-	if (!dmr_send_position(radio_tx_hz(), power_now(), tg, saved.dmr_id, gps.lat_e5, gps.lon_e5)) return 0;
+	if (!dmr_send_position(radio_tx_hz(), power_now(), tg, dmr_me(), gps.lat_e5, gps.lon_e5)) return 0;
 	sms_tx = 4; txing = 1; rv.tx = 1; changed = 1;
 	return 1;
 }
@@ -1708,8 +1972,8 @@ static const char *beacon_go(void)
 	if (!saved.call[0]) return "Set your callsign first";
 	if (!gps.fix) return "No GPS fix yet";
 	if (digital_now() == 1 && dmr_active()) {	// on DMR: an LRRP report to BrandMeister's APRS gateway (310999)
-		if (!saved.dmr_id) return "Set your DMR ID (Contacts)";
-		if (!dmr_send_position(radio_tx_hz(), power_now(), 310999, saved.dmr_id, gps.lat_e5, gps.lon_e5)) return "Can't send now";
+		if (!dmr_me()) return "Set your DMR ID (Contacts)";
+		if (!dmr_send_position(radio_tx_hz(), power_now(), 310999, dmr_me(), gps.lat_e5, gps.lon_e5)) return "Can't send now";
 		sms_tx = 2; txing = 1; rv.tx = 1; changed = 1;
 		return "Position sent over DMR";
 	}
@@ -1794,6 +2058,28 @@ static void roam_tick(uint32_t ms)
 	tune(); changed = 1;
 }
 
+// EA7JRS (PR #107): Settings > Cable > KISS on: Channel. KISS then works where the radio is tuned (an FM channel or the
+// VFO): what is heard there goes to the computer, and its frames go out there, on the channel's TX frequency, when the
+// channel is clear. That is what Winlink over packet needs (Pat, Winlink Express, to an RMS gateway), or any other AX.25
+// connected-mode program. APRS (the default) keeps KISS on the APRS frequency, wherever the radio is.
+static int kiss_here;
+void radio_set_kiss_here(int on) { kiss_here = on != 0; }
+int radio_kiss_here(void) { return kiss_here && port_mode() == PORT_KISS && !digital_now(); }
+int radio_kiss_raw(const uint8_t *f, int n)
+{
+	if (txing || digital_now() || rf.open || aprs_rx_busy || scanning) return 0;
+	// (1.7: as PTT refuses them: a receive-only channel, AM or SSB receive; and the 50 % duty limit for what the
+	// radio sends without PTT, as radio_aprs_raw)
+	if (vfo ? vfo_ssb || vfo_am : !zone_chan(zone, idx)->tx || zone_chan(zone, idx)->am) return 0;
+	if (!radio_duty_ok()) return 0;
+	if (!rf_tx_on(radio_tx_hz(), radio_wide(), power_now(), 0, 0)) return 0;
+	delay_ms(150);
+	int ok = aprs_send_raw(f, n);
+	delay_ms(30);
+	rf_tx_off();
+	tune();
+	return ok;
+}
 int radio_aprs_raw(const uint8_t *f, int n)	// a frame on the APRS frequency: KISS from the PC, and (APRS+) the APRS app's
 {
 	if (txing || digital_now() || ((rf.open || aprs_rx_busy) && rf.hz == aprs_freq)) return 0;
@@ -1817,7 +2103,7 @@ static int scan_digital(uint32_t ms, int call_on)
 	if (!scanning || !scan_heard) return 0;
 	// 1.5 (Discord, Lucas): an encrypted P25 call (no keys here: muted, nothing to hear) doesn't hold the scan. The
 	// channel is looked at again on the next pass (the decoder starts over there): the next call may be in the clear
-	int enc = tap_mode == 3 && p25.alg != 0x80;
+	int enc = tap_mode == 3 && p25_encrypted();
 	if (call_on) scan_ms = 0; else scan_ms += ms;
 	scan_on_ms += ms;
 	if (!enc && scan_ms < 3000 && !(scan_mode == 1 && scan_on_ms >= 5000)) return 0;
@@ -1837,7 +2123,7 @@ static void b_look(void)
 	uint32_t hz = side_rx(&sb);
 	tap_stop(); if (dmr_active()) dmr_stop();
 	rf_ssb(0); rf_am(side_mode(&sb) == 10);
-	if (side_digital(&sb)) rf_tune(hz, 1, 0);
+	if (side_digital(&sb)) { rf_tune(hz, 1, 0); rf_peek_mute(1); }	// 1.7: a digital B is looked at silently (it buzzed as FM)
 	else tune_to(hz, side_ch(&sb) ? side_ch(&sb)->wide : sb.wide, side_rtone(&sb));
 	rf.hz = hz; b_peek = 1; dual_ms = 0;
 }
@@ -1859,7 +2145,12 @@ static void dual_tick(uint32_t dt, int busy)	// busy: the side on the receiver h
 	if (b_peek) {
 		dual_ms += dt;
 		if (rf.open && !(side_digital(&sb) && b_dry)) { b_enter(); changed = 1; return; }
-		if (dual_ms >= 60) { b_peek = 0; dual_ms = 0; tune(); }	// back to the side in use
+		// 1.7 (GitHub #159 BUG 03: a repeater watched as side B was often not heard): a tone or code takes 0.3-0.5 s
+		// to be found, and the look lasted 60 ms, so a B that listens for one was entered only by luck. While B's
+		// carrier is there and its tone or code is still being read, the look goes on (to 0.4 s, a code 0.6 s)
+		uint16_t bt = side_digital(&sb) ? 0 : side_rtone(&sb);
+		uint32_t need = rf.carrier && bt ? (bt & 0x8000 ? 600u : 400u) : 60u;
+		if (dual_ms >= need) { b_peek = 0; dual_ms = 0; tune(); }	// back to the side in use
 		return;
 	}
 	if (busy) { dual_ms = 0; return; }
@@ -1928,12 +2219,13 @@ void radio_tick(uint32_t ms)
 		rf_quick_tune(scope_hz(scope_i));
 		return;
 	}
-	if (nx_tx) {				// NXDN (1 talking, 2 ending) or YSF (3, 4) transmit: as P25's below
-		int y = nx_tx >= 3, talking = nx_tx == 1 || nx_tx == 3 || nx_tx == 5 || nx_tx == 7;
-		if (nx_tx >= 7) dstartx_poll(); else if (nx_tx >= 5) m17tx_poll(); else if (y) ysftx_poll(); else nxdntx_poll();
+	if (nx_tx) {				// NXDN (1 talking, 2 ending) or YSF (3, 4) transmit: as P25's below (1.7: dPMR 9, 10)
+		if (nx_tx == 3 && ysftx_dtmf_done()) nx_tx = 4;	// EA7JRS: DTMF keys to the gateway: they are out
+		int y = nx_tx >= 3, talking = nx_tx == 1 || nx_tx == 3 || nx_tx == 5 || nx_tx == 7 || nx_tx == 9;
+		if (nx_tx >= 9) dpmrtx_poll(); else if (nx_tx >= 7) dstartx_poll(); else if (nx_tx >= 5) m17tx_poll(); else if (y) ysftx_poll(); else nxdntx_poll();
 		phy_poll();
 		tx_ms += ms;
-		if (talking && tot_s && tx_ms >= tot_s * 1000) { if (nx_tx >= 7) dstartx_stop(); else if (nx_tx >= 5) m17tx_stop(); else if (y) ysftx_stop(); else nxdntx_stop(); nx_tx++; talking = 0; why = "Transmit timeout"; changed = 1; }
+		if (talking && tot_s && tx_ms >= tot_s * 1000) { if (nx_tx >= 9) dpmrtx_stop(); else if (nx_tx >= 7) dstartx_stop(); else if (nx_tx >= 5) m17tx_stop(); else if (y) ysftx_stop(); else nxdntx_stop(); nx_tx++; talking = 0; why = "Transmit timeout"; changed = 1; }
 		static uint32_t nx_end;
 		if (!talking) nx_end += ms;
 		if ((!talking && (!phy_busy() || nx_end > 3000)) || (talking && !phy_busy())) {
@@ -1969,7 +2261,7 @@ void radio_tick(uint32_t ms)
 		} else if (p25_tx == 1 && !phy_busy()) {	// the watchdog stopped it
 			// test4: PTT is still held: key up again (a new header, the voice goes on after a short gap), up to three
 			// times in an over; only then give up with the message
-			p25tx_cfg_t c = { p25_tx_nac, p25_tx_tg, saved.dmr_id, 1, 2 };
+			p25tx_cfg_t c; p25_cfg(&c);
 			if (p25_rekeys < 3) {
 				p25_rekeys++;
 				p25tx_start(&c);
@@ -2010,7 +2302,22 @@ void radio_tick(uint32_t ms)
 				}
 			}
 		}
-		else if (tap_mode == 8) { if (n) m17_samples(buf, n); m17_poll(); on = m17.active; }
+		else if (tap_mode == 8) {
+			if (n) m17_samples(buf, n);
+			m17_poll(); on = m17.active;
+			// EA7JRS: an M17 radio's GNSS position (the LSF's META): to the APRS list and the group watch, once per
+			// transmission or every 20 s
+			static uint32_t m17_seen, m17_age = 99999; static char m17_who[10];
+			if (m17_age < 99999) m17_age += ms;
+			if (m17.gps_seq != m17_seen && m17.src[0] && m17.src[0] != '#') {
+				m17_seen = m17.gps_seq;
+				if (strcmp(m17_who, m17.src) || m17_age >= 20000) {
+					strcpy(m17_who, m17.src); m17_age = 0;
+					const m17_gnss_t *g = &m17.gps;
+					aprs_heard_m17(m17.src, g->lat_e5, g->lon_e5, g->type, g->course, g->speed_kmh, g->alt_m, m17_meta_text());
+				}
+			}
+		}
 		else if (tap_mode == 9) { if (n) dstar_samples(buf, n); dstar_poll(); on = dstar.active; }
 		else if (tap_mode == 10) {	// the Pager: POCSAG and FLEX on the same flat audio (Settings > Pager mode picks)
 			if (n) pager_feed(buf, n);
@@ -2051,23 +2358,24 @@ void radio_tick(uint32_t ms)
 			if (dmr_tx_failed()) rpt_fail = 1;
 			if (dmr_tx_failed() && roam_on && !vfo) { roam_bad_add(zone_chan(zone, idx)->rx); radio_roam_now(); }	// EA7JRS: left out for 5 min
 			why = dmr_tx_failed() == 2 ? "Repeater lost" : dmr_tx_failed() ? "Repeater didn't answer" : sms_tx == 2 ? "Position sent" : sms_tx == 4 ? "" : sms_tx == 3 ? "Call update sent" : sms_tx ? "Message sent" : "Transmission ended";
+			if (sms_tx == 1) text_sent(!dmr_tx_failed());
 			sms_tx = 0;
 			return;
 		}
-		if (txing && dmr_tx_woke_take()) { why = "Repeater OK"; rpt_ok = 1; changed = 1; }
+		if (txing && dmr_tx_woke_take()) { why = "Repeater OK"; rpt_ok = 1; changed = 1; if (rpt_st) rpt_st = 2; }
 		if (txing) { tx_ms += ms; if (tot_s && tx_ms >= tot_s * 1000) { radio_ptt(0); why = "Transmit timeout"; changed = 1; } return; }
 		// 1.5 (GitHub #75): an answer owed to a stock radio (private call request, radio check, call alert, a confirmed
 		// text): only with Settings > DMR replies on, on a channel that transmits, not as the cable's hotspot or scanning
-		dmr_set_my_id(saved.dmr_id);
+		dmr_set_my_id(dmr_me());
 		{
-			int may = dmr_replies && saved.dmr_id && !hot_on && !t3_on && !scanning && (vfo || zone_chan(zone, idx)->tx);
+			int may = dmr_replies && dmr_me() && !hot_on && !t3_on && !scanning && (vfo || zone_chan(zone, idx)->tx);
 			if (dmr_reply_poll(radio_tx_hz(), power_now(), may)) { sms_tx = 4; txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1; return; }
 		}
 		if (t3_on) {
 			static uint32_t terms; uint32_t hz; int ts;
 			int ended = dmr_stats.terms != terms; terms = dmr_stats.terms;
 			if (t3_poll(ms, dmr_call.active, ended, &hz, &ts)) {
-				int cc = vfo ? vfo_cc : zone_chan(zone, idx)->cc;
+				int cc = ch_cc();
 				dmr_stop(); dmr_start(hz, cc, ts); dmr_set_repeater(0); rf.hz = hz; changed = 1;
 			}
 		} else if ((roam_on || roam_force) && !vfo && !hot_on) roam_tick(ms);
@@ -2140,7 +2448,7 @@ void radio_tick(uint32_t ms)
 		}
 		scan_ms += dt;
 		if (prio_on && !vfo && !scan_heard && radio_prio(0, 0) && (prio_ms += dt) >= 2000) {	// a look at the priority channel
-			prio_ms = 0; rf_quick_tune(zone_chan(prio_z, prio_i)->rx); delay_ms(25); rf_poll(rv.sq);
+			prio_ms = 0; rf_quick_tune(zone_chan(prio_z, prio_i)->rx); rf_peek_mute(zone_chan(prio_z, prio_i)->digital != 0); delay_ms(25); rf_poll(rv.sq);
 			if (rf.open) { zone = prio_z; idx = prio_i; scan_peek(); scan_heard = 1; scan_on_ms = 0; scan_dbm = rf.dbm - 12; tune(); why = "Priority channel"; changed = 1; return; }
 			scan_peek();
 		}

@@ -6,19 +6,24 @@
 // The MESSAGES tile first lists Inbox, APRS messages, Pager and Text; Back from them comes back to it.
 
 static int inb_view = -1;		// the message shown whole, or -1 the list
+static uint32_t inbox_drawn_seq;	// inbox_seq when MESSAGES or the Inbox was drawn (the tick draws them again only for a new one)
 static uint8_t msg_from;		// an app opened from MESSAGES: Back goes back there
-static const struct { const char *name, *what; uint8_t app; } msg_apps[4] = {
+#define NMSGAPPS 5
+static const struct { const char *name, *what; uint8_t app; } msg_apps[NMSGAPPS] = {
+	{ "Chats", "DMR, by person or talk group", A_CHATS },
 	{ "Inbox", "Everything received, newest first", A_INBOX }, { "APRS messages", "To you, and bulletins", A_APRS },
 	{ "Pager", "POCSAG and FLEX pages", A_PAGER }, { "Text", "DMR and WaveX texts", A_TEXT } };
 static void msg_row(int i, char *a, char *b)
 {
 	char *p = put_s(a, msg_apps[i].name); put_s(b, ">");
-	if (i == 0 && inbox_unread()) { p = put_s(p, "  ("); p = put_u(p, (uint32_t)inbox_unread(), 1, ' '); put_s(p, " new)"); }
+	int u = msg_apps[i].app == A_INBOX ? inbox_unread() : msg_apps[i].app == A_CHATS ? chats_unread() : 0;
+	if (u) { p = put_s(p, "  ("); p = put_u(p, (uint32_t)u, 1, ' '); put_s(p, " new)"); }
 }
 static void msgs_draw(void)
 {
-	if (lst_row != msg_row || lst_n != 4) list_set(4, 0, msg_row);
-	list_draw("Messages", msg_apps[lst_i < 4 ? lst_i : 0].what);
+	inbox_drawn_seq = inbox_seq;
+	if (lst_row != msg_row || lst_n != NMSGAPPS) list_set(NMSGAPPS, 0, msg_row);
+	list_draw("Messages", msg_apps[lst_i < NMSGAPPS ? lst_i : 0].what);
 }
 static void aprs_open_msgs(void) { aprs_v = AV_MSGS; aprs_msgs_draw(1); }
 static int inb_wrap(const char *s, char out[4][56])	// word wrap for the small font, 188 pixels, up to 4 lines
@@ -54,7 +59,7 @@ static char *inb_put_from(char *p, const inbox_t *m, int full)	// full: the mess
 static void inb_row(int i, char *a, char *b)	// 1.6: who, then the message on two lines (tall rows); its kind and time on the right
 {
 	char *p = inb_put_from(a, &inbox[i], 0); *p++ = '\n'; put_s(p, inbox[i].text);
-	p = put_s(b, inbox_type_name(inbox[i].type)); p = put_s(p, " "); p = put_u(p, inbox[i].hour, 2, '0'); *p++ = ':'; put_u(p, inbox[i].minute, 2, '0');
+	p = put_s(b, inbox_type_name(inbox[i].type)); p = put_s(p, " "); put_hm(p, inbox[i].hour, inbox[i].minute);	// 1.7: 12 or 24 h as the clock
 }
 static void inb_list(void)
 {
@@ -65,6 +70,7 @@ static void inb_list(void)
 static void inbox_draw(int full)
 {
 	char t[80], *p;
+	inbox_drawn_seq = inbox_seq;
 	if (inb_view >= 0 && inb_view < ninbox) {
 		const inbox_t *m = &inbox[inb_view];
 		inbox_read(inb_view);
@@ -72,7 +78,7 @@ static void inbox_draw(int full)
 		gfx_fill(0, 50, SAFE_W, 230, C_BG);
 		gfx_round(CARD_X, 52, CARD_W, 190, 14, C_CARD, C_BG);
 		{ char fr[40]; inb_put_from(fr, m, 1); text_fit(&f_med, 16, 62, fr, C_CYAN, C_CARD, 146); }	// (1.6: clear of the time on the right)
-		p = put_u(t, m->hour, 2, '0'); *p++ = ':'; p = put_u(p, m->minute, 2, '0'); *p = 0;
+		put_hm(t, m->hour, m->minute);	// 1.7: as the clock
 		gfx_text_r(&f_small, 204, 66, t, C_DIM, C_CARD);
 		char ln[4][56]; int n = inb_wrap(m->text, ln);
 		for (int k = 0; k < n; k++) gfx_text(&f_small, 16, 100 + 26 * k, ln[k], C_TEXT, C_CARD);
@@ -91,7 +97,7 @@ static void inbox_draw(int full)
 	inb_list();
 	int u = inbox_unread();
 	p = put_s(t, "Inbox"); if (u) { p = put_s(p, "  "); p = put_u(p, (uint32_t)u, 1, ' '); put_s(p, " new"); }
-	if (full) gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG);
+	if (full && !redraw_soft) gfx_fill(0, 0, SAFE_W, SAFE_H, C_BG);
 	list_draw(t, "OK: the whole message");	// 1.6: each row shows its kind and time
 	(void)full;
 }
@@ -100,16 +106,17 @@ static void inbox_key(int k)
 	if (inb_view >= 0) {
 		if (k == K_UP || k == K_DOWN) { int n = inb_view + (k == K_DOWN ? 1 : -1); if (n >= 0 && n < ninbox) { inb_view = n; inbox_draw(1); } return; }
 		if (k == K_HASH) {
-			int ty = inbox[inb_view].type; inb_view = -1;
+			int ty = inbox[inb_view].type, was = inb_view; inb_view = -1;
 			if (ty == IN_APRS) { open_app(A_APRS); msg_from = 1; aprs_open_msgs(); }
 			else if (ty == IN_POCSAG || ty == IN_FLEX) { open_app(A_PAGER); msg_from = 1; }
-			else if (ty == IN_DMR || ty == IN_WAVEX) { open_app(A_TEXT); msg_from = 1; }
+			else if (ty == IN_DMR) { chats_open_dmr(inbox[was].from, inbox[was].text); msg_from = 1; }	// its chat (chats.inc)
+			else if (ty == IN_WAVEX) { open_app(A_TEXT); msg_from = 1; }
 			else { screen = S_HOME; home_draw(); }
 		}
 		return;
 	}
 	if (!ninbox) return;
-	if (k == K_UP || k == K_DOWN) { list_key(k); inbox_draw(1); return; }
+	if (k == K_UP || k == K_DOWN) { list_key(k); return; }	// (list_key draws the rows it changes: no blink)
 	if (k == K_OK) { inb_view = lst_i; inbox_draw(1); }
 }
 static void msgs_open(int i)
@@ -121,7 +128,7 @@ static void msgs_open(int i)
 }
 static void msgs_back(int app)	// back to MESSAGES, on that app's row
 {
-	int i = 0; while (i < 3 && msg_apps[i].app != app) i++;
-	open_app(A_MSGS); list_set(4, i, msg_row); msgs_draw();
+	int i = 0; while (i < NMSGAPPS - 1 && msg_apps[i].app != app) i++;
+	open_app(A_MSGS); list_set(NMSGAPPS, i, msg_row); msgs_draw();
 }
 static int inbox_back(void) { if (inb_view < 0) return 0; inb_view = -1; lst_row = 0; inbox_draw(1); return 1; }
