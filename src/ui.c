@@ -1848,7 +1848,9 @@ static void text_key(int k)
 	}
 	tx_tapkey = -1;
 	if (k == K_P1 || k == K_P2) {		// quick texts, one after another
-		static const char *const quick[] = { "OK", "YES", "NO", "ON MY WAY", "CALL ME", "WHERE ARE YOU?", "BE RIGHT BACK", "ALL GOOD", "73" };
+		// EA7JRS: the common replies, plus ham standard messages (Q codes) like the FT5D's GM set
+		static const char *const quick[] = { "OK", "YES", "NO", "73", "ON MY WAY", "CALL ME", "WHERE ARE YOU?", "BE RIGHT BACK", "ALL GOOD",
+			"QRZ?", "QRL?", "QSY", "QRX", "QRT", "QRV", "THANKS", "URGENT" };
 		static int qi = -1; int nq = (int)(sizeof quick / sizeof quick[0]);
 		qi = k == K_P2 ? (qi + 1) % nq : (qi + nq - 1) % nq;
 		strcpy(tx_comp, quick[qi]); tx_clen = (int)strlen(tx_comp);
