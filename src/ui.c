@@ -4515,16 +4515,27 @@ static void home_live(void);
 // PTT latch (Settings): one press starts, the next stops; only with a TX limit set, so it never talks for ever
 static int latch_on(void) { return settings[SET_LATCH].v && settings[SET_TOT].v; }
 static uint8_t cw_hang; static uint32_t cw_hang_ms;	// EA7JRS: CW, the carrier kept up between elements
+// The first element whole: the transmitter takes cw_late ms to come up, which that element lost at its start (a short
+// dit came out clipped); its end now waits as long (cw_off: the key is up, the carrier is let go in ui_tick). The
+// elements that follow, while the carrier stays up, start at once
+static uint8_t cw_late, cw_off;
 void ui_ptt(int down)
 {
 	if (down) radio_wake();
 	if (screen == S_PIN && !pin_new) return;		// locked until the PIN
 	if (radio_cw()) {			// EA7JRS: Mode CW: PTT is a straight key; the carrier stays up 0.8 s after the last element (semi break-in)
 		if (down) {
-			if (!rv.tx) { if (fm_on) fm_toggle(); scope_off_for_tx(); if (!radio_ptt(1)) { toast(radio_tx_why()); return; } }
+			if (cw_off) cw_off = cw_late = 0;
+			if (!rv.tx) {
+				if (fm_on) fm_toggle();
+				scope_off_for_tx();
+				uint32_t t0 = millis();
+				if (!radio_ptt(1)) { toast(radio_tx_why()); return; }
+				t0 = millis() - t0; cw_late = (uint8_t)(t0 > 120 ? 120 : t0);
+				if (screen == S_HOME) { home_live(); home_side_b(); }	// (once, as it starts: not at every element)
+			}
 			radio_cw_key(1); cw_hang = 0;
-			if (screen == S_HOME) { home_live(); home_side_b(); }
-		} else if (rv.tx) { radio_cw_key(0); cw_hang = 1; cw_hang_ms = 0; }
+		} else if (rv.tx) { if (cw_late) cw_off = 1; else { radio_cw_key(0); cw_hang = 1; cw_hang_ms = 0; } }
 		return;
 	}
 	if (latch_on()) { if (!down) return; down = !rv.tx; }
@@ -4973,6 +4984,7 @@ void ui_tick(uint32_t ms)
 	tx_tap_ms += ms;
 	if (nument_want && screen == S_SETTINGS) { int w = nument_want; nument_want = 0; nument_open(w); }
 	{ static uint8_t once; if (!once) { once = 1; if (saved.x[136] == 1) radio_dual(1); } }	// 1.3: dual watch as it was at power-off
+	if (cw_off) { if (cw_late > ms) cw_late -= (uint8_t)ms; else { cw_late = 0; cw_off = 0; if (rv.tx) { radio_cw_key(0); cw_hang = 1; cw_hang_ms = 0; } } }	// (the first element's end)
 	if (cw_hang && rv.tx && (cw_hang_ms += ms) >= 800) { cw_hang = 0; radio_ptt(0); if (screen == S_HOME) { home_live(); home_side_b(); } }	// EA7JRS: CW: back to receive
 	if (cw_hang && !rv.tx) cw_hang = 0;
 	{ static uint32_t cw_seq; if (screen == S_HOME && rv.mode == 11 && an_heard.seq != cw_seq) { cw_seq = an_heard.seq; home_side_b(); home_info(); } }	// EA7JRS: CW text as it comes
