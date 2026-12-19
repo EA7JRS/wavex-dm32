@@ -29,6 +29,8 @@ void rf_poll(int sq);			// the signal, the squelch, the speaker (every 20 ms)
 void rf_mute(int m);
 void rf_peek_mute(int on);	// 1.7: a look at a digital channel on FM (scan, dual watch): the squelch works, the speaker stays off
 void rf_decode(int on);			// audio to the HR_C7000 for the APRS / pager decoders			// hold the speaker off (broadcast FM, scope)
+void rf_dsp(int on);			// EA7JRS: Analog DSP: on the decoders' route the HR_C7000 stays quiet (the processor plays)
+int rf_dsp_on(void);
 int rf_level(void);			// one signal reading in dBm
 int rf_quiet_dbm(void);			// 1.1.3: the quiet-channel reading at this frequency (0: not read yet)
 void rf_quick_tune(uint32_t hz);	// retune for a scope sample

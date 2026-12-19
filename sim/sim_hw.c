@@ -297,6 +297,8 @@ void dpmrtx_stop(void) { sim_tx = 0; } int dpmrtx_chunk(uint8_t o[36]) { return 
 void nxdn_start_rate(int r) {}
 void c7_dtmf(uint16_t l, uint16_t h) {} void c7_mic_pcm(int on) {}
 void voice_out(const int16_t *p) {}
+void voice_feed(const int16_t *p, int n) { (void)p; (void)n; } void voice_feed_reset(void) {}
+void rf_dsp(int on) { (void)on; } int rf_dsp_on(void) { return 0; }
 int voice_room(void) { return 1; }
 void voice_idle_check(void) {}
 void voice_agc(int on) { (void)on; }

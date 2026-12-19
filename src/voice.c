@@ -82,3 +82,15 @@ void voice_out(const int16_t *pcm)
 }
 void voice_idle_check(void) { if (playing && head - tail < 32 && board_ticks() - last_t > 200u * 84000u) on(0); }
 void voice_stop(void) { on(0); }
+
+// EA7JRS: analog receive audio through the processor (adsp.c), any length, out by the digital-voice path
+static int16_t feed[160]; static int feed_n;
+void voice_feed(const int16_t *x, int n)
+{
+	while (n > 0) {
+		int k = 160 - feed_n < n ? 160 - feed_n : n;
+		memcpy(feed + feed_n, x, (size_t)k * 2); feed_n += k; x += k; n -= k;
+		if (feed_n == 160) { feed_n = 0; if (voice_room()) voice_out(feed); }
+	}
+}
+void voice_feed_reset(void) { feed_n = 0; }

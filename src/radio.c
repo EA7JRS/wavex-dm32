@@ -7,6 +7,7 @@
 #include "dstar.h"
 #include "t3.h"
 #include "rf.h"
+#include "adsp.h"	// EA7JRS: Analog DSP
 #include "iddb.h"
 #include "flash.h"
 #include "ui.h"
@@ -1861,7 +1862,8 @@ static void pump(uint32_t ms)
 	int want = dmr ? 0 : dec_mask | (rf.hz == aprs_freq || radio_kiss_here() ? DEC_APRS : 0)	// (EA7JRS, PR #107: and KISS on this channel)
 		 | (text_on == 2 && !digital_now() ? DEC_TEXT : 0)	// 1.2: Text alerts from the normal FM audio
 		 | (net_audio_on() && !digital_now() ? DEC_AUDIO : 0)	// someone listens on the computer
-		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0);	// SAME on the NOAA channels
+		 | (noaa_ch(rf.hz) && !digital_now() ? DEC_SAME : 0)	// SAME on the NOAA channels
+		 | (adsp_mode() && !digital_now() ? DEC_DSP : 0);	// EA7JRS: Analog DSP
 	int dec_on = want != 0 && !scanning && !dual;
 	static uint32_t no_carrier_ms;		// (a packet the decoder couldn't read is over when the carrier is)
 	if (rf.carrier) no_carrier_ms = 0; else if (no_carrier_ms < 60000) no_carrier_ms += ms;
@@ -1874,6 +1876,13 @@ static void pump(uint32_t ms)
 		if ((want & DEC_TEXT) && wxtext_poll(ms, rf.open && !ht)) { text_send_now(); return; }
 	}
 	if (!dmr) rf_decode(dec_on);
+	rf_dsp(dec_on && (want & DEC_DSP));		// EA7JRS: the HR_C7000 quiet, the processor plays
+	if (want & DEC_DSP) {
+		static uint8_t dsp_was_open;
+		if (!rf.open && dsp_was_open) { voice_stop(); voice_feed_reset(); }	// the squelch shut: what was queued goes
+		if (rf.open && !dsp_was_open) adsp_reset();				// a new signal
+		dsp_was_open = (uint8_t)rf.open;
+	}
 	if (!want) return;
 	static int16_t buf[256];
 	for (int k = 0; k < 4; k++) {		// 1.4: every half waiting (the interrupt takes them: c7000.c)
@@ -1883,6 +1892,11 @@ static void pump(uint32_t ms)
 	if (want & DEC_PAGER) pager_feed(buf, n);
 	if (want & DEC_SSTV) sstv_samples(buf, n);
 	if ((want & DEC_AUDIO) && rf.open) net_audio(buf, n);	// only while the squelch is open
+	if ((want & DEC_DSP) && rf.open && dec_on) {		// EA7JRS: Analog DSP, in place, out by the voice path
+		static int16_t d[256]; memcpy(d, buf, (size_t)n * 2);
+		int dm = ((vfo && vfo_ssb) || (!vfo && zone_chan(zone, idx)->am == 2)) ? 2 : ((vfo && vfo_am) || rf.am) ? (step_hz == 8333u ? 4 : 3) : 0;
+		adsp_run(d, n, dm); voice_feed(d, n);
+	}
 	if (want & DEC_SIG) an_samples(buf, n);
 	if (want & DEC_SAME) same_samples(buf, n);
 	if (want & DEC_TEXT) wxtext_samples_hp(buf, n);

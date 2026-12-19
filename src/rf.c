@@ -213,19 +213,22 @@ static void pa_safe(void)
 // Decoders (APRS, pager) need the FD6818's audio on the HR_C7000's input all the time: then the speaker plays it
 // through the HR_C7000 (its FM playback) instead of straight from the FD6818
 static int decode_route;
+static uint8_t dsp_route;	// EA7JRS: Analog DSP on the decoders' route (the HR_C7000 plays the processed audio)
 // 1.1.3: VOX listening: the mic stays on the HR_C7000's codec (PTB14 = 0) while the speaker is off, so vox_samples()
 // hears the mic. With PTB14 = 1 (the mic on the FD6818's analog path, as an idle receiver had it) the codec heard no mic,
 // and VOX keyed on whatever the floating input read: on the newer radios it keyed after a PTT tap and never let go.
 // 1.5: no longer used (rf_vox_listen isn't called): VOX reads the mic level on ADC channel 1 as the factory does, with
 // the mic where an idle receiver has it
 static int vox_route;
+void rf_dsp(int on) { if (on == dsp_route) return; dsp_route = (uint8_t)(on != 0); if (decode_route && open_now) c7_play(!on); }	// EA7JRS
+int rf_dsp_on(void) { return dsp_route && decode_route; }
 static void speaker(int on)	// the receiver's audio to the speaker, amplifier on
 {
 	if (!on) pin_out(PIN_AMP, 0);	// amplifier first, so the switch doesn't click
 	if (decode_route) {
 		pin_out(PIN_SPK_SRC, 0);
 		pin_out(PIN_AUDIO_SEL, 1);
-		c7_play(on);
+		c7_play(on && !dsp_route);
 		if (section == 'B') fd_wr(0x28, 0x0B40);
 	} else {
 		pin_out(PIN_SPK_SRC, on);
