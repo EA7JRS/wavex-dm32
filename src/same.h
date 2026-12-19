@@ -23,6 +23,7 @@ int same_eom(void);			// 1: an end of message (NNNN) heard, once
 void same_reset(void);
 
 int same_parse(const char *h, same_msg_t *m);	// a header's text to its fields; 0 not a header
+const char *same_event_kind(const char *ev);	// an unknown code's kind by its third letter: "Warning"...; 0 none
 const char *same_event_name(const char *ev);	// "Tornado Warning"; 0 not known
 int same_event_level(const char *ev);		// 3 extreme .. 0 a test or information
 const char *same_org_name(const char *org);	// "National Weather Service"

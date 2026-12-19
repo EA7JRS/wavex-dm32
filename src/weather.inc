@@ -29,6 +29,14 @@ static int sc_seg_of(int d)	// the home S-meter's segment of a level (S9 = -93 d
 static color_t wx_level_col(int lv) { return lv >= 3 ? C_RED : lv == 2 ? C_ORANGE : lv == 1 ? RGB(0xF2, 0xDE, 0x3E) : C_DIM; }
 static const same_msg_t *wx_alert_msg(void) { return wx_cur_age < 15u * 60000u && wx_hist_n ? &wx_hist[0] : 0; }	// (wx11.inc)
 static char *put_code(char *p, uint32_t v) { return put_u(p, v, 6, '0'); }
+// An event code not in the table (EA7JRS): "ABW: Warning" (its kind by the third letter), or "SAME ABC"
+static const char *wx_unknown(char *t, const char *ev)
+{
+	const char *k = same_event_kind(ev); char *p;
+	if (!k) { p = put_s(t, "SAME "); memcpy(p, ev, 3); p[3] = 0; return t; }
+	memcpy(t, ev, 3); p = put_s(t + 3, ": New "); put_s(p, k);
+	return t;
+}
 static char *wx_put_when(char *p, const same_msg_t *m)	// "14:05 UTC for 0:30"
 {
 	p = put_u(p, m->hh, 2, '0'); *p++ = ':'; p = put_u(p, m->mm, 2, '0'); p = put_s(p, " UTC, for ");
@@ -64,7 +72,7 @@ static void wx_alert_body(const same_msg_t *m, int mine, int y, color_t fg, colo
 {
 	char t[48], *p;
 	const char *nm = same_event_name(m->ev);
-	if (!nm) { p = put_s(t, "SAME "); put_s(p, m->ev); nm = t; }
+	if (!nm) nm = wx_unknown(t, m->ev);
 	y = wx_lines(nm, &f_med, y, fg, bg);
 	const char *o = same_org_name(m->org);
 	gfx_text_c(&f_small, SAFE_W / 2, y, o[0] ? o : m->org, fg, bg); y += 22;
@@ -133,7 +141,7 @@ static void wx_alerts_draw(int full)
 		color_t bg = sel ? C_SELBG : C_CARD;
 		gfx_round(CARD_X, y, CARD_W, 39, 10, bg, C_BG);
 		const char *nm = same_event_name(m->ev);
-		if (!nm) { p = put_s(t, "SAME "); put_s(p, m->ev); nm = t; }
+		if (!nm) nm = wx_unknown(t, m->ev);
 		gfx_text(gfx_text_w(&f_small, nm) > 190 ? &f_tiny : &f_small, 16, y + 2, nm, SEL_TX(wx_hist_mine[i] ? wx_level_col(same_event_level(m->ev)) : C_DIM, sel), bg);	// (a long name smaller)
 		p = wx_put_when(t, m); p = put_s(p, "  ");
 		p = wx_hist_mine[i] ? wx_put_where(p, m, 1) : put_s(p, "not your area");

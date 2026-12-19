@@ -175,6 +175,12 @@ int same_event_level(const char *ev)
 	if (i >= 0) return events[i].lv;
 	return ev[2] == 'W' || ev[2] == 'E' ? 2 : ev[2] == 'A' || ev[2] == 'S' ? 1 : 0;
 }
+// An event code this table doesn't have (a newer one): what its third letter says it is, as the NWS names them
+// (W warning, A watch, E emergency, S statement); its audio plays all the same
+const char *same_event_kind(const char *ev)
+{
+	return ev[2] == 'W' ? "Warning" : ev[2] == 'A' ? "Watch" : ev[2] == 'E' ? "Emergency" : ev[2] == 'S' ? "Statement" : 0;
+}
 const char *same_org_name(const char *o)
 {
 	return !sncmp(o, "WXR", 3) ? "National Weather Service" : !sncmp(o, "CIV", 3) ? "Civil authorities" :
@@ -189,7 +195,9 @@ int same_matches(const same_msg_t *m, const uint32_t *mine, int n)
 		uint32_t up = mine[k] / 100000, us = mine[k] / 1000 % 100, uc = mine[k] % 1000;
 		for (int i = 0; i < m->nloc; i++) {
 			uint32_t p = m->loc[i] / 100000, s = m->loc[i] / 1000 % 100, c = m->loc[i] % 1000;
-			if (s == us && (c == 0 || c == uc) && (p == 0 || up == 0 || p == up)) return 1;
+			// (000000 sent is every area; a code of mine ending 000 is my whole state. EA7JRS)
+			if (!s && !c) return 1;
+			if (s == us && (c == 0 || uc == 0 || c == uc) && (p == 0 || up == 0 || uc == 0 || p == up)) return 1;
 		}
 	}
 	return !any || m->nloc < m->nloc_sent;	// (more codes were sent than kept: it may be yours)

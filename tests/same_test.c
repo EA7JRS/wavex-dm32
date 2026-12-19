@@ -51,6 +51,10 @@ int main(void)
 	CHECK(same_matches(&m, &pa, 1), "the whole state (CCC 000)");
 	CHECK(!same_matches(&m, &nj, 1), "another state");
 	CHECK(same_matches(&m, none, 2), "no codes: every message");
+	{ uint32_t pa_all = 42000, ny_all = 36000; same_msg_t all = m; all.nloc = all.nloc_sent = 1; all.loc[0] = 0;
+	  CHECK(same_matches(&m, &ny_all, 1) || same_matches(&m, &pa_all, 1), "a code of mine ending 000: my whole state");
+	  CHECK(same_matches(&all, &nj, 1), "000000 sent: every area");
+	  CHECK(!strcmp(same_event_kind("XYW"), "Warning") && !strcmp(same_event_kind("XYE"), "Emergency") && !same_event_kind("XYZ"), "an unknown code's kind by its third letter"); }
 	printf("same_test: %d checks, %d failed\n", checks, fails);
 	return fails != 0;
 }
