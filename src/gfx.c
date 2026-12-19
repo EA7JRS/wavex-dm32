@@ -228,6 +228,74 @@ void gfx_tile(int x, int y, int w, int h, int r, int t, color_t c, color_t fill,
 	}
 }
 
+// EA7JRS: UTF-8 (Latin-1 range) to a base ASCII char plus an accent drawn over it, so the ASCII fonts need no extra
+// glyphs. ASCII (< 0x80) passes through unchanged with no accent, so English text renders exactly as before.
+enum { ACC_NONE = 0, ACC_ACUTE, ACC_GRAVE, ACC_CIRC, ACC_TILDE, ACC_UML, ACC_CEDILLA };
+static char utf8_latin1(const char **ps, uint8_t *acc)
+{
+	const uint8_t *p = (const uint8_t *)*ps;
+	*acc = ACC_NONE;
+	if (p[0] < 0x80u) { *ps += 1; return (char)p[0]; }
+	if ((p[0] == 0xC2u || p[0] == 0xC3u) && p[1] >= 0x80u && p[1] <= 0xBFu) {
+		uint16_t cp = (uint16_t)(((p[0] & 0x1Fu) << 6) | (p[1] & 0x3Fu));
+		*ps += 2;
+		char base = '?'; uint8_t a = ACC_NONE;
+		switch (cp) {
+		case 0x00C0: base='A'; a=ACC_GRAVE; break; case 0x00C1: base='A'; a=ACC_ACUTE; break;
+		case 0x00C2: base='A'; a=ACC_CIRC;  break; case 0x00C3: base='A'; a=ACC_TILDE; break;
+		case 0x00C4: base='A'; a=ACC_UML;   break; case 0x00C7: base='C'; a=ACC_CEDILLA; break;
+		case 0x00C8: base='E'; a=ACC_GRAVE; break; case 0x00C9: base='E'; a=ACC_ACUTE; break;
+		case 0x00CA: base='E'; a=ACC_CIRC;  break; case 0x00CB: base='E'; a=ACC_UML;   break;
+		case 0x00CC: base='I'; a=ACC_GRAVE; break; case 0x00CD: base='I'; a=ACC_ACUTE; break;
+		case 0x00CE: base='I'; a=ACC_CIRC;  break; case 0x00CF: base='I'; a=ACC_UML;   break;
+		case 0x00D1: base='N'; a=ACC_TILDE; break;
+		case 0x00D2: base='O'; a=ACC_GRAVE; break; case 0x00D3: base='O'; a=ACC_ACUTE; break;
+		case 0x00D4: base='O'; a=ACC_CIRC;  break; case 0x00D5: base='O'; a=ACC_TILDE; break;
+		case 0x00D6: base='O'; a=ACC_UML;   break;
+		case 0x00D9: base='U'; a=ACC_GRAVE; break; case 0x00DA: base='U'; a=ACC_ACUTE; break;
+		case 0x00DB: base='U'; a=ACC_CIRC;  break; case 0x00DC: base='U'; a=ACC_UML;   break;
+		case 0x00E0: base='a'; a=ACC_GRAVE; break; case 0x00E1: base='a'; a=ACC_ACUTE; break;
+		case 0x00E2: base='a'; a=ACC_CIRC;  break; case 0x00E3: base='a'; a=ACC_TILDE; break;
+		case 0x00E4: base='a'; a=ACC_UML;   break; case 0x00E7: base='c'; a=ACC_CEDILLA; break;
+		case 0x00E8: base='e'; a=ACC_GRAVE; break; case 0x00E9: base='e'; a=ACC_ACUTE; break;
+		case 0x00EA: base='e'; a=ACC_CIRC;  break; case 0x00EB: base='e'; a=ACC_UML;   break;
+		case 0x00EC: base='i'; a=ACC_GRAVE; break; case 0x00ED: base='i'; a=ACC_ACUTE; break;
+		case 0x00EE: base='i'; a=ACC_CIRC;  break; case 0x00EF: base='i'; a=ACC_UML;   break;
+		case 0x00F1: base='n'; a=ACC_TILDE; break;
+		case 0x00F2: base='o'; a=ACC_GRAVE; break; case 0x00F3: base='o'; a=ACC_ACUTE; break;
+		case 0x00F4: base='o'; a=ACC_CIRC;  break; case 0x00F5: base='o'; a=ACC_TILDE; break;
+		case 0x00F6: base='o'; a=ACC_UML;   break;
+		case 0x00F9: base='u'; a=ACC_GRAVE; break; case 0x00FA: base='u'; a=ACC_ACUTE; break;
+		case 0x00FB: base='u'; a=ACC_CIRC;  break; case 0x00FC: base='u'; a=ACC_UML;   break;
+		case 0x00B7: base='.'; break; case 0x00A1: base='!'; break; case 0x00BF: base='?'; break;
+		case 0x00B0: base='o'; break; case 0x00DF: base='s'; break;
+		default: base=' '; break;
+		}
+		*acc = a; return base;
+	}
+	*ps += 1; return ' ';
+}
+// a procedural diacritic over the base glyph: 4-bit alpha at glyph-local (col, row)
+static uint8_t accent_alpha(uint8_t acc, int col, int row, int gw, int fh)
+{
+	if (acc == ACC_NONE || gw < 3 || fh < 8) return 0;
+	int cx = gw / 2;
+	if (acc == ACC_CEDILLA) {
+		if (row == fh - 2 && col == cx) return 13;
+		if (row == fh - 1 && (col == cx || col == cx - 1)) return 14;
+		return 0;
+	}
+	if (row > 1) return 0;
+	switch (acc) {
+	case ACC_ACUTE: return (row == 0 && col == cx + 1) || (row == 1 && col == cx) ? 14 : 0;
+	case ACC_GRAVE: return (row == 0 && col == cx - 1) || (row == 1 && col == cx) ? 14 : 0;
+	case ACC_CIRC:  return (row == 0 && col == cx) || (row == 1 && (col == cx - 1 || col == cx + 1)) ? 14 : 0;
+	case ACC_TILDE: return (row == 0 && (col == cx - 1 || col == cx)) || (row == 1 && (col == cx || col == cx + 1)) ? 13 : 0;
+	case ACC_UML:   return (row == 0 && (col == cx - 1 || col == cx + 1)) ? 14 : 0;
+	default:        return 0;
+	}
+}
+
 static const glyph_t *find(const font_t *f, char ch)
 {
 	for (int i = 0; i < f->n; i++)
@@ -238,7 +306,7 @@ static const glyph_t *find(const font_t *f, char ch)
 int gfx_text_w(const font_t *f, const char *s)
 {
 	int w = 0;
-	for (; *s; s++) { const glyph_t *g = find(f, *s); if (g) w += g->adv; }
+	while (*s) { uint8_t acc; char ch = utf8_latin1(&s, &acc); const glyph_t *g = find(f, ch); if (g) w += g->adv; }
 	return w;
 }
 
@@ -261,8 +329,9 @@ int gfx_text(const font_t *f, int x, int y, const char *s, color_t fg, color_t b
 	color_t px[64];
 	color_t lut[16];
 	for (int a = 0; a < 16; a++) lut[a] = gfx_blend(fg, bg, (unsigned)a);
-	for (; *s; s++) {
-		const glyph_t *g = find(f, *s);
+	while (*s) {
+		uint8_t acc; char ch = utf8_latin1(&s, &acc);
+		const glyph_t *g = find(f, ch);
 		if (!g) continue;
 		int gx = x + g->x0, stride = (g->w + 1) / 2;
 		const uint8_t *b = f->bits + g->off;
@@ -275,8 +344,9 @@ int gfx_text(const font_t *f, int x, int y, const char *s, color_t fg, color_t b
 			if (n <= 0 || n > 64) continue;
 			for (int k = 0; k < n; k++) {
 				int c = k + skip;
-				uint8_t v = b[row * stride + c / 2];
-				px[k] = lut[(c & 1) ? (v & 15) : (v >> 4)];
+				uint8_t v = b[row * stride + c / 2], aa = (c & 1) ? (v & 15) : (v >> 4);
+				if (acc) { uint8_t da = accent_alpha(acc, c, row, g->w, f->h); if (da > aa) aa = da; }
+				px[k] = lut[aa];
 			}
 			disp_window(SAFE_X + x0, SAFE_Y + yy, n, 1);
 			disp_push(px, (uint32_t)n);
@@ -317,8 +387,9 @@ void gfx_text_row(color_t *row, int x, int y, int w, const gfx_item_t *it, int n
 		if (fr == 0 && *it[m].s) { int tw = gfx_text_w(f, it[m].s); if (it[m].x < x || it[m].x + tw > x + w) fit_report(it[m].s, it[m].x - x, tw, w); }
 #endif
 		int gx0 = it[m].x;
-		for (const char *s = it[m].s; *s && gx0 < x + w; s++) {
-			const glyph_t *g = find(f, *s);
+		for (const char *s = it[m].s; *s && gx0 < x + w; ) {
+			uint8_t acc; char ch = utf8_latin1(&s, &acc);
+			const glyph_t *g = find(f, ch);
 			if (!g) continue;
 			int gx = gx0 + g->x0, stride = (g->w + 1) / 2;
 			const uint8_t *b = f->bits + g->off + fr * stride;
@@ -326,6 +397,7 @@ void gfx_text_row(color_t *row, int x, int y, int w, const gfx_item_t *it, int n
 				int px = gx + k - x;
 				if (px < 0 || px >= w) continue;
 				uint8_t v = b[k / 2], a = (k & 1) ? (v & 15) : (v >> 4);
+				if (acc) { uint8_t da = accent_alpha(acc, k, fr, g->w, f->h); if (da > a) a = da; }
 				if (a) row[px] = gfx_blend(it[m].fg, row[px], a);
 			}
 			gx0 += g->adv;
