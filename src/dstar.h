@@ -25,5 +25,7 @@ void dstartx_start_via(const char *my, const char *ur, const char *rpt1, const c
 void dstartx_pcm(const int16_t *x, int n);
 void dstartx_poll(void);
 void dstartx_stop(void);
+void dstartx_gps(const char *line);	// EA7JRS: a D-PRS line to send in this transmission's slow data (after dstartx_start)
+extern void (*dstar_gps_line)(const char *line, int n);	// a GPS line heard in the slow data
 int dstartx_chunk(uint8_t out[36]);
 extern int dstar_tx_invert;		// send with the other polarity (Settings: a radio that hears us inverted)

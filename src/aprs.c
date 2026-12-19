@@ -3,6 +3,7 @@
 // WaveX DM-32: APRS (see aprs.h). The demodulator moved to afsk.c, the frames to ax25.c, the formats to aprs_fmt.c;
 // here: what the radio does with them. Defaults and limits follow the APRS LoRa+ tracker where they apply on 2 m FM.
 #include "aprs.h"
+#include "dprs.h"
 // EA7JRS: the MESSAGES inbox (inbox.c), weak: host tests link without it
 #include "inbox.h"
 extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
@@ -229,27 +230,49 @@ static int beacons_sent, status_due, beacon_due;
 static uint8_t txf[160];		// the frame being sent (beacons, status, messages, acks: one at a time)
 static uint32_t since_beacon = 0xFFFFFFF;	// the SmartBeaconing clock: any beacon restarts it (P2 too)
 static uint16_t last_course;
+static void fill_pos(aprs_pos_t *q)	// our position as the beacon says it (also the D-PRS line's)
+{
+	memset(q, 0, sizeof *q);
+	q->lat = gps.lat_e5; q->lon = gps.lon_e5;
+	gps_best(&q->lat, &q->lon);		// (EA7JRS: standing still, the averaged position)
+	int kmh = gps.speed_kmh10 / 10;
+	q->speed = kmh >= 3 ? kmh : -1;		// standing still: no course or speed (GPS wander)
+	q->course = kmh >= 3 && gps.hdg_conf ? (gps.hdg10 + 5) / 10 % 360 : -1;	// (EA7JRS: the filtered heading)
+	q->alt = aprs_cfg.alt && gps.fix && gps.alt_ok ? gps.alt_dm / 10 : APRS_NOALT;	// (only from a 3D fix)
+	if (aprs_cfg.sym && aprs_cfg.sym <= NSYMS) { q->sym_t = aprs_syms[aprs_cfg.sym - 1][0]; q->sym_c = aprs_syms[aprs_cfg.sym - 1][1]; }
+	else aprs_sym_for_ssid(saved.ssid, &q->sym_t, &q->sym_c);
+	q->msg_cap = 1; q->dao = aprs_cfg.dao; q->mice = aprs_cfg.mice;
+	q->comment = aprs_cfg.comment;
+}
 static int pos_frame(uint8_t *f, int max)
 {
 	char info[120], dest[8];
-	aprs_pos_t q;
-	memset(&q, 0, sizeof q);
-	q.lat = gps.lat_e5; q.lon = gps.lon_e5;
-	gps_best(&q.lat, &q.lon);		// (EA7JRS: standing still, the averaged position)
-	int kmh = gps.speed_kmh10 / 10;
-	q.speed = kmh >= 3 ? kmh : -1;		// standing still: no course or speed (GPS wander)
-	q.course = kmh >= 3 && gps.hdg_conf ? (gps.hdg10 + 5) / 10 % 360 : -1;	// (EA7JRS: the filtered heading)
-	q.alt = aprs_cfg.alt && gps.fix && gps.alt_ok ? gps.alt_dm / 10 : APRS_NOALT;	// (only from a 3D fix)
-	if (aprs_cfg.sym && aprs_cfg.sym <= NSYMS) { q.sym_t = aprs_syms[aprs_cfg.sym - 1][0]; q.sym_c = aprs_syms[aprs_cfg.sym - 1][1]; }
-	else aprs_sym_for_ssid(saved.ssid, &q.sym_t, &q.sym_c);
-	q.msg_cap = 1; q.dao = aprs_cfg.dao; q.mice = aprs_cfg.mice;
-	q.comment = aprs_cfg.comment;
+	aprs_pos_t q; fill_pos(&q);
 	int fmt = aprs_cfg.fmt < FMT_N ? aprs_cfg.fmt : 0;
 	if (emerg_on) { fmt = FMT_MICE; q.mice = MICE_EMERG; q.comment = "EMERGENCY"; }	// Mic-E Emergency, and the word for those who read the text
 	int il = aprs_info_pos(&q, fmt, info, sizeof info, dest);
 	return frame(f, max, fmt == FMT_MICE ? dest : APRS_TOCALL, info, il, 1);
 }
 int aprs_beacon_frame(uint8_t *out, int max) { return pos_frame(out, max); }	// (the tests look at it)
+// EA7JRS: our position as a D-PRS line (GPS-A) for D-STAR's slow data: "CALL>tocall,DSTAR*:!position" in plain APRS
+// (not Mic-E: the tocall is ours), as ICOM radios send theirs. 0 without a fix or a callsign
+int aprs_dprs_line(char *out, int max)
+{
+	if (!gps.fix || !saved.call[0]) return 0;
+	char info[120], dest[8], t[170];
+	aprs_pos_t q; fill_pos(&q);
+	if (emerg_on) q.comment = "EMERGENCY";
+	int il = aprs_info_pos(&q, FMT_PLAIN, info, sizeof info, dest);
+	if (il <= 0 || il >= (int)sizeof info) return 0;
+	info[il] = 0;
+	char me[12]; aprs_my_call(me);
+	char *p = t; const char *w;
+	for (w = me; *w; ) *p++ = *w++;
+	for (w = ">" APRS_TOCALL ",DSTAR*:"; *w; ) *p++ = *w++;
+	for (int i = 0; i < il && p < t + sizeof t - 1; i++) *p++ = info[i];
+	*p = 0;
+	return dprs_make(t, out, max);
+}
 int aprs_beacon_now(void)
 {
 	int n = pos_frame(txf, sizeof txf);
@@ -490,24 +513,37 @@ static void on_frame(const uint8_t *f, int len, int kind, int fixed)
 // EA7JRS (Copyright (C) 2026 Manuel - EA7JRS): a Yaesu radio's position heard in C4FM (its GPS inside the voice): on
 // the list as a station, and for the group watch, as an APRS beacon would be. Its symbol by the model: a car for the
 // mobiles, a house for the FT-991A, a repeater for the DR-1X / DR-2X, a person for the handhelds
-void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const char *radio)
+static station_t *heard_at(const char *call, int32_t lat_e5, int32_t lon_e5, int kind)	// (0: no callsign)
 {
 	char k[10]; int n = 0;
 	while (n < 9 && call[n] && call[n] != ' ') { k[n] = call[n]; n++; }
 	k[n] = 0;
-	if (!n) return;
+	if (!n) return 0;
 	station_t *s = st_get(k);
-	s->count++; hhmm(&s->hour, &s->minute); s->up_min = aprs_now_min(); s->kind = RXK_C4FM;
+	s->count++; hhmm(&s->hour, &s->minute); s->up_min = aprs_now_min(); s->kind = (uint8_t)kind;
 	s->via[0] = 0; s->flags &= (uint8_t)~(ST_DIGI | ST_EMERG);
 	s->lat_e5 = lat_e5; s->lon_e5 = lon_e5; s->course = s->speed = -1; s->alt = -32768;
-	s->sym_t = '/';
+	s->sym_t = '/'; s->sym_c = '[';
+	changed = 1;
+	team_heard(s->call);
+	return s;
+}
+void aprs_heard_c4fm(const char *call, int32_t lat_e5, int32_t lon_e5, const char *radio)
+{
+	station_t *s = heard_at(call, lat_e5, lon_e5, RXK_C4FM);
+	if (!s) return;
 	s->sym_c = !radio ? '[' : radio[1] == 'T' && radio[2] == 'M' ? '>' : radio[0] == 'D' ? 'r' : !strcmp(radio, "FT-991A") ? '-' : '[';
 	char t[sizeof s->text]; char *p = t; const char *w = "C4FM ";
 	while (*w) *p++ = *w++;
 	for (w = radio ? radio : "Yaesu"; *w && p < t + sizeof t - 1; ) *p++ = *w++;
 	*p = 0; strcpy(s->text, t);
-	changed = 1;
-	team_heard(k);
+}
+// EA7JRS: a D-STAR radio's position from the NMEA sentences in its slow data (call: the header's MY). A D-PRS line is
+// an APRS packet and comes in as one (aprs_inject, RXK_DSTAR)
+void aprs_heard_dstar(const char *call, int32_t lat_e5, int32_t lon_e5)
+{
+	station_t *s = heard_at(call, lat_e5, lon_e5, RXK_DSTAR);
+	if (s) strcpy(s->text, "D-STAR GPS");
 }
 void aprs_init(void)
 {

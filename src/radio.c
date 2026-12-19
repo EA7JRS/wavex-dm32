@@ -5,6 +5,7 @@
 #include "boot.h"
 #include "m17.h"
 #include "dstar.h"
+#include "dprs.h"
 #include "t3.h"
 #include "rf.h"
 #include "iddb.h"
@@ -42,7 +43,7 @@
 #include "flex.h"
 static void pager_feed(const int16_t *b, int n) { if (pager_mode != 2) pocsag_samples(b, n); if (pager_mode != 1) flex_samples(b, n); }	// Settings > Pager mode picks the decoders
 #include "gps.h"
-static int c4fm_gps;			// EA7JRS: Settings > Share GPS: our position in C4FM too, and in M17's LSF META (PR #113)
+static int c4fm_gps;			// EA7JRS: Settings > Share GPS: our position in C4FM too, in M17's LSF META (PR #113) and in D-STAR (D-PRS)
 #include "dmr.h"
 #include "nxdn.h"
 #include "p25.h"
@@ -1408,7 +1409,8 @@ int radio_ptt(int down)
 			}
 			m17tx_start(cs, gw_m17_dst(), (uint8_t)(can >= 0 ? can : saved.x[120] & 15));
 		}
-		else { char r1[9], r2[9]; int via = ds_route(r1, r2); dstar_tx_invert = saved.x[121] & 1; dstartx_start_via(cs, gw_dstar_ur(), via ? r1 : 0, via ? r2 : 0, "WaveX DM-32"); }
+		else { char r1[9], r2[9]; int via = ds_route(r1, r2); dstar_tx_invert = saved.x[121] & 1; dstartx_start_via(cs, gw_dstar_ur(), via ? r1 : 0, via ? r2 : 0, "WaveX DM-32");
+			if (c4fm_gps) { char l[100]; if (aprs_dprs_line(l, sizeof l)) dstartx_gps(l); } }	// EA7JRS: Share GPS: our position in D-STAR too (D-PRS)
 		gw_once = 0;
 		if (!phy_tx_begin(hz, power_now(), m ? 2400 : 1200, 0x5F, m ? m17tx_chunk : dstartx_chunk, m ? m17tx_pcm : dstartx_pcm)) {
 			why = rf_tx_why(radio_tx_hz(), digital_now());
@@ -1941,6 +1943,13 @@ int radio_ysf_dtmf(const char *keys)
 	nx_tx = 3;				// as a talk; it turns to its end once the keys are out (radio_tick)
 	txing = 1; tx_ms = 0; rv.tx = 1; rv.rx = 0; changed = 1;
 	return 1;
+}
+// EA7JRS: a GPS line heard in D-STAR's slow data: D-PRS (an APRS packet) or an NMEA RMC sentence (the header's MY)
+static void dstar_gps(const char *l, int n)
+{
+	char t[120]; int32_t la, lo;
+	if (dprs_check(l, n, t, sizeof t)) aprs_inject(t, RXK_DSTAR);
+	else if (dprs_rmc(l, n, &la, &lo) && dstar.my[0]) aprs_heard_dstar(dstar.my, la, lo);
 }
 int radio_share_position(void)
 {
@@ -2585,6 +2594,7 @@ int radio_dmr_bset(int set)
 }
 void radio_init(void)
 {
+	dstar_gps_line = dstar_gps;		// (EA7JRS: D-PRS)
 	dmr_cc_mode = saved.x[2] <= 2 ? saved.x[2] : 0;
 	dmr_bset = saved.x[3] <= 4 ? saved.x[3] : 0;
 	aprs_init();		// APRS+: the APRS settings, the decoders

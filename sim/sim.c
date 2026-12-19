@@ -13,6 +13,8 @@
 #include "../src/fmath.h"
 #include "../src/analog.h"
 #include "../src/same.h"
+#include "../src/aprs.h"
+#include "../src/dstar.h"
 #include "../src/radio.h"
 #include "../src/rf.h"
 #include "../src/chans.h"
@@ -228,6 +230,13 @@ int main(int argc, char **argv)
 				char cl[12] = { 0 }; double la = 0, lo = 0; sscanf(t + 5, "%11[^,],%lf,%lf", cl, &la, &lo);
 				void aprs_heard_c4fm(const char *, int32_t, int32_t, const char *); aprs_heard_c4fm(cl, (int32_t)(la * 1e5), (int32_t)(lo * 1e5), "FT5D"); ui_tick(400); ui_redraw(); continue;
 			}
+			// EA7JRS: tests of D-PRS (D-STAR's GPS data). "dprs": the line the last D-STAR transmission took ("-" none);
+			// "dprsrx:TNC2" a D-PRS line with that packet as if heard in the slow data; "dstarnmea:CALL,SENTENCE" an NMEA
+			// sentence heard from a radio whose header says CALL; "aprslist": the stations heard, CALL/kind
+			if (!strcmp(t, "dprs")) { extern char sim_dprs[]; char b[40]; strncpy(b, sim_dprs[0] ? sim_dprs : "-", 39); b[39] = 0; for (char *q = b; *q; q++) if (*q == '\r') *q = 0; printf("%s|", b); continue; }
+			if (!strncmp(t, "dprsrx:", 7)) { extern void (*dstar_gps_line)(const char *, int); int dprs_make(const char *, char *, int); char l[160]; int n = dprs_make(t + 7, l, sizeof l); if (n && dstar_gps_line) dstar_gps_line(l, n); continue; }
+			if (!strncmp(t, "dstarnmea:", 10)) { extern void (*dstar_gps_line)(const char *, int); char *c = strchr(t + 10, ','); if (c && dstar_gps_line) { *c = 0; memset(dstar.my, 0, sizeof dstar.my); strncpy(dstar.my, t + 10, 8); char l[120]; int n = snprintf(l, sizeof l, "%s\r", c + 1); dstar_gps_line(l, n); } continue; }
+			if (!strcmp(t, "aprslist")) { for (int i = 0; i < nstations; i++) printf("%s/%d,", stations[i].call, stations[i].kind); printf("|"); continue; }
 			if (!strncmp(t, "open:", 5)) { void ui_demo_open(int); ui_demo_open(atoi(t + 5)); continue; }	// an app by its tile
 			if (!strcmp(t, "cbmod")) { extern int sim_cb_fm, sim_cb_uk; printf("cb=%s%s|", sim_cb_fm ? "FM" : "AM", sim_cb_uk ? "+UK" : ""); continue; }	// EA7JRS: tests: CB radio's AM / FM
 			if (!strcmp(t, "mycall")) { strcpy(saved.call, "N0CALL"); saved.ssid = 9; continue; }	// APRS+: a callsign for the APRS demo

@@ -338,7 +338,10 @@ void port_kiss_ax25(const uint8_t *f, int n) { (void)f; (void)n; }
 int hotspot_on(void) { return 0; }
 #include "../src/m17.h"
 #include "../src/dstar.h"
-m17_state_t m17; dstar_state_t dstar; int dstar_tx_invert;
+m17_state_t m17; dstar_state_t dstar; int dstar_tx_invert; void (*dstar_gps_line)(const char *, int);
+// EA7JRS: the D-PRS line of the last D-STAR transmission (sim.c "dprs")
+char sim_dprs[100]; void dstartx_gps(const char *l) { strncpy(sim_dprs, l ? l : "", 99); }
+
 void m17_start(void) {} void m17_samples(const int16_t *x, int n) { (void)x; (void)n; } void m17_poll(void) {}
 char sim_m17_dst[10];
 void m17tx_meta_gnss(const uint8_t m[14]) { (void)m; } const char *m17_meta_text(void) { return ""; }	// EA7JRS
