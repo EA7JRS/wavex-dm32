@@ -65,7 +65,7 @@ radio_view_t rv;
 enum { S_HOME, S_APPS, S_SETTINGS, S_ABOUT, S_APP, S_PIN, S_PC };	// S_PC (1.3.1): the PC at work over the cable
 enum { A_P25, A_SCOPE, A_SCAN, A_CONTACTS, A_ZONES, A_CHANNELS, A_RECENT, A_APRS, A_SAT, A_WEATHER, A_REPEAT,
        A_FM, A_PAGER, A_DUAL, A_CLOCK, A_TOOLS, A_TEXT, A_GPS, A_KEYTEST, A_RADIOCHK, A_SIGNALS, A_HUNT, A_GAME, A_RSSI, A_TONE, A_MORSE, A_CALL, A_REF, A_LIGHT, A_CB, A_CLONE, A_SMETER, A_WAYPT, A_DTMF, A_WIRESX, A_NET,
-       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
+       A_CHEDIT, A_FIND, A_VOR, A_FCOUNT, A_TRACKAPP, A_WXALERT, A_NUMENT, A_SSTV, A_DMRCHK, A_GW, A_SSDV, A_MSGS, A_INBOX, A_DV, A_CHATS, A_IMAGES, A_SVC, A_NONE };	// A_GW: Reflectors (gw.inc, EA7JRS); A_SSDV: SSDV images (ssdv.inc, EA7JRS)
 static int set_grp = -1, set_grp_i;
 #define QGRP 11		// Quick settings (remko janse, PR #153; a key action, SK2 held on a new radio): the channel's own rows first
 #define QGRP2 12	// its "More settings": GPS, cable, power ... (the same for every mode)
@@ -1288,6 +1288,7 @@ static const app_t apps[] = {
 	{ "SIGNALS", IC_PAGER, C_ORANGE, A_SIGNALS }, { "HUNT", IC_SCAN, C_RED, A_HUNT }, { "GAMES", IC_GAME, C_GREEN, A_GAME }, { "TOOLS", IC_TOOLS, C_GRAY, A_TOOLS }, { "GPS", IC_GPS, C_BLUE, A_GPS }, { "CB", IC_RADIO, C_ORANGE, A_CB },
 	{ "IMAGES", IC_IMAGE, C_TEAL, A_IMAGES },	// last, so the website's hide mask keeps its bits (EA7JRS, PR #123: SSTV and SSDV)
 	{ "MESSAGES", IC_MAIL, C_GREEN, A_MSGS },	// EA7JRS: the inbox, APRS messages, the Pager, Text (after SSTV: the bits before keep theirs)
+	{ "PMR GMRS", IC_RADIO, C_GREEN, A_SVC },	// EA7JRS: the personal radio services (svc.inc)
 };
 static const app_t dock[] = {
 	{ "CALL", IC_PHONE, C_GREEN, A_CALL }, { "TEXT", IC_CHAT, C_PURPLE, A_TEXT }, { "RADIO", IC_RADIO, C_BLUE, A_NONE },
@@ -3448,6 +3449,7 @@ static void dmrchk_key(int k)
 static void wp_multitap(char *s, int max, int k) { multitap(s, max, k); }	// 1.7: the waypoints' names (extras.inc)
 static void wp_tap_reset(void) { mt_tap = -1; }
 #include "gw.inc"		// APRS+: Reflectors, the gateways of hotspots and repeaters (Copyright (C) 2026 Manuel - EA7JRS)
+#include "svc.inc"		// EA7JRS: PMR446 / FRS / GMRS channels (Copyright (C) 2026 Manuel - EA7JRS)
 static uint8_t chat_from_ct; static void chats_with(uint32_t peer, int group);	// (chats.inc: PR #162, a contact's chat from Contacts)
 #include "contacts.inc"		// 1.7: Contacts, a page for each mode
 #include "chats.inc"		// DMR chats, by person or talk group (PR #162, David Arroyo)
@@ -3573,6 +3575,7 @@ static void app_draw(void)
 	case A_DTMF: dtmf_draw(1); return;
 	case A_WIRESX: wiresx_draw(1); return;
 	case A_GW: gw_open(); return;
+	case A_SVC: svc_open(); return;
 	case A_SSDV: ssdv_open(); return;
 	case A_MSGS: msgs_draw(); return;	// EA7JRS
 	case A_INBOX: inbox_draw(1); return;
@@ -3843,6 +3846,7 @@ static void app_key(int k)
 		if (k == K_OK) { gr_scale_auto = !gr_scale_auto; if (!gr_scale_auto) { gr_lo = -130; gr_hi = -40; } graph_draw(1); }
 		if (k == K_UP || k == K_DOWN) { gr_win = (gr_win + (k == K_UP ? 1 : 4)) % 5; graph_draw(1); }
 		break;
+	case A_SVC: svc_key(k); return;
 	case A_MORSE: morse_key(k); return;
 	case A_REF: ref_key(k); return;
 	case A_CLONE: clone_key(k); return;

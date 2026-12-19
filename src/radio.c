@@ -1119,7 +1119,30 @@ static void tune(void)
 }
 // 1.1.3: a channel's own squelch and power (0 there: the radio's settings)
 static int sq_now(void) { if (!vfo) { const chan_t *c = zone_chan(zone, idx); if (c->sq) return c->sq - 1; } return rv.sq; }
-static int power_now(void) { if (!vfo) { const chan_t *c = zone_chan(zone, idx); if (c->power) return c->power - 1; } return power; }
+// EA7JRS: the most power each personal-radio service's channels get, whatever the level asked for (0 Low, 1 Mid 5 W,
+// 2 High): PMR446 and the FRS/GMRS 467 MHz channels 8-14 are capped to Low (this radio's floor; the services ask for
+// ~0.5 W), FRS to Low, and GMRS (the app or the band chosen) to Mid on the 462 MHz interstitials and High otherwise.
+static uint8_t svc_gmrs;
+int radio_svc_gmrs(int on) { int was = svc_gmrs; svc_gmrs = (uint8_t)(on != 0); return was; }
+int radio_svc_cap(uint32_t hz)
+{
+	if (hz >= 446000000u && hz <= 446200000u) return 0;		// PMR446
+	int lo = hz >= 462537500u && hz <= 462737500u, hi = hz >= 467537500u && hz <= 467737500u;
+	if (lo || hi) {
+		int inter = (hz - (lo ? 462550000u : 467550000u)) % 25000u != 0;
+		if (hi && inter) return 0;	// FRS/GMRS channels 8-14 (467 MHz)
+		if (!svc_gmrs) return 0;	// FRS
+		return inter ? 1 : 2;		// GMRS: Mid interstitials, High main / repeater inputs
+	}
+	return 2;
+}
+static int power_now(void)
+{
+	int lv = power;
+	if (!vfo) { const chan_t *c = zone_chan(zone, idx); if (c->power) lv = c->power - 1; }
+	int cap = radio_svc_cap(radio_tx_hz());
+	return lv > cap ? cap : lv;
+}
 int radio_sq_now(void) { return sq_now(); }
 void radio_set_dmr(int on, int cc, int ts, uint32_t tg)
 {

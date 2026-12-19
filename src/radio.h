@@ -105,6 +105,8 @@ int radio_ptt(int down);
 void radio_mic(uint8_t fm_db, uint8_t dig_db);	// EA7JRS (#76): mic gain for FM, and for the digital modes (0xFF: as FM)		// 1 transmitting; 0 refused (see radio_tx_why)
 const char *radio_tx_why(void);
 void radio_set_power(int p);		// 0 low (1 W), 1 mid (5 W), 2 high (8-9 W)
+int radio_svc_cap(uint32_t hz);		// EA7JRS: the most power a personal-radio-service channel gets (0 Low, 1 Mid, 2 High): PMR446, FRS, GMRS
+int radio_svc_gmrs(int on);		// EA7JRS: set the GMRS power rules (vs FRS); returns the previous value
 void radio_set_tot(uint32_t s);		// transmit timeout, 0 off
 void radio_set_roger(int on);
 void radio_set_roger_level(int v);	// 1.5: 0 High, 1 Mid, 2 Low
