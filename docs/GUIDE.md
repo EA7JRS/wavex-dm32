@@ -1,8 +1,24 @@
 # Using WaveX on the DM-32
 
-For WaveX 1.7 on the Baofeng DM-32. What each key does, how to switch between channels, the VFO, zones, sides A and B and the modes, DMR and the other digital modes, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/dm32/try) first. This guide is also on the website: [wavexradio.com/dm32/guide](https://wavexradio.com/dm32/guide).
+For WaveX 1.8 on the Baofeng DM-32. What each key does, how to switch between channels, the VFO, zones, sides A and B and the modes, DMR and the other digital modes, every app and setting, and what to do when something does not work. Every screen here is the real firmware. You can try the keys in the [emulator](https://wavexradio.com/dm32/try) first. This guide is also on the website: [wavexradio.com/dm32/guide](https://wavexradio.com/dm32/guide).
 
-**Contents:** [New in 1.7](#new17) · [New in 1.6](#new16) · [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Zones, channels and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [DMR and the digital modes](#digital) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble) · [Going back to stock](#stock)
+**Contents:** [New in 1.8](#new18) · [New in 1.7](#new17) · [The keys](#keys) · [The home screen](#home) · [How do I ...](#howto) · [Zones, channels and the VFO](#channels) · [Scanning](#scan) · [Sides A and B, dual watch](#ab) · [Talking](#talk) · [DMR and the digital modes](#digital) · [FM broadcast radio](#fm) · [The apps](#apps) · [Settings](#settings) · [The PC pages](#pc) · [Troubleshooting](#trouble) · [Going back to stock](#stock)
+
+<a id="new18"></a>
+
+## New in 1.8
+
+Where to find what is new. The rest of this guide has the details.
+
+- **The radio never transmits by itself on a DMR talk group**: the APRS app's emergency beeps and open microphone, and the Morse app's CW beacon, fox and ARTS, are for FM channels only. On DMR the emergency still sends your position, once a minute.
+- **Home**: the zone's name over a large channel name; Settings \> Display & sound \> **Zone name** turns it off. The S-meter holds its highest segment for about two seconds.
+- **PTT B**: Settings \> Keys \> SK1 hold or SK2 hold. Hold that key to talk on side B; the card says TX B, and you are back on side A when you let go.
+- **Squelch**: sides A and B each keep their own.
+- **Texts** stay on the radio when it is off. In TEXT, <kbd>P1</kbd> and <kbd>P2</kbd> also bring 73, QRZ?, QRL?, QSY, QRX, QRT, QRV, THANKS, URGENT and, at the end, your grid and position.
+- **APRS**: <kbd>&#35;</kbd> goes through more beacon times (2 to 60 minutes, After TX, Smart), <kbd>9</kbd> on a station's card takes it off the list, and weather stations show gust and rain.
+- **DIGITAL \> WIRES-X**: <kbd>Up</kbd> searches the rooms by name.
+- **TOOLS \> Tone scan** finds CTCSS tones and DCS codes, and gives your channel back when you leave.
+- **D-STAR**: if another radio hears you badly, TOOLS \> Radio check, <kbd>8</kbd> steps the transmit deviation (1000 to 1400 Hz; 1000 to start).
 
 <a id="new17"></a>
 
@@ -20,24 +36,6 @@ Where to find what is new. The rest of this guide has the details.
 - **CLOCK**: the radio's own clock keeps the time while it is off. <kbd>Up</kbd> shows the GPS time beside the radio's clock; <kbd>OK</kbd> sets the radio's clock from the GPS.
 - **CALL**: with an ID typed, <kbd>P1</kbd> calls it as a talk group and <kbd>P2</kbd> as a private call, on the channel you were on (not the Call freq). In Region 1 the Call freq is 433.450 MHz unless you set one inside 430-440 MHz.
 - **Home**: on the VFO the name line says VFO-A or VFO-B; at its right, the shift (+ or -) and the tone (T, TSQ, SQL, DCS). <kbd>Back</kbd> stops a scan where it is.
-
-<a id="new16"></a>
-
-## New in 1.6
-
-Where to find what is new. The rest of this guide has the details.
-
-- **MESSAGES** (apps, page 3): the **Inbox** (everything received as text, newest first: <kbd>OK</kbd> opens a message, <kbd>&#35;</kbd> opens it in its own app), APRS messages, the Pager and Text. A red badge counts the new ones; opening MESSAGES clears the message count on the top bar.
-- **DIGITAL** (apps, page 1, where P25 was): P25 trunking, Reflectors, WIRES-X and DMR check (no longer in TOOLS).
-- **DMR texts and missed calls**: a received text shows a banner with the sender, and an envelope with a count stays on the top bar until you open TEXT. A private call to your ID that you did not answer shows "Missed private call", chimes, and leaves a phone icon until you open RECENT or CALL.
-- **CALL**: type an ID, then <kbd>P2</kbd>: a standard DMR private call on your DMR channel or VFO, which every make hears. <kbd>OK</kbd> is still WaveX's own ringing call on the Call freq.
-- **YSF channels**: in the channel editor the TG / ID row is **DG-ID** (1-99; empty: the radio's). DIGITAL \> Reflectors shows "(channel)" while the channel's DG-ID is in use. Settings \> DMR & digital \> **Share GPS** (Off) sends your position to Yaesu radios; theirs show on the APRS list and the home screen.
-- **DIGITAL \> Reflectors**: on a DMR channel through Pi-Star, XLX reflectors and modules and Link status; on D-STAR, 1,455 reflectors.
-- **DIGITAL \> DMR check**: <kbd>0</kbd> opens the raw page (the last data header, packet and CSBKs), <kbd>OK</kbd> clears it.
-- **CB**: <kbd>&#35;</kbd> switches AM and FM.
-- **Settings**: Display & sound \> **Beep level**; Channel \> **ARS** (was Auto offset); Zones & region \> APRS \> **Custom** (<kbd>&#35;</kbd> on the row types the frequency: 144630 is 144.630 MHz).
-- **Dual watch**: side B is heard with its own channel, tone, squelch and decoder, and kept 5 s after it goes quiet. PTT or any key brings side A back.
-- **D-STAR**: the receiver goes quiet as soon as the other station lets go of PTT.
 
 <a id="keys"></a>
 
@@ -67,7 +65,7 @@ The numbers on the photo match the table. "Press" is a short press on the home s
 
 While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and on FM <kbd>0</kbd>-<kbd>9</kbd>, <kbd>&#42;</kbd> and <kbd>&#35;</kbd> send DTMF tones.
 
-**Settings \> Keys** can change what a press of SK1 and SK2 does, and give SK1, SK2, P1 and P2 a job when held (0.7 s): FM radio, Flashlight, Monitor, Scan, Call app, S-meter, VFO / channel, Next zone, TX power, Key lock, Dual watch, Text app, GPS, Weather or Find channel. P1 and P2 holds work on the home screen only.
+**Settings \> Keys** can change what a press of SK1 and SK2 does, and give SK1, SK2, P1 and P2 a job when held (0.7 s): FM radio, Flashlight, Monitor, Scan, Call app, S-meter, VFO / channel, Next zone, TX power, Key lock, Dual watch, Text app, GPS, Weather, Find channel or Quick settings; SK1 hold and SK2 hold also have PTT B (talk on side B). P1 and P2 holds work on the home screen only.
 
 <a id="home"></a>
 
@@ -81,14 +79,14 @@ While you transmit: <kbd>SK1</kbd> sends a 1750 Hz burst (repeater access), and 
 2. **GPS pin**: green with a fix.
 3. **Signal bars**.
 4. **Battery**.
-5. **Name** of the channel, or VFO. "TX" in red while you transmit.
+5. **Name** of the channel, with its zone above it (Settings \> Display & sound \> Zone name), or VFO-A / VFO-B. "TX" in red while you transmit.
 6. **Dot**: green while a signal is heard, red while you transmit.
 7. **Frequency** in MHz.
 8. **A** or **B** (red): the side in use.
 9. **Channel number** (blue), or **VFO**, or **SCAN** (red) while scanning.
 10. **SQ 4**: the squelch level, or **MON** while the monitor holds it open (orange).
 11. **Mode**: FM, DMR, P25 and so on, each in its own colour. **DW** (teal) appears with dual watch on.
-12. **S-meter**: S1 to S9, then +20, +40, +60. It turns grey when the signal is muted (see below).
+12. **S-meter**: S1 to S9, then +20, +40, +60. The highest segment stays lit for about two seconds. It turns grey when the signal is muted (see below).
 13. **S reading**, or while you transmit the power and the seconds.
 14. **Detail line**: FM W or FM N (wide or narrow), + or - for a repeater offset, the tone (T100.0, D023N; "tx" before it when it is only sent). In digital modes: TS and CC for DMR, NAC for P25, and so on.
 15. **Second card**: the other side ("SIDE B (\* swaps)"), or in a digital mode the call: talk group, its name and who is talking.
@@ -265,7 +263,7 @@ Hold <kbd>PTT</kbd> and talk; let go to listen. The name turns to "TX" in red, w
 - **CTCSS / DCS**: Settings \> FM \> CTCSS or DCS, each a page with Receive and Transmit. <kbd>&#35;</kbd> turns a row off. These set the VFO; a channel keeps its own.
 - **1750 Hz**: press <kbd>SK1</kbd> while transmitting.
 - **DTMF**: on FM, <kbd>0</kbd>-<kbd>9</kbd>, <kbd>&#42;</kbd> and <kbd>&#35;</kbd> while transmitting; or TOOLS \> DTMF dialer.
-- **Busy lock** and **High power** (Full, or 5 W for the High setting) are in Settings \> Channel; **Roger** (Off, On, Long, Low, Melody), **Roger level**, **Mic TX**, **MDC ID** and the **DTMF lead-in** in Settings \> FM. There is no VOX in 1.7: it is being rebuilt.
+- **Busy lock** and **High power** (Full, or 5 W for the High setting) are in Settings \> Channel; **Roger** (Off, On, Long, Low, Melody), **Roger level**, **Mic TX**, **MDC ID** and the **DTMF lead-in** in Settings \> FM. There is no VOX in 1.8: it is being rebuilt.
 
 <table>
 <tr><td align="center" valign="top" width="220"><img src="guide/set_ctcss.png" width="200" alt="Settings &gt; FM &gt; CTCSS: Transmit 100.0."><br><sub>Settings &gt; FM &gt; CTCSS: Transmit 100.0.</sub></td></tr>
@@ -301,7 +299,7 @@ It shows why, as a message:
 ## DMR and the digital modes
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/home_dmr.png" width="200" alt="DMR: TS2 CC1, a call on TG 91."><br><sub>DMR: TS2 CC1, a call on TG 91.</sub></td><td align="center" valign="top" width="220"><img src="guide/contacts.png" width="200" alt="CONTACTS: your IDs, then the talk groups."><br><sub>CONTACTS: your IDs, then the talk groups.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/home_dmr.png" width="200" alt="DMR: TS2 CC1, a call on TG 91."><br><sub>DMR: TS2 CC1, a call on TG 91.</sub></td><td align="center" valign="top" width="220"><img src="guide/contacts.png" width="200" alt="CONTACTS: DMR contacts, the first page."><br><sub>CONTACTS: DMR contacts, the first page.</sub></td></tr>
 </table>
 
 Pick a mode with <kbd>SK1</kbd> on the VFO, in Settings \> Channel \> Mode, or on a channel in the zone editor. The digital voice codec is not part of WaveX: the [web installer](https://wavexradio.com/dm32/install) loads Baofeng's own free DM-32 firmware from Baofeng straight into the page and takes only the codec from it. Without it, FM and everything else still work.
@@ -425,7 +423,7 @@ Every signal heard, newest first. <kbd>OK</kbd>: go to that frequency. <kbd>&#35
 Stations heard with their distance, and your own beacons. It transmits on the APRS frequency of Settings \> Zones & region \> APRS.
 
 - <kbd>OK</kbd>: the station's card. <kbd>1</kbd>: messages. <kbd>2</kbd>: My beacon. <kbd>5</kbd>: your group. <kbd>0</kbd>: the map. <kbd>9</kbd>: setup (Packet sound Off keeps packets off the speaker).
-- <kbd>P2</kbd>: send a beacon now. <kbd>&#42;</kbd>: your call sign. <kbd>&#35;</kbd>: how often it beacons.
+- <kbd>P2</kbd>: send a beacon now. <kbd>&#42;</kbd>: your call sign. <kbd>&#35;</kbd>: how often it beacons (2 to 60 minutes, After TX, Smart). On a station's card, <kbd>9</kbd> takes it off the list.
 
 <table>
 <tr><td align="center" valign="top" width="220"><img src="guide/aprs_msg.png" width="200" alt="APRS messages."><br><sub>APRS messages.</sub></td><td align="center" valign="top" width="220"><img src="guide/aprs_setup.png" width="200" alt="APRS setup."><br><sub>APRS setup.</sub></td></tr>
@@ -445,7 +443,7 @@ The satellites sorted by the next pass, with a countdown. Orbits come from the [
 ### WEATHER
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/weather.png" width="200" alt="WEATHER: the NOAA channels, strongest first."><br><sub>WEATHER: the NOAA channels, strongest first.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/weather.png" width="200" alt="WEATHER: the NOAA channels and how strong each one is."><br><sub>WEATHER: the NOAA channels and how strong each one is.</sub></td></tr>
 </table>
 
 Four pages, <kbd>P1</kbd> / <kbd>P2</kbd>: NOAA (the seven channels with their signal; <kbd>OK</kbd> listens), Alerts (the SAME alerts heard, newest first), APRS (weather stations heard, nearest first) and Area (up to four 6-digit SAME county codes: with any set, only alerts for them sound). Settings \> Scan & more \> Weather alert listens for the alert tone.
@@ -453,7 +451,7 @@ Four pages, <kbd>P1</kbd> / <kbd>P2</kbd>: NOAA (the seven channels with their s
 ### REPEATERS
 
 <table>
-<tr><td align="center" valign="top" width="220"><img src="guide/repeat.png" width="200" alt="REPEAT before a list is loaded."><br><sub>REPEAT before a list is loaded.</sub></td></tr>
+<tr><td align="center" valign="top" width="220"><img src="guide/repeat.png" width="200" alt="REPEATERS before a list is loaded."><br><sub>REPEATERS before a list is loaded.</sub></td></tr>
 </table>
 
 The repeaters nearest you by GPS. Load them from [Repeaters](https://wavexradio.com/dm32/repeaters); until then "No repeaters yet". <kbd>OK</kbd> listens with the offset and tone set.
@@ -505,9 +503,9 @@ A few small games.
 </table>
 
 - **Signal graph**: dBm on this frequency over the last 20 s, even with the squelch shut. <kbd>OK</kbd>: auto or fixed scale.
-- **Tone scan**: which CTCSS tone a station sends (it must be talking). <kbd>OK</kbd> keeps it.
+- **Tone scan**: which CTCSS tone or DCS code a station sends (it must be talking). <kbd>OK</kbd> keeps it, <kbd>&#35;</kbd> turns a DCS code the other way up, <kbd>Back</kbd> gives your channel back.
 - **Reverse**, **Talkaround**: <kbd>OK</kbd> turns them on or off on a repeater channel ("No repeater split here" otherwise).
-- **Morse**: type a message; <kbd>OK</kbd> plays it here, <kbd>&#35;</kbd> sends it on the air (FM). <kbd>Down</kbd>: the CW beacon, the fox and ARTS (all Off until you set them).
+- **Morse**: type a message; <kbd>OK</kbd> plays it here, <kbd>&#35;</kbd> sends it on the air (FM). <kbd>Down</kbd>: the CW beacon, the fox and ARTS (all Off until you set them). All of it is for FM channels in the amateur bands.
 - **S-meter**: a needle. <kbd>OK</kbd>: reset the peak. <kbd>&#35;</kbd>: antenna check (save antenna A, then swap).
 - **Waypoints**: up to 20 named places, each with its distance and bearing: add one where you are (with a GPS fix) or type its position. <kbd>OK</kbd> opens one, <kbd>&#35;</kbd> starts GO TO with the compass, <kbd>0</kbd> renames, <kbd>&#42;</kbd> twice deletes. 1.6's three places come over as Point 1 to 3.
 - **DTMF dialer**: type digits, <kbd>OK</kbd> sends them on the air (FM).
@@ -585,7 +583,7 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 
 - Digits type letters like a phone.
 - <kbd>OK</kbd>: send. <kbd>&#42;</kbd> or <kbd>&#35;</kbd>: delete.
-- <kbd>P1</kbd> / <kbd>P2</kbd>: quick texts.
+- <kbd>P1</kbd> / <kbd>P2</kbd>: quick texts (ham messages too, and your position at the end).
 
 <a id="settings"></a>
 
@@ -601,8 +599,8 @@ DMR texts while the radio is in DMR; otherwise texts with WaveX UV-32 and AR-5RM
 |---|---|
 | Channel | Mode (FM, DMR, NXDN, P25, NXDN96, dPMR (RX), YSF, M17, D-STAR, SSB (RX), AM (RX)), Squelch, Step (2.5k to 25k), Width (Narrow, Wide), Offset, ARS (the repeater offset from your region's band plan), TX power, High power (Full, 5 W), TX limit, Busy lock. |
 | FM | CTCSS and DCS (pages with Receive and Transmit), Roger (Off, On, Long, Low, Melody), Roger level (High, Mid, Low), Mic TX (0-7), RX gain (-6 to +6 dB), MDC ID (Off, Start, End, Both), DTMF lead-in. |
-| DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming (Off, On, Keep TG), Roam below, Roam after, Talk tone, Mic TX (As FM or 0-7), RX AGC (Off, Auto), RX gain, Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after a DMR transmission, at most every 2 minutes), Send alias, DMR replies (On, Off), Text format (Standard, ETSI, Motorola). |
-| Display & sound | Theme (with Outdoor), Brightness, Beep level (Mid, Low, High), Backlight, When idle (Dim, Dim + signal, Dark), LED (Off, RX / TX, RX/TX + blink, All), Clock (12 h, 24 h), Time zone (<kbd>&#35;</kbd>: the UTC offset), Start-up sound, End beep, Pager mode (POCSAG + FLEX, POCSAG only, FLEX only), Page alert. |
+| DMR & digital | Color code, Timeslot, Talkgroup, Trunking (Off, All calls, My group), Roaming (Off, On, Keep TG), Roam below, Roam after, Talk tone, Mic TX (As FM or 0-7), RX AGC (Off, Auto), RX gain, Decoders (DTMF, MDC, Morse on FM), Call freq (the CALL app's channel), Share GPS (your position after you talk on DMR, at most every 2 minutes), Send alias, DMR replies (On, Off), Text format (Standard, ETSI, Motorola). |
+| Display & sound | Theme (with Outdoor), Brightness, Beep level (Mid, Low, High), Backlight, When idle (Dim, Dim + signal, Dark), LED (Off, RX / TX, RX/TX + blink, All), Clock (12 h, 24 h), Time zone (<kbd>&#35;</kbd>: the UTC offset), Start-up sound, End beep, Pager mode (POCSAG + FLEX, POCSAG only, FLEX only), Page alert, Zone name. |
 | Lock & power | Auto lock, Power-on PIN (four digits asked at power-on), Auto off, Sleep timer, Battery saver, Watchdog, PTT latch, Battery trim. |
 | Scan & more | Resume (Carrier, 5 s, Stop), Scan (This zone, My zones, All zones), Priority ch., Scan at start, Weather alert, GPS track, Pass alarm, Wide receive (to 1300 MHz, receive only), Freq trim (-5.0 to +5.0 ppm in 0.1 ppm steps), GPS, Text alerts, Cable. |
 | Keys | SK1 key, SK2 key (with Roam now), SK1 hold, SK2 hold, P1 hold, P2 hold (see [The keys](#keys)). |
@@ -712,7 +710,7 @@ The DM-32 has no clock battery, so the time is lost at power-off. It comes back 
 <details>
 <summary>Where is VOX?</summary>
 
-VOX is not in 1.5 to 1.7: it is being rebuilt on the microphone level Baofeng's own firmware uses. A VOX level set in 1.4 is turned off. Use PTT (or PTT latch, with a TX limit set).
+VOX is not in 1.5 to 1.8: it is being rebuilt on the microphone level Baofeng's own firmware uses. A VOX level set in 1.4 is turned off. Use PTT (or PTT latch, with a TX limit set).
 
 </details>
 
