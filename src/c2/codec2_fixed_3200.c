@@ -159,81 +159,214 @@ static int pitch_index(int period)
 	return index < 0 ? 0 : index > 127 ? 127 : index;
 }
 
-// Voicing of a 10 ms half: its normalized autocorrelation peak over the pitch lags. Dynamic scaling preserves quiet
-// speech and keeps 80 products in 32 bits.
-static int analyse_voicing(const int16_t *x)
-{
-	int32_t energy = 1;
-	int best_score = 0;
-	int peak = 0, shift = 0;
 
-	for (int n = -160; n < 80; n++) {
-		int a = x[n] < 0 ? -x[n] : x[n];
-		if (a > peak) peak = a;
-	}
-	while ((peak >> shift) > 2047 && shift < 4) shift++;
-	for (int n = 0; n < 80; n++) {
-		int32_t v = x[n] >> shift;
-		energy += v * v;
-	}
-	for (int p = 20; p <= 160; p++) {
-		int32_t corr = 0, delayed = 0;
-		for (int n = 0; n < 80; n++) {
-			int32_t d = x[n - p] >> shift;
-			corr += (x[n] >> shift) * d;
-			delayed += d * d;
-		}
-		// 2*corr/(E+Edelayed) is bounded by one and does not favour level changes.
-		int score = corr > 0 ? (int)(((int64_t)corr * 65536) / (energy + delayed)) : 0;
-		if (score > best_score)
-			best_score = score;
-	}
-	return energy > (128 << (2 * shift)) && best_score >= 18022; // about -5.2 dB normalized correlation
+// ---- pitch and voicing (WaveX 1.8 test8) ----
+// The estimate this replaces took the pitch from one 20 ms block of the full-band signal and called a half voiced from
+// a 10 ms correlation over every lag. Against the reference coder a frame in twenty of steady speech got another pitch
+// (often double or half), and with a real microphone (a DC offset, mains hum, hiss, 20 dB under full scale) four in
+// ten did and every pause was coded as voiced: the decoder plays that as a buzz behind and between the words.
+//
+// Now the period is found the reference's way (its "non-linear pitch", nlp.c, in integers and only at the points
+// used), set to the sample by a correlation at 8 kHz, and a half is voiced when the band under 900 Hz repeats at that
+// period and stands over the noise floor. Measured against the reference on its own samples: 2 wrong periods in 353
+// steady frames (16 before), 4 voiced halves in 90 silent frames (38 before); with the microphone above 1 and 2
+// (120 and 180 before).
+static const int16_t nlp_fir[48] = {
+	-35, -36, -30, -14, 18, 66, 121, 169, 183, 141, 26, -158, -384, -596, -723, -686,
+	-420, 106, 874, 1819, 2828, 3762, 4481, 4872, 4872, 4481, 3762, 2828, 1819, 874, 106, -420,
+	-686, -723, -596, -384, -158, 26, 141, 183, 169, 121, 66, 18, -14, -30, -36, -35,
+};
+static const int16_t nlp_win[64] = {
+	0, 81, 325, 728, 1286, 1995, 2847, 3833, 4944, 6169, 7495, 8909, 10398, 11946, 13539, 15159,
+	16792, 18421, 20029, 21601, 23122, 24575, 25947, 27224, 28393, 29443, 30363, 31145, 31779, 32260, 32584, 32747,
+	32747, 32584, 32260, 31779, 31145, 30363, 29443, 28393, 27224, 25947, 24575, 23122, 21601, 20029, 18421, 16792,
+	15159, 13539, 11946, 10398, 8909, 7495, 6169, 4944, 3833, 2847, 1995, 1286, 728, 325, 81, 0,
+};
+static const int16_t nlp_cos[512] = {
+	4096, 4096, 4095, 4093, 4091, 4088, 4085, 4081, 4076, 4071, 4065, 4059, 4052, 4044, 4036, 4027,
+	4017, 4007, 3996, 3985, 3973, 3961, 3948, 3934, 3920, 3905, 3889, 3873, 3857, 3839, 3822, 3803,
+	3784, 3765, 3745, 3724, 3703, 3681, 3659, 3636, 3612, 3588, 3564, 3539, 3513, 3487, 3461, 3433,
+	3406, 3378, 3349, 3320, 3290, 3260, 3229, 3198, 3166, 3134, 3102, 3068, 3035, 3001, 2967, 2932,
+	2896, 2861, 2824, 2788, 2751, 2713, 2675, 2637, 2598, 2559, 2520, 2480, 2440, 2399, 2359, 2317,
+	2276, 2234, 2191, 2149, 2106, 2062, 2019, 1975, 1931, 1886, 1842, 1797, 1751, 1706, 1660, 1614,
+	1567, 1521, 1474, 1427, 1380, 1332, 1285, 1237, 1189, 1141, 1092, 1044, 995, 946, 897, 848,
+	799, 750, 700, 651, 601, 551, 501, 451, 401, 351, 301, 251, 201, 151, 101, 50,
+	0, -50, -101, -151, -201, -251, -301, -351, -401, -451, -501, -551, -601, -651, -700, -750,
+	-799, -848, -897, -946, -995, -1044, -1092, -1141, -1189, -1237, -1285, -1332, -1380, -1427, -1474, -1521,
+	-1567, -1614, -1660, -1706, -1751, -1797, -1842, -1886, -1931, -1975, -2019, -2062, -2106, -2149, -2191, -2234,
+	-2276, -2317, -2359, -2399, -2440, -2480, -2520, -2559, -2598, -2637, -2675, -2713, -2751, -2788, -2824, -2861,
+	-2896, -2932, -2967, -3001, -3035, -3068, -3102, -3134, -3166, -3198, -3229, -3260, -3290, -3320, -3349, -3378,
+	-3406, -3433, -3461, -3487, -3513, -3539, -3564, -3588, -3612, -3636, -3659, -3681, -3703, -3724, -3745, -3765,
+	-3784, -3803, -3822, -3839, -3857, -3873, -3889, -3905, -3920, -3934, -3948, -3961, -3973, -3985, -3996, -4007,
+	-4017, -4027, -4036, -4044, -4052, -4059, -4065, -4071, -4076, -4081, -4085, -4088, -4091, -4093, -4095, -4096,
+	-4096, -4096, -4095, -4093, -4091, -4088, -4085, -4081, -4076, -4071, -4065, -4059, -4052, -4044, -4036, -4027,
+	-4017, -4007, -3996, -3985, -3973, -3961, -3948, -3934, -3920, -3905, -3889, -3873, -3857, -3839, -3822, -3803,
+	-3784, -3765, -3745, -3724, -3703, -3681, -3659, -3636, -3612, -3588, -3564, -3539, -3513, -3487, -3461, -3433,
+	-3406, -3378, -3349, -3320, -3290, -3260, -3229, -3198, -3166, -3134, -3102, -3068, -3035, -3001, -2967, -2932,
+	-2896, -2861, -2824, -2788, -2751, -2713, -2675, -2637, -2598, -2559, -2520, -2480, -2440, -2399, -2359, -2317,
+	-2276, -2234, -2191, -2149, -2106, -2062, -2019, -1975, -1931, -1886, -1842, -1797, -1751, -1706, -1660, -1614,
+	-1567, -1521, -1474, -1427, -1380, -1332, -1285, -1237, -1189, -1141, -1092, -1044, -995, -946, -897, -848,
+	-799, -750, -700, -651, -601, -551, -501, -451, -401, -351, -301, -251, -201, -151, -101, -50,
+	0, 50, 101, 151, 201, 251, 301, 351, 401, 451, 501, 551, 601, 651, 700, 750,
+	799, 848, 897, 946, 995, 1044, 1092, 1141, 1189, 1237, 1285, 1332, 1380, 1427, 1474, 1521,
+	1567, 1614, 1660, 1706, 1751, 1797, 1842, 1886, 1931, 1975, 2019, 2062, 2106, 2149, 2191, 2234,
+	2276, 2317, 2359, 2399, 2440, 2480, 2520, 2559, 2598, 2637, 2675, 2713, 2751, 2788, 2824, 2861,
+	2896, 2932, 2967, 3001, 3035, 3068, 3102, 3134, 3166, 3198, 3229, 3260, 3290, 3320, 3349, 3378,
+	3406, 3433, 3461, 3487, 3513, 3539, 3564, 3588, 3612, 3636, 3659, 3681, 3703, 3724, 3745, 3765,
+	3784, 3803, 3822, 3839, 3857, 3873, 3889, 3905, 3920, 3934, 3948, 3961, 3973, 3985, 3996, 4007,
+	4017, 4027, 4036, 4044, 4052, 4059, 4065, 4071, 4076, 4081, 4085, 4088, 4091, 4093, 4095, 4096,
+};
+#define PB 240			// the pitch band: the 480 samples of history at 4 kHz
+#define PW 80			// 20 ms of it
+#define PV_START 36000		// a half turns voiced at this much repeat (Q16), stays voiced down to PV_STAY
+#define PV_STAY 29000
+#define PV_MIN 400		// pitch-band power (mean square) under this is never voiced,
+#define PV_OVER 4		// nor under this many times the floor's power (6 dB),
+#define PV_CAP 10000		// the floor counted no higher than this (about 100 in 32768, -50 dBFS)
+#define PV_NLP 77		// 0.3: a sub-multiple's peak against the largest (Q8)
+
+static uint32_t pv_isqrt(uint64_t x)
+{
+	uint64_t r = 0, bit = 1ull << 62;
+	while (bit > x) bit >>= 2;
+	while (bit) { if (x >= r + bit) { x -= r + bit; r = (r >> 1) + bit; } else r >>= 1; bit >>= 2; }
+	return (uint32_t)r;
 }
-
-// Pitch period of the 20 ms block (sn[160..319], lags up to 160 into the history) by YIN's cumulative mean normalized
-// difference r: the first minimum under 0.15, or with none the deepest; a minimum within 20 % of the previous period
-// wins if it is no more than 0.15 above that. The autocorrelation peak this replaces favoured short lags (formants) and
-// sent the pitch up an octave on vowels: a high-pitched voice. Samples are scaled to 10 bits so a difference fits 32 bits
-static int analyse_pitch(const int16_t *sn, int previous)
+// How well 20 ms of the pitch band about c repeat p samples away (dir -1: earlier, +1: later): corr / sqrt(E * Ep), Q16.
+// Unlike 2*corr/(E+Ep) it doesn't fall where the voice is growing or dying away
+static int32_t pv_score(const int16_t *z, int c, int p, int dir)
 {
-	const int16_t *x = sn + 160;
-	int32_t r[161];			// normalized difference, Q16
-	int64_t cum = 0;
-	int peak = 0, shift = 0;
+	const int16_t *a = z + c - PW / 2, *b = a + dir * p;
+	if (b < z || b + PW > z + PB) return 0;
+	int32_t corr = 0, ea = 0, eb = 0;
+	for (int n = 0; n < PW; n++) { corr += a[n] * b[n]; ea += a[n] * a[n]; eb += b[n] * b[n]; }
+	if (corr <= 0) return 0;
+	return (int32_t)(((int64_t)corr << 16) / ((int64_t)pv_isqrt((uint64_t)(uint32_t)ea * (uint32_t)eb) + 1));
+}
+// The band the pitch lives in: under about 900 Hz ((1 6 15 20 15 6 1)/64), every second sample, scaled to 10 bits.
+// Returns its power (mean square, unscaled) over the newest 20 ms
+static int32_t __attribute__((noinline)) pv_band(const int16_t *sn, int32_t mean, int16_t *z)
+{
+	static const int8_t h[7] = { 1, 6, 15, 20, 15, 6, 1 };
+	int32_t t[PB], peak = 0;
+	int shift = 0;
+	for (int i = 0; i < PB; i++) {
+		int32_t acc = 0;
+		for (int k = -3; k <= 3; k++) { int j = 2 * i + k; if (j < 0) j = 0; if (j > 479) j = 479; acc += h[k + 3] * (sn[j] - mean); }
+		t[i] = acc >> 6;
+		int32_t m = t[i] < 0 ? -t[i] : t[i]; if (m > peak) peak = m;
+	}
+	while ((peak >> shift) > 1023) shift++;
+	for (int i = 0; i < PB; i++) z[i] = (int16_t)(t[i] >> shift);
+	int64_t lev = 0;
+	for (int i = 160; i < PB; i++) lev += (int64_t)t[i] * t[i];
+	lev /= 80;
+	return lev > 0x3FFFFFFF ? 0x3FFFFFFF : (int32_t)lev;
+}
+// The period in samples (20..160) of the 40 ms sn[160..479]: the squared signal carries the pitch as its strongest low
+// component whatever the formants do. DC out, a 600 Hz low pass, every fifth sample (1.6 kHz), a raised cosine over the
+// 64 kept, and the power every 3.125 Hz from 50 to 400 Hz. The largest is the pitch or a multiple of it: a half, a
+// third... that also stands out (more easily near the last frame's pitch) is taken instead
+static int __attribute__((noinline)) pv_period(struct CODEC2 *c2, const int16_t *sn, int32_t mean)
+{
+	int16_t sq[420];		// squared, DC removed: samples 60..479
+	int sh = 0; int32_t pk = 0, x1 = 0, y1 = 0;
+	for (int i = 60; i < 480; i++) { int32_t m = sn[i] - mean; if (m < 0) m = -m; if (m > pk) pk = m; }
+	while ((pk >> sh) > 2047) sh++;
+	for (int i = 60; i < 480; i++) {
+		int32_t v = (sn[i] - mean) >> sh; v = (v * v) >> 8;
+		int32_t y = v - x1 + (y1 * 243 >> 8);	// 0.95
+		x1 = v; y1 = y; sq[i - 60] = (int16_t)(y > 32767 ? 32767 : y < -32768 ? -32768 : y);
+	}
+	int32_t f[64], fpk = 0;
+	for (int i = 0; i < 64; i++) {
+		int32_t acc = 0; const int16_t *q = sq + (160 + 5 * i - 60);
+		for (int k = 0; k < 48; k++) acc += nlp_fir[k] * q[-k];
+		f[i] = (acc >> 15) * nlp_win[i] >> 11;
+		int32_t m = f[i] < 0 ? -f[i] : f[i]; if (m > fpk) fpk = m;
+	}
+	int fs = 0; while ((fpk >> fs) > 2047) fs++;
+	for (int i = 0; i < 64; i++) f[i] >>= fs;
+	uint32_t pw[131], gmax = 0;
+	int gbin = 16;
+	for (int b = 15; b <= 129; b++) {
+		int32_t re = 0, im = 0;
+		for (int i = 0; i < 64; i++) { unsigned ph = (unsigned)(b * i) & 511u; re += f[i] * nlp_cos[ph]; im += f[i] * nlp_cos[(ph + 384u) & 511u]; }
+		re >>= 14; im >>= 14;
+		pw[b] = (uint32_t)(re * re + im * im);
+		if (b >= 16 && b <= 128 && pw[b] > gmax) { gmax = pw[b]; gbin = b; }
+	}
+	int cbin = gbin, pbin = c2->pv_bin;
+	for (int mult = 2; gbin / mult >= 16; mult++) {
+		int b = gbin / mult, lo = b * 4 / 5, hi = b * 6 / 5, lbin = 0;
+		if (lo < 16) lo = 16;
+		uint32_t thr = (uint32_t)(((uint64_t)gmax * (pbin > lo && pbin < hi ? PV_NLP / 2 : PV_NLP)) >> 8), lmax = 0;
+		for (int k = lo; k <= hi; k++) if (pw[k] > lmax) { lmax = pw[k]; lbin = k; }
+		if (lmax > thr && pw[lbin - 1] < lmax && pw[lbin + 1] < lmax) cbin = lbin;
+	}
+	c2->pv_bin = (uint8_t)cbin;
+	int period = (2560 + cbin / 2) / cbin;		// 8000 / (bin * 3.125)
+	if (period < 20) period = 20;
+	if (period > 160) period = 160;
+	// to the sample, on the signal itself, within what 3 Hz resolves
+	int sh2 = 0, span = period / 14 + 1, p0 = period;
+	int32_t bs = -1;
+	while ((pk >> sh2) > 1023) sh2++;
+	for (int p = p0 - span; p <= p0 + span; p++) {
+		if (p < 20 || p > 160) continue;
+		int32_t corr = 0, ea = 0, eb = 0;
+		for (int n = 240; n < 400; n++) { int32_t a = (sn[n] - mean) >> sh2, b = (sn[n - p] - mean) >> sh2; corr += a * b; ea += a * a; eb += b * b; }
+		int32_t sc = corr > 0 ? (int32_t)(((int64_t)corr << 16) / (((int64_t)ea + eb) / 2 + 1)) : 0;
+		if (sc > bs) { bs = sc; period = p; }
+	}
+	return period;
+}
+// Voicing of the two halves at that period. (A function of its own, as pv_period is: their buffers are never on the
+// stack together)
+static void __attribute__((noinline)) pv_voicing(struct CODEC2 *c2, const int16_t *sn, int32_t mean, int period, int voiced[2])
+{
+	int16_t z[PB];
+	int32_t lev = pv_band(sn, mean, z);
+	// the floor: the quietest 20 ms of the last 1.6 s (8 blocks of 0.2 s), so a pause's hum or hiss sets it within a
+	// word or two and a noise that rises is followed
+	if (c2->pv_n == 0 || lev < c2->pv_min[c2->pv_blk]) c2->pv_min[c2->pv_blk] = lev;
+	if (++c2->pv_n >= 10) { c2->pv_n = 0; c2->pv_blk = (uint8_t)((c2->pv_blk + 1) & 7); }
+	int32_t floor = 0x3FFFFFFF;
+	for (int i = 0; i < 8; i++) if (c2->pv_min[i] < floor) floor = c2->pv_min[i];
+	// (no higher than PV_CAP: a voice that doesn't pause for 1.6 s, a held note, is its own floor otherwise)
+	if (floor > PV_CAP) floor = PV_CAP;
+	int loud = lev > PV_MIN && lev > PV_OVER * (int64_t)floor;
 
-	for (int n = 0; n < 320; n++) {
-		int a = sn[n] < 0 ? -sn[n] : sn[n];
-		if (a > peak) peak = a;
+	int prev = c2->fixed_pitch / 2, pick = (period + 1) / 2;
+	// The reference's window spans 35 ms about a half's centre and calls it voiced when the harmonics fit anywhere in
+	// it (a word's first and last frames). So: the repeat measured every 10 ms (the first against what follows, the
+	// rest against what came before), a half voiced when it is there at its centre or 10 ms either side
+	int32_t vv[4];
+	for (int j = 0; j < 4; j++) {
+		int c = 80 + 40 * j, dir = j ? -1 : 1;
+		int32_t v = 0;
+		for (int p = pick - 1; p <= pick + 1; p++) if (p >= 10 && p <= 80) { int32_t x = pv_score(z, c, p, dir); if (x > v) v = x; }
+		if (j < 2 && c2->pv_was && prev >= 10 && prev <= 80)	// (the older half may still be at the last frame's pitch)
+			for (int p = prev - 1; p <= prev + 1; p++) { int32_t x = pv_score(z, c, p, dir); if (x > v) v = x; }
+		vv[j] = v;
 	}
-	while ((peak >> shift) > 1023 && shift < 5) shift++;
-	for (int p = 1; p <= 160; p++) {
-		int32_t d = 0;
-		for (int n = 0; n < 160; n++) {
-			int32_t e = (x[n] >> shift) - (x[n - p] >> shift);
-			d += e * e;
-		}
-		cum += d;
-		r[p] = cum > 0 ? (int32_t)(((int64_t)d * p * 65536) / cum) : 65536;
+	for (int h = 0; h < 2; h++) {
+		int32_t v = vv[h + 1];
+		if (vv[h] > v) v = vv[h];
+		if (vv[h + 2] > v) v = vv[h + 2];
+		voiced[h] = loud && v >= (c2->pv_was ? PV_STAY : PV_START);
+		c2->pv_was = (uint8_t)voiced[h];
 	}
-	int first = 0, deepest = 0, near = 0;
-	for (int p = 21; p < 160; p++) {
-		if (r[p] > r[p - 1] || r[p] > r[p + 1])
-			continue;
-		if (first == 0 && r[p] < 9830)	// 0.15
-			first = p;
-		if (deepest == 0 || r[p] < r[deepest])
-			deepest = p;
-		int dist = p > previous ? p - previous : previous - p;
-		if (dist * 5 <= previous && (near == 0 || r[p] < r[near]))
-			near = p;
-	}
-	int best = first ? first : deepest;
-	if (best == 0)
-		return previous;
-	if (near && r[near] <= r[best] + 9830)
-		best = near;
-	return best;
+}
+static void analyse_pv(struct CODEC2 *c2, int voiced[2])
+{
+	const int16_t *sn = c2->fixed_sn;	// 480: [0,160) older, [160,480) the two blocks the LPC sees; the halves' centres 240, 320
+	int32_t mean = 0;
+	for (int i = 0; i < 480; i++) mean += sn[i];
+	mean /= 480;
+	int period = pv_period(c2, sn, mean);
+	pv_voicing(c2, sn, mean, period, voiced);
+	if (voiced[0] || voiced[1]) c2->fixed_pitch = (int16_t)period;
 }
 
 static int32_t cheb(const int32_t *coef, int32_t x)
@@ -376,9 +509,11 @@ static void analyse_lpc(const int16_t *history, int *hz, uint64_t *raw_out, int3
 
 void codec2_fixed_3200_init(struct CODEC2 *c2)
 {
-	for (int i = 0; i < N; i++)
+	for (int i = 0; i < 480; i++)
 		c2->fixed_sn[i] = 1;
 	c2->fixed_pitch = 80;
+	c2->pv_was = 0; c2->pv_bin = 0; c2->pv_n = 0; c2->pv_blk = 0; c2->hp_x[0] = c2->hp_x[1] = 0; c2->hp_y[0] = c2->hp_y[1] = 0;
+	for (int i = 0; i < 8; i++) c2->pv_min[i] = 0x3FFFFFFF;
 }
 
 void codec2_fixed_3200_encode(struct CODEC2 *c2, unsigned char *bits, short speech[])
@@ -388,13 +523,17 @@ void codec2_fixed_3200_encode(struct CODEC2 *c2, unsigned char *bits, short spee
 	uint64_t raw;
 	int32_t residual;
 
-	memmove(c2->fixed_sn, c2->fixed_sn + 160, 160 * sizeof(int16_t));
-	memcpy(c2->fixed_sn + 160, speech, 160 * sizeof(int16_t));
-	voiced[0] = analyse_voicing(c2->fixed_sn + 160);
-	voiced[1] = analyse_voicing(c2->fixed_sn + 240);
-	if (voiced[0] || voiced[1])
-		c2->fixed_pitch = (int16_t)analyse_pitch(c2->fixed_sn, c2->fixed_pitch);
-	analyse_lpc(c2->fixed_sn, hz, &raw, &residual);
+	memmove(c2->fixed_sn, c2->fixed_sn + 160, 320 * sizeof(int16_t));
+	// the microphone as it comes has a DC offset and hum: two first-order high passes at 100 Hz before anything is
+	// measured (a constant offset alone repeats perfectly at every lag, and the LPC spends its poles on it)
+	for (int i = 0; i < 160; i++) {
+		int32_t v = speech[i] * 256;
+		for (int k = 0; k < 2; k++) { int32_t y = v - c2->hp_x[k] + (int32_t)(((int64_t)c2->hp_y[k] * 60390) >> 16); c2->hp_x[k] = v; c2->hp_y[k] = y; v = y; }
+		v >>= 8;
+		c2->fixed_sn[320 + i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+	}
+	analyse_pv(c2, voiced);
+	analyse_lpc(c2->fixed_sn + 160, hz, &raw, &residual);
 
 	memset(bits, 0, 8);
 	pack(bits, &nbit, voiced[0], 1);
