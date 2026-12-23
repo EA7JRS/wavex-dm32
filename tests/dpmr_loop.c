@@ -210,7 +210,7 @@ int main(void)
 		mic_level = 1000; enc_peak = 0; transmit(&m, 200); int quiet = enc_peak;
 		mic_level = 20000; enc_peak = 0; transmit(&m, 200); int loud = enc_peak;
 		mic_level = 0; ns = keep;
-		CHECK(quiet >= 3900 && quiet <= 4000 && loud <= 28000 && loud >= 27000, "the mic: +12 dB to the encoder (1000 -> %d), a loud one limited (20000 -> %d)", quiet, loud);
+		CHECK(quiet >= 1950 && quiet <= 2010 && loud <= 28000 && loud >= 27000, "the mic: +6 dB to the encoder (1.8) (1000 -> %d), a loud one limited (20000 -> %d)", quiet, loud);
 		enc_n = 150;			// (those two overs' frames aside)
 	}
 	na = 0; noise(0.5, 4000); int call_at = na; audio(0, end_sym, 2400, 300, 0); int call_end = na; noise(1.0, 4000);

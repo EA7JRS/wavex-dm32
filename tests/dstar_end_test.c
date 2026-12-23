@@ -13,6 +13,7 @@
 static int fails;
 #define CHECK(c, m) do { if (!(c)) { printf("FAIL %s\n", m); fails++; } else printf("ok   %s\n", m); } while (0)
 int voice_room(void) { return 1; }
+void voice_idle_check(void) {}
 void voice_out(const int16_t *p) { (void)p; }
 static uint32_t tk; uint32_t board_ticks(void) { return tk; }
 static int16_t au[400000];

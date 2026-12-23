@@ -22,6 +22,7 @@ int radio_aprs_raw(const uint8_t *f, int n)
 	if (nsent < 16) ax25_to_tnc2(f, n, sent[nsent++], 200);
 	return 1;
 }
+int radio_digital(void) { return 0; }
 const char *radio_beacon(void) { beacons++; aprs_beacon_now(); return "Beacon sent"; }
 void port_kiss_ax25(const uint8_t *f, int n) { (void)f; (void)n; }
 void c7_tone(uint32_t hz) { (void)hz; }
