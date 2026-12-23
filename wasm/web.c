@@ -12,6 +12,7 @@ void gps_poll(void) {}
 static color_t fb[LCD_H][LCD_W];
 static int wx, wy, ww, cx, cy;
 void disp_init(void) { memset(fb, 0, sizeof fb); }
+void disp_wake(void) {}
 void disp_window(int x, int y, int w, int h) { (void)h; wx = x; wy = y; ww = w; cx = x; cy = y; }
 static void put(color_t c) { if (cx >= 0 && cx < LCD_W && cy >= 0 && cy < LCD_H) fb[cy][cx] = c; if (++cx >= wx + ww) { cx = wx; cy++; } }
 void disp_color(color_t c, uint32_t n) { c = gfx_out(c); while (n--) put(c); }
